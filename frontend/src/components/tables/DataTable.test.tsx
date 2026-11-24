@@ -142,6 +142,25 @@ describe("DataTable", () => {
       expect(handleRowClick).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ["highlights a row on hover when it opens", vi.fn(), true],
+      ["leaves a row as it is on hover when it does not open", undefined, false],
+    ])("%s", (_name, onRowClick, highlighted) => {
+      renderWithMantine(
+        <DataTable
+          data={[{ id: 1, name: "Alice" }]}
+          columns={[{ header: "Name", render: (user) => user.name }]}
+          onRowClick={onRowClick}
+          getRowKey={(user) => user.id}
+        />,
+      );
+
+      // Mantine marks the rows it highlights with `data-hover`.
+      expect(screen.getByText("Alice").closest("tr")?.hasAttribute("data-hover")).toBe(
+        highlighted,
+      );
+    });
+
     it("opens a row from its first cell, which is a button named by its own text", async () => {
       const user = userEvent.setup();
       const users: TestUser[] = [{ id: 1, name: "Alice", email: "alice@example.com" }];

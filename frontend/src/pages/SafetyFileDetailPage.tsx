@@ -14,7 +14,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
-import type { Mitigation, SafetyDocumentSummary, SafetyFileDetail } from "../api/types";
+import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
 import { PDFDownload } from "../components/PDFDownload";
 import ActionCard from "../components/action-card";
 import AddButton from "../components/button/AddButton";
@@ -32,6 +32,7 @@ import { usePageSublink } from "../components/navigation";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import HazardTable from "../components/safety/HazardTable";
 import MitigationStatusBadge from "../components/safety/MitigationStatusBadge";
+import { savedAt, versionText } from "../components/safety/documentSaves";
 import { CellLines, DataTable } from "../components/tables";
 import DataTableControlled from "../components/tables/DataTableControlled";
 import type { Column } from "../components/tables/DataTable";
@@ -92,11 +93,22 @@ const mitigationColumns: Column<Mitigation>[] = [
   },
 ];
 
-const documentColumns: Column<SafetyDocumentSummary>[] = [
+const documentColumns: Column<SafetyDocumentListing>[] = [
   {
     header: "Document",
     render: (document) => document.title,
     accessor: (document) => document.title,
+  },
+  {
+    header: "Version",
+    render: (document) => versionText(document.version),
+    accessor: (document) => document.version,
+  },
+  {
+    header: "Last updated",
+    render: (document) => savedAt(document.last_changed),
+    accessor: (document) =>
+      document.last_changed && new Date(document.last_changed.committed_at),
   },
 ];
 
@@ -326,7 +338,7 @@ export function SafetyFileDocumentsPage() {
     <SafetyFileLoader part="documents">
       {(detail) => (
         <PartView part="documents" detail={detail}>
-          <DataTableControlled<SafetyDocumentSummary>
+          <DataTableControlled<SafetyDocumentListing>
             data={detail.documents ?? []}
             columns={documentColumns}
             getRowKey={(document) => document.key}
@@ -337,7 +349,6 @@ export function SafetyFileDocumentsPage() {
             label="Safety documents"
             emptyMessage="No documents in this safety file."
           />
-          <BodyText>Read-only views of the committed documents.</BodyText>
         </PartView>
       )}
     </SafetyFileLoader>
