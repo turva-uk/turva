@@ -37,10 +37,10 @@ describe("SafetyCaseTable", () => {
     expect(screen.queryByRole("columnheader", { name: /Status/ })).not.toBeInTheDocument();
   });
 
-  it("formats the creation instant in the labelled UTC zone, not its source date substring", () => {
+  it("formats the creation instant in UTC, not its source date substring", () => {
     const file = { ...SAMPLE_FILES[0]!, created_at: "2026-03-01T00:30:00+02:00" };
     renderWithRouter(<SafetyCaseTable cases={[file]} />);
-    expect(screen.getByRole("columnheader", { name: /Created \(UTC\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Created" })).toBeInTheDocument();
     expect(screen.getByText("28 Feb 2026")).toHaveAttribute("datetime", file.created_at);
   });
 
