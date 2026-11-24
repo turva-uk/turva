@@ -65,4 +65,15 @@ describe("TopRibbon's end slot", () => {
     expect(endRule).toContain("display: flex");
     expect(endRule).toContain("align-items: center");
   });
+
+  it("draws the wordmark at nearly twice the body text's size, 10px further in", () => {
+    const ribbonCss = fs.readFileSync(
+      path.join(import.meta.dirname, "TopRibbon.module.css"),
+      "utf8",
+    );
+    const homeRule = /\.home:hover \{([^}]*)\}/.exec(ribbonCss)?.[1] ?? "";
+
+    expect(homeRule).toContain("font-size: calc(var(--mantine-font-size-md) * 1.96)");
+    expect(homeRule).toContain("margin-left: 0.625rem");
+  });
 });

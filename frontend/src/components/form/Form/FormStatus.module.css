@@ -1,0 +1,12 @@
+/* The button is white, so it goes a little grey when pointed at. Its words, in
+   the card's colour, keep their 4.5:1 contrast on the grey. */
+.action:hover {
+  background-color: var(--mantine-color-gray-0);
+}
+
+/* The theme's purple focus ring is hard to see on the card's status colours,
+   such as an error's red, so the button's is white. The gap between them
+   shows it apart from the white button. */
+.action:focus-visible {
+  outline-color: var(--mantine-color-white);
+}

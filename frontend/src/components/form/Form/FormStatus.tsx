@@ -8,6 +8,9 @@
  * - Scrolls into view when status changes
  * - Dismissible by the user, never auto-dismissed
  * - Uses role="status" for success, role="alert" for errors
+ * - Can show one button, such as "Open latest version" after a refused
+ *   save. It is white, with its words in the card's colour, and opens in a
+ *   new tab, so a draft on this page stays open
  *
  * @example
  * ```tsx
@@ -16,12 +19,21 @@
  *
  * // In Storybook - prop-driven
  * <FormStatus variant="success" title="Saved" description="Settings updated" />
+ *
+ * // A refused save, with a way to see what changed
+ * <FormStatus
+ *   variant="error"
+ *   title="Could not save the mitigation"
+ *   description="This safety file changed after you opened it."
+ *   retainsDraft
+ *   action={{ label: "Open latest version", href: latest }}
+ * />
  * ```
  */
 
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import { Box, CloseButton, Group, Stack } from "@mantine/core";
+import { Box, Button, CloseButton, Group, Stack, VisuallyHidden } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
 import {
   IconAlertCircle,
@@ -34,6 +46,7 @@ import BaseCard from "@/components/base-card/BaseCard";
 import { BodyTextInline, Heading } from "@/components/typography";
 import { statusColours } from "@/styles/semanticColours";
 import { useFormContext } from "./FormContext";
+import classes from "./FormStatus.module.css";
 
 type FormStatusVariant =
   "success" | "partial_success" | "error" | "validation_error" | "timeout";
@@ -52,12 +65,21 @@ const FAILURES: ReadonlySet<FormStatusVariant> = new Set([
   "validation_error",
 ]);
 
+/** A button beneath the message. It always opens in a new tab. */
+export interface FormStatusAction {
+  /** The button's words, such as "Open latest version" */
+  label: string;
+  /** Where the button goes */
+  href: string;
+}
+
 interface FormStatusPropsFromContext {
   /** When used inside a <Form>, no props needed */
   variant?: never;
   title?: never;
   description?: never;
   onDismiss?: never;
+  action?: never;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
 }
@@ -71,6 +93,8 @@ interface FormStatusPropsManual {
   description?: ReactNode;
   /** Called when dismiss button is clicked */
   onDismiss?: () => void;
+  /** A button beneath the message, opening in a new tab so a draft stays open */
+  action?: FormStatusAction;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
 }
@@ -128,12 +152,14 @@ function FormStatusCard({
   title,
   description,
   onDismiss,
+  action,
   retainsDraft = false,
 }: {
   variant: FormStatusVariant;
   title: string;
   description?: ReactNode;
   onDismiss?: () => void;
+  action?: FormStatusAction;
   retainsDraft?: boolean;
 }) {
   const config = VARIANT_CONFIG[variant];
@@ -192,6 +218,23 @@ function FormStatusCard({
             <Stack gap={4}>
               <Heading c="white">{title}</Heading>
               {detail && <BodyTextInline c="white">{detail}</BodyTextInline>}
+              {action && (
+                <Box mt="xs">
+                  <Button
+                    component="a"
+                    href={action.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="white"
+                    color={config.bg}
+                    size="md"
+                    className={classes.action}
+                  >
+                    {action.label}
+                    <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
+                  </Button>
+                </Box>
+              )}
             </Stack>
           </Group>
           {onDismiss && (
@@ -241,6 +284,7 @@ export default function FormStatus(props: FormStatusProps) {
         title={props.title}
         description={props.description}
         onDismiss={props.onDismiss}
+        action={props.action}
         retainsDraft={props.retainsDraft}
       />
     );

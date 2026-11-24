@@ -184,6 +184,7 @@ As built:
 - **The page fetches through `getFile`**, and its notices, the missing repository, validation problems and blocking residual risk, are `StateMessage`s in `alert` regions, as they were alerts before.
 - **A new `SafetyFileDetailPage.test.tsx`** checks the three named tables, the blocking notice, validation problems, the missing repository and the record buttons for somebody who may edit.
 - **As run on 24 November 2026**: `./s/frontend` passed (1,462 tests, the build and the Storybook build), the Storybook check passed all 214 safety stories, `./s/lint` passed, and `./s/test` passed (611 Django tests, and the host suites).
+- **Changed in review on 28 November 2026, at Mark's request**: "Record hazard" sits on a line of its own above `HazardTable`, as "Record mitigation" does above the mitigations table. Both move into their tables' bars in Phase 19. `SafetyLayout.stories.tsx` also gained a file overview with a card for each part of the file.
 
 ## Phase 10: The hazard page
 
@@ -197,6 +198,7 @@ As built:
 - **The page fetches through `getHazard` and `hazardOptions`**; if the options cannot be loaded, each score shows as its number. "Edit hazard" is an `IconTextButton` in the `PageHeader`, and the history is an `AuditTrailTable`.
 - **`HazardDetailPage.test.tsx`'s sample hazard gained the fields the API always sends**, the hazard's `mitigations` and each mitigation's `owner` and `body`, and a new test checks the edit and record buttons and the named history table.
 - **As run on 24 November 2026**: `./s/frontend` passed (1,466 tests, the build and the Storybook build), the Storybook check passed all 214 safety stories, `./s/lint` passed, and `./s/test` passed (611 Django tests, and the host suites).
+- **Changed in review, at Mark's request**: the hazard's narrative is rendered with `MarkdownView`, not shown as source, and `SAFETY.md` has the assurance note (TH-001, TH-005). The status is a `HazardStatusBadge`. The mitigations are a table whose rows open each mitigation's page, where its evidence and narrative now are. The server names the responsible person only when an account with that address may edit the file.
 
 ## Phase 11: The hazard form
 
@@ -214,6 +216,8 @@ As built:
 - **`FormStatus` now focuses the alert itself, at once, and scrolls it clear of the ribbon.** Its role moved onto the focused element, the focus no longer waits a frame, and its scroll margin allows for the fixed ribbon, which had hidden the card's title.
 - **The tests kept their checks and changed their lookups.** `hazard-writes.test.tsx`, `SafetyPresentation.integrity.test.tsx`, `HazardForm.test.tsx` and the stories now use the page's labels and pick from the selects as comboboxes; the two longest interactions have a 20-second limit, as they ran past five seconds under the full parallel suite. `RiskLevel` is deleted.
 - **As run on 24 November 2026**: `./s/frontend` passed (1,466 tests, the build and the Storybook build), the Storybook check passed all 414 safety and form stories, `./s/lint` passed, and `./s/test` passed (611 Django tests, and the host suites). `SAFETY.md` needs no change: the levels are still the server's and none is sent (TH-008), and the narrative is still edited as source (TH-001).
+- **Changed in review, at Mark's request**: the narrative uses the rich text editor, not a plain text area. It saves Markdown, and opens as plain source anything it cannot keep exactly. `SAFETY.md` says so (TH-001). The form shows the version it opened beside the save button.
+- **The fields' order changed in Phase 13's pull request, on 29 November 2026**, because this phase's was already being reviewed: the status comes before the responsible person, as on the hazard page.
 
 ## Phase 12: Mitigation components
 
@@ -229,12 +233,26 @@ As built:
 - **`lib/safety` gained `mitigationInput.ts`**: `blankMitigation`, `mitigationInputFrom`, `mitigationProblems` and `completeMitigation`, with `isMitigationStatus` and `isControlType`, so neither narrows with `as`.
 - **The recorded-source style is shared**: `HazardDetail.module.css` became `recordedSource.module.css`, used by both detail components. `HazardDetail`'s "Linked mitigation unavailable" alert now uses `StateMessage` rather than Mantine's `Alert` with the colour name `red`, which the components rule forbids.
 - **As run on 24 November 2026**: `./s/frontend` passed (1,499 tests, the build and the Storybook build), the Storybook check passed all 240 safety story runs, `./s/lint` passed, and `./s/test` passed (611 Django tests, and the host suites).
+- **Changed in review on 29 November 2026, at Mark's request**: this phase's pull request now holds viewing a mitigation, and Phase 13's holds adding and editing one, so each can be reviewed on its own. `MitigationDetailPage` moved here from Phase 13, with the deletion of `HistoryTable`. `MitigationForm` moved to Phase 13, with `mitigationInput.ts`, `MitigationDraft` and `isControlType`. The status badge uses `isMitigationStatus`, so that stayed here.
+- **`MitigationDetail` changed in the same review**: it shows a `MitigationStatusBadge`, where only verified takes the success colour, then the responsible person, the control type and the version. Its linked hazards are a table whose rows open each hazard's page. The narrative is rendered with `MarkdownView` in a card, so `recordedSource.module.css` is deleted, and `SAFETY.md` has the assurance note (TH-001, TH-005).
+- **The server also names a mitigation's responsible person from its history.** It looks first for an account that may edit the file, as for a hazard. Otherwise `name_from_history` uses the latest name beside that address in the history the reader is also sent, so it reveals nothing about who holds an account.
 
 ## Phase 13: The mitigation pages
 
-- [ ] Move `MitigationDetailPage` onto `MitigationDetail` and `DataTable` for its history, and `MitigationFormPage` onto `MitigationForm`, writing through `addMitigation` and `updateMitigation` with `expected_head`, and keeping the draft on a 409.
-- [ ] Delete `HistoryTable`, which nothing uses after this phase.
-- [ ] Check: `./s/frontend` and `./s/lint` pass, and `./s/test` passes, with `mitigation-writes.test.tsx` rewritten where the new components need it, still testing what this check names. Put screenshots of each view this phase moves, in light and dark mode, in the pull request description under a `## Screenshots` heading, uploaded with `gh pr edit --attach`.
+- [x] Move `MitigationDetailPage` onto `MitigationDetail` and `DataTable` for its history, and `MitigationFormPage` onto `MitigationForm`, writing through `addMitigation` and `updateMitigation` with `expected_head`, and keeping the draft on a 409.
+- [x] Delete `HistoryTable`, which nothing uses after this phase.
+- [x] Check: `./s/frontend` and `./s/lint` pass, and `./s/test` passes, with `mitigation-writes.test.tsx` rewritten where the new components need it, still testing what this check names. Put screenshots of each view this phase moves, in light and dark mode, in the pull request description under a `## Screenshots` heading, uploaded with `gh pr edit --attach`.
+
+As built:
+
+- **`MitigationDetailPage` is a `PageHeader`, `MitigationDetail` and `AuditTrailTable`**, the same shape as the hazard page, with "Edit mitigation" in the header for an editor. `HistoryTable` is deleted.
+- **`MitigationFormPage` saves through `addMitigation` and `updateMitigation`** with the `head_sha` it opened, keeps the draft on a refusal with the link to the latest version in another tab, and puts the server's field messages under their fields. A new mitigation names the person recording it, and links the hazard it was opened from, as before.
+- **`MultiSelectField` draws its own pills**, so each remove button can be reached with Tab and is named for what it removes. Mantine's pill hid that button from screen readers and the keyboard; the page had worked round it by hand. The mitigation form names them "Remove HAZ-001 from linked hazards", as the page did.
+- **`mitigation-writes.test.tsx` kept its checks and changed its lookups**: selects are chosen as comboboxes, and the server's evidence message is checked as the evidence field's accessible description rather than by its `p` tag, which ties it to the field.
+- **As run on 24 November 2026**: `./s/frontend` passed (1,504 tests, the build and the Storybook build), the Storybook check passed all 440 safety and form story runs, `./s/lint` passed, and `./s/test` passed (611 Django tests, and the host suites).
+- **Changed in review on 29 November 2026, at Mark's request**: this phase's pull request holds `MitigationForm` and the pages that use it. `MitigationDetailPage` and the deletion of `HistoryTable` are in Phase 12's. The form's fields and the version it opened follow `MitigationDetail`'s order. A new mitigation has no version, so it shows the safety file's reference. "Mitigation status does not change risk" is a `GuidanceNote` just above the status. The narrative uses the rich text editor, which saves Markdown, and `SAFETY.md` says so (TH-001). A failed save shows directly below the page's title. Its `FormStatus` has a button that opens the latest version in a new tab, through a new `action` prop, so the draft is kept. The button is white, with its words in the message's colour.
+- **Also in this pull request, at Mark's request**: `HazardForm` asks for the status before the responsible person, and the Turva wordmark in the top ribbon is 40% bigger, at 1.96 times the body text, and 10px further right.
+- **The mitigations table on a safety file now works like its hazards table**, also at Mark's request on 29 November 2026. Each row opens its mitigation, so the title is no longer a link, and the status is a `MitigationStatusBadge`. The four statuses Turva knows never wrap in that badge. Phase 9 built the table, but its pull request was already being reviewed. Phase 19 adds the table's bar.
 
 ## Phase 14: The safety document page
 
@@ -254,7 +272,7 @@ As built:
 ## Decisions
 
 - **Screenshots at double resolution** - every screenshot is taken with a device scale factor of 2, so a reviewer can zoom in on a pull request's pictures and still read them.
-- **Plan edits only ever go into the top branch** - the plan file first arrived in Phase 1's commit, and every phase above changes it, so a plan edit folded into a lower branch would clash when the branches above it are rebased. So the amendments to Phases 1 to 3 run in this order. First, on the top branch, fold the uncommitted plan edits into it with `just stu`, so the working tree is clean and `git switch` can move down the stack. Then amend Phase 1's branch, then Phase 2's, each with code only, leaving the plan untouched. Last, amend Phase 3's branch, which is the top, and tick all three amendment steps there, with their as-built notes. New phases from Phase 4 on tick their own boxes as usual, since each is the top when it is built.
+- **Each plan edit goes in the pull request that makes the change it describes**, so a reviewer reads the two together. A rebase may then stop where branches above changed the same lines; keep both edits. A pull request already being reviewed is left alone, so its notes go in the first one above it that is not. That is why the review notes for Phases 9 to 12 are in Phase 13's pull request. Decided by Mark, 29 November 2026. It replaces the first rule, which put every plan edit in the top branch to avoid those rebase conflicts. Phases 1 to 3 were amended under that rule.
 - **The page keeps what it has, and its words** - where a catalogue component lacks a warning, link or piece of guidance the page shows today, the phase adds it to the component, with a story and a test. Where the wording differs, the page's wins and the component changes. Every new or changed component story gets a screenshot in the pull request. A clinician should not lose guidance because a page moved.
 - **The dev stack runs on other ports** - another project holds ports 80 and 5173 on the dev box, so each phase starts the stack with `TURVA_WEB_PORT=8010 TURVA_FRONTEND_PORT=5183 TURVA_POSTGRES_PORT=5443 TURVA_HTTP_PORT=8088 TURVA_HTTPS_PORT=8448 ./s/up -d`, as `./s/up` documents, and passes the same variables to `./s/test` and `./s/seed-demo`.
 - **No phase changes a hazard in `SAFETY.md`** - a phase may add an assurance note, as the Storybook port did for each component group, and every pull request's `## Risks` section says whether `SAFETY.md` changed and why. If a phase finds that a hazard itself needs adding or changing, it stops and says so in its pull request, because a Clinical Safety Officer decides any new or changed hazard, not the run.
