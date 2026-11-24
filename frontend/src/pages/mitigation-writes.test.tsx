@@ -1,11 +1,11 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { App } from "../App";
-import type { Hazard, Mitigation, SafetyFile, User } from "../api/types";
+import type { Commit, Hazard, Mitigation, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 
 const person: User = {
@@ -74,6 +74,13 @@ const mitigation: Mitigation = {
   body: "## Notes\n\nFictional only.\n",
 };
 const head = "a".repeat(40);
+const change: Commit = {
+  short_sha: "cccccccc",
+  subject: "Record MIT-001",
+  author_name: "Dr Anita Patel",
+  author_email: "a.patel@riverbank.example.nhs.uk",
+  committed_at: "2026-02-18T09:00:00Z",
+};
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -86,10 +93,19 @@ function start({
   editing = false,
   canEdit = true,
   write,
+  path,
+  history = [],
+  ownerName = null,
 }: {
   editing?: boolean;
   canEdit?: boolean;
   write?: (body: Record<string, unknown>) => Response;
+  /** Where to open, in place of the form */
+  path?: string;
+  /** The mitigation's changes, as the server sends them */
+  history?: Commit[];
+  /** The responsible person's name, when the server gives one */
+  ownerName?: string | null;
 } = {}) {
   let recorded = mitigation;
   const writes: Record<string, unknown>[] = [];
@@ -112,8 +128,9 @@ function start({
         safety_file: file,
         can_edit: canEdit,
         mitigation: recorded,
+        owner_name: ownerName,
         hazards: [hazard],
-        history: [],
+        history,
         problems: [],
         head_sha: head,
       });
@@ -133,9 +150,10 @@ function start({
     <MantineProvider>
       <MemoryRouter
         initialEntries={[
-          editing
-            ? "/safety-files/demo/mitigations/MIT-001/edit"
-            : "/safety-files/demo/mitigations/new?hazard=HAZ-001",
+          path ??
+            (editing
+              ? "/safety-files/demo/mitigations/MIT-001/edit"
+              : "/safety-files/demo/mitigations/new?hazard=HAZ-001"),
         ]}
       >
         <SessionProvider>
@@ -173,7 +191,10 @@ it("records a control and explicit hazard links only on a deliberate whole-form 
   for (const field of ["id", "created", "updated", "initial", "residual", "risk_level"])
     expect(writes[0]).not.toHaveProperty(field);
   expect(
-    screen.getByRole("link", { name: "HAZ-001: Fictional delayed review" }),
+    within(screen.getByRole("table", { name: "Hazards this mitigation addresses" })).getByRole(
+      "button",
+      { name: "HAZ-001" },
+    ),
   ).toBeInTheDocument();
 });
 
@@ -232,17 +253,84 @@ it("shows field validation without clearing evidence and asks for evidence on ve
 });
 
 it("shows the opening and saved versions in the body font, in full on hover", async () => {
-  const { actor } = start({ editing: true });
+  const { actor } = start({ editing: true, history: [change, change] });
   const opening = await screen.findByText("a".repeat(8));
   expect(opening.closest("code")).toBeNull();
   expect(opening).toHaveAttribute("title", `Saved version ${head}`);
 
   // Saving opens the mitigation's own page.
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
-  await screen.findByText(/Repository version/);
+  const line = (await screen.findByText("Version:")).closest(".mantine-Group-root");
+  expect(line).toHaveTextContent(/^Version:\s*2, reference a{8}$/);
+  expect(screen.queryByText(/Repository version/)).not.toBeInTheDocument();
+  expect(
+    screen.getByText("This is recorded evidence, not approval to deploy."),
+  ).toBeInTheDocument();
   const saved = screen.getByText("a".repeat(8));
   expect(saved.closest("code")).toBeNull();
   expect(saved).toHaveAttribute("title", `Saved version ${head}`);
+});
+
+it("names the mitigation's history table for a screen reader", async () => {
+  start({
+    path: "/safety-files/demo/mitigations/MIT-001",
+    history: [change],
+  });
+
+  const table = await screen.findByRole("table", { name: "Mitigation history" });
+
+  expect(table).toHaveTextContent("Record MIT-001");
+  expect(screen.queryByText(/Up to 50/)).not.toBeInTheDocument();
+});
+
+it("opens a linked hazard's own page from the mitigation's table", async () => {
+  const { actor, fetcher } = start({ path: "/safety-files/demo/mitigations/MIT-001" });
+  const table = await screen.findByRole("table", {
+    name: "Hazards this mitigation addresses",
+  });
+
+  await actor.click(within(table).getByText(hazard.title));
+
+  await waitFor(() =>
+    expect(fetcher.mock.calls.some(([url]) => url.endsWith("/hazards/HAZ-001/"))).toBe(true),
+  );
+});
+
+it("names the responsible person, and renders the narrative, on the mitigation's page", async () => {
+  start({ path: "/safety-files/demo/mitigations/MIT-001", ownerName: "Anita Patel" });
+
+  expect(await screen.findByText(`Anita Patel (${person.email})`)).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Notes" })).toBeInTheDocument();
+});
+
+it("opens the edit form from the mitigation's page", async () => {
+  const { actor } = start({ path: "/safety-files/demo/mitigations/MIT-001" });
+
+  await actor.click(await screen.findByRole("button", { name: "Edit mitigation" }));
+
+  expect(await screen.findByRole("textbox", { name: "Mitigation title" })).toHaveValue(
+    mitigation.title,
+  );
+});
+
+it("offers a reader no edit button on the mitigation's page", async () => {
+  start({ canEdit: false, path: "/safety-files/demo/mitigations/MIT-001" });
+
+  await screen.findByRole("heading", { name: `MIT-001: ${mitigation.title}` });
+
+  expect(screen.queryByRole("button", { name: "Edit mitigation" })).not.toBeInTheDocument();
+});
+
+it("names the mitigation's page in the side bar's trail, with no link back", async () => {
+  start({ path: "/safety-files/demo/mitigations/MIT-001" });
+
+  const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+  const marked = await within(navigation).findByRole("link", { name: "MIT-001" });
+
+  expect(within(navigation).getByRole("link", { name: file.name })).toBeInTheDocument();
+  expect(within(navigation).getByRole("link", { name: "Mitigations" })).toBeInTheDocument();
+  expect(marked).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("link", { name: /^Back to/ })).not.toBeInTheDocument();
 });
 
 it("does not offer mutation controls for a reader", async () => {

@@ -18,12 +18,13 @@
  * result and draws no images (see `SAFETY.md`).
  */
 
-import { Alert, Group, Stack } from "@mantine/core";
+import { Box, Group, Stack } from "@mantine/core";
 import type { ReactNode } from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import FormattedDate from "@/components/data/Date";
-import { ResultMessage } from "@/components/message-cards";
+import { IconAlertCircle } from "@/components/icons/appIcons";
+import { ResultMessage, StateMessage } from "@/components/message-cards";
 import { DataTable } from "@/components/tables";
 import type { Column } from "@/components/tables/DataTable";
 import {
@@ -216,10 +217,14 @@ export default function HazardDetail({
         <Heading>Linked mitigations</Heading>
         {mitigationAction}
         {missing.map((id) => (
-          <Alert key={id} role="alert" color="red" title="Linked mitigation unavailable">
-            {id} is recorded against this hazard, but its details were not supplied. The
-            mitigation evidence is incomplete in this view.
-          </Alert>
+          <Box key={id} role="alert">
+            <StateMessage
+              icon={<IconAlertCircle />}
+              colour="alert"
+              title="Linked mitigation unavailable"
+              description={`${id} is recorded against this hazard, but its details were not supplied. The mitigation evidence is incomplete in this view.`}
+            />
+          </Box>
         ))}
         <DataTable<Mitigation>
           data={linked}

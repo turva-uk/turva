@@ -237,6 +237,12 @@ export interface MitigationDetail {
   safety_file: SafetyFile;
   can_edit: boolean;
   mitigation: Mitigation;
+  /**
+   * The responsible person's name: the account's, as for `HazardDetail`, or
+   * else the one this mitigation's own history records with the `owner`
+   * address. Null when neither gives one.
+   */
+  owner_name?: string | null;
   hazards: Hazard[];
   history: Commit[];
   problems: string[];
