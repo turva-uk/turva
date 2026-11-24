@@ -6,7 +6,13 @@ import { useSession } from "./auth/useSession";
 import { MainLayout } from "./components/layouts";
 import { PageSpinner } from "./components/loading-spinner";
 import { LoginPage } from "./pages/LoginPage";
-import { SafetyFileDetailPage } from "./pages/SafetyFileDetailPage";
+import {
+  SafetyFileAuditTrailPage,
+  SafetyFileDetailPage,
+  SafetyFileDocumentsPage,
+  SafetyFileHazardsPage,
+  SafetyFileMitigationsPage,
+} from "./pages/SafetyFileDetailPage";
 import { SafetyDocumentPage } from "./pages/SafetyDocumentPage";
 import { SafetyFilesPage } from "./pages/SafetyFilesPage";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -242,6 +248,38 @@ export function App() {
             element={
               <RequireSession verified>
                 <SafetyDocumentPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/documents"
+            element={
+              <RequireSession verified>
+                <SafetyFileDocumentsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/hazards"
+            element={
+              <RequireSession verified>
+                <SafetyFileHazardsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/mitigations"
+            element={
+              <RequireSession verified>
+                <SafetyFileMitigationsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/audit-trail"
+            element={
+              <RequireSession verified>
+                <SafetyFileAuditTrailPage />
               </RequireSession>
             }
           />
