@@ -65,6 +65,29 @@ describe("HazardForm", () => {
     expect(heading.closest("legend")?.parentElement).toBe(group);
   });
 
+  it("puts its fields in HazardDetail's order", async () => {
+    renderForm();
+    await screen.findByRole("textbox", { name: "Additional narrative" });
+
+    const fields = [
+      screen.getByRole("textbox", { name: "Hazard title" }),
+      screen.getByRole("combobox", { name: "Hazard status" }),
+      screen.getByRole("textbox", { name: "Responsible email address" }),
+      screen.getByRole("textbox", { name: "Cause" }),
+      screen.getByRole("textbox", { name: "Effect on the care pathway" }),
+      screen.getByRole("textbox", { name: "Potential harm" }),
+      // The initial assessment's severity, then the residual one's.
+      ...screen.getAllByRole("combobox", { name: /^Severity/ }),
+      screen.getByRole("textbox", { name: "Risk justification or closure reason" }),
+      screen.getByRole("textbox", { name: "Additional narrative" }),
+    ];
+    const onScreen = [...fields].sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    );
+
+    expect(onScreen).toEqual(fields);
+  });
+
   it.each([
     [["MIT-001", "MIT-002"], /^Linked mitigations \(MIT-001, MIT-002\) do not change here/],
     [[], /^No mitigations are linked to this hazard/],

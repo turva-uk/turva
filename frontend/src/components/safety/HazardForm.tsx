@@ -1,11 +1,12 @@
 /**
  * HazardForm Component
  *
- * Add or change one hazard: its title, owner and status; its cause,
+ * Add or change one hazard: its title, status and owner; its cause,
  * effect and harm; a severity and likelihood before and after
  * mitigation; the justification for its residual risk; and its narrative,
  * in the rich text editor, which saves Markdown. A narrative the editor
  * cannot keep exactly opens as its Markdown source instead (TH-001).
+ * The fields keep `HazardDetail`'s order.
  *
  * Each reminder sits where it is needed: what not to enter at the top, and
  * what saving does, with the opened version, beside the save button.
@@ -366,16 +367,6 @@ function EditableHazardForm({
               onChange={(event) => set("title", event.currentTarget.value)}
               error={fieldErrors["title"]}
             />
-            <TextField
-              label="Responsible email address"
-              type="email"
-              required
-              readOnly={readOnly}
-              description="This records responsibility. It does not invite anyone or grant access."
-              value={value.owner}
-              onChange={(event) => set("owner", event.currentTarget.value)}
-              error={fieldErrors["owner"]}
-            />
             <SelectField
               label="Hazard status"
               readOnly={readOnly}
@@ -396,6 +387,16 @@ function EditableHazardForm({
                 description="The assessment and history remain. Closing needs a reason; transferring does not record acceptance by another organisation."
               />
             )}
+            <TextField
+              label="Responsible email address"
+              type="email"
+              required
+              readOnly={readOnly}
+              description="This records responsibility. It does not invite anyone or grant access."
+              value={value.owner}
+              onChange={(event) => set("owner", event.currentTarget.value)}
+              error={fieldErrors["owner"]}
+            />
             <TextAreaField
               label="Cause"
               required

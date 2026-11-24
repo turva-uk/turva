@@ -26,9 +26,16 @@ export {
 } from "./api";
 export { blankHazard, hazardInputFrom, hazardProblems } from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
+export {
+  blankMitigation,
+  completeMitigation,
+  mitigationInputFrom,
+  mitigationProblems,
+} from "./mitigationInput";
 export { isRiskScore, RISK_SCORES } from "./risk";
 export {
   EXTRACTION_FIELDS,
+  isControlType,
   isHazardStatus,
   isMitigationStatus,
   isSafetyFileStatus,
@@ -58,6 +65,7 @@ export type {
   Member,
   Mitigation,
   MitigationDetail,
+  MitigationDraft,
   MitigationInput,
   MitigationOptions,
   MitigationStatus,
