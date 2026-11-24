@@ -1,10 +1,59 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
 import { HazardDetailPage } from "./HazardDetailPage";
+
+/** A hazard as the API sends it, with `overrides` on top. */
+function detail(overrides: Record<string, unknown> = {}) {
+  return {
+    ...{
+      safety_file: { name: "Demo" },
+      hazard: {
+        id: "HAZ-001",
+        title: "Delayed escalation",
+        status: "open",
+        owner: "cso@example.org",
+        initial: {
+          severity: 4,
+          likelihood: 3,
+          risk_level: 4,
+          risk_label: "Mandatory elimination",
+        },
+        residual: {
+          severity: 4,
+          likelihood: 1,
+          risk_level: 2,
+          risk_label: "Acceptable if cost of reduction exceeds benefit",
+        },
+        cause: "Batch review",
+        effect: "Delayed treatment",
+        harm: "Avoidable stroke",
+        justification: "Daily review",
+        body: '<script>alert("untrusted evidence")</script>',
+        // The hazard names the mitigations it relies on, as the API sends.
+        mitigations: ["MIT-001"],
+      },
+      mitigations: [
+        {
+          id: "MIT-001",
+          title: "Daily review",
+          evidence: "Pilot evidence",
+          status: "implemented",
+          control_type: "procedural",
+          owner: "cso@example.org",
+          body: "",
+        },
+      ],
+      problems: [],
+      history: [],
+      head_sha: "abc123",
+    },
+    ...overrides,
+  };
+}
 
 function show() {
   render(
@@ -19,50 +68,17 @@ function show() {
 }
 
 it("shows cause, harm and linked evidence as text, never executable HTML", async () => {
-  const spy = vi.spyOn(api, "get").mockResolvedValue({
-    safety_file: { name: "Demo" },
-    hazard: {
-      id: "HAZ-001",
-      title: "Delayed escalation",
-      status: "open",
-      owner: "cso@example.org",
-      initial: {
-        severity: 4,
-        likelihood: 3,
-        risk_level: 4,
-        risk_label: "Mandatory elimination",
-      },
-      residual: {
-        severity: 4,
-        likelihood: 1,
-        risk_level: 2,
-        risk_label: "Acceptable if cost of reduction exceeds benefit",
-      },
-      cause: "Batch review",
-      effect: "Delayed treatment",
-      harm: "Avoidable stroke",
-      justification: "Daily review",
-      body: '<script>alert("untrusted evidence")</script>',
-    },
-    mitigations: [
-      {
-        id: "MIT-001",
-        title: "Daily review",
-        evidence: "Pilot evidence",
-        status: "implemented",
-        control_type: "procedural",
-      },
-    ],
-    problems: [],
-    history: [],
-    head_sha: "abc123",
-  });
+  const spy = vi.spyOn(api, "get").mockResolvedValue(detail());
   try {
     show();
     await screen.findByRole("heading", { name: "HAZ-001: Delayed escalation" });
     expect(screen.getByText("Avoidable stroke")).toBeInTheDocument();
-    expect(screen.getByText("Pilot evidence")).toBeInTheDocument();
-    expect(screen.getByText(/<script>alert/)).toBeInTheDocument();
+    // The mitigation's evidence is on its own page; here it is a row.
+    expect(
+      screen.getByRole("table", { name: "Mitigations this hazard relies on" }),
+    ).toBeVisible();
+    // The narrative is rendered, but raw HTML in it stays text and never runs.
+    expect(await screen.findByText(/<script>alert/)).toBeInTheDocument();
     expect(document.querySelector("main script, pre script")).toBeNull();
   } finally {
     spy.mockRestore();
@@ -79,6 +95,71 @@ it("reports unavailable evidence rather than an empty hazard", async () => {
       "The repository cannot be read.",
     );
     expect(screen.queryByText("No linked mitigations recorded.")).not.toBeInTheDocument();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("offers to edit the hazard and record a mitigation only to somebody who may edit", async () => {
+  const spy = vi.spyOn(api, "get").mockResolvedValue(
+    detail({
+      can_edit: true,
+      history: [
+        {
+          short_sha: "abc1234",
+          subject: "feat(HAZ-001): identify hazard",
+          author_name: "Dr Anita Patel",
+          author_email: "a.patel@example.org",
+          committed_at: "2026-11-20T10:00:00Z",
+        },
+      ],
+    }),
+  );
+  try {
+    show();
+    await screen.findByRole("heading", { name: "HAZ-001: Delayed escalation" });
+
+    expect(screen.getByRole("button", { name: "Edit hazard" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Record a mitigation for this hazard" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("table", {
+        name: "Hazard history",
+      }),
+    ).toBeInTheDocument();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("shows the hazard's version and short reference under the responsible person", async () => {
+  const commit = {
+    short_sha: "aaaaaaaa",
+    subject: "feat(HAZ-001): identify hazard",
+    author_name: "Anita Patel",
+    author_email: "cso@example.org",
+    committed_at: "2026-03-02T10:00:00Z",
+  };
+  const base = detail();
+  const sample = detail({
+    head_sha: "a".repeat(40),
+    history: [commit, { ...commit, short_sha: "bbbbbbbb" }],
+    hazard: { ...base.hazard, updated: "2026-03-02" },
+  });
+  const spy = vi.spyOn(api, "get").mockResolvedValue(sample);
+  try {
+    show();
+    const label = await screen.findByText("Version:");
+    const line = label.closest<HTMLElement>(".mantine-Group-root");
+    expect(line).toHaveTextContent(/^Version:\s*2, reference a{8}$/);
+    expect(screen.queryByText(/Repository version|last changed/)).not.toBeInTheDocument();
+    // The reference is in the body font, not a code font, with the full form on hover.
+    expect(line?.querySelector("code")).toBeNull();
+    expect(within(line as HTMLElement).getByText("aaaaaaaa")).toHaveAttribute(
+      "title",
+      `Saved version ${"a".repeat(40)}`,
+    );
   } finally {
     spy.mockRestore();
   }

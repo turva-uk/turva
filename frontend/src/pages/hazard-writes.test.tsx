@@ -281,3 +281,23 @@ it("names the open safety file beneath Safety files in the side bar, with no lin
   );
   expect(screen.queryByRole("link", { name: "All safety files" })).not.toBeInTheDocument();
 });
+
+it("names the hazard three deep in the side bar: its file, Hazards, then the hazard", async () => {
+  start({ route: "/safety-files/demo/hazards/HAZ-001" });
+
+  const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+  const hazardLink = await within(navigation).findByRole("link", { name: "HAZ-001" });
+
+  expect(
+    within(navigation)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Safety files", file.name, "Hazards", "HAZ-001", "Settings", "Organisations"]);
+  expect(hazardLink).toHaveAttribute("href", "/safety-files/demo/hazards/HAZ-001");
+  expect(hazardLink).toHaveAttribute("aria-current", "page");
+  expect(within(navigation).getByRole("link", { name: "Hazards" })).not.toHaveAttribute(
+    "aria-current",
+  );
+  // The trail is the way back, so the page has no link of its own.
+  expect(screen.queryByRole("link", { name: /^Back to/ })).not.toBeInTheDocument();
+});
