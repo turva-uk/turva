@@ -57,13 +57,40 @@ function initialLikelihood(): HTMLElement {
 }
 
 describe("HazardForm", () => {
+  it("heads its fields with an h2 that also names the group", () => {
+    renderForm();
+
+    const group = screen.getByRole("group", { name: "Hazard details" });
+    const heading = screen.getByRole("heading", { name: "Hazard details", level: 2 });
+    expect(heading.closest("legend")?.parentElement).toBe(group);
+  });
+
+  it.each([
+    [["MIT-001", "MIT-002"], /^Linked mitigations \(MIT-001, MIT-002\) do not change here/],
+    [[], /^No mitigations are linked to this hazard/],
+  ])("says what it does not change, given mitigations %j", (linkedMitigations, words) => {
+    renderWithMantine(
+      <HazardForm
+        initial={hazardInputFrom(MITIGATED_HAZARD)}
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={samplePreview}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        linkedMitigations={linkedMitigations}
+      />,
+    );
+
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByText(/^Version|reference/i)).not.toBeInTheDocument();
+  });
+
   describe("the level shown", () => {
     it("is the one the server gives each assessment", async () => {
       const { preview } = renderForm();
 
       expect(
         await screen.findByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-      ).toHaveTextContent(/^4\s*Mandatory elimination$/);
+      ).toHaveTextContent(/^S4 L3\s*4\s*Mandatory elimination$/);
       expect(
         await screen.findByRole("img", {
           name: /^Risk level 2, Acceptable if cost of reduction exceeds benefit/,

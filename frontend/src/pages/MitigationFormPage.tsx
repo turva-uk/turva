@@ -29,6 +29,7 @@ import { useApiResource } from "../api/useApiResource";
 import { useSubmission } from "../api/useSubmission";
 import { useSession } from "../auth/useSession";
 import { SaveFailure } from "../components/SaveFailure";
+import { BodyTextInline } from "../components/typography";
 
 export function MitigationFormPage({ editing = false }: { editing?: boolean }) {
   const { slug, mitigationId } = useParams();
@@ -238,8 +239,10 @@ function MitigationForm({
             recorded verification is the author's judgement, not certification by Turva.
           </Alert>
           <Text size="sm">
-            Opening version <code>{head.slice(0, 8)}</code>. A save elsewhere in this safety
-            file makes this form stale. Nothing saves until you choose Save mitigation.
+            Opening version{" "}
+            <BodyTextInline title={`Saved version ${head}`}>{head.slice(0, 8)}</BodyTextInline>.
+            A save elsewhere in this safety file makes this form stale. Nothing saves until you
+            choose Save mitigation.
           </Text>
           <Button type="submit" loading={submitting} style={{ alignSelf: "flex-start" }}>
             Save mitigation

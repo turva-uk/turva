@@ -231,6 +231,20 @@ it("shows field validation without clearing evidence and asks for evidence on ve
   expect(evidence).toHaveAttribute("aria-invalid", "true");
 });
 
+it("shows the opening and saved versions in the body font, in full on hover", async () => {
+  const { actor } = start({ editing: true });
+  const opening = await screen.findByText("a".repeat(8));
+  expect(opening.closest("code")).toBeNull();
+  expect(opening).toHaveAttribute("title", `Saved version ${head}`);
+
+  // Saving opens the mitigation's own page.
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  await screen.findByText(/Repository version/);
+  const saved = screen.getByText("a".repeat(8));
+  expect(saved.closest("code")).toBeNull();
+  expect(saved).toHaveAttribute("title", `Saved version ${head}`);
+});
+
 it("does not offer mutation controls for a reader", async () => {
   const { writes } = start({ canEdit: false });
   await screen.findByText("Read-only safety file");

@@ -569,6 +569,13 @@ it("gives the team-change warning as guidance beside the form, not as a page sta
   expect(note).toHaveTextContent("It does not change risk scores");
 });
 
+it("shows the opening version in the body font, in full on hover", async () => {
+  start("/safety-files/demo/team", { teamDetail: { team: null } });
+  const reference = await screen.findByText(head.slice(0, 8));
+  expect(reference.closest("code")).toBeNull();
+  expect(reference).toHaveAttribute("title", `Saved version ${head}`);
+});
+
 it("retains a rejected team draft and never refreshes its opened version or appointments", async () => {
   const { actor, writes, fetcher } = start("/safety-files/demo/team", {
     write: () =>

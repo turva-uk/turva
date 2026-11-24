@@ -15,7 +15,12 @@ import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote, StateMessage } from "../components/message-cards";
-import { BodyText, ExternalTextLink, PageHeader } from "../components/typography";
+import {
+  BodyText,
+  BodyTextInline,
+  ExternalTextLink,
+  PageHeader,
+} from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import { apiFailure } from "../lib/forms";
 
@@ -194,8 +199,11 @@ function TeamFields({
         description="Saving names one accountable CSO and the selected collaborators. It does not change risk scores or verify anyone's registration. Replacing or removing a named CSO removes their private access; organisation administrators still cannot edit evidence unless explicitly named as appointed CSOs."
       />
       <BodyText>
-        Opening version <code>{detail.head_sha.slice(0, 8)}</code>. Any other file save makes
-        this draft stale. Nothing changes until you save.
+        Opening version{" "}
+        <BodyTextInline title={`Saved version ${detail.head_sha}`}>
+          {detail.head_sha.slice(0, 8)}
+        </BodyTextInline>
+        . Any other file save makes this draft stale. Nothing changes until you save.
       </BodyText>
       {/* Cancel goes back to the file this team belongs to; the form asks
           first if there are unsaved changes. */}
