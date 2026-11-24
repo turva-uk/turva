@@ -54,7 +54,7 @@ from app.api.serializers import (
     UserSerializer,
     VerificationSerializer,
 )
-from app.safetyfiles.access import can_edit, can_manage_team, read_evidence
+from app.safetyfiles.access import can_edit, can_manage_team, read_evidence, responsible_name
 from app.safetyfiles.documents import BY_KEY, DOCUMENTS, read_document
 from app.safetyfiles.pdf_contract import PDFExportError
 from app.safetyfiles.pdf_export import safety_file_pdf
@@ -636,6 +636,7 @@ class HazardDetailView(RepositoryView):
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": can_edit(safety_file, request.user, repository),
                     "hazard": HazardSerializer(hazard).data,
+                    "owner_name": responsible_name(safety_file, hazard.owner, repository),
                     "mitigations": MitigationSerializer(linked, many=True).data,
                     "history": CommitSerializer(
                         repository.hazard_history(hazard_id), many=True

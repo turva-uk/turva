@@ -215,6 +215,12 @@ export interface HazardDetail {
   safety_file: SafetyFile;
   can_edit: boolean;
   hazard: Hazard;
+  /**
+   * The responsible person's name, when an account with the hazard's
+   * `owner` address may edit this file; otherwise null, and the address
+   * stands alone.
+   */
+  owner_name?: string | null;
   mitigations: Mitigation[];
   history: Commit[];
   problems: string[];

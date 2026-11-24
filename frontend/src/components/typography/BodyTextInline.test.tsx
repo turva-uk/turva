@@ -41,4 +41,9 @@ describe("BodyTextInline", () => {
     expect(element).toHaveStyle({ fontWeight: "700" });
     expect(element.tagName).toBe("SPAN");
   });
+  it("shows a hint on hover when given a title", () => {
+    renderWithMantine(<BodyTextInline title="Saved version abcdef">abc</BodyTextInline>);
+
+    expect(screen.getByText("abc")).toHaveAttribute("title", "Saved version abcdef");
+  });
 });

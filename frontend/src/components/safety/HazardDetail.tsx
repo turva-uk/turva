@@ -10,18 +10,32 @@
  * The score's words, such as "4 - Major", come from `hazard-options/`
  * when `options` is given; without it, the score is shown as its number.
  *
- * The notes are the officer's Markdown, shown through `MarkdownView`,
- * which sanitises what it renders: a safety file's text is untrusted.
+ * Status and the responsible person come first, then the cause, effect and
+ * harm, the two assessments one above the other, and the justification for
+ * the residual risk. The mitigations it relies on are a table, each row
+ * opening that mitigation's own page, where its evidence is. Last is the
+ * hazard's own narrative, rendered by `MarkdownView`, which sanitises the
+ * result and draws no images (see `SAFETY.md`).
  */
 
-import { Alert, SimpleGrid, Stack } from "@mantine/core";
+import { Alert, Group, Stack } from "@mantine/core";
+import type { ReactNode } from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import FormattedDate from "@/components/data/Date";
 import { ResultMessage } from "@/components/message-cards";
-import { BodyText, BodyTextBold, Heading, MarkdownView } from "@/components/typography";
+import { DataTable } from "@/components/tables";
+import type { Column } from "@/components/tables/DataTable";
+import {
+  BodyText,
+  BodyTextBold,
+  BodyTextInline,
+  Heading,
+  MarkdownView,
+} from "@/components/typography";
 import type { Assessment, Hazard, HazardOptions, Mitigation } from "@/lib/safety";
 
+import HazardStatusBadge from "./HazardStatusBadge";
 import RiskScoreBadge from "./RiskScoreBadge";
 
 /** "Severity: 4 - Major", or "Severity: 4" with no options to name it. */
@@ -58,10 +72,11 @@ function AssessmentCard({
   );
 }
 
+/** One of the hazard's own descriptions, as a section with its own heading. */
 function Field({ label, text }: { label: string; text: string }) {
   return (
-    <Stack gap={4}>
-      <BodyTextBold>{label}</BodyTextBold>
+    <Stack component="section" aria-label={label} gap="xs">
+      <Heading>{label}</Heading>
       <BodyText preserveLines>{text.trim() ? text : "Not recorded."}</BodyText>
     </Stack>
   );
@@ -73,79 +88,159 @@ export interface HazardDetailProps {
   mitigations: Mitigation[];
   /** What `hazard-options/` serves, to put words to each score */
   options?: HazardOptions;
+  /**
+   * The responsible person's name, when the server could match it to an
+   * account. Shown as "Name (address)"; without it, the address alone.
+   */
+  ownerName?: string | null;
+  /**
+   * Which version of the hazard this is, such as "1", counted from its
+   * history by the page. Shown with `reference` under the responsible
+   * person; left out when not given.
+   */
+  version?: string;
+  /** The full saved version of the file, shown short with the full form on hover */
+  reference?: string;
+  /** Show the hazard's reference and title as a heading. Off where the page header shows them. */
+  showTitle?: boolean;
+  /** Called when a linked mitigation's row is chosen, such as to open its page */
+  onSelectMitigation?: (mitigation: Mitigation) => void;
+  /** Shown under the "Linked mitigations" heading, such as a button to record one */
+  mitigationAction?: ReactNode;
 }
 
-export default function HazardDetail({ hazard, mitigations, options }: HazardDetailProps) {
-  const named = hazard.mitigations.map((id) => ({
-    id,
-    mitigation: mitigations.find((m) => m.id === id),
-  }));
+const mitigationColumns: Column<Mitigation>[] = [
+  { header: "ID", render: (m) => m.id, accessor: (m) => m.id, width: "7.5rem" },
+  { header: "Mitigation", render: (m) => m.title, accessor: (m) => m.title },
+  { header: "Control type", render: (m) => m.control_type, accessor: (m) => m.control_type },
+  { header: "Status", render: (m) => m.status, accessor: (m) => m.status, width: "10rem" },
+  { header: "Responsible person", render: (m) => m.owner || "Not recorded" },
+];
+
+export default function HazardDetail({
+  hazard,
+  mitigations,
+  options,
+  showTitle = true,
+  ownerName,
+  version,
+  reference,
+  onSelectMitigation,
+  mitigationAction,
+}: HazardDetailProps) {
+  const linked = hazard.mitigations.flatMap((id) => {
+    const mitigation = mitigations.find((m) => m.id === id);
+    return mitigation ? [mitigation] : [];
+  });
+  const missing = hazard.mitigations.filter((id) => !mitigations.some((m) => m.id === id));
 
   return (
     <Stack gap="lg">
-      <Heading>
-        {hazard.id}: {hazard.title}
-      </Heading>
-      <BodyText>
-        Status: {hazard.status || "Not recorded"}. Responsible person:{" "}
-        {hazard.owner || "Not recorded"}.
-      </BodyText>
-      <BodyText>
-        Created <FormattedDate date={hazard.created} format="medium" />; updated{" "}
-        <FormattedDate date={hazard.updated} format="medium" />.
-      </BodyText>
+      {showTitle && (
+        <Heading>
+          {hazard.id}: {hazard.title}
+        </Heading>
+      )}
+      <Stack gap="xs">
+        <Group gap="sm">
+          <BodyTextBold>Status:</BodyTextBold>
+          {hazard.status ? (
+            <HazardStatusBadge status={hazard.status} />
+          ) : (
+            <BodyText>Not recorded</BodyText>
+          )}
+        </Group>
+        <Group gap="sm">
+          <BodyTextBold>Responsible person:</BodyTextBold>
+          <BodyText>
+            {!hazard.owner
+              ? "Not recorded"
+              : ownerName
+                ? `${ownerName} (${hazard.owner})`
+                : hazard.owner}
+          </BodyText>
+        </Group>
+        {version && (
+          <Group gap="sm">
+            <BodyTextBold>Version:</BodyTextBold>
+            <BodyText>
+              {version}
+              {reference && (
+                <>
+                  , reference{" "}
+                  <BodyTextInline title={`Saved version ${reference}`}>
+                    {reference.slice(0, 8)}
+                  </BodyTextInline>
+                </>
+              )}
+            </BodyText>
+          </Group>
+        )}
+        <Group gap="sm">
+          <BodyTextBold>Created:</BodyTextBold>
+          <BodyText>
+            <FormattedDate date={hazard.created} format="medium" />
+          </BodyText>
+        </Group>
+        <Group gap="sm">
+          <BodyTextBold>Updated:</BodyTextBold>
+          <BodyText>
+            <FormattedDate date={hazard.updated} format="medium" />
+          </BodyText>
+        </Group>
+      </Stack>
       {hazard.requires_elimination && (
         <ResultMessage
           variant="warning"
-          title="This hazard blocks go-live"
-          subtitle="Residual risk requires elimination. A closed or transferred status does not by itself reduce the recorded assessment."
+          title="Residual risk requires elimination"
+          subtitle={`The derived residual risk level is ${hazard.residual.risk_level}. A closed or transferred status does not by itself reduce that assessment.`}
         />
       )}
       <Field label="Cause" text={hazard.cause} />
-      <Field label="Effect" text={hazard.effect} />
+      <Field label="Effect on the care pathway" text={hazard.effect} />
       <Field label="Potential harm" text={hazard.harm} />
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      {/* Extra room below the cards, so the next heading starts a new part. */}
+      <Stack gap="lg" mb="sm">
         <AssessmentCard title="Initial risk" assessment={hazard.initial} options={options} />
         <AssessmentCard title="Residual risk" assessment={hazard.residual} options={options} />
-      </SimpleGrid>
-      <Stack gap="xs">
-        <Heading>Mitigations</Heading>
-        {named.length === 0 ? (
-          <BodyText c="dimmed">No mitigation is recorded against it.</BodyText>
-        ) : (
-          named.map(({ id, mitigation }) =>
-            mitigation ? (
-              <Stack
-                component="section"
-                role="region"
-                aria-label={`${id}: ${mitigation.title}`}
-                key={id}
-                gap={4}
-              >
-                <BodyTextBold>
-                  {id}: {mitigation.title}
-                </BodyTextBold>
-                <BodyText>
-                  {mitigation.control_type} control, {mitigation.status}
-                </BodyText>
-                <BodyText>Responsible person: {mitigation.owner || "Not recorded"}</BodyText>
-                <BodyTextBold>Recorded implementation evidence</BodyTextBold>
-                <BodyText preserveLines>
-                  {mitigation.evidence || "Implementation evidence not recorded."}
-                </BodyText>
-                {mitigation.body.trim() && <MarkdownView source={mitigation.body} />}
-              </Stack>
-            ) : (
-              <Alert key={id} role="alert" color="red" title="Linked mitigation unavailable">
-                {id} is recorded against this hazard, but its details were not supplied. The
-                mitigation evidence is incomplete in this view.
-              </Alert>
-            ),
-          )
-        )}
       </Stack>
-      <Field label="Justification of residual risk" text={hazard.justification} />
-      {hazard.body.trim() && <MarkdownView source={hazard.body} />}
+
+      <Stack component="section" aria-label="Risk justification" gap="xs">
+        <Heading>Risk justification</Heading>
+        <BodyText preserveLines>
+          {hazard.justification.trim() ? hazard.justification : "Not recorded."}
+        </BodyText>
+      </Stack>
+
+      <Stack component="section" aria-label="Linked mitigations" gap="xs">
+        <Heading>Linked mitigations</Heading>
+        {mitigationAction}
+        {missing.map((id) => (
+          <Alert key={id} role="alert" color="red" title="Linked mitigation unavailable">
+            {id} is recorded against this hazard, but its details were not supplied. The
+            mitigation evidence is incomplete in this view.
+          </Alert>
+        ))}
+        <DataTable<Mitigation>
+          data={linked}
+          columns={mitigationColumns}
+          getRowKey={(mitigation) => mitigation.id}
+          onRowClick={onSelectMitigation}
+          label="Mitigations this hazard relies on"
+          emptyMessage="No linked mitigations recorded."
+        />
+      </Stack>
+
+      {hazard.body.trim() && (
+        <Stack component="section" aria-label="Recorded narrative" gap="xs">
+          <Heading>Recorded narrative</Heading>
+          {/* The narrative in a card, so it reads as one contained document,
+              apart from the page's own headings. */}
+          <BaseCard>
+            <MarkdownView source={hazard.body} />
+          </BaseCard>
+        </Stack>
+      )}
     </Stack>
   );
 }
