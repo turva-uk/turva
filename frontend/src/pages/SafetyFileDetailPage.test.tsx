@@ -1,9 +1,10 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { api, ApiError } from "../api/client";
 import type { SafetyFileDetail } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
@@ -96,6 +97,7 @@ function show(detail: SafetyFileDetail, path = `/safety-files/${slug}`) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -152,6 +154,60 @@ describe("the safety file overview", () => {
       "HAZ-002 has a derived residual risk level of 4 or 5 and is still open.",
     );
     expect(within(alert as HTMLElement).getByTestId("guidance-note")).toBeInTheDocument();
+  });
+
+  it("shows a failed PDF download directly below the title, and clears it on another try", async () => {
+    vi.spyOn(api, "download")
+      .mockRejectedValueOnce(new ApiError(409, "This safety file changed. Reload it first."))
+      .mockReturnValueOnce(new Promise(() => undefined));
+    // With a warning on the page too, which the failure must come before.
+    const { actor } = show(SAMPLE_FILE_DETAIL);
+    const download = await screen.findByRole("button", {
+      name: "Download draft safety file (PDF)",
+    });
+
+    await actor.click(download);
+
+    const failure = await screen.findByTestId("form-status");
+    expect(failure).toHaveRole("alert");
+    expect(failure).toHaveTextContent("Could not prepare the PDF");
+    expect(failure).toHaveTextContent("This safety file changed. Reload it first.");
+    expect(failure).toHaveFocus();
+    expect(failure.previousElementSibling).toContainElement(
+      screen.getByRole("heading", { level: 1, name }),
+    );
+    // Repeated under the download card, outside the alert.
+    const reasons = screen.getAllByText("This safety file changed. Reload it first.");
+    expect(reasons).toHaveLength(2);
+    expect(reasons.filter((reason) => !failure.contains(reason))).toHaveLength(1);
+
+    await actor.click(download);
+
+    expect(screen.queryByTestId("form-status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/This safety file changed/)).not.toBeInTheDocument();
+  });
+
+  it("does not show one file's failed PDF download on another", async () => {
+    vi.spyOn(api, "download").mockRejectedValue(new ApiError(409, "This file changed."));
+    const { actor, router } = show(SAMPLE_FILE_DETAIL);
+    await actor.click(
+      await screen.findByRole("button", { name: "Download draft safety file (PDF)" }),
+    );
+    await screen.findByTestId("form-status");
+
+    const other: SafetyFileDetail = {
+      ...SAMPLE_FILE_DETAIL,
+      safety_file: { ...SAMPLE_FILE_DETAIL.safety_file, slug: "other", name: "Another file" },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(other), { status: 200 })),
+    );
+    await act(() => router.navigate("/safety-files/other"));
+
+    await screen.findByRole("heading", { level: 1, name: "Another file" });
+    expect(screen.queryByTestId("form-status")).not.toBeInTheDocument();
+    expect(screen.queryByText("This file changed.")).not.toBeInTheDocument();
   });
 
   it("lists a file's validation problems", async () => {
