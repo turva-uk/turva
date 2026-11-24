@@ -24,7 +24,7 @@ import type { Commit } from "@/lib/safety";
 const columns: Column<Commit>[] = [
   {
     header: "Commit",
-    render: (commit) => <code>{commit.short_sha}</code>,
+    render: (commit) => commit.short_sha,
     width: "8rem",
   },
   {

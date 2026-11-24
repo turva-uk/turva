@@ -108,8 +108,12 @@ it("renders the committed document with its source commit and table structure", 
     await screen.findByRole("heading", { name: "Overview", level: 1 }),
   ).toBeInTheDocument();
   expect(spy).toHaveBeenCalledWith("/safety-files/demo/documents/overview/", expect.anything());
-  expect(screen.getByText("0123456789abcdef0123456789abcdef01234567")).toBeInTheDocument();
-  expect(screen.getByText(/Last changed in/)).toHaveTextContent("Fictional CSO");
+  // The full source commit is cited (TH-004), in the body font.
+  const source = screen.getByText("0123456789abcdef0123456789abcdef01234567");
+  expect(source.closest("code")).toBeNull();
+  const lastChanged = screen.getByText(/Last changed in/);
+  expect(lastChanged).toHaveTextContent("Last changed in 01234567 by Fictional CSO");
+  expect(lastChanged.querySelector("code")).toBeNull();
   expect(document.getElementById("doc-overview")).toHaveTextContent("Fictional");
   // One h1 per page: the document's own outline sits beneath the page title.
   expect(document.getElementById("doc-overview")?.tagName).toBe("H2");

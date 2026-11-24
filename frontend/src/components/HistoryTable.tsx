@@ -18,9 +18,7 @@ export function HistoryTable({ history, caption }: { history: Commit[]; caption:
       <Table.Tbody>
         {history.map((commit) => (
           <Table.Tr key={commit.short_sha}>
-            <Table.Td data-label="Commit">
-              <code>{commit.short_sha}</code>
-            </Table.Td>
+            <Table.Td data-label="Commit">{commit.short_sha}</Table.Td>
             <Table.Td data-label="Change">{commit.subject}</Table.Td>
             <Table.Td data-label="By">
               <Box>

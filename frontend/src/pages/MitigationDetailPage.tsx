@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import type { MitigationDetail } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { HistoryTable } from "../components/HistoryTable";
+import { BodyTextInline } from "../components/typography";
 
 export function MitigationDetailPage() {
   const { slug, mitigationId } = useParams();
@@ -106,8 +107,11 @@ export function MitigationDetailPage() {
           />
         </Box>
         <Text size="xs" c="dimmed">
-          Repository version: <code>{data.head_sha}</code>. This is recorded evidence, not
-          approval to deploy.
+          Repository version:{" "}
+          <BodyTextInline title={`Saved version ${data.head_sha}`}>
+            {data.head_sha.slice(0, 8)}
+          </BodyTextInline>
+          . This is recorded evidence, not approval to deploy.
         </Text>
       </Stack>
     </Box>

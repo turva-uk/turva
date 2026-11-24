@@ -21,6 +21,7 @@ describe("AuditTrailTable", () => {
     if (!row) throw new Error("The table has no rows");
 
     expect(within(row).getByText(commit.short_sha)).toBeInTheDocument();
+    expect(row.querySelector("code")).toBeNull();
     expect(row).toHaveTextContent(commit.subject);
     expect(row).toHaveTextContent(commit.author_name);
     expect(row).toHaveTextContent(commit.author_email);
