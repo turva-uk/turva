@@ -469,27 +469,61 @@ def render_document(source: str, source_path: str) -> dict:
     return {"blocks": converter.children(soup, -1), "unsupported": converter.unsupported}
 
 
+def summarise_document(repository: SafetyFileRepository, document: SafetyDocument) -> dict:
+    """A document's place in the file's list. Call under `repository.snapshot()`.
+
+    `version` and `last_changed` follow `read_document`'s rules, so the list
+    and the document's own page agree: the version counts saved changes, is
+    not an approval, and is None when the source cannot be read.
+    """
+    path = f"docs/{document.path}"
+    history = repository.history(path, limit=None)
+    version: int | None = len(history) or None
+    try:
+        repository.committed_text(repository.head_sha, path, max_bytes=MAX_SOURCE_BYTES)
+    except UnreadableSourceError:
+        version = None
+
+    return {
+        "key": document.key,
+        "title": document.title,
+        "version": version,
+        "last_changed": history[0] if history else None,
+    }
+
+
 def read_document(repository: SafetyFileRepository, document: SafetyDocument) -> dict:
     """Read one controlled document at HEAD. Call under `repository.snapshot()`.
 
     Returns `available: False` with an honest reason rather than raising for a
     document that is absent or cannot be shown; unexpected storage failures
     still raise to the caller's error boundary.
+
+    `version` counts the saved changes to the document's own file. It is not
+    an approval, and it is None when the source cannot be read, so a missing
+    document is never numbered. `first_saved` and `last_changed` are the
+    first and latest of those changes. `source_commit` remains the exact
+    reference.
     """
     head = repository.head_sha
     path = f"docs/{document.path}"
-    last = repository.history(path, limit=1)
+    # All of it: a limit would stop the count and lose the first save.
+    history = repository.history(path, limit=None)
     payload = {
         "key": document.key,
         "title": document.title,
         "path": path,
         "source_commit": head,
-        "last_changed": last[0] if last else None,
+        "version": None,
+        "first_saved": history[-1] if history else None,
+        "last_changed": history[0] if history else None,
     }
     try:
         source = repository.committed_text(head, path, max_bytes=MAX_SOURCE_BYTES)
     except UnreadableSourceError as exc:
         return payload | unavailable(exc.reason)
+
+    payload["version"] = len(history) or None
 
     if document.key == "hazard-log":
         canonical = render_hazard_log(

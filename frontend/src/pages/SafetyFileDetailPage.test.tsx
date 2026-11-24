@@ -24,8 +24,31 @@ const name = SAMPLE_FILE_DETAIL.safety_file.name;
 const WITH_DOCUMENTS: SafetyFileDetail = {
   ...SAMPLE_FILE_DETAIL,
   documents: [
-    { key: "plan", title: "Clinical Risk Management Plan" },
-    { key: "case", title: "Clinical Safety Case Report" },
+    {
+      key: "plan",
+      title: "Clinical Risk Management Plan",
+      version: 12,
+      last_changed: {
+        short_sha: "01234567",
+        subject: "feat: create safety file",
+        author_name: "Dr Anita Patel",
+        author_email: "a.patel@riverbank.example.nhs.uk",
+        committed_at: "2026-11-10T10:00:00Z",
+      },
+    },
+    {
+      key: "case",
+      title: "Clinical Safety Case Report",
+      version: 9,
+      last_changed: {
+        short_sha: "01234567",
+        subject: "feat: create safety file",
+        author_name: "Dr Anita Patel",
+        author_email: "a.patel@riverbank.example.nhs.uk",
+        committed_at: "2026-11-24T10:00:00Z",
+      },
+    },
+    { key: "log", title: "Hazard log", version: null, last_changed: null },
   ],
 };
 
@@ -109,7 +132,7 @@ describe("the safety file overview", () => {
     expect(download.getAttribute("data-variant")).toBe(open.getAttribute("data-variant"));
     expect(download.className).toBe(open.className);
     expect(
-      screen.getByText("2 documents, read-only views of the committed files."),
+      screen.getByText("3 documents, read-only views of the committed files."),
     ).toBeVisible();
     expect(screen.getByText("3 hazards, 2 open, 1 blocking go-live.")).toBeVisible();
     expect(
@@ -185,6 +208,42 @@ describe("a safety file's part views", () => {
     await actor.click(within(table).getByText("Clinical Safety Case Report"));
 
     expect(router.state.location.pathname).toBe(documentPath(slug, "case"));
+  });
+
+  it("shows each document's version and when it was last updated", async () => {
+    show(WITH_DOCUMENTS, `/safety-files/${slug}/documents`);
+
+    const table = await screen.findByRole("table", { name: "Safety documents" });
+    const rows = within(table).getAllByRole("row");
+
+    expect(rows[0]).toHaveTextContent(/Document.*Version.*Last updated/);
+    expect(rows[1]).toHaveTextContent(
+      /Clinical Risk Management Plan12\D?10 Nov 2026, \d{2}:00/,
+    );
+    expect(rows[2]).toHaveTextContent(/Clinical Safety Case Report9\D?24 Nov 2026, \d{2}:00/);
+    expect(rows[3]).toHaveTextContent(/Hazard log\s*Unavailable\s*Not recorded/);
+    expect(within(table).queryByText(/01234567/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Read-only views/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Version", ["Clinical Safety Case Report", "Clinical Risk Management Plan", "Hazard log"]],
+    [
+      "Last updated",
+      ["Clinical Risk Management Plan", "Clinical Safety Case Report", "Hazard log"],
+    ],
+  ])("sorts the documents by %s, with one that has none last", async (heading, titles) => {
+    const { actor } = show(WITH_DOCUMENTS, `/safety-files/${slug}/documents`);
+
+    const table = await screen.findByRole("table", { name: "Safety documents" });
+    await actor.click(within(table).getByRole("button", { name: new RegExp(heading) }));
+
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[0]?.textContent),
+    ).toEqual(titles);
   });
 
   it("shows the hazards, with Record hazard above the table for somebody who may edit", async () => {

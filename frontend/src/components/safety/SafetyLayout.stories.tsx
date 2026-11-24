@@ -36,7 +36,7 @@ import {
   SAMPLE_FILE_DETAIL,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_HAZARDS,
-  SAMPLE_HEAD,
+  SAMPLE_DOCUMENT,
   SAMPLE_MITIGATIONS,
 } from "@/test/safetyFile";
 
@@ -44,7 +44,7 @@ import DocumentTable from "./DocumentTable";
 import HazardDetail from "./HazardDetail";
 import HazardTable from "./HazardTable";
 import OfficerList from "./OfficerList";
-import SafetyDocumentSheet from "./SafetyDocumentSheet";
+import DocumentNodes from "./DocumentNodes";
 import SafetyStatusBadge from "./SafetyStatusBadge";
 
 const file = SAMPLE_FILE_DETAIL.safety_file;
@@ -178,15 +178,9 @@ export const Documentation: Story = {
 
 /** One document, as its page shows it. */
 export const Document: Story = {
-  decorators: [aheadOfTheApi("the file's prose documents and its status")],
   render: () => (
     <SafetyPage title="Clinical Safety Case Report">
-      <SafetyDocumentSheet
-        system={file.name}
-        status={SAMPLE_EXTRAS.status}
-        commit={SAMPLE_HEAD}
-        text={"# Clinical Safety Case Report\n\n## 1. System\n\nBP@Home."}
-      />
+      <DocumentNodes document={SAMPLE_DOCUMENT} slug={file.slug} />
     </SafetyPage>
   ),
 };

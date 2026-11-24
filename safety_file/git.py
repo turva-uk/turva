@@ -140,18 +140,23 @@ def head_sha(path: Path) -> str:
     return run(["rev-parse", "HEAD"], cwd=path).strip()
 
 
-def history(path: Path, file_path: str | None = None, limit: int = 50) -> list[Commit]:
+def history(path: Path, file_path: str | None = None, limit: int | None = 50) -> list[Commit]:
     """Commits affecting `file_path`, or the whole repository if None.
 
     This is the audit trail for a single safety artefact: `history(repo,
     "docs/hazards/HAZ-001-....md")` is the complete record of decisions about
     that hazard, with who and when.
+
+    Newest first. `limit=None` reads every commit, for a count or a first
+    commit that must not stop at the limit.
     """
     # Unit separator between fields, record separator between commits: a hazard
     # title or commit subject can contain anything, including newlines, so
     # delimiters have to be characters that cannot appear in the data.
     fmt = "%H\x1f%an\x1f%ae\x1f%cI\x1f%s\x1e"
-    args = ["log", f"--max-count={limit}", f"--format={fmt}"]
+    args = ["log", f"--format={fmt}"]
+    if limit is not None:
+        args.append(f"--max-count={limit}")
     if file_path is not None:
         args += ["--follow", "--", file_path]
 
