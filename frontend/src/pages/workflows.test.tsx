@@ -317,7 +317,10 @@ describe("safety file creation", () => {
         intended_use: "Fictional remote monitoring.",
       },
     ]);
-    expect(screen.getByText(/An empty hazard log is not evidence/)).toBeInTheDocument();
+    // The new file opens on its overview, which counts no hazards yet.
+    expect(
+      await screen.findByText("0 hazards, 0 open, 0 blocking go-live."),
+    ).toBeInTheDocument();
   });
 
   it("retains entries after a storage failure and allows retry", async () => {

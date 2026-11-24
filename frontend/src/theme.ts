@@ -262,11 +262,13 @@ export const errorColourVariables = {
  * The shared components read these by name. Each value is a Turva brand
  * colour or a status colour above; none changes Turva's palette.
  *
- * Form descriptions carry important qualifications (including the CSO
- * criteria), and Mantine's default light-scheme dimmed grey is below 4.5:1,
- * so `dimmed` is gray.7 in light mode.
+ * All text is the foundation text colour, the title's, unless it carries a
+ * meaning, such as red for an error or a link's colour. So `dimmed`, which
+ * Mantine draws as a grey, is the text colour too, in both schemes: every
+ * subtitle, field description and `c="dimmed"` matches the title without
+ * each being changed. Placeholders keep their own grey.
  */
-export const cssVariablesResolver: CSSVariablesResolver = (theme) => ({
+export const cssVariablesResolver: CSSVariablesResolver = () => ({
   variables: {
     "--brand-primary": brandColours.primary,
     "--brand-secondary": brandColours.secondary,
@@ -294,7 +296,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => ({
     "--status-text-dark": "#1a1a1a",
   },
   light: {
-    "--mantine-color-dimmed": theme.colors.gray[7],
+    "--mantine-color-dimmed": "var(--mantine-color-text)",
     "--mantine-color-placeholder": "var(--mantine-color-gray-6)",
     ...errorColourVariables.light,
     ...linkColourVariables.light,
@@ -306,10 +308,8 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => ({
     ...statusTextVariables(statusTextColourValues.light),
   },
   dark: {
-    // Muted text (`c="dimmed"`, and every StoryNote). Mantine's dark.2 is
-    // 4.1:1 on its dark body, under AA; dark.1 is 7.9:1 there and 7.1:1 on
-    // the card surface, dark.6.
-    "--mantine-color-dimmed": theme.colors.dark[1],
+    // `c="dimmed"` is the foundation text colour here too, as in light mode.
+    "--mantine-color-dimmed": "var(--mantine-color-text)",
     ...errorColourVariables.dark,
     ...linkColourVariables.dark,
     "--mantine-color-body": DARK_SURFACES.body,

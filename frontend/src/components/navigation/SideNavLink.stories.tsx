@@ -48,6 +48,17 @@ export const NestedTwice: Story = {
   parameters: { routerPath: "/safety-files/demo-bp-at-home/team" },
 };
 
+/** Three deep, such as a hazard under its file's "Hazards": indented once more again. */
+export const NestedThrice: Story = {
+  args: {
+    to: "/safety-files/demo-bp-at-home/hazards/HAZ-001",
+    label: "HAZ-001",
+    icon: undefined,
+    level: 3,
+  },
+  parameters: { routerPath: "/safety-files/demo-bp-at-home/hazards/HAZ-001" },
+};
+
 export const DarkMode: Story = {
   parameters: { routerPath: "/safety-files" },
   globals: { colorScheme: "dark" },

@@ -28,3 +28,8 @@
 .nestedTwice {
   padding-left: 2.7rem;
 }
+
+/* A link three deep, such as a hazard under its file's "Hazards". */
+.nestedThrice {
+  padding-left: 4.05rem;
+}
