@@ -17,6 +17,7 @@ from app.accounts.models import User
 from app.organisations.models import Membership, Organisation
 from app.safetyfiles.models import SafetyFile, Visibility
 from safety_file.errors import SafetyFileError, ValidationError
+from safety_file.git import Commit
 
 
 def current_actor(actor):
@@ -82,6 +83,26 @@ def responsible_name(safety_file, email: str, repository) -> str | None:
         return None
 
     return account.get_full_name() or None
+
+
+def name_from_history(email: str, history: list[Commit]) -> str | None:
+    """The name in a record's own history beside its responsible address.
+
+    For when `responsible_name` gives none, such as for someone with no
+    account. Pass only the history the reader is also sent. It already
+    shows this name with this address, so using it reveals nothing about
+    who holds an account. The history is newest first, so the name is the
+    latest one recorded with that address.
+    """
+    address = email.strip().casefold()
+    if not address:
+        return None
+
+    for commit in history:
+        if commit.author_email.casefold() == address:
+            return commit.author_name or None
+
+    return None
 
 
 def can_read(safety_file, actor, repository):

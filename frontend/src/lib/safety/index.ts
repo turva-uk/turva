@@ -27,7 +27,12 @@ export {
 export { blankHazard, hazardInputFrom, hazardProblems } from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
 export { isRiskScore, RISK_SCORES } from "./risk";
-export { EXTRACTION_FIELDS, isHazardStatus, isSafetyFileStatus } from "./types";
+export {
+  EXTRACTION_FIELDS,
+  isHazardStatus,
+  isMitigationStatus,
+  isSafetyFileStatus,
+} from "./types";
 export type {
   AssessmentInput,
   AssessmentDraft,

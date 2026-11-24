@@ -53,6 +53,16 @@ export function isHazardStatus(value: string): value is HazardStatus {
   return value === "open" || value === "closed" || value === "transferred";
 }
 
+/** Narrows a mitigation status Turva's API sends as a string. */
+export function isMitigationStatus(value: string): value is MitigationStatus {
+  return (
+    value === "proposed" ||
+    value === "implemented" ||
+    value === "verified" ||
+    value === "withdrawn"
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /*  What a request sends                                               */
 /* ------------------------------------------------------------------ */
