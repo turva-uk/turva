@@ -34,7 +34,8 @@ interface ExtraButtonProps {
   "aria-label": string;
   /**
    * The icon, from `appIcons.ts`. Defaults to `IconFilePlus`, a new
-   * record in a file; a table of people passes `IconUserPlus`.
+   * record in a file; a table of people passes `IconUserPlus`, and one
+   * of invitations `IconMailPlus`.
    */
   icon?: ReactElement;
   onClick?: MouseEventHandler<HTMLButtonElement>;

@@ -4,7 +4,8 @@ import { useNavigate } from "react-router";
 
 import { ApiError } from "../api/client";
 import type { SafetyFile } from "../api/types";
-import AddButton from "../components/button/AddButton";
+import { ExtraButton } from "../components/button";
+import { IconFilePlus } from "../components/icons/appIcons";
 import SafetyCaseTable from "../components/safety/SafetyCaseTable";
 import { BodyText, PageHeader } from "../components/typography";
 import { listFiles } from "../lib/safety";
@@ -31,17 +32,16 @@ export function SafetyFilesPage() {
 
   return (
     <Stack>
-      <PageHeader
-        title="Your safety files"
+      <PageHeader title="Your safety files" />
+
+      <SafetyCaseTable
         action={
-          <AddButton
-            label="Create safety file"
+          <ExtraButton
+            aria-label="Create safety file"
+            icon={<IconFilePlus />}
             onClick={() => void navigate("/safety-files/new")}
           />
         }
-      />
-
-      <SafetyCaseTable
         cases={files ?? []}
         loading={files === null && error === null}
         error={error ? `Could not load your safety files. ${error}` : null}
