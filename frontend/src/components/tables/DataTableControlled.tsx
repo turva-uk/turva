@@ -71,8 +71,10 @@ export interface DataTableControlledProps<T> {
    */
   onFilteredData?: (data: T[]) => void;
   /**
-   * Optional: a control for the table's own action, such as an "Add"
-   * button, shown in the same row as search and filter, before them.
+   * Optional: a control for the table's own action, such as adding a
+   * record, shown in the same row as search and filter, before them. Use
+   * `ExtraButton`, never a button with words: it is an icon with a tooltip,
+   * as search and filter are.
    */
   action?: ReactNode;
   /** The table's name for a screen reader, not shown on screen. See `DataTable`. */

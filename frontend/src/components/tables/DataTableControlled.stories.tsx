@@ -7,7 +7,8 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Box, Container } from "@mantine/core";
-import AddButton from "@/components/button/AddButton";
+import { expect, within } from "storybook/test";
+import ExtraButton from "@/components/button/ExtraButton";
 import { StoryNote } from "@/stories/variants";
 import DataTableControlled from "./DataTableControlled";
 import type { Column } from "./DataTable";
@@ -75,7 +76,8 @@ export const SearchOnly: Story = {
 };
 
 /**
- * The table's own action, in the same row as search and filter.
+ * The table's own action, in the same row as search and filter. All three
+ * icons are the same colour, in light and dark mode.
  */
 export const WithAction: Story = {
   render: () => (
@@ -90,10 +92,18 @@ export const WithAction: Story = {
         filterAriaLabel="Filter hazards"
         searchFields={(h) => [h.id, h.title, h.owner, h.status]}
         filterPredicate={hazardFilterPredicate}
-        action={<AddButton label="Add hazard" />}
+        action={<ExtraButton aria-label="Add hazard" />}
       />
     </Container>
   ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const colours = ["Add hazard", "Open search", "Filter hazards"].map(
+      (name) => getComputedStyle(canvas.getByRole("button", { name })).color,
+    );
+
+    await expect(new Set(colours).size).toBe(1);
+  },
 };
 
 /**
@@ -114,12 +124,31 @@ export const WithActionNarrow: Story = {
           filterAriaLabel="Filter hazards"
           searchFields={(h) => [h.id, h.title, h.owner, h.status]}
           filterPredicate={hazardFilterPredicate}
-          action={<AddButton label="Add hazard" />}
+          action={<ExtraButton aria-label="Add hazard" />}
         />
       </Box>
       <StoryNote>
         Constrained to 320px, as on a phone. Open the search to see the row wrap.
       </StoryNote>
+    </Container>
+  ),
+};
+
+/**
+ * While the rows load, the bar stays, so the table's own action can still
+ * be used.
+ */
+export const LoadingWithAction: Story = {
+  render: () => (
+    <Container size="lg" py="md">
+      <DataTableControlled
+        data={[]}
+        columns={columns}
+        getRowKey={(h) => h.id}
+        loading
+        searchFields={(h) => [h.id, h.title, h.owner, h.status]}
+        action={<ExtraButton aria-label="Add hazard" />}
+      />
     </Container>
   ),
 };

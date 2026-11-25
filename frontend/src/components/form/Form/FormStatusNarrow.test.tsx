@@ -148,6 +148,9 @@ describe("FormStatusNarrow", () => {
     await waitFor(() => {
       expect(screen.getByTestId("form-status-narrow")).toHaveFocus();
     });
+    // The browser would draw a black box round it. It is text, which Tab never reaches.
+    expect(screen.getByTestId("form-status-narrow").style.outlineStyle).toBe("none");
+    expect(screen.getByTestId("form-status-narrow")).toHaveAttribute("tabindex", "-1");
   });
 
   it("renders nothing during submitting", async () => {

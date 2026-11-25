@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
+import ExtraButton from "./ExtraButton";
 import SearchButton from "./SearchButton";
 
 const media = vi.hoisted(() => ({ isMobile: false }));
@@ -41,6 +42,30 @@ describe("SearchButton", () => {
     renderWithMantine(<SearchButton onClick={handleClick} />);
     await user.click(screen.getByRole("button", { name: "Open search" }));
     expect(handleClick).toHaveBeenCalledOnce();
+  });
+
+  it("is white on the ribbon, its default", () => {
+    renderWithMantine(<SearchButton onClick={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Open search" })).toHaveStyle({
+      color: "rgb(255, 255, 255)",
+    });
+  });
+
+  it("takes the same colours as the add icon beside it in a table's bar", () => {
+    renderWithMantine(
+      <>
+        <SearchButton onClick={vi.fn()} variant="light" />
+        <ExtraButton aria-label="Add hazard" />
+      </>,
+    );
+    const search = screen.getByRole("button", { name: "Open search" });
+    const add = screen.getByRole("button", { name: "Add hazard" });
+
+    expect(search.style.color).toBe("");
+    for (const name of ["--ai-color", "--ai-bg", "--ai-hover", "--ai-hover-color"]) {
+      expect(search.style.getPropertyValue(name), name).toBe(add.style.getPropertyValue(name));
+    }
   });
 
   it("shows a Search tooltip on hover", async () => {
