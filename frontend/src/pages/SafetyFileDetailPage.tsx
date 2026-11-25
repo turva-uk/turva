@@ -9,14 +9,14 @@
  * overview counted.
  */
 
-import { Box, Group, SimpleGrid, Stack } from "@mantine/core";
+import { Box, SimpleGrid, Stack } from "@mantine/core";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
 import ActionCard from "../components/action-card";
-import AddButton from "../components/button/AddButton";
+import { ExtraButton } from "../components/button";
 import { FormStatus } from "../components/form/Form";
 import {
   IconAlertCircle,
@@ -24,6 +24,8 @@ import {
   IconClock,
   IconFileText,
   IconShieldCheck,
+  IconShieldPlus,
+  IconTrianglePlus2,
   IconUser,
 } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
@@ -34,8 +36,12 @@ import PDFDownload from "../components/safety/PDFDownload";
 import HazardTable from "../components/safety/HazardTable";
 import MitigationStatusBadge from "../components/safety/MitigationStatusBadge";
 import { savedAt, versionText } from "../components/safety/documentSaves";
-import { CellLines, DataTable } from "../components/tables";
-import DataTableControlled from "../components/tables/DataTableControlled";
+import {
+  CellLines,
+  DataTableControlled,
+  filterGroups,
+  type FilterGroup,
+} from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
 import { documentPath, getFile, isNotFound } from "../lib/safety";
@@ -92,6 +98,12 @@ const mitigationColumns: Column<Mitigation>[] = [
     render: (mitigation) => <CellLines lines={mitigation.hazards} empty="Not linked" />,
     width: "7.5rem",
   },
+];
+
+/** Filter mitigations by where each stands and by the kind of control. */
+const MITIGATION_FILTERS: FilterGroup<Mitigation>[] = [
+  { key: "status", label: "Status", valueOf: (mitigation) => mitigation.status },
+  { key: "control", label: "Control type", valueOf: (mitigation) => mitigation.control_type },
 ];
 
 const documentColumns: Column<SafetyDocumentListing>[] = [
@@ -383,21 +395,20 @@ export function SafetyFileHazardsPage() {
 
         return (
           <PartView part="hazards" detail={detail}>
-            {/* On a line of its own above the table, as "Record mitigation"
-                is. Phase 19 moves both into their tables' bars. */}
-            {detail.can_edit && (
-              <Group justify="flex-end">
-                <AddButton
-                  label="Record hazard"
-                  onClick={() => void navigate(`/safety-files/${slug}/hazards/new`)}
-                />
-              </Group>
-            )}
             <HazardTable
               hazards={detail.hazards ?? []}
               label="Hazards recorded in this safety file"
               emptyMessage="No hazards recorded yet. An empty hazard log is not evidence of a safe system. It means hazard identification has not been done."
               onSelect={(hazard) => void navigate(`/safety-files/${slug}/hazards/${hazard.id}`)}
+              action={
+                detail.can_edit ? (
+                  <ExtraButton
+                    aria-label="Record hazard"
+                    icon={<IconTrianglePlus2 />}
+                    onClick={() => void navigate(`/safety-files/${slug}/hazards/new`)}
+                  />
+                ) : undefined
+              }
             />
             <BodyText>
               Risk level is derived from severity and likelihood by the storage layer. It is
@@ -417,19 +428,29 @@ export function SafetyFileMitigationsPage() {
     <SafetyFileLoader part="mitigations">
       {(detail) => {
         const slug = detail.safety_file.slug;
+        const mitigations = detail.mitigations ?? [];
 
         return (
           <PartView part="mitigations" detail={detail}>
-            {detail.can_edit && (
-              <Group justify="flex-end">
-                <AddButton
-                  label="Record mitigation"
-                  onClick={() => void navigate(`/safety-files/${slug}/mitigations/new`)}
-                />
-              </Group>
-            )}
-            <DataTable<Mitigation>
-              data={detail.mitigations ?? []}
+            <DataTableControlled<Mitigation>
+              data={mitigations}
+              {...filterGroups(mitigations, MITIGATION_FILTERS)}
+              filterLabel="Filter mitigations"
+              filterAriaLabel="Filter mitigations"
+              searchFields={(mitigation) => [
+                mitigation.id,
+                mitigation.title,
+                ...mitigation.hazards,
+              ]}
+              action={
+                detail.can_edit ? (
+                  <ExtraButton
+                    aria-label="Record mitigation"
+                    icon={<IconShieldPlus />}
+                    onClick={() => void navigate(`/safety-files/${slug}/mitigations/new`)}
+                  />
+                ) : undefined
+              }
               columns={mitigationColumns}
               getRowKey={(mitigation) => mitigation.id}
               onRowClick={(mitigation) =>

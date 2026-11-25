@@ -78,7 +78,7 @@ Looking at a hazard or filtering the log must not add a commit. Owners can now u
 
 Use the new fictional safety file you created in the earlier walkthrough if you want to keep the prepared six-hazard BP@Home example unchanged. Sign in as that file's owner, not the new account from the registration walkthrough.
 
-1. Open the file and choose **Record hazard**. Give it a fictional title, responsible email address, cause, effect on the care pathway and potential harm. The email records responsibility only: it sends no invitation and grants no access.
+1. Open the file's hazards and choose the **Record hazard** icon above the table. Give it a fictional title, responsible email address, cause, effect on the care pathway and potential harm. The email records responsibility only: it sends no invitation and grants no access.
 2. Leave the four assessment scores unselected and press **Save hazard**. Expect validation, no saved hazard, and your draft still present. No severity or likelihood defaults to a low score.
 3. Choose initial severity **4 - Major**, likelihood **3 - Medium**, residual severity **4 - Major**, likelihood **1 - Very low**. The server-derived previews should show levels **4** and **2**, clearly marked **not saved**. Enter a fictional justification explaining the change; the interface does not validate whether a control works in reality.
 4. Save the form. Expect **HAZ-001** (or the next unused identifier), a detail page with both assessments, and one attributable history entry. The repository's generated `docs/hazards/index.md` is updated in the same save. Editing fields or previewing risk alone must not create versions.
@@ -105,7 +105,7 @@ The locks cover participating Turva processes on the local Linux filesystem. The
 
 Use your separate fictional test file, not the prepared BP@Home repository, if you want to keep the demonstration unchanged. No database migration or new dependency is needed for mitigation authoring; the running `./s/up` stack reloads source changes.
 
-1. Open a hazard and choose **Record a mitigation for this hazard**, or choose **Record mitigation** from the file's mitigation list. A hazard-specific entry preselects that hazard, but saves nothing yet.
+1. Open a hazard and choose the **Record a mitigation for this hazard** icon, or the **Record mitigation** icon above the file's mitigations table. Hovering over an icon shows its name. A hazard-specific entry preselects that hazard, but saves nothing yet.
 2. Enter **Fictional daily safety-netting**, a fictional responsible email address and a control type. The email records responsibility, not an invitation. Leave status **Proposed**, select one or more hazards and record a fictional narrative. Save once.
 3. Expect the next `MIT-nnn` identifier and its detail page. Follow a linked hazard: the mitigation must appear there too. Both sides and the generated log were written in one commit attributed to you. The hazard's severity, likelihood and derived risks must be unchanged.
 4. Edit the mitigation title. Its ID, creation date, evidence and links remain, and its history follows the rename. Save an unchanged form: no new audit entry should appear.

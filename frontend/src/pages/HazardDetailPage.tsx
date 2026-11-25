@@ -4,9 +4,8 @@ import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type { HazardDetail as HazardDetailData, HazardOptions } from "../api/types";
-import AddButton from "../components/button/AddButton";
-import IconTextButton from "../components/button/IconTextButton";
-import { IconAlertCircle } from "../components/icons/appIcons";
+import { ExtraButton, IconTextButton } from "../components/button";
+import { IconAlertCircle, IconShieldPlus } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
@@ -138,8 +137,9 @@ function Hazard({
           mitigationAction={
             data.can_edit ? (
               <Group justify="flex-end">
-                <AddButton
-                  label="Record a mitigation for this hazard"
+                <ExtraButton
+                  aria-label="Record a mitigation for this hazard"
+                  icon={<IconShieldPlus />}
                   onClick={() =>
                     void navigate(`/safety-files/${slug}/mitigations/new?hazard=${hazard.id}`)
                   }

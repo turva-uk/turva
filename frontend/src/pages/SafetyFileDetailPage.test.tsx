@@ -9,7 +9,7 @@ import type { SafetyFileDetail } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { documentPath } from "../lib/safety";
-import { SAMPLE_FILE_DETAIL } from "../test/safetyFile";
+import { SAMPLE_FILE_DETAIL, SAMPLE_MITIGATIONS } from "../test/safetyFile";
 import { cssVariablesResolver, theme } from "../theme";
 import {
   SafetyFileAuditTrailPage,
@@ -302,15 +302,18 @@ describe("a safety file's part views", () => {
     ).toEqual(titles);
   });
 
-  it("shows the hazards, with Record hazard above the table for somebody who may edit", async () => {
+  it("shows the hazards, with Record hazard in the table's bar for somebody who may edit", async () => {
     show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/hazards`);
 
-    const table = await screen.findByRole("table", {
-      name: "Hazards recorded in this safety file",
-    });
+    await screen.findByRole("table", { name: "Hazards recorded in this safety file" });
     const record = screen.getByRole("button", { name: "Record hazard" });
 
-    expect(table.contains(record)).toBe(false);
+    expect(record.closest(".mantine-Group-root")).toContainElement(
+      screen.getByRole("button", { name: /Filter/ }),
+    );
+    // An icon with no words.
+    expect(record).toHaveTextContent("");
+    expect(record.querySelector("svg.tabler-icon-triangle-plus-2")).not.toBeNull();
     expect(
       screen.getByText(/Risk level is derived from severity and likelihood/),
     ).toBeVisible();
@@ -322,7 +325,9 @@ describe("a safety file's part views", () => {
     expect(
       await screen.findByRole("table", { name: "Mitigations and their linked hazards" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Record mitigation" })).toBeInTheDocument();
+    const record = screen.getByRole("button", { name: "Record mitigation" });
+    expect(record).toHaveTextContent("");
+    expect(record.querySelector("svg.tabler-icon-shield-plus")).not.toBeNull();
   });
 
   it.each([
@@ -367,6 +372,38 @@ describe("a safety file's part views", () => {
     expect(
       within(screen.getByRole("row", { name: /MIT-099/ })).getByText("Not recorded"),
     ).toBeInTheDocument();
+  });
+
+  it("puts the record mitigation button in the mitigations table's bar", async () => {
+    show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/mitigations`);
+
+    const record = await screen.findByRole("button", { name: "Record mitigation" });
+    const bar = record.closest(".mantine-Group-root");
+
+    expect(bar).toContainElement(screen.getByRole("button", { name: "Filter mitigations" }));
+  });
+
+  it("filters the mitigations by control type", async () => {
+    const [first] = SAMPLE_MITIGATIONS;
+    if (!first) throw new Error("No sample mitigation");
+    const procedural = {
+      ...first,
+      id: "MIT-002",
+      title: "Weekly review of unflagged readings",
+      control_type: "procedural",
+      status: "planned",
+    };
+    const { actor } = show(
+      { ...SAMPLE_FILE_DETAIL, mitigations: [first, procedural] },
+      `/safety-files/${slug}/mitigations`,
+    );
+
+    await actor.click(await screen.findByRole("button", { name: "Filter mitigations" }));
+    await actor.click(screen.getByLabelText("Filter mitigations", { selector: "input" }));
+    await actor.click(await screen.findByRole("option", { name: "procedural" }));
+
+    expect(screen.getByText(procedural.title)).toBeInTheDocument();
+    expect(screen.queryByText(first.title)).not.toBeInTheDocument();
   });
 
   it("offers no record buttons to somebody who may not edit", async () => {
