@@ -137,13 +137,14 @@ describe("shared component tokens", () => {
     expect(resolved.dark["--success-text-color"]).toBe(statusTextColourValues.dark.success);
   });
 
-  it("gives dimmed text at least 4.5:1 on the dark body and card in dark mode", () => {
-    const merged = mergeMantineTheme(DEFAULT_THEME, theme);
-    const dimmed = cssVariablesResolver(merged).dark["--mantine-color-dimmed"] ?? "";
+  it.each(["light", "dark"] as const)(
+    "draws dimmed text in the foundation text colour, the title's, in %s mode",
+    (scheme) => {
+      const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
 
-    expect(contrast(dimmed, DARK_SURFACES.body)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(dimmed, DARK_SURFACES.card)).toBeGreaterThanOrEqual(4.5);
-  });
+      expect(resolved[scheme]["--mantine-color-dimmed"]).toBe("var(--mantine-color-text)");
+    },
+  );
 
   it("leaves links to the scheme's link colour, readable in dark mode", () => {
     const merged = mergeMantineTheme(DEFAULT_THEME, theme);
@@ -220,6 +221,7 @@ describe("readable text on every page", () => {
   const defaults = defaultCssVariablesResolver(merged);
 
   describe.each([
+    ["the foundation text colour", "--mantine-color-text"],
     ["guidance and form descriptions", "--mantine-color-dimmed"],
     ["validation errors", "--mantine-color-error"],
   ] as const)("%s", (_description, variable) => {
@@ -235,10 +237,11 @@ describe("readable text on every page", () => {
         ...defaults[scheme],
         ...resolved[scheme],
       };
-      const colour = variables[variable] ?? "";
-      const foreground = colour.startsWith("var(")
-        ? (variables[colour.slice(4, -1)] ?? "")
-        : colour;
+      // Follow var() references down to the colour itself.
+      let foreground = variables[variable] ?? "";
+      for (let depth = 0; foreground.startsWith("var(") && depth < 5; depth += 1) {
+        foreground = variables[foreground.slice(4, -1)] ?? "";
+      }
 
       expect(foreground).toMatch(/^#[0-9a-f]{6}$/i);
       expect(contrast(foreground, background ?? "")).toBeGreaterThanOrEqual(4.5);

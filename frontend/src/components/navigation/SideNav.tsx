@@ -45,7 +45,11 @@ export default function SideNav({ onSignOut, signingOut = false, onNavigate }: S
   }
 
   /** The sublinks beneath `parent` that lead to the open page, each with its own beneath it. */
-  function sublinksOf(parent: string, level: 1 | 2, fixed?: readonly NavChild[]): ReactNode {
+  function sublinksOf(
+    parent: string,
+    level: 1 | 2 | 3,
+    fixed?: readonly NavChild[],
+  ): ReactNode {
     return beneath(parent, fixed)
       .filter((child) => isWithin(pathname, child.to))
       .map((child) => (
@@ -57,7 +61,7 @@ export default function SideNav({ onSignOut, signingOut = false, onNavigate }: S
             exact={beneath(child.to).length > 0}
             onNavigate={onNavigate}
           />
-          {level === 1 && sublinksOf(child.to, 2)}
+          {level < 3 && sublinksOf(child.to, level === 1 ? 2 : 3)}
         </Fragment>
       ));
   }
