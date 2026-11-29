@@ -13,22 +13,9 @@ import AuditTrailTable from "../components/safety/AuditTrailTable";
 import HazardDetail from "../components/safety/HazardDetail";
 import { BodyText, Heading, PageHeader } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
-import { getHazard, hazardOptions, isNotFound } from "../lib/safety";
+import { getHazard, hazardOptions, hazardVersion, isNotFound } from "../lib/safety";
 
 const NOT_FOUND = "That hazard does not exist, or you do not have access to it.";
-
-/** The history the API sends stops at this many changes. */
-const HISTORY_LIMIT = 50;
-
-/**
- * "2": which version of the hazard this is, counting its recorded changes from
- * its history. A history cut at the limit may not be the whole story, so
- * it says so rather than give a number that could be too low. With no
- * history to count, the page leaves the version out.
- */
-function hazardVersion(changes: number): string {
-  return changes >= HISTORY_LIMIT ? `${HISTORY_LIMIT} or later` : String(changes);
-}
 
 export function HazardDetailPage() {
   const { slug = "", hazardId = "" } = useParams();
@@ -143,7 +130,7 @@ function Hazard({
           options={options}
           showTitle={false}
           ownerName={data.owner_name}
-          version={data.history.length > 0 ? hazardVersion(data.history.length) : undefined}
+          version={hazardVersion(data.history)}
           reference={data.head_sha}
           onSelectMitigation={(mitigation) =>
             void navigate(`/safety-files/${slug}/mitigations/${mitigation.id}`)

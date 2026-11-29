@@ -5,6 +5,7 @@ import { Link, useLocation, useParams } from "react-router";
 import type { SafetyDocumentDetail } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { SafetyDocument } from "../components/SafetyDocument";
+import { BodyTextInline } from "../components/typography";
 import { documentPath } from "../lib/safety/api";
 
 const NOT_FOUND =
@@ -86,12 +87,13 @@ function DocumentContent({ path }: { path: string }) {
         {doc.title}
       </Title>
       <Text size="sm" mt="xs">
-        Read-only view of <code>{doc.path}</code> at commit <code>{doc.source_commit}</code>,
-        the version captured when this page loaded. This is not a PDF export or an approval.
+        Read-only view of <code>{doc.path}</code> at commit{" "}
+        <BodyTextInline>{doc.source_commit}</BodyTextInline>, the version captured when this
+        page loaded. This is not a PDF export or an approval.
       </Text>
       {last && (
         <Text size="sm" c="dimmed">
-          Last changed in <code>{last.short_sha}</code> by {last.author_name} on{" "}
+          Last changed in {last.short_sha} by {last.author_name} on{" "}
           <time dateTime={last.committed_at}>
             {new Date(last.committed_at).toLocaleString("en-GB", {
               dateStyle: "medium",
