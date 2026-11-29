@@ -54,7 +54,13 @@ from app.api.serializers import (
     UserSerializer,
     VerificationSerializer,
 )
-from app.safetyfiles.access import can_edit, can_manage_team, read_evidence, responsible_name
+from app.safetyfiles.access import (
+    can_edit,
+    can_manage_team,
+    name_from_history,
+    read_evidence,
+    responsible_name,
+)
 from app.safetyfiles.documents import BY_KEY, DOCUMENTS, read_document
 from app.safetyfiles.pdf_contract import PDFExportError
 from app.safetyfiles.pdf_export import safety_file_pdf
@@ -489,15 +495,20 @@ class MitigationDetailView(RepositoryView):
             mitigation = next((m for m in repository.mitigations() if m.id == mitigation_id), None)
             if mitigation is None:
                 raise Http404
+
+            history = repository.mitigation_history(mitigation_id)
+            owner_name = responsible_name(
+                safety_file, mitigation.owner, repository
+            ) or name_from_history(mitigation.owner, history)
+
             return Response(
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": can_edit(safety_file, request.user, repository),
                     "mitigation": MitigationSerializer(mitigation).data,
+                    "owner_name": owner_name,
                     "hazards": HazardSerializer(repository.hazards(), many=True).data,
-                    "history": CommitSerializer(
-                        repository.mitigation_history(mitigation_id), many=True
-                    ).data,
+                    "history": CommitSerializer(history, many=True).data,
                     "problems": repository.validate(),
                     "head_sha": repository.head_sha,
                 }
