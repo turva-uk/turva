@@ -7,41 +7,15 @@
  * words together.
  */
 
-import { Badge } from "@mantine/core";
 import type { ReactNode } from "react";
 
-import {
-  badgeColours,
-  BADGE_VARIANT,
-  type BadgeColourConfig,
-} from "@/components/badge/badgeColours";
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
-import { isHazardStatus, type Hazard, type HazardStatus } from "@/lib/safety";
+import type { Hazard } from "@/lib/safety";
 
+import HazardStatusBadge from "./HazardStatusBadge";
+import { HAZARD_STATUS_LABELS, hazardStatusLabel } from "./hazardStatus";
 import RiskScoreBadge from "./RiskScoreBadge";
-
-const STATUS: Record<HazardStatus, { label: string; colour: BadgeColourConfig }> = {
-  open: { label: "Open", colour: badgeColours.alert },
-  transferred: { label: "Transferred", colour: badgeColours.neutral },
-  closed: { label: "Closed", colour: badgeColours.success },
-};
-
-/**
- * Turva sends the status as a string. One it does not know is shown as
- * it came, in the neutral colour, rather than as one it is not.
- */
-function StatusBadge({ hazard }: { hazard: Hazard }) {
-  const { label, colour } = isHazardStatus(hazard.status)
-    ? STATUS[hazard.status]
-    : { label: hazard.status, colour: badgeColours.neutral };
-
-  return (
-    <Badge color={colour.bg} c={colour.text} variant={BADGE_VARIANT}>
-      {label}
-    </Badge>
-  );
-}
 
 const columns: Column<Hazard>[] = [
   {
@@ -72,7 +46,7 @@ const columns: Column<Hazard>[] = [
   },
   {
     header: "Status",
-    render: (hazard) => <StatusBadge hazard={hazard} />,
+    render: (hazard) => <HazardStatusBadge status={hazard.status} />,
     accessor: (hazard) => hazard.status,
     // Wide enough for "TRANSFERRED", the longest status, so a squeezed
     // table cannot split "CLOSED" into "CLOSE" and "D". Badges elsewhere
@@ -100,11 +74,11 @@ export interface HazardTableProps {
 }
 
 /** The status words the filter offers, in the order they are offered. */
-const STATUS_FILTERS = Object.values(STATUS).map((status) => status.label);
+const STATUS_FILTERS = HAZARD_STATUS_LABELS;
 
 /** The words a hazard's status shows as, a status Turva does not know included. */
 function statusLabel(hazard: Hazard): string {
-  return isHazardStatus(hazard.status) ? STATUS[hazard.status].label : hazard.status;
+  return hazardStatusLabel(hazard.status);
 }
 
 export default function HazardTable({

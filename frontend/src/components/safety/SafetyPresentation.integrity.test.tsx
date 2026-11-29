@@ -82,15 +82,16 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     expect(screen.queryByText("No mitigation is recorded against it.")).not.toBeInTheDocument();
   });
 
-  it("keeps mitigation ownership and recorded evidence with the named control", () => {
+  it("keeps mitigation ownership in the named control's own row", () => {
+    // The evidence itself is on the mitigation's page, which the row opens.
     renderWithMantine(
       <HazardDetail hazard={MITIGATED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />,
     );
-    const control = screen.getByRole("region", { name: /MIT-001/ });
+    const control = screen.getByText("MIT-001").closest("tr");
+    expect(control).not.toBeNull();
     expect(
-      within(control).getByText(SAMPLE_MITIGATIONS[0]!.owner, { exact: false }),
+      within(control as HTMLElement).getByText(SAMPLE_MITIGATIONS[0]!.owner, { exact: false }),
     ).toBeInTheDocument();
-    expect(within(control).getByText(SAMPLE_MITIGATIONS[0]!.evidence)).toBeInTheDocument();
   });
 
   it("keeps the hazard identity, recorded responsibility and missing fields visible", () => {

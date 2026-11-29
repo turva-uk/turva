@@ -64,6 +64,26 @@ def can_edit(safety_file, actor, repository):
     return named_membership(team, actor) is not None
 
 
+def responsible_name(safety_file, email: str, repository) -> str | None:
+    """The name of the account a hazard or mitigation records as responsible.
+
+    The record holds only an email address, typed by whoever saved it, and
+    it need not belong to anyone with an account. The name is given only
+    when an account with exactly that address may edit this file, so an
+    editor cannot learn who holds an account by typing addresses into the
+    responsible field. Otherwise ``None``, and the address stands alone.
+    The name is the account's current one; the record itself is unchanged.
+    """
+    if not email.strip():
+        return None
+
+    account = User.objects.filter(email__iexact=email.strip(), is_active=True).first()
+    if account is None or not can_edit(safety_file, account, repository):
+        return None
+
+    return account.get_full_name() or None
+
+
 def can_read(safety_file, actor, repository):
     return safety_file.visibility == Visibility.PUBLIC or can_edit(safety_file, actor, repository)
 

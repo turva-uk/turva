@@ -22,6 +22,8 @@ export interface BodyTextInlineProps {
    * middle of a line without breaking the sentence around it.
    */
   bold?: boolean;
+  /** A hint shown on hover, such as the full form of a shortened code */
+  title?: string;
 }
 
 /**
@@ -30,13 +32,19 @@ export interface BodyTextInlineProps {
  * @param props - Component props
  * @returns Inline text span
  */
-export default function BodyTextInline({ children, c, bold = false }: BodyTextInlineProps) {
+export default function BodyTextInline({
+  children,
+  c,
+  bold = false,
+  title,
+}: BodyTextInlineProps) {
   return (
     <Text
       component="span"
       size="md"
       fw={bold ? typographyTokens.fontWeights.bold : typographyTokens.fontWeights.body}
       c={c}
+      title={title}
       style={{ whiteSpace: "pre-wrap" }}
     >
       {children}
