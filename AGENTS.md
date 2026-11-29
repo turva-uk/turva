@@ -92,6 +92,17 @@ except where it was needed.
 - Review the diff and the validation output after agent changes. Several problems in this repo arose from plausible-looking configuration that was never exercised: an unpinned dependency file silently overriding a pinned one, a test harness that could not override its own environment, a docs link to a path that did not exist.
 - For anything touching the risk matrix, the audit trail, permissions, or AI-generated safety content, update [SAFETY.md](SAFETY.md) in the same commit or state why no change is needed.
 
+### Human live-test scripts
+
+Whenever creating or reviewing a pull request, suggest a short, achievable walkthrough for a person to run against the changed behaviour. Include it in the PR description's folded details when creating a PR, or in the review comment when reviewing, and point to it in the hand-off. Update it when review fixes change what needs testing.
+
+- Normally aim for 5-15 minutes and 3-7 numbered steps, not a full regression suite. State the time estimate, branch or commit, setup, starting URL, required account role and fictional test data. Give a concrete action and observable expected result for each step.
+- Cover the main changed workflow and its most important failure or regression case. Add keyboard, narrow-screen, zoom or colour-scheme checks where relevant; keep longer specialist checks separate and say when they are needed. Automated test commands alone are not a human walkthrough.
+- For stacked PRs, offer one cumulative script and say which PRs the test branch includes and which separate changes it does not. Do not imply that testing one branch covers an independent dependency update.
+- "Live" means a running local or explicitly authorised isolated test instance, not production. Use fictional data; never reset or reseed existing demo data without permission. Warn before steps that change access or evidence, and use disposable fixtures for them.
+- Label the script as suggested/not run until a human reports the result; keep human results separate from agent-run checks. Neither replaces automated gates, independent review or clinical acceptance.
+- If no meaningful live test applies, for example an instructions-only change, say why and suggest a brief inspection instead. Do not invent an application test or ask the human to repeat unrelated automated suites.
+
 ## Approval Required
 
 Ask before publishing releases, deleting branches, force-pushing, changing secrets, closing or merging pull requests, bypassing branch protection or deployment approvals, or taking any externally visible action.
