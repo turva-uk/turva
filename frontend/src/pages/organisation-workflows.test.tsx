@@ -599,6 +599,18 @@ it("retains a rejected team draft and never refreshes its opened version or appo
   ).toHaveLength(1);
 });
 
+it("shows a refused collaborator choice and retains the selected team", async () => {
+  const { actor, writes } = start("/safety-files/demo/team", {
+    write: () => json({ collaborator_ids: ["That appointment is no longer current."] }, 400),
+  });
+  await actor.click(await screen.findByRole("button", { name: "Save file team" }));
+
+  expect(await screen.findByText(/That appointment is no longer current\./)).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: colleague.name })).toBeChecked();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.payload.expected_head).toBe(head);
+});
+
 it("does not preselect a renewed appointment as though an old grant was still current", async () => {
   start("/safety-files/demo/team", {
     teamDetail: {

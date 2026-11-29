@@ -29,7 +29,9 @@ type TeamValues = {
   reason: string;
 };
 
-const FIELDS = ["organisation_id", "accountable_id", "collaborator_ids", "reason"] as const;
+// The collaborator group has no single field-error slot. Keep its server
+// messages in the form status rather than assigning an invisible field error.
+const FIELDS = ["organisation_id", "accountable_id", "reason"] as const;
 
 export function FileTeamPage() {
   const { slug } = useParams();
