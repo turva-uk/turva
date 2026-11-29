@@ -38,7 +38,7 @@ repos:
   # than tracking the latest, so a new audit rule arrives through a reviewed
   # Dependabot bump instead of turning main red without warning.
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.30.1
+    rev: v1.32.0
     hooks:
       - id: zizmor
         args: [--no-progress, --offline, --strict-collection]
@@ -60,7 +60,7 @@ repos:
           - markupsafe==3.0.4
           - pyyaml==6.0.3
           - pytest==9.2.0
-          - types-PyYAML==6.0.12.20261103
+          - types-PyYAML==6.0.12.20261113
 
   # A security linter for Python: shell commands, unsafe YAML loading, weak
   # hashes and the like. It scans app/, safety_file/ and demo/, without the
@@ -106,7 +106,7 @@ repos:
           - shellcheck-py==0.11.0.1
 
   - repo: https://github.com/streetsidesoftware/cspell-cli
-    rev: v10.4.0
+    rev: v10.4.1
     hooks:
       - id: cspell
         name: Spell check with cspell
@@ -117,7 +117,7 @@ repos:
   # a prettier 4 alpha. rbubley/mirrors-prettier is the maintained mirror and
   # tracks stable prettier releases.
   - repo: https://github.com/rbubley/mirrors-prettier
-    rev: v3.9.10
+    rev: v3.10.1
     hooks:
       # HTML is deliberately excluded - Prettier mangles Django and Jinja2
       # `{% %}` and `{{ }}` syntax. Do not add `html` to types_or.
@@ -132,7 +132,7 @@ repos:
         args: ["--config", ".markdownlint.json"]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.3
+    rev: v0.17.5
     hooks:
       # No `files:` filter: ruff.toml owns the include/exclude rules, so the
       # hook and a bare `ruff check .` agree. The previous `^api/` filter meant

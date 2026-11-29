@@ -25,6 +25,7 @@ import {
   type DefaultValues,
   type FieldValues,
   type FieldErrors,
+  type FieldPath,
   type Control,
 } from "react-hook-form";
 import { useBlocker, useInRouterContext, UNSAFE_DataRouterContext } from "react-router";
@@ -36,18 +37,37 @@ import FormContext, {
 import ConfirmModal from "@/components/confirm-modal/ConfirmModal";
 import DirtyFormNavigation from "@/components/warnings";
 
-export interface FormSubmitResult {
+export interface FormSubmitResult<T extends FieldValues = FieldValues> {
   /** Resulting state after submission */
   state: "success" | "partial_success" | "error" | "validation_error";
   /** Status message to display */
   message: FormStatusMessage;
+  /**
+   * Messages the server gave for particular fields, by field name. Each is
+   * shown under its field, as a validation message would be, and the draft
+   * is kept. See `apiFailure` in `@/lib/forms`.
+   */
+  fieldErrors?: Partial<Record<FieldPath<T>, string>>;
 }
 
-export interface FormConfirmConfig {
+/** Whether a key of a result's `fieldErrors` names one of the form's fields. */
+function isFieldPath<T extends FieldValues>(
+  fieldErrors: Partial<Record<FieldPath<T>, string>>,
+  key: string,
+): key is FieldPath<T> {
+  return Object.hasOwn(fieldErrors, key);
+}
+
+export interface FormConfirmConfig<T extends FieldValues = FieldValues> {
+  /**
+   * Ask only when this returns true for the values being saved; any other
+   * save goes straight through. Without it, every save asks.
+   */
+  when?: (data: T) => boolean;
   /** Bold centred heading in the modal */
   title?: string;
-  /** Message body */
-  children: ReactNode;
+  /** Message body, or a function of the values being saved, to say what will change */
+  children: ReactNode | ((data: T) => ReactNode);
   /** Red action button label (defaults to "Confirm") */
   acceptLabel?: string;
   /** Label shown during submission (defaults to "Confirming…") */
@@ -65,7 +85,7 @@ export interface FormProps<T extends FieldValues> {
   onSubmit: (
     data: T,
     context: { signal: AbortSignal },
-  ) => FormSubmitResult | Promise<FormSubmitResult>;
+  ) => FormSubmitResult<T> | Promise<FormSubmitResult<T>>;
   /** Synchronous navigation after full success, only when no newer edits exist. */
   onSuccess?: (data: T) => void;
   /** Label for the submit button (defaults to "Save") */
@@ -77,7 +97,7 @@ export interface FormProps<T extends FieldValues> {
   /** When true, submit button is disabled until the form is dirty (defaults to false) */
   disableWhenClean?: boolean;
   /** When provided, a confirmation modal gates submission after validation passes */
-  confirm?: FormConfirmConfig;
+  confirm?: FormConfirmConfig<T>;
   /** Block navigation when form is dirty (defaults to true) */
   blockNavigation?: boolean;
   /** Form content (FormStatus, fields, SubmitButton) */
@@ -203,6 +223,7 @@ export default function Form<T extends FieldValues>({
   const [submissionPending, setSubmissionPending] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const pendingDataRef = useRef<T | null>(null);
+  const [confirmMessage, setConfirmMessage] = useState<ReactNode>(null);
 
   useEffect(
     () =>
@@ -268,6 +289,15 @@ export default function Form<T extends FieldValues>({
         const newerEdits = revisionRef.current !== submittedRevisionRef.current;
         setFormState(result.state);
         setStatusMessage(result.message);
+
+        const fieldErrors: Partial<Record<FieldPath<T>, string>> = result.fieldErrors ?? {};
+        for (const name of Object.keys(fieldErrors)) {
+          if (!isFieldPath<T>(fieldErrors, name)) continue;
+
+          const message = fieldErrors[name];
+          if (message) methods.setError(name, { type: "server", message });
+        }
+
         if (result.state === "success" || result.state === "partial_success") {
           const currentValues = methods.getValues();
           methods.reset(data, { keepValues: true });
@@ -331,8 +361,11 @@ export default function Form<T extends FieldValues>({
         busyRef.current = false;
         return;
       }
-      if (confirm) {
+      if (confirm && (confirm.when?.(data) ?? true)) {
         pendingDataRef.current = data;
+        setConfirmMessage(
+          typeof confirm.children === "function" ? confirm.children(data) : confirm.children,
+        );
         setConfirmOpen(true);
         setFormState("idle");
       } else {
@@ -425,7 +458,7 @@ export default function Form<T extends FieldValues>({
             cancelLabel={confirm.cancelLabel}
             icon={confirm.icon}
           >
-            {confirm.children}
+            {confirmMessage}
           </ConfirmModal>
         )}
       </FormProvider>
