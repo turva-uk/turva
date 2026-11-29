@@ -202,6 +202,10 @@ One replica and `Recreate` are design choices, not proof that old and replacemen
 
 ### Dependency maintenance evidence
 
+<!-- cspell:ignore pypdf -->
+
+The 29 November 2026 maintenance review adopts psycopg 3.3.9, PyMdown Extensions 13.1, Zensical 0.1.1 and test-only pypdf 7.1.0. Application and documentation declarations pin the same reviewed Zensical version; regenerated locks reproduce byte-for-byte and remain usable as pip constraints. The PostgreSQL application suite, including access controls and real controlled-PDF text/metadata tests, and the documentation build pass with the updated dependencies. This is regression evidence for TH-001/TH-005/TH-007, not arbitrary-document fidelity, clinical acceptance or closure of any hazard. No risk calculation, permission policy, audit attribution or export scope changed.
+
 On 2026-11-10, Django was updated to 6.1.3, which fixes six security issues, including private-data cache isolation and password-hash disclosure in certain custom-user admin configurations. These upstream fixes support the controls for TH-005; they do not close it. The complete application suite, including authentication, CSRF and safety-file permissions, passed against PostgreSQL with Django 6.1.3, Python 3.14.9 and psycopg 3.3.8. See the [upstream release notes](https://docs.djangoproject.com/en/6.1/releases/6.1.3/) for the affected configurations and limits of each fix. No risk calculation, audit attribution or permission policy was changed.
 
 ## Medical-device applicability
