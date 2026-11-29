@@ -268,36 +268,40 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
     }
   }
 
+  // Where there is a form, this sits below its status, so a failed save
+  // shows directly below the title.
+  const about = recorded ? (
+    <Stack gap="xs">
+      <BodyText>Recorded organisation: {recorded.organisation_name}</BodyText>
+      <BodyText>
+        Accountable CSO: {recorded.accountable.name} ({recorded.accountable.email})
+      </BodyText>
+      <BodyText>
+        CSO collaborators:{" "}
+        {recorded.collaborators
+          .map((person) => `${person.name} (${person.email})`)
+          .join(", ") || "None named"}
+      </BodyText>
+      <BodyText c="dimmed">
+        Recorded names are not proof of current appointment, competence or approval to deploy.
+        Earlier narrative pages are not rewritten by a team change; review their personnel
+        details separately.
+      </BodyText>
+    </Stack>
+  ) : (
+    <BodyText>
+      This file is owner-controlled. Organisation names in the file or your profile grant no
+      access. Adoption is an explicit, attributable change and names you as the first
+      accountable CSO.
+    </BodyText>
+  );
+
   return (
     <Box maw={900}>
       <Stack gap="lg">
         <PageHeader title={`File team: ${detail.file_name}`} />
 
-        {recorded ? (
-          <Stack gap="xs">
-            <BodyText>Recorded organisation: {recorded.organisation_name}</BodyText>
-            <BodyText>
-              Accountable CSO: {recorded.accountable.name} ({recorded.accountable.email})
-            </BodyText>
-            <BodyText>
-              CSO collaborators:{" "}
-              {recorded.collaborators
-                .map((person) => `${person.name} (${person.email})`)
-                .join(", ") || "None named"}
-            </BodyText>
-            <BodyText c="dimmed">
-              Recorded names are not proof of current appointment, competence or approval to
-              deploy. Earlier narrative pages are not rewritten by a team change; review their
-              personnel details separately.
-            </BodyText>
-          </Stack>
-        ) : (
-          <BodyText>
-            This file is owner-controlled. Organisation names in the file or your profile grant
-            no access. Adoption is an explicit, attributable change and names you as the first
-            accountable CSO.
-          </BodyText>
-        )}
+        {(!detail.can_manage || detail.choices.length === 0) && about}
 
         {!detail.can_manage ? (
           <StateMessage
@@ -314,44 +318,42 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
             description="Ask an administrator to invite you and appoint you as a CSO after you complete your profile declaration. Nothing has changed; this file remains owner-controlled."
           />
         ) : (
-          <Stack gap="md">
-            {expired && (
-              <StateMessage
-                icon={<IconAlertTriangle />}
-                colour="warning"
-                title="Some recorded appointments are no longer current"
-                description="Outdated appointments are not selected below. Reappointment does not restore file grants: deliberately select the current CSO appointments and save a new team decision."
-              />
-            )}
-            {refused && (
-              <ExternalTextLink href={`${path}/team`}>
-                Open the latest team in another tab without losing this draft
-              </ExternalTextLink>
-            )}
-            <Form<TeamValues>
-              defaultValues={{
-                organisation_id: recorded?.organisation_id ?? "",
-                accountable_id:
-                  recorded && current(recorded.accountable)
-                    ? recorded.accountable.membership_id
-                    : "",
-                collaborator_ids:
-                  recorded?.collaborators
-                    .filter(current)
-                    .map((person) => person.membership_id) ?? [],
-                reason: recorded?.reason ?? "",
-              }}
-              onSubmit={save}
-              onSuccess={() => void navigate("/safety-files")}
-              submitLabel={recorded ? "Save file team" : "Adopt file into this organisation"}
-              submittingLabel="Saving…"
-            >
-              <Stack gap="lg">
-                <FormStatus retainsDraft />
-                <TeamFields detail={detail} recorded={recorded} />
-              </Stack>
-            </Form>
-          </Stack>
+          <Form<TeamValues>
+            defaultValues={{
+              organisation_id: recorded?.organisation_id ?? "",
+              accountable_id:
+                recorded && current(recorded.accountable)
+                  ? recorded.accountable.membership_id
+                  : "",
+              collaborator_ids:
+                recorded?.collaborators.filter(current).map((person) => person.membership_id) ??
+                [],
+              reason: recorded?.reason ?? "",
+            }}
+            onSubmit={save}
+            onSuccess={() => void navigate("/safety-files")}
+            submitLabel={recorded ? "Save file team" : "Adopt file into this organisation"}
+            submittingLabel="Saving…"
+          >
+            <Stack gap="lg">
+              <FormStatus retainsDraft />
+              {refused && (
+                <ExternalTextLink href={`${path}/team`}>
+                  Open the latest team in another tab without losing this draft
+                </ExternalTextLink>
+              )}
+              {about}
+              {expired && (
+                <StateMessage
+                  icon={<IconAlertTriangle />}
+                  colour="warning"
+                  title="Some recorded appointments are no longer current"
+                  description="Outdated appointments are not selected below. Reappointment does not restore file grants: deliberately select the current CSO appointments and save a new team decision."
+                />
+              )}
+              <TeamFields detail={detail} recorded={recorded} />
+            </Stack>
+          </Form>
         )}
 
         {/* With no form to cancel, the way back is to the file itself. */}

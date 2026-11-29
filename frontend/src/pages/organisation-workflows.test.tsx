@@ -14,6 +14,7 @@ import type {
   User,
 } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
   id: "person",
@@ -675,9 +676,11 @@ it("retains a rejected team draft and never refreshes its opened version or appo
   await actor.click(screen.getByRole("button", { name: "Save file team" }));
   await screen.findByText(/CSO appointment changed after this form opened/);
   expect(reason).toHaveValue("Unsaved fictional team decision.");
-  expect(
-    screen.getByRole("link", { name: /Open the latest team in another tab/ }),
-  ).toHaveAttribute("target", "_blank");
+  const error = screen.getByRole("alert");
+  const latest = screen.getByRole("link", { name: /Open the latest team in another tab/ });
+  expectDirectlyBelowTitle(error);
+  expect(error.nextElementSibling).toBe(latest);
+  expect(latest).toHaveAttribute("target", "_blank");
   await actor.click(screen.getByRole("button", { name: "Save file team" }));
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(writes.every((request) => request.payload.expected_head === head)).toBe(true);
@@ -731,6 +734,20 @@ it("accepts an invitation only on click and never sends the fragment token in a 
   expect(fetcher.mock.calls.every(([url]) => !url.includes("fictional-secret-token"))).toBe(
     true,
   );
+});
+
+it("shows a refused invitation directly below the title, above what it is for", async () => {
+  const { actor } = start(
+    "/organisations/invitations/fictional-invitation#fictional-secret-token",
+    { write: () => json({ detail: "This invitation is no longer available." }, 400) },
+  );
+
+  await actor.click(await screen.findByRole("button", { name: "Accept invitation" }));
+
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("This invitation is no longer available.");
+  expectDirectlyBelowTitle(error);
+  expect(screen.getAllByText(/has invited you to join/)).toHaveLength(1);
 });
 
 describe("the invitation page names the organisation", () => {
