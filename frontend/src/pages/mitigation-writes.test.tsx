@@ -82,6 +82,12 @@ const change: Commit = {
   committed_at: "2026-02-18T09:00:00Z",
 };
 
+/** Choose an option in one of the catalogue's selects: open it, then pick. */
+async function choose(actor: ReturnType<typeof userEvent.setup>, name: string, option: string) {
+  await actor.click(screen.getByRole("combobox", { name }));
+  await actor.click(await screen.findByRole("option", { name: option }));
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -147,7 +153,7 @@ function start({
   });
   vi.stubGlobal("fetch", fetcher);
   render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <MemoryRouter
         initialEntries={[
           path ??
@@ -169,12 +175,9 @@ it("records a control and explicit hazard links only on a deliberate whole-form 
   const { actor, writes } = start();
   const title = await screen.findByRole("textbox", { name: "Mitigation title" });
   expect(screen.getByRole("combobox", { name: "Control type" })).toHaveValue("");
-  expect(screen.getByRole("combobox", { name: "Mitigation status" })).toHaveValue("proposed");
+  expect(screen.getByRole("combobox", { name: "Mitigation status" })).toHaveValue("Proposed");
   await actor.type(title, "A fictional control");
-  await actor.selectOptions(
-    screen.getByRole("combobox", { name: "Control type" }),
-    "technical",
-  );
+  await choose(actor, "Control type", "Technical");
   expect(writes).toHaveLength(0);
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
   await screen.findByRole("heading", { name: "MIT-001: A fictional control" });
@@ -211,8 +214,19 @@ it("retains a stale mitigation draft, its links and its original opened version"
   expect(
     await screen.findByText(/This safety file changed after you opened it/),
   ).toBeInTheDocument();
+  // The error comes straight after the page's title, before the introduction.
+  const heading = screen.getByRole("heading", { name: "Edit MIT-001", level: 1 });
+  const error = screen.getByText("Could not save the mitigation");
+  const introduction = screen.getByText(/Save the whole form to record the evidence/);
+  expect(heading.compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(error.compareDocumentPosition(introduction)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(title).toHaveValue("Unsaved control judgement");
-  const compare = screen.getByRole("link", { name: /Open the latest recorded version/ });
+  // The button is in the error itself, which says the draft is kept.
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("Your entries have not been cleared.");
+  const compare = within(alert).getByRole("link", {
+    name: /^Open latest version\s?\(opens in a new tab\)$/,
+  });
   expect(compare).toHaveAttribute("target", "_blank");
   expect(compare).toHaveAttribute("href", "/safety-files/demo/mitigations/MIT-001");
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
@@ -236,31 +250,35 @@ it("shows field validation without clearing evidence and asks for evidence on ve
     write: () => json({ evidence: ["Record verification evidence."] }, 400),
   });
   await screen.findByRole("textbox", { name: "Mitigation title" });
-  await actor.selectOptions(
-    screen.getByRole("combobox", { name: "Mitigation status" }),
-    "verified",
-  );
+  await choose(actor, "Mitigation status", "Verified");
   const evidence = screen.getByRole("textbox", {
     name: "Implementation and verification evidence",
   });
   expect(evidence).toBeRequired();
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
-  expect(
-    await screen.findByText("Record verification evidence.", { selector: "p" }),
-  ).toBeInTheDocument();
+  // The server's message shows under the field it names, as that field's
+  // description, not only in the summary above the form.
+  await waitFor(() =>
+    expect(evidence).toHaveAccessibleDescription(/Record verification evidence\./),
+  );
   expect(evidence).toHaveValue(mitigation.evidence);
   expect(evidence).toHaveAttribute("aria-invalid", "true");
 });
 
 it("shows the opening and saved versions in the body font, in full on hover", async () => {
   const { actor } = start({ editing: true, history: [change, change] });
-  const opening = await screen.findByText("a".repeat(8));
+  const opened = (await screen.findByText("Version:")).closest(".mantine-Group-root");
+  expect(opened).toHaveTextContent(/^Version:\s*2, reference a{8}$/);
+  expect(screen.queryByText(/Opening version/)).not.toBeInTheDocument();
+  expect(screen.getByText(/makes this form stale/)).toBeInTheDocument();
+  const opening = screen.getByText("a".repeat(8));
   expect(opening.closest("code")).toBeNull();
   expect(opening).toHaveAttribute("title", `Saved version ${head}`);
 
   // Saving opens the mitigation's own page.
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
-  const line = (await screen.findByText("Version:")).closest(".mantine-Group-root");
+  await screen.findByRole("button", { name: "Edit mitigation" });
+  const line = screen.getByText("Version:").closest(".mantine-Group-root");
   expect(line).toHaveTextContent(/^Version:\s*2, reference a{8}$/);
   expect(screen.queryByText(/Repository version/)).not.toBeInTheDocument();
   expect(
@@ -321,18 +339,6 @@ it("offers a reader no edit button on the mitigation's page", async () => {
   expect(screen.queryByRole("button", { name: "Edit mitigation" })).not.toBeInTheDocument();
 });
 
-it("names the mitigation's page in the side bar's trail, with no link back", async () => {
-  start({ path: "/safety-files/demo/mitigations/MIT-001" });
-
-  const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
-  const marked = await within(navigation).findByRole("link", { name: "MIT-001" });
-
-  expect(within(navigation).getByRole("link", { name: file.name })).toBeInTheDocument();
-  expect(within(navigation).getByRole("link", { name: "Mitigations" })).toBeInTheDocument();
-  expect(marked).toHaveAttribute("aria-current", "page");
-  expect(screen.queryByRole("link", { name: /^Back to/ })).not.toBeInTheDocument();
-});
-
 it("does not offer mutation controls for a reader", async () => {
   const { writes } = start({ canEdit: false });
   await screen.findByText("Read-only safety file");
@@ -357,4 +363,24 @@ it("lets keyboard users explicitly remove a linked hazard without clearing the e
     evidence: mitigation.evidence,
     body: mitigation.body,
   });
+});
+
+it.each([
+  ["the mitigation's page", "/safety-files/demo/mitigations/MIT-001", "MIT-001"],
+  ["its edit form", "/safety-files/demo/mitigations/MIT-001/edit", "MIT-001"],
+  [
+    "a new mitigation's form",
+    "/safety-files/demo/mitigations/new?hazard=HAZ-001",
+    "Mitigations",
+  ],
+])("names %s in the side bar's trail, with no link back", async (_page, path, current) => {
+  start({ path });
+
+  const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+  const marked = await within(navigation).findByRole("link", { name: current });
+
+  expect(within(navigation).getByRole("link", { name: file.name })).toBeInTheDocument();
+  expect(within(navigation).getByRole("link", { name: "Mitigations" })).toBeInTheDocument();
+  expect(marked).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("link", { name: /^Back to/ })).not.toBeInTheDocument();
 });

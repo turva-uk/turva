@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
 import { Stack } from "@mantine/core";
@@ -300,6 +300,34 @@ describe("Form", () => {
 });
 
 describe("FormStatus (prop-driven)", () => {
+  it("shows its action inside the alert, opening in a new tab", () => {
+    renderWithMantine(
+      <FormStatus
+        variant="error"
+        title="Could not save"
+        retainsDraft
+        action={{ label: "Open latest version", href: "/latest" }}
+      />,
+    );
+
+    // jsdom drops the space, as for `ExternalTextLink`. The story checks the
+    // exact name in a real browser.
+    const alert = screen.getByRole("alert");
+    const link = within(alert).getByRole("link", {
+      name: /^Open latest version\s?\(opens in a new tab\)$/,
+    });
+    expect(link).toHaveAttribute("href", "/latest");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(alert).toHaveFocus();
+  });
+
+  it("has no link without an action", () => {
+    renderWithMantine(<FormStatus variant="error" title="Could not save" />);
+
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("renders success variant with role=status", () => {
     renderWithMantine(<FormStatus variant="success" title="Saved" description="Done." />);
     const status = screen.getByTestId("form-status");

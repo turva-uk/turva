@@ -9,6 +9,10 @@
  * Turva sends the status as a string. One it does not know is shown as it
  * came, in the neutral colour, rather than as a status it is not.
  *
+ * Each status Turva knows stays on one line, however narrow its column, so
+ * "IMPLEMENTED" never loses its last letter to a second line. One it does
+ * not know may be any length, so it can wrap, as other badges do.
+ *
  * @example
  * ```tsx
  * <MitigationStatusBadge status={mitigation.status} />
@@ -34,18 +38,30 @@ const MITIGATION_STATUS: Record<
   withdrawn: { label: "Withdrawn", colour: badgeColours.neutral },
 };
 
+/** Keeps a label on one line, with the badge as wide as the label. */
+const ONE_LINE = {
+  root: { minWidth: "max-content", maxWidth: "none" },
+  label: { whiteSpace: "nowrap", overflowWrap: "normal" },
+} as const;
+
 export interface MitigationStatusBadgeProps {
   /** The mitigation's status, as Turva sends it */
   status: string;
 }
 
 export default function MitigationStatusBadge({ status }: MitigationStatusBadgeProps) {
-  const { label, colour } = isMitigationStatus(status)
+  const known = isMitigationStatus(status);
+  const { label, colour } = known
     ? MITIGATION_STATUS[status]
     : { label: status, colour: badgeColours.neutral };
 
   return (
-    <Badge color={colour.bg} c={colour.text} variant={BADGE_VARIANT}>
+    <Badge
+      color={colour.bg}
+      c={colour.text}
+      variant={BADGE_VARIANT}
+      styles={known ? ONE_LINE : undefined}
+    >
       {label}
     </Badge>
   );

@@ -210,6 +210,50 @@ describe("a safety file's part views", () => {
     expect(screen.getByRole("button", { name: "Record mitigation" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["anywhere on its row", "cell"],
+    ["its reference, for a keyboard or screen reader", "button"],
+  ])("opens a mitigation from %s, with no links in the table", async (_from, target) => {
+    const [mitigation] = SAMPLE_FILE_DETAIL.mitigations ?? [];
+    if (!mitigation) throw new Error("No sample mitigation");
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/mitigations`);
+    const table = within(
+      await screen.findByRole("table", { name: "Mitigations and their linked hazards" }),
+    );
+
+    expect(table.queryByRole("link")).not.toBeInTheDocument();
+    await actor.click(
+      target === "button"
+        ? table.getByRole("button", { name: mitigation.id })
+        : table.getByText(mitigation.control_type),
+    );
+
+    expect(router.state.location.pathname).toBe(
+      `/safety-files/${slug}/mitigations/${mitigation.id}`,
+    );
+  });
+
+  it("shows a mitigation's status as a badge, or says it is not recorded", async () => {
+    const [mitigation] = SAMPLE_FILE_DETAIL.mitigations ?? [];
+    if (!mitigation) throw new Error("No sample mitigation");
+    show(
+      {
+        ...SAMPLE_FILE_DETAIL,
+        mitigations: [
+          { ...mitigation, status: "verified" },
+          { ...mitigation, id: "MIT-099", status: "" },
+        ],
+      },
+      `/safety-files/${slug}/mitigations`,
+    );
+
+    const badge = await screen.findByText("Verified");
+    expect(badge.closest(".mantine-Badge-root")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("row", { name: /MIT-099/ })).getByText("Not recorded"),
+    ).toBeInTheDocument();
+  });
+
   it("offers no record buttons to somebody who may not edit", async () => {
     show({ ...SAMPLE_FILE_DETAIL, can_edit: false }, `/safety-files/${slug}/hazards`);
 

@@ -31,10 +31,11 @@ import { GuidanceNote, StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import HazardTable from "../components/safety/HazardTable";
+import MitigationStatusBadge from "../components/safety/MitigationStatusBadge";
 import { CellLines, DataTable } from "../components/tables";
 import DataTableControlled from "../components/tables/DataTableControlled";
 import type { Column } from "../components/tables/DataTable";
-import { BodyText, PageHeader, TextLink } from "../components/typography";
+import { BodyText, PageHeader } from "../components/typography";
 import { documentPath, getFile, isNotFound } from "../lib/safety";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
@@ -54,40 +55,42 @@ function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-/** The mitigation columns, linking each to its own page. */
-function mitigationColumns(slug: string): Column<Mitigation>[] {
-  return [
-    // Fixed widths for the short words, so "MIT-001" and "implemented" each
-    // stay on one line rather than breaking at a hyphen or mid-word.
-    {
-      header: "ID",
-      render: (mitigation) => mitigation.id,
-      accessor: (m) => m.id,
-      width: "7.5rem",
-    },
-    {
-      header: "Mitigation",
-      render: (mitigation) => (
-        <TextLink to={`/safety-files/${slug}/mitigations/${mitigation.id}`}>
-          {mitigation.title}
-        </TextLink>
-      ),
-      accessor: (mitigation) => mitigation.title,
-    },
-    { header: "Status", render: (m) => m.status, accessor: (m) => m.status, width: "10rem" },
-    {
-      header: "Control type",
-      render: (m) => m.control_type,
-      accessor: (m) => m.control_type,
-      width: "10rem",
-    },
-    {
-      header: "Hazards",
-      // One to a line, so a reference never breaks at its hyphen.
-      render: (mitigation) => <CellLines lines={mitigation.hazards} empty="Not linked" />,
-    },
-  ];
-}
+/** The mitigation columns. Each row opens the mitigation's own page. */
+const mitigationColumns: Column<Mitigation>[] = [
+  // Fixed widths for the short words, so "MIT-001" and "IMPLEMENTED" each
+  // stay on one line rather than breaking at a hyphen or mid-word.
+  {
+    header: "ID",
+    render: (mitigation) => mitigation.id,
+    accessor: (m) => m.id,
+    width: "7.5rem",
+  },
+  {
+    header: "Mitigation",
+    render: (mitigation) => mitigation.title,
+    accessor: (mitigation) => mitigation.title,
+  },
+  {
+    header: "Status",
+    render: (m) => (m.status ? <MitigationStatusBadge status={m.status} /> : "Not recorded"),
+    accessor: (m) => m.status,
+    // Wide enough for "IMPLEMENTED", the longest status, in its badge.
+    width: "12rem",
+  },
+  {
+    header: "Control type",
+    render: (m) => m.control_type,
+    accessor: (m) => m.control_type,
+    width: "10rem",
+  },
+  {
+    header: "Hazards",
+    // One to a line, with room for "HAZ-002", so a reference never breaks at
+    // its hyphen.
+    render: (mitigation) => <CellLines lines={mitigation.hazards} empty="Not linked" />,
+    width: "7.5rem",
+  },
+];
 
 const documentColumns: Column<SafetyDocumentSummary>[] = [
   {
@@ -398,8 +401,11 @@ export function SafetyFileMitigationsPage() {
             )}
             <DataTable<Mitigation>
               data={detail.mitigations ?? []}
-              columns={mitigationColumns(slug)}
+              columns={mitigationColumns}
               getRowKey={(mitigation) => mitigation.id}
+              onRowClick={(mitigation) =>
+                void navigate(`/safety-files/${slug}/mitigations/${mitigation.id}`)
+              }
               label="Mitigations and their linked hazards"
               emptyMessage="No mitigations recorded yet."
             />

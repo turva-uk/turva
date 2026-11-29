@@ -6,7 +6,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { badgeColours } from "@/components/badge/badgeColours";
-import { renderWithMantine } from "@/test/test-utils";
+import { expectInlineStyle, renderWithMantine } from "@/test/test-utils";
 
 import MitigationStatusBadge from "./MitigationStatusBadge";
 
@@ -52,5 +52,24 @@ describe("MitigationStatusBadge", () => {
     renderWithMantine(<MitigationStatusBadge status="under review" />);
 
     expect(screen.getByText("under review")).toBeInTheDocument();
+  });
+
+  it.each(["Proposed", "Implemented", "Verified", "Withdrawn"])(
+    "keeps %s on one line, with the badge as wide as its label",
+    (label) => {
+      renderWithMantine(<MitigationStatusBadge status={label.toLowerCase()} />);
+
+      const text = screen.getByText(label);
+      expectInlineStyle(text, { whiteSpace: "nowrap", overflowWrap: "normal" });
+      const badge = text.closest<HTMLElement>(".mantine-Badge-root");
+      if (!badge) throw new Error(`No badge says ${label}`);
+      expectInlineStyle(badge, { minWidth: "max-content", maxWidth: "none" });
+    },
+  );
+
+  it("lets a status Turva does not know wrap, as it may be any length", () => {
+    renderWithMantine(<MitigationStatusBadge status="under review" />);
+
+    expectInlineStyle(screen.getByText("under review"), { whiteSpace: "normal" });
   });
 });
