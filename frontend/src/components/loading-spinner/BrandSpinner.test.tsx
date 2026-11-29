@@ -8,7 +8,34 @@ import { renderWithMantine } from "@/test/test-utils";
 
 import BrandSpinner, { BELT_SPINNER_SRC, BELT_SPINNER_STILL_SRC } from "./BrandSpinner";
 
+/** How long each frame of an animated WebP lasts, in milliseconds. */
+function frameDurations(file: Buffer): number[] {
+  const durations: number[] = [];
+  // After the 12-byte header come chunks: a name, a size, then the data,
+  // padded to an even length. An ANMF chunk is a frame, with its duration
+  // 12 bytes into its data.
+  for (let at = 12; at + 8 <= file.length;) {
+    const size = file.readUInt32LE(at + 4);
+    if (file.toString("latin1", at, at + 4) === "ANMF") {
+      durations.push(file.readUIntLE(at + 8 + 12, 3));
+    }
+    at += 8 + size + (size % 2);
+  }
+
+  return durations;
+}
+
 describe("BrandSpinner", () => {
+  it("never holds the belt still", () => {
+    const file = fs.readFileSync(path.join(process.cwd(), "public", "belt-spinner.webp"));
+    const durations = frameDurations(file);
+
+    expect(durations.length).toBeGreaterThan(1);
+    expect(Math.max(...durations)).toBeLessThanOrEqual(40);
+    // Browsers stretch a frame of 10ms or less to 100ms, which would be a pause.
+    expect(Math.min(...durations)).toBeGreaterThan(10);
+  });
+
   it("tells screen readers it is loading", () => {
     renderWithMantine(<BrandSpinner />);
 
