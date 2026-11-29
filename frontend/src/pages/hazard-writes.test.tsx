@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Hazard, HazardDetail, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
   id: "demo-user",
@@ -224,6 +225,7 @@ it("keeps a stale draft and its original precondition, with a separate-tab compa
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Nothing was saved");
   expect(alert).toHaveFocus();
+  expectDirectlyBelowTitle(alert);
   expect(title).toHaveValue("Unsaved stale judgement");
   const compare = screen.getByRole("link", { name: /Open the latest recorded version/ });
   expect(compare).toHaveAttribute("href", "/safety-files/demo/hazards/HAZ-001");

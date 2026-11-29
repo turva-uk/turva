@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
   id: "demo-user",
@@ -117,11 +118,13 @@ it("registers, preserves the new session and reports failed email delivery hones
         status.textContent?.includes("Account created, but email delivery failed"),
       ),
   ).toBe(true);
+  expectDirectlyBelowTitle(screen.getByText("Account created, but email delivery failed"));
   expect(writes).toHaveLength(1);
   await actor.click(screen.getByRole("button", { name: "Resend confirmation email" }));
   expect(
     await screen.findByText(/Wait ten minutes before requesting another email/),
   ).toBeInTheDocument();
+  expectDirectlyBelowTitle(screen.getByRole("alert"));
 });
 
 it("gates an unverified account before fetching safety evidence", async () => {
@@ -253,6 +256,7 @@ it("shows the server's message for a registration field under that field", async
     screen.getAllByText("A user with that email address already exists.").length,
   ).toBeGreaterThan(0);
   expect(screen.getByRole("alert")).toHaveTextContent("Your entries have not been cleared.");
+  expectDirectlyBelowTitle(screen.getByRole("alert"));
 });
 
 describe("the email confirmation pages", () => {

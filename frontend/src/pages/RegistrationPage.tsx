@@ -125,10 +125,6 @@ export function RegistrationPage() {
     <WelcomeLayout>
       <Stack>
         <PageHeader title="Create your account" />
-        <BodyText>
-          Confirm your email before creating safety files. A CSO declaration is recorded
-          separately in your profile.
-        </BodyText>
 
         <Form<RegistrationValues>
           defaultValues={{
@@ -148,6 +144,10 @@ export function RegistrationPage() {
         >
           <Stack>
             <FormStatusNarrow retainsDraft />
+            <BodyText>
+              Confirm your email before creating safety files. A CSO declaration is recorded
+              separately in your profile.
+            </BodyText>
             <RegistrationFields />
             <SubmitButton />
           </Stack>

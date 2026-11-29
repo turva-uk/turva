@@ -442,6 +442,21 @@ As built:
 - **Shortened in review on 26 November 2026, at Mark's request**: the card says "has invited you to join" rather than repeating the invited address, which the page gives just below it, as the address to sign in as or the one signed in. The warning for an invitation sent to another address still names both.
 - **Tests**: `test_organisations.py` covers the preview for a signed-out visitor, the six unusable cases, and a POST without its CSRF token. `organisation-workflows.test.tsx` checks the organisation is named before the accept button, the signed-out view in the welcome panel, an unusable invitation, and one sent to another address.
 
+## Phase 21: Errors directly below the title
+
+- [x] Show an error about a whole page, or about saving its form, directly below the page's title and any subtitle, on the six pages that showed it below the introduction: `SafetyFileCreatePage`, `ProfilePage`, `RegistrationPage`, `FileTeamPage`, `VerificationNoticePage` and `InvitationPage`. An error about one part of a page, such as a member's card, a table or a pop-up, stays with that part.
+- [x] Add the rule and its exceptions to `AGENTS.md`, and a test helper that fails when there is text between the title and the error.
+- [x] Check: the tests for the pages, forms, layouts and test helpers pass, with types, lint and formatting. `SAFETY.md` needs no change, because only where messages appear changes. Screenshot the errors in light mode.
+
+As built:
+
+- **The introduction and guidance sit inside the form**, below `FormStatus` or `FormStatusNarrow`, so the shared `Form` did not change. Success messages move up with the errors.
+- **"File team" shows the link to the latest team straight after the error**, then the team's details. The invitation page moves its details into the form only when the reader can accept the invitation, so they show once.
+- **On "Confirm your email address", both messages about the first email are above the introduction.**
+- **A failed download does both**, decided on 30 November 2026 at Mark's request: its message shows directly below the title, and its reason is repeated in red beside the download. Phase 15 built this for the PDF download, so this phase changes only the rule in `AGENTS.md`, which first left a download's error with the download.
+- **`expectDirectlyBelowTitle` in `frontend/src/test/test-utils.tsx`** is used in the tests for the six pages and for the hazard and mitigation forms. With the old pages, six of those tests failed, covering all six pages.
+- **As run on 29 November 2026**: 401 unit tests passed in `src/pages`, `src/components/form`, `src/components/layouts` and `src/test`, with `npx tsc -b`, ESLint and Prettier on the changed files.
+
 ## Decisions
 
 - **Colours are named by role** - `primaryScale`, `secondaryScale` and `brandColours`, lower case, as the shared components already read them. One name for each colour, so a reader never has to know that `BRAND` and `primaryScale[6]` are the same. Turva's Django template pages keep their own stylesheet names until they are removed, as ADR 0003 plans once the React pages reach parity.
