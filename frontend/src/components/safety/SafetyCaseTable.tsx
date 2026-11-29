@@ -19,7 +19,7 @@ import type { SafetyFile } from "@/lib/safety";
 
 const columns: Column<SafetyFile>[] = [
   {
-    header: "Safety file",
+    header: "System",
     render: (file) => file.name,
     accessor: (file) => file.name,
   },
@@ -39,8 +39,10 @@ const columns: Column<SafetyFile>[] = [
     accessor: (file) => file.visibility,
   },
   {
-    header: "Created (UTC)",
+    header: "Created",
     // created_at is an instant, not a YYYY-MM-DD safety-record calendar date.
+    // It is shown in UTC, so every reader sees the same day; a date alone
+    // needs no zone in its header.
     render: (file) => (
       <time dateTime={file.created_at} title={file.created_at}>
         {new Date(file.created_at).toLocaleDateString("en-GB", {
@@ -67,6 +69,10 @@ export interface SafetyCaseTableProps {
   loading?: boolean;
   /** Called when a file is chosen */
   onSelect?: (file: SafetyFile) => void;
+  /** The table's name for a screen reader, not shown on screen */
+  label?: string;
+  /** What to say when there are no files */
+  emptyMessage?: string;
 }
 
 export default function SafetyCaseTable({
@@ -75,6 +81,8 @@ export default function SafetyCaseTable({
   onSelect,
   error,
   loading,
+  label,
+  emptyMessage = "No safety files yet",
 }: SafetyCaseTableProps) {
   return (
     <DataTableControlled
@@ -86,7 +94,8 @@ export default function SafetyCaseTable({
       columns={columns}
       getRowKey={(file) => file.slug}
       onRowClick={onSelect}
-      emptyMessage="No safety files yet"
+      label={label}
+      emptyMessage={emptyMessage}
     />
   );
 }
