@@ -120,9 +120,11 @@ it("offers to edit the hazard and record a mitigation only to somebody who may e
     await screen.findByRole("heading", { name: "HAZ-001: Delayed escalation" });
 
     expect(screen.getByRole("button", { name: "Edit hazard" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Record a mitigation for this hazard" }),
-    ).toBeInTheDocument();
+    const record = screen.getByRole("button", {
+      name: "Record a mitigation for this hazard",
+    });
+    expect(record).toHaveTextContent("");
+    expect(record.querySelector("svg.tabler-icon-shield-plus")).not.toBeNull();
     expect(
       screen.getByRole("table", {
         name: "Hazard history",

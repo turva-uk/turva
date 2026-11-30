@@ -106,7 +106,7 @@ export interface HazardDetailProps {
   showTitle?: boolean;
   /** Called when a linked mitigation's row is chosen, such as to open its page */
   onSelectMitigation?: (mitigation: Mitigation) => void;
-  /** Shown under the "Linked mitigations" heading, such as a button to record one */
+  /** Shown under the "Linked mitigations" heading, such as an icon to record one */
   mitigationAction?: ReactNode;
 }
 
