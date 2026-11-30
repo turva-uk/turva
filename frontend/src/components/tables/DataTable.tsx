@@ -3,7 +3,7 @@
  *
  * A reusable, generic table component for admin pages with responsive layouts.
  * On mobile: displays data in card format with all information visible.
- * On desktop: displays traditional table with striped rows and hover effects.
+ * On desktop: displays traditional table with striped rows, highlighted on hover when they open.
  * Supports custom column definitions with render functions for flexible content display.
  *
  * @example
@@ -124,6 +124,13 @@ export interface DataTableProps<T> {
    */
   cardsBelow?: number;
   /**
+   * Draws no headings, for a table of labels and their values, whose
+   * columns have none. It stays a table at every width, because a card
+   * labels each field with its heading. Keep it to two columns, which fit
+   * a phone, and give them no `accessor`: a heading is what sorts.
+   */
+  hideHeader?: boolean;
+  /**
    * The table's name for a screen reader, such as "Members of this
    * organisation". It is not shown: the heading above the table says the
    * same on screen. A screen reader lists tables by name, so give every
@@ -158,7 +165,7 @@ function rootFontSizePx(): number {
  * - Error state with alert message
  * - Empty state with custom message
  * - Striped rows (desktop) / bordered cards (mobile)
- * - Hover highlighting on both layouts
+ * - Rows highlight on hover only when they can be opened
  * - Clickable rows/cards with pointer cursor
  *
  * When it draws cards: below theme.breakpoints.sm always, so a phone never
@@ -202,6 +209,7 @@ function DataTableView<T>({
   controls,
   minColumnWidth = 8,
   cardsBelow,
+  hideHeader = false,
   label,
 }: DataTableProps<T>) {
   if (
@@ -248,7 +256,7 @@ function DataTableView<T>({
   if (width > 0 && wantCards !== tooNarrow) {
     setTooNarrow(wantCards);
   }
-  const useCards = isMobile || (width > 0 && tooNarrow);
+  const useCards = !hideHeader && (isMobile || (width > 0 && tooNarrow));
   const colorScheme = useComputedColorScheme("light");
   const isDark = colorScheme === "dark";
   // Turva's purples are paler than Quill's, so these sit darker than
@@ -365,19 +373,21 @@ function DataTableView<T>({
     return (
       <div ref={measureRef}>
         <Table striped stripedColor={stripedColor} aria-label={label}>
-          <Table.Thead>
-            <Table.Tr>
-              {columns.map((column, index) => (
-                <Table.Th
-                  key={index}
-                  className={classes.header}
-                  style={{ width: column.width }}
-                >
-                  <BodyTextBold>{column.header}</BodyTextBold>
-                </Table.Th>
-              ))}
-            </Table.Tr>
-          </Table.Thead>
+          {!hideHeader && (
+            <Table.Thead>
+              <Table.Tr>
+                {columns.map((column, index) => (
+                  <Table.Th
+                    key={index}
+                    className={classes.header}
+                    style={{ width: column.width }}
+                  >
+                    <BodyTextBold>{column.header}</BodyTextBold>
+                  </Table.Th>
+                ))}
+              </Table.Tr>
+            </Table.Thead>
+          )}
           <Table.Tbody>
             {Array.from({ length: 4 }, (_, rowIndex) => (
               <Table.Tr key={rowIndex}>
@@ -467,40 +477,43 @@ function DataTableView<T>({
       <Table
         striped
         stripedColor={stripedColor}
-        highlightOnHover
+        // Only where a click opens the row: a highlight says that it does.
+        highlightOnHover={onRowClick !== undefined}
         highlightOnHoverColor={hoverColor}
         aria-label={label}
       >
-        <Table.Thead>
-          <Table.Tr>
-            {columns.map((column, index) => (
-              <Table.Th
-                key={index}
-                className={classes.header}
-                style={{ width: column.width }}
-                aria-sort={
-                  column.accessor
-                    ? sortColumnIndex === index
-                      ? sortDirection === "asc"
-                        ? "ascending"
-                        : "descending"
-                      : "none"
-                    : undefined
-                }
-              >
-                {column.accessor ? (
-                  <SortHeader
-                    label={column.header}
-                    direction={sortColumnIndex === index ? sortDirection : null}
-                    onClick={() => handleSort(index)}
-                  />
-                ) : (
-                  <BodyTextBold>{column.header}</BodyTextBold>
-                )}
-              </Table.Th>
-            ))}
-          </Table.Tr>
-        </Table.Thead>
+        {!hideHeader && (
+          <Table.Thead>
+            <Table.Tr>
+              {columns.map((column, index) => (
+                <Table.Th
+                  key={index}
+                  className={classes.header}
+                  style={{ width: column.width }}
+                  aria-sort={
+                    column.accessor
+                      ? sortColumnIndex === index
+                        ? sortDirection === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : "none"
+                      : undefined
+                  }
+                >
+                  {column.accessor ? (
+                    <SortHeader
+                      label={column.header}
+                      direction={sortColumnIndex === index ? sortDirection : null}
+                      onClick={() => handleSort(index)}
+                    />
+                  ) : (
+                    <BodyTextBold>{column.header}</BodyTextBold>
+                  )}
+                </Table.Th>
+              ))}
+            </Table.Tr>
+          </Table.Thead>
+        )}
         <Table.Tbody>
           {visibleData.map((row) => (
             <Table.Tr

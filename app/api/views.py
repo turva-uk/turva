@@ -61,7 +61,13 @@ from app.safetyfiles.access import (
     read_evidence,
     responsible_name,
 )
-from app.safetyfiles.documents import BY_KEY, DOCUMENTS, read_document
+from app.safetyfiles.documents import (
+    BY_KEY,
+    DOCUMENTS,
+    SafetyDocument,
+    read_document,
+    summarise_document,
+)
 from app.safetyfiles.pdf_contract import PDFExportError
 from app.safetyfiles.pdf_export import safety_file_pdf
 from app.safetyfiles.services import (
@@ -71,6 +77,7 @@ from app.safetyfiles.services import (
     save_mitigation,
     visible_to,
 )
+from safety_file import SafetyFileRepository
 from safety_file.errors import (
     DirtyRepositoryError,
     InvalidRiskScore,
@@ -578,6 +585,14 @@ class AssessmentPreviewView(APIView):
         return Response(AssessmentSerializer(Assessment(**scores)).data)
 
 
+def document_summary(repository: SafetyFileRepository, document: SafetyDocument) -> dict:
+    """One row of a file's documents, as the API sends it."""
+    summary = summarise_document(repository, document)
+    last = summary["last_changed"]
+
+    return summary | {"last_changed": CommitSerializer(last).data if last else None}
+
+
 class SafetyFileDetailView(RepositoryView):
     """One safety file, read from its repository rather than from the index.
 
@@ -617,7 +632,7 @@ class SafetyFileDetailView(RepositoryView):
                 "can_manage_team": can_manage_team(safety_file, request.user, repository),
                 "team": repository.team().to_dict() if repository.team() else None,
                 "repository_missing": False,
-                "documents": [{"key": d.key, "title": d.title} for d in DOCUMENTS],
+                "documents": [document_summary(repository, d) for d in DOCUMENTS],
                 "hazards": HazardSerializer(hazards, many=True).data,
                 "mitigations": MitigationSerializer(repository.mitigations(), many=True).data,
                 "blocking": [
@@ -680,12 +695,14 @@ class SafetyDocumentView(RepositoryView):
             raise Http404
         with read_evidence(safety_file, request.user) as repository:
             payload = read_document(repository, document)
+            first = payload.pop("first_saved")
             last = payload.pop("last_changed")
             return Response(
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "documents": [{"key": d.key, "title": d.title} for d in DOCUMENTS],
                     "document": payload,
+                    "first_saved": CommitSerializer(first).data if first else None,
                     "last_changed": CommitSerializer(last).data if last else None,
                     "head_sha": repository.head_sha,
                 }

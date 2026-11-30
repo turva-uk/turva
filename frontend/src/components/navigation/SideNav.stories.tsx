@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Box } from "@mantine/core";
-import { fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 
 import { LAYOUT_SIDEBAR_WIDTH } from "@/components/layouts/layoutConstants";
+import { BodyText } from "@/components/typography";
 import NavSublinkProvider from "./NavSublinkProvider";
 import { usePageSublink } from "./pageSublink";
 import SideNav from "./SideNav";
@@ -109,4 +110,32 @@ export const InAFileTeam: Story = {
       </NavSublinkProvider>
     ),
   ],
+};
+
+/** Every link, the indented ones and Sign out too, is as bold as body text. */
+export const AsBoldAsBodyText: Story = {
+  ...InAFileTeam,
+  render: (args) => (
+    <>
+      <SideNav {...args} />
+      <BodyText>Body text</BodyText>
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bodyWeight = getComputedStyle(canvas.getByText("Body text")).fontWeight;
+    const words = [
+      "Safety files",
+      "BP@Home remote blood pressure monitoring",
+      "File team",
+      "Settings",
+      "Organisations",
+      "Sign out",
+    ];
+
+    for (const word of words) {
+      const link = await canvas.findByText(word);
+      await expect(getComputedStyle(link).fontWeight).toBe(bodyWeight);
+    }
+  },
 };

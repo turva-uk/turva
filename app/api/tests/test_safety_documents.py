@@ -115,6 +115,71 @@ def test_hazard_log_shows_derived_risk_and_cites_the_hazard_save(client, owner, 
     )
 
 
+def test_the_version_counts_only_this_documents_saved_changes(client, owner, file):
+    client.force_login(owner)
+
+    def version(key):
+        return client.get(url(file, key)).json()["document"]["version"]
+
+    assert version("overview") == 1
+    log = version("hazard-log")
+    commit_change(file, "docs/index.md", "# Overview\n\nA second version.\n")
+    assert version("overview") == 2
+    assert version("hazard-log") == log
+
+    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
+    assert version("overview") == 2
+    assert version("hazard-log") == log + 1
+
+
+def test_created_is_the_first_save_and_updated_is_the_latest(client, owner, file):
+    client.force_login(owner)
+    original = client.get(url(file, "overview")).json()
+    assert original["first_saved"] == original["last_changed"]
+
+    for number in range(51):
+        head = commit_change(file, "docs/index.md", f"# Overview\n\nRevision {number}.\n")
+    body = client.get(url(file, "overview")).json()
+    assert body["document"]["version"] == 52
+    assert body["first_saved"] == original["first_saved"]
+    assert body["last_changed"]["short_sha"] == head[:8]
+    assert body["last_changed"]["author_name"] == FICTIONAL.name
+
+
+def test_the_files_list_agrees_with_each_documents_own_page(client, owner, file):
+    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
+    commit_change(file, "docs/index.md", "# Overview\n\nA second version.\n")
+    git.run(
+        ["rm", "--quiet", "docs/clinical-safety-case-report.md"],
+        cwd=file.repository_path,
+    )
+    git.run(["commit", "--quiet", "-m", "test: remove"], cwd=file.repository_path, author=FICTIONAL)
+    client.force_login(owner)
+    detail = client.get(reverse("v1:safety-file-detail", kwargs={"slug": file.slug})).json()
+    listed = detail["documents"]
+
+    assert [d["key"] for d in listed] == [d.key for d in DOCUMENTS]
+    for row in listed:
+        page = client.get(url(file, row["key"])).json()
+        assert row["version"] == page["document"]["version"]
+        assert row["last_changed"] == page["last_changed"]
+    versions = {row["key"]: row["version"] for row in listed}
+    assert versions["overview"] == 2
+    # Removed, so it has a last change but no version to give.
+    assert versions["safety-case-report"] is None
+    assert listed[-1]["last_changed"] is not None
+
+
+def test_a_document_that_cannot_be_read_has_no_version(client, owner, file):
+    git.run(["rm", "--quiet", "docs/index.md"], cwd=file.repository_path)
+    git.run(["commit", "--quiet", "-m", "test: remove"], cwd=file.repository_path, author=FICTIONAL)
+    client.force_login(owner)
+    body = client.get(url(file, "overview")).json()
+    assert body["document"]["available"] is False
+    assert body["document"]["version"] is None
+    assert body["last_changed"] is not None
+
+
 @pytest.mark.parametrize(
     "key",
     ["index", "index.md", "..", "hazards", "HAZ-001", "mkdocs", "team", "OVERVIEW", "overview.md"],
