@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Commit, Hazard, Mitigation, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
   id: "demo-user",
@@ -214,12 +215,7 @@ it("retains a stale mitigation draft, its links and its original opened version"
   expect(
     await screen.findByText(/This safety file changed after you opened it/),
   ).toBeInTheDocument();
-  // The error comes straight after the page's title, before the introduction.
-  const heading = screen.getByRole("heading", { name: "Edit MIT-001", level: 1 });
-  const error = screen.getByText("Could not save the mitigation");
-  const introduction = screen.getByText(/Save the whole form to record the evidence/);
-  expect(heading.compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(error.compareDocumentPosition(introduction)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expectDirectlyBelowTitle(screen.getByText("Could not save the mitigation"));
   expect(title).toHaveValue("Unsaved control judgement");
   // The button is in the error itself, which says the draft is kept.
   const alert = screen.getByRole("alert");

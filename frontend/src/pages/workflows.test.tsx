@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 import { cssVariablesResolver, theme } from "../theme";
 
 const person: User = {
@@ -141,7 +142,7 @@ describe("profile editing", () => {
     await actor.type(number, "new-number");
     await actor.click(screen.getByRole("button", { name: "Next" }));
     await actor.click(await screen.findByRole("button", { name: "Save profile" }));
-    await screen.findByRole("alert");
+    expectDirectlyBelowTitle(await screen.findByRole("alert"));
 
     const reopened = await screen.findByRole("textbox", { name: "Registration number" });
     expect(reopened).toHaveValue("new-number");
@@ -337,7 +338,7 @@ describe("safety file creation", () => {
       "Fictional remote monitoring.",
     );
     await actor.click(screen.getByRole("button", { name: "Create safety file" }));
-    await screen.findByRole("alert");
+    expectDirectlyBelowTitle(await screen.findByRole("alert"));
     expect(name).toHaveValue("My draft");
     await actor.click(screen.getByRole("button", { name: "Create safety file" }));
     await waitFor(() => expect(attempts).toBe(2));

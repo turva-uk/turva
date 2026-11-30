@@ -39,31 +39,6 @@ export function VerificationNoticePage() {
     <WelcomeLayout>
       <Stack>
         <PageHeader title="Confirm your email address" />
-        <BodyText>
-          Check the inbox for {user?.email}. Follow the confirmation link before opening or
-          creating safety files. You can still edit your profile.
-        </BodyText>
-
-        {location.state?.emailSent === false && (
-          <Box role="status">
-            <StateMessage
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Account created, but email delivery failed"
-              description="Your account exists. Please wait ten minutes, then request another confirmation email. Contact an administrator if delivery keeps failing."
-            />
-          </Box>
-        )}
-        {location.state?.emailSent === true && (
-          <Box role="status">
-            <StateMessage
-              icon={<IconCheck />}
-              colour="success"
-              title="A confirmation email was sent"
-              description="Follow the link in it to confirm your email address."
-            />
-          </Box>
-        )}
 
         <Form<NoValues>
           defaultValues={{}}
@@ -74,6 +49,30 @@ export function VerificationNoticePage() {
         >
           <Stack>
             <FormStatus />
+            {location.state?.emailSent === false && (
+              <Box role="status">
+                <StateMessage
+                  icon={<IconAlertTriangle />}
+                  colour="warning"
+                  title="Account created, but email delivery failed"
+                  description="Your account exists. Please wait ten minutes, then request another confirmation email. Contact an administrator if delivery keeps failing."
+                />
+              </Box>
+            )}
+            {location.state?.emailSent === true && (
+              <Box role="status">
+                <StateMessage
+                  icon={<IconCheck />}
+                  colour="success"
+                  title="A confirmation email was sent"
+                  description="Follow the link in it to confirm your email address."
+                />
+              </Box>
+            )}
+            <BodyText>
+              Check the inbox for {user?.email}. Follow the confirmation link before opening or
+              creating safety files. You can still edit your profile.
+            </BodyText>
             <SubmitButton />
           </Stack>
         </Form>

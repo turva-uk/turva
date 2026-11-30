@@ -174,12 +174,16 @@ export function InvitationPage() {
 
   const invitedElsewhere =
     preview.status === "ready" && preview.preview.email !== user.email.toLowerCase();
+  // The form describes the invitation below its own status, so a refusal
+  // shows directly below the title.
+  const canAccept =
+    preview.status === "ready" && user.is_verified && !accepted && !invitedElsewhere;
 
   return (
     <Box maw={720}>
       <Stack>
         <PageHeader title="Join an organisation" />
-        {about}
+        {!canAccept && about}
 
         {preview.status !== "ready" ? null : !user.is_verified ? (
           <Stack>
@@ -209,22 +213,21 @@ export function InvitationPage() {
             description={`It was sent to ${preview.preview.email}, but you are signed in as ${user.email}. Sign out, then sign in as ${preview.preview.email} to accept it.`}
           />
         ) : (
-          <Stack>
-            <BodyText>{MEMBERSHIP_ONLY}</BodyText>
-            <BodyText>You are signed in as {user.email}.</BodyText>
-            <Form<NoValues>
-              defaultValues={{}}
-              onSubmit={accept}
-              submitLabel="Accept invitation"
-              submittingLabel="Accepting…"
-              blockNavigation={false}
-            >
-              <Stack>
-                <FormStatus />
-                <SubmitButton />
-              </Stack>
-            </Form>
-          </Stack>
+          <Form<NoValues>
+            defaultValues={{}}
+            onSubmit={accept}
+            submitLabel="Accept invitation"
+            submittingLabel="Accepting…"
+            blockNavigation={false}
+          >
+            <Stack>
+              <FormStatus />
+              {about}
+              <BodyText>{MEMBERSHIP_ONLY}</BodyText>
+              <BodyText>You are signed in as {user.email}.</BodyText>
+              <SubmitButton />
+            </Stack>
+          </Form>
         )}
       </Stack>
     </Box>

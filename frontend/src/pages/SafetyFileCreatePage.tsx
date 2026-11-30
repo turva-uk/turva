@@ -124,20 +124,6 @@ export function SafetyFileCreatePage() {
     <Box maw={720}>
       <Stack>
         <PageHeader title="Create a safety file" />
-        <BodyText>
-          Start a clinical safety management file for one system. The documents start as drafts,
-          with unanswered sections marked “To be completed”.
-        </BodyText>
-        {/* Who the first version is recorded against, with the way to check it:
-            a quiet nudge, so "Create safety file" stays the page's main action.
-            The button is a link, so the profile can open in a new tab without
-            losing what has been typed here. */}
-        <GuidanceNote
-          icon={<IconUser />}
-          title={`Recorded in your name: ${user?.full_name || user?.email || "you"}`}
-          description="The first version is attributed to you. Check your profile and CSO declaration are right before creating it."
-          action={{ label: "Check your profile", to: "/settings/profile" }}
-        />
 
         <Form<SafetyFileInput>
           defaultValues={{
@@ -155,6 +141,20 @@ export function SafetyFileCreatePage() {
         >
           <Stack>
             <FormStatus retainsDraft />
+            <BodyText>
+              Start a clinical safety management file for one system. The documents start as
+              drafts, with unanswered sections marked “To be completed”.
+            </BodyText>
+            {/* Who the first version is recorded against, with the way to check it:
+                a quiet nudge, so "Create safety file" stays the page's main action.
+                The button is a link, so the profile can open in a new tab without
+                losing what has been typed here. */}
+            <GuidanceNote
+              icon={<IconUser />}
+              title={`Recorded in your name: ${user?.full_name || user?.email || "you"}`}
+              description="The first version is attributed to you. Check your profile and CSO declaration are right before creating it."
+              action={{ label: "Check your profile", to: "/settings/profile" }}
+            />
             <CreateFields />
           </Stack>
         </Form>
