@@ -1,3 +1,23 @@
+/* As tall as other buttons with one line of words, and taller when a narrow
+   space puts them on more. The small padding keeps two lines off the border
+   without making one line any taller. */
+.root {
+  height: auto;
+  min-height: var(--button-height);
+  max-width: 100%;
+  padding-block: 0.25rem;
+}
+
+/* The words wrap rather than being cut off. Only a word too long for the
+   button is ever split. */
+.label {
+  overflow: visible;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 /* Unavailable for now: faded, with the ordinary pointer. */
 .disabled {
   opacity: 0.6;

@@ -457,6 +457,16 @@ As built:
 - **`expectDirectlyBelowTitle` in `frontend/src/test/test-utils.tsx`** is used in the tests for the six pages and for the hazard and mitigation forms. With the old pages, six of those tests failed, covering all six pages.
 - **As run on 29 November 2026**: 401 unit tests passed in `src/pages`, `src/components/form`, `src/components/layouts` and `src/test`, with `npx tsc -b`, ESLint and Prettier on the changed files.
 
+## Phase 22: Long button words wrap
+
+- [x] Let a `SecondaryButton`'s words wrap, and the button grow to fit them, so none are cut off. On "Confirm your email address", "I have confirmed my email - check again" was cut off beside the welcome panel and on phones. A button with one line keeps its usual size.
+- [x] Check: the tests for the button and for what uses it pass, and a story checks in a real browser that the words fit in a narrow space. `SAFETY.md` needs no change, because only the button's layout changes.
+
+As built:
+
+- **The fix is in `SecondaryButton.module.css`**, so every `SecondaryButton` gets it. In the running app, all the words show at nine widths from 320px to 1920px. The short buttons measured keep their heights of 42px, or 48px on phones.
+- **`ActionCardButton` is unchanged.** The PDF download's button uses it, and is also cut off on phones.
+
 ## Decisions
 
 - **Colours are named by role** - `primaryScale`, `secondaryScale` and `brandColours`, lower case, as the shared components already read them. One name for each colour, so a reader never has to know that `BRAND` and `primaryScale[6]` are the same. Turva's Django template pages keep their own stylesheet names until they are removed, as ADR 0003 plans once the React pages reach parity.
