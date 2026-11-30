@@ -15,9 +15,9 @@ import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
-import { PDFDownload } from "../components/PDFDownload";
 import ActionCard from "../components/action-card";
 import AddButton from "../components/button/AddButton";
+import { FormStatus } from "../components/form/Form";
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -30,6 +30,7 @@ import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote, StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
+import PDFDownload from "../components/safety/PDFDownload";
 import HazardTable from "../components/safety/HazardTable";
 import MitigationStatusBadge from "../components/safety/MitigationStatusBadge";
 import { savedAt, versionText } from "../components/safety/documentSaves";
@@ -217,11 +218,20 @@ function PartView({
 }
 
 export function SafetyFileDetailPage() {
-  return <SafetyFileLoader>{(detail) => <Overview detail={detail} />}</SafetyFileLoader>;
+  return (
+    <SafetyFileLoader>
+      {/* A new file or version starts afresh, so one's failed download never
+          shows on another. */}
+      {(detail) => (
+        <Overview key={`${detail.safety_file.slug} ${detail.head_sha}`} detail={detail} />
+      )}
+    </SafetyFileLoader>
+  );
 }
 
 function Overview({ detail }: { detail: SafetyFileDetail }) {
   const navigate = useNavigate();
+  const [pdfFailure, setPdfFailure] = useState<string | null>(null);
   const file = detail.safety_file;
   const path = `/safety-files/${file.slug}`;
   const hazards = detail.hazards ?? [];
@@ -244,6 +254,14 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
         title={file.name}
         subtitle={`${file.standard_display} · ${file.organisation}`}
       />
+
+      {pdfFailure && (
+        <FormStatus
+          variant="error"
+          title="Could not prepare the PDF"
+          description={pdfFailure}
+        />
+      )}
 
       {detail.repository_missing ? (
         <RepositoryMissing detail={detail} />
@@ -322,7 +340,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
               onClick={() => void navigate(`${path}/audit-trail`)}
             />
             {detail.head_sha && file.standard === "DCB0160" && (
-              <PDFDownload key={detail.head_sha} slug={file.slug} head={detail.head_sha} />
+              <PDFDownload slug={file.slug} head={detail.head_sha} onFailure={setPdfFailure} />
             )}
           </>
         )}
