@@ -1,7 +1,7 @@
 /**
- * Storybook's own frame: Turva's logo and name at the top of the side bar,
- * in place of Storybook's. The logo is the app's favicon, served from
- * `public/` through `staticDirs`, so the two cannot drift apart.
+ * Storybook's own frame: Turva's name, with no logo, at the top of the side
+ * bar in place of Storybook's. The browser tab's icon is set in
+ * `manager-head.html`.
  */
 
 import { addons } from "storybook/manager-api";
@@ -11,7 +11,6 @@ addons.setConfig({
   theme: create({
     base: "light",
     brandTitle: "Turva",
-    brandImage: "./favicon.svg",
     brandTarget: "_self",
   }),
 });
