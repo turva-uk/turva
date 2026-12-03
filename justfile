@@ -171,3 +171,9 @@ alias sbt := storybook-test
 # Check every story with axe (WCAG 2.2 AA) in light and dark mode, as CI does
 storybook-test:
     @./s/frontend test-storybook:ci
+
+
+alias uss := user-story-screenshots
+# Retake the Storybook user stories' screenshots, on a throwaway stack
+user-story-screenshots *args:
+    @./s/user-stories/screenshots {{args}}

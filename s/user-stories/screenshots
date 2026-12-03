@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Retakes the screenshots the Storybook user stories show, into
+# frontend/public/user-stories/, on a throwaway stack.
+#
+# Usage: s/user-stories/screenshots [playwright arguments]
+#
+# A build step, not a test. Each story walks a journey through the real app
+# and photographs it, creating what it shows: an account, a safety file, a
+# hazard. So the run starts a throwaway stack of its own, a separate Compose
+# project with free ports, a fresh database and a fresh safety file folder,
+# and takes it all down at the end, on failure too. The dev stack and its
+# safety files are never touched. Every name in a picture is made up.
+#
+# The demo safety file is built into the throwaway folder and adopted by its
+# demo account, for the stories that start from it. Safe to run twice: each
+# run overwrites the pictures the last one took. Arguments pass through to
+# Playwright, such as a spec's name to retake one story.
+set -euo pipefail
+
+# The Python to run the demo build and the port picker with.
+python_command() {
+	if [ -x .venv/bin/python ]; then
+		echo .venv/bin/python
+	else
+		echo python3
+	fi
+}
+
+# Four free ports on this machine, on one line.
+free_ports() {
+	local python="$1"
+
+	"${python}" - <<'EOF'
+import socket
+
+sockets = [socket.socket() for _ in range(4)]
+for each in sockets:
+    each.bind(("127.0.0.1", 0))
+print(*(each.getsockname()[1] for each in sockets))
+for each in sockets:
+    each.close()
+EOF
+}
+
+# Vite answers some seconds after its container starts, and the compose
+# file gives it no health check to wait on.
+wait_for() {
+	local url="$1"
+	local tries
+
+	for tries in $(seq 1 60); do
+		if curl --silent --fail --output /dev/null "${url}"; then
+			return 0
+		fi
+		sleep 1
+	done
+
+	echo "The throwaway stack's frontend did not answer at ${url} after ${tries} tries." >&2
+	return 1
+}
+
+main() {
+	local python
+	local ports
+	local web_port
+	local frontend_port
+	local postgres_port
+	local http_port
+	local base_url
+
+	# Global, as data_dir below is, for the trap.
+	root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+	cd "${root_dir}"
+
+	# SC1091: the pre-commit hook checks only the files that changed, so it
+	# cannot follow this one unless it changed too, as s/up's cannot.
+	# shellcheck source=s/utils/frontend-directory.sh disable=SC1091
+	source s/utils/frontend-directory.sh
+	prepare_frontend_directory
+
+	python="$(python_command)"
+	ports="$(free_ports "${python}")"
+	read -r web_port frontend_port postgres_port http_port <<<"${ports}"
+
+	# Created here, as the caller, so Docker cannot create it as root and
+	# leave it unwritable by the container's uid 1000. Global, so the trap
+	# can still find it once main has returned.
+	data_dir="$(mktemp -d -t turva-user-stories.XXXXXX)"
+	mkdir -p "${data_dir}/safety-files"
+	trap take_down EXIT
+
+	export COMPOSE_PROJECT_NAME="turva-user-stories-$$"
+	export TURVA_DATA_DIR="${data_dir}"
+	export TURVA_WEB_PORT="${web_port}"
+	export TURVA_FRONTEND_PORT="${frontend_port}"
+	export TURVA_POSTGRES_PORT="${postgres_port}"
+	export TURVA_HTTP_PORT="${http_port}"
+
+	echo "==> Starting a throwaway stack, ${COMPOSE_PROJECT_NAME}"
+	docker compose up --detach --build --wait web frontend
+
+	echo "==> Migrating its database"
+	docker compose exec -T web python manage.py migrate --noinput >/dev/null
+
+	echo "==> Building the demo safety file and its account"
+	"${python}" demo/build.py "${data_dir}/safety-files/demo-bp-at-home" >/dev/null
+	docker compose exec -T web python manage.py seed_demo >/dev/null
+
+	base_url="http://127.0.0.1:${frontend_port}"
+	wait_for "${base_url}/"
+
+	echo "==> Taking the screenshots, from ${base_url}"
+	cd frontend
+	E2E_BASE_URL="${base_url}" npx playwright test --config playwright.user-stories.config.ts "$@"
+}
+
+# Takes the throwaway stack down with its volumes, and deletes its folder.
+take_down() {
+	(cd "${root_dir}" && docker compose down --volumes --remove-orphans >/dev/null 2>&1) || true
+	rm -rf "${data_dir}"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi

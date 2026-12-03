@@ -1,14 +1,18 @@
 /**
  * UserStoryStep tests, with the step types and the story helper beside
- * them. Phase 2 of the user stories plan adds the checks on each real
- * story: its screenshots on disk, its story names, and its spec.
+ * them, and a check on each real story: every screenshot its steps name is
+ * on disk, each step's story is named after it in order, and the spec that
+ * takes the screenshots names the same files.
  */
 
+import fs from "fs";
+import path from "path";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
+import { CSO_GETTING_STARTED } from "./csoGettingStarted";
 import { exportName, linkName } from "./stepStory";
-import { isMadeUpStep, type MadeUpStep, type ScreenshotStep } from "./steps";
+import { isMadeUpStep, type MadeUpStep, type ScreenshotStep, type Step } from "./steps";
 import UserStoryStep, { MADE_UP_NOTE } from "./UserStoryStep";
 
 const SCREENSHOT: ScreenshotStep = {
@@ -77,5 +81,59 @@ describe("stepStory's names", () => {
   it("links by the name Storybook reads from the export", () => {
     expect(linkName(0)).toBe("Step 01");
     expect(linkName(11)).toBe("Step 12");
+  });
+});
+
+/** The frontend folder, where Vitest runs. */
+const FRONTEND = process.cwd();
+
+/** Each real user story: its steps, its story file and the spec that takes it. */
+const STORIES: { name: string; steps: readonly Step[]; stories: string; spec: string }[] = [
+  {
+    name: "CSO getting started",
+    steps: CSO_GETTING_STARTED,
+    stories: "CsoGettingStarted.stories.tsx",
+    spec: "cso-getting-started",
+  },
+];
+
+/** The screenshots a story's steps name, leaving out its made-up views. */
+function screenshotsOf(steps: readonly Step[]): string[] {
+  return steps.flatMap((step) => (isMadeUpStep(step) ? [] : [step.image]));
+}
+
+describe.each(STORIES)("the user story $name", ({ steps, stories, spec }) => {
+  it("has a screenshot on disk for every step that names one", () => {
+    const missing = screenshotsOf(steps).filter(
+      (image) => !fs.existsSync(path.join(FRONTEND, "public", image)),
+    );
+
+    expect(missing).toEqual([]);
+  });
+
+  it("names each step's story after the step, in order", () => {
+    const source = fs.readFileSync(
+      path.join(FRONTEND, "src/stories/user-stories", stories),
+      "utf8",
+    );
+    const named = [...source.matchAll(/^ {2}name: "(.+)",$/gm)].map((match) => match[1]);
+    const exported = [...source.matchAll(/^export const (Step\d+): Story/gm)].map(
+      (match) => match[1],
+    );
+
+    expect(named).toEqual(steps.map((step, index) => `${index + 1}. ${step.title}`));
+    expect(exported).toEqual(steps.map((_, index) => exportName(index)));
+  });
+
+  it("names the same screenshots as the spec that takes them", () => {
+    const source = fs.readFileSync(
+      path.join(FRONTEND, `e2e/user-stories/${spec}.spec.ts`),
+      "utf8",
+    );
+    const taken = [...source.matchAll(/\$\{STORY\}\/([\w-]+)`/g)].map(
+      (match) => `user-stories/${spec}/${match[1]}.png`,
+    );
+
+    expect(screenshotsOf(steps)).toEqual(taken);
   });
 });

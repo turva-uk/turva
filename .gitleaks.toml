@@ -9,3 +9,12 @@ title = "Turva gitleaks config"
 
 [extend]
 useDefault = true
+
+# The made-up password of the account the "CSO getting started" user story
+# creates. It exists only on the throwaway stack the screenshot run starts and
+# takes down again, so it opens nothing. Allowed in that one spec only.
+[[allowlists]]
+description = "Made-up password of the throwaway account in the CSO getting started user story"
+condition = "AND"
+paths = ['''^frontend/e2e/user-stories/cso-getting-started\.spec\.ts$''']
+regexes = ['''Northgate-safety-2026''']
