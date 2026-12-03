@@ -63,6 +63,13 @@ EOF
 	[ "$(cat "${BATS_TEST_TMPDIR}/python.log")" = "demo/build.py ${data}/safety-files/demo-bp-at-home" ]
 }
 
+@test "a run provisions the demo organisation, with the demo CSO as administrator" {
+	run "${repo}/s/user-stories/screenshots"
+
+	[ "$status" -eq 0 ]
+	grep -q "^compose exec -T web python manage.py provision_organisation --name Riverbank Health Federation --administrator a.patel@riverbank.example.nhs.uk " "${BATS_TEST_TMPDIR}/docker.log"
+}
+
 @test "a run photographs from the throwaway frontend, passing its arguments on" {
 	run "${repo}/s/user-stories/screenshots" cso-getting-started
 

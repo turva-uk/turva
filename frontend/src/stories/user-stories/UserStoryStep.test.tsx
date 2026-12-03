@@ -10,6 +10,7 @@ import path from "path";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
+import { CSO_ADDS_A_COLLEAGUE } from "./csoAddsAColleague";
 import { CSO_ADDS_A_HAZARD } from "./csoAddsAHazard";
 import { CSO_ADDS_A_MITIGATION } from "./csoAddsAMitigation";
 import { CSO_GETTING_STARTED } from "./csoGettingStarted";
@@ -108,6 +109,12 @@ const STORIES: { name: string; steps: readonly Step[]; stories: string; spec: st
     steps: CSO_ADDS_A_MITIGATION,
     stories: "CsoAddsAMitigation.stories.tsx",
     spec: "cso-adds-a-mitigation",
+  },
+  {
+    name: "CSO adds a colleague",
+    steps: CSO_ADDS_A_COLLEAGUE,
+    stories: "CsoAddsAColleague.stories.tsx",
+    spec: "cso-adds-a-colleague",
   },
 ];
 
