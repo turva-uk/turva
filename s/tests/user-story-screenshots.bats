@@ -34,6 +34,7 @@ EOF
 	cat >"${bin}/npx" <<'EOF'
 #!/usr/bin/env bash
 printf '%s base=%s cwd=%s\n' "$*" "${E2E_BASE_URL:-}" "$(basename "$PWD")" >>"${BATS_TEST_TMPDIR}/npx.log"
+printf '%s\n' "${USER_STORY_DEMO_PASSWORD:-}" >"${BATS_TEST_TMPDIR}/demo-password"
 exit "${NPX_EXIT:-0}"
 EOF
 	chmod +x "${bin}/docker" "${bin}/python3" "${bin}/curl" "${bin}/npx"
@@ -57,7 +58,7 @@ EOF
 
 	[ "$status" -eq 0 ]
 	grep -q "^compose exec -T web python manage.py migrate --noinput " "${BATS_TEST_TMPDIR}/docker.log"
-	grep -q "^compose exec -T web python manage.py seed_demo " "${BATS_TEST_TMPDIR}/docker.log"
+	grep -q "^compose exec -T web python manage.py seed_demo --password turva-demo-local " "${BATS_TEST_TMPDIR}/docker.log"
 	data="$(cat "${BATS_TEST_TMPDIR}/data-dir")"
 	[ "$(cat "${BATS_TEST_TMPDIR}/python.log")" = "demo/build.py ${data}/safety-files/demo-bp-at-home" ]
 }
@@ -67,6 +68,13 @@ EOF
 
 	[ "$status" -eq 0 ]
 	[ "$(cat "${BATS_TEST_TMPDIR}/npx.log")" = "playwright test --config playwright.user-stories.config.ts cso-getting-started base=http://127.0.0.1:5191 cwd=frontend" ]
+}
+
+@test "a run tells the stories the demo account's password it set" {
+	run "${repo}/s/user-stories/screenshots"
+
+	[ "$status" -eq 0 ]
+	[ "$(cat "${BATS_TEST_TMPDIR}/demo-password")" = "turva-demo-local" ]
 }
 
 @test "a run takes its stack down and deletes its folder" {

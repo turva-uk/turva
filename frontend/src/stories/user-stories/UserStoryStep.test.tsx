@@ -10,6 +10,7 @@ import path from "path";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
+import { CSO_ADDS_A_HAZARD } from "./csoAddsAHazard";
 import { CSO_GETTING_STARTED } from "./csoGettingStarted";
 import { exportName, linkName } from "./stepStory";
 import { isMadeUpStep, type MadeUpStep, type ScreenshotStep, type Step } from "./steps";
@@ -84,8 +85,8 @@ describe("stepStory's names", () => {
   });
 });
 
-/** The frontend folder, where Vitest runs. */
-const FRONTEND = process.cwd();
+/** The frontend folder, found from this file, wherever Vitest is run from. */
+const FRONTEND = path.resolve(import.meta.dirname, "../../..");
 
 /** Each real user story: its steps, its story file and the spec that takes it. */
 const STORIES: { name: string; steps: readonly Step[]; stories: string; spec: string }[] = [
@@ -94,6 +95,12 @@ const STORIES: { name: string; steps: readonly Step[]; stories: string; spec: st
     steps: CSO_GETTING_STARTED,
     stories: "CsoGettingStarted.stories.tsx",
     spec: "cso-getting-started",
+  },
+  {
+    name: "CSO adds a hazard",
+    steps: CSO_ADDS_A_HAZARD,
+    stories: "CsoAddsAHazard.stories.tsx",
+    spec: "cso-adds-a-hazard",
   },
 ];
 

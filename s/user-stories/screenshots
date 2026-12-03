@@ -17,6 +17,11 @@
 # Playwright, such as a spec's name to retake one story.
 set -euo pipefail
 
+# The demo account's password on the throwaway stack, set here rather than
+# read from app/.env, so the stories that sign in as it always know it. It
+# opens nothing once the stack is gone.
+readonly DEMO_PASSWORD="turva-demo-local"
+
 # The Python to run the demo build and the port picker with.
 python_command() {
 	if [ -x .venv/bin/python ]; then
@@ -104,14 +109,15 @@ main() {
 
 	echo "==> Building the demo safety file and its account"
 	"${python}" demo/build.py "${data_dir}/safety-files/demo-bp-at-home" >/dev/null
-	docker compose exec -T web python manage.py seed_demo >/dev/null
+	docker compose exec -T web python manage.py seed_demo --password "${DEMO_PASSWORD}" >/dev/null
 
 	base_url="http://127.0.0.1:${frontend_port}"
 	wait_for "${base_url}/"
 
 	echo "==> Taking the screenshots, from ${base_url}"
 	cd frontend
-	E2E_BASE_URL="${base_url}" npx playwright test --config playwright.user-stories.config.ts "$@"
+	E2E_BASE_URL="${base_url}" USER_STORY_DEMO_PASSWORD="${DEMO_PASSWORD}" \
+		npx playwright test --config playwright.user-stories.config.ts "$@"
 }
 
 # Takes the throwaway stack down with its volumes, and deletes its folder.
