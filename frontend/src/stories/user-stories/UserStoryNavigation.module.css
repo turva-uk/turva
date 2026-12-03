@@ -1,0 +1,14 @@
+/* Hovers in the bottom right, over whatever the step shows. */
+.panel {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 200;
+  max-width: 16rem;
+  padding: 0.75rem 1rem;
+  border: 0.0625rem solid var(--card-border-color);
+  border-radius: var(--mantine-radius-md);
+  background: var(--card-bg);
+  box-shadow: var(--mantine-shadow-md);
+  text-align: center;
+}

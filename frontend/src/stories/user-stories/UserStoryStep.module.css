@@ -1,0 +1,17 @@
+/* Room at the foot, so the last of the step is not under the
+   navigation panel. */
+.page {
+  max-width: 80rem;
+  padding-bottom: 13rem;
+}
+
+.screenshot {
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+/* A dashed edge marks a made-up view off from a real screenshot. */
+.madeUp {
+  padding: var(--mantine-spacing-lg);
+  border: 0.125rem dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
