@@ -95,9 +95,15 @@ As built, on 3 December 2026:
 
 Branch `feature/user-stories-cso-adds-a-mitigation`.
 
-- [ ] Create `cso-adds-a-mitigation.spec.ts`, as the demo CSO: a hazard, a new mitigation for it, the mitigation saved, and the hazard showing the mitigation among its controls, with its risk after controls.
-- [ ] Create `csoAddsAMitigation.ts` and `CsoAddsAMitigation.stories.tsx`, titled "User stories/CSO adds a mitigation", add the story to the checks, run `just uss`, and commit the screenshots after looking at each.
-- [ ] Check: as in Phase 2. `SAFETY.md` needs no change.
+- [x] Create `cso-adds-a-mitigation.spec.ts`, as the demo CSO: a hazard, a new mitigation for it, the mitigation saved, and the hazard showing the mitigation among its controls, with its risk after controls.
+- [x] Create `csoAddsAMitigation.ts` and `CsoAddsAMitigation.stories.tsx`, titled "User stories/CSO adds a mitigation", add the story to the checks, run `just uss`, and commit the screenshots after looking at each.
+- [x] Check: as in Phase 2. `SAFETY.md` needs no change.
+
+As built, on 3 December 2026:
+
+- **The story controls the demo's HAZ-006**, a patient who waits with urgent symptoms, thinking somebody watches their readings. Its only control was a leaflet given at enrolment, so a technical control, a message in the app after every reading, adds something the demo does not already have. A first draft used HAZ-005, which already has a daily reconciliation report.
+- **The hazard's risk after controls does not change when the mitigation is linked**, and the story says so rather than showing a change. Turva never changes a hazard's severity or likelihood from a mitigation's link or status; the CSO reviews the assessment separately, as the mitigation form itself says.
+- **Checks run**: `npx vitest run --project=unit src/stories/user-stories` (21 passed), `npx vitest run --project='storybook-*' src/stories/user-stories` (60 passed), `npm run typecheck`, `eslint` and `prettier`, and `just uss cso-adds-a-mitigation`, end to end.
 
 ## Phase 5: A CSO brings a colleague onto the file
 

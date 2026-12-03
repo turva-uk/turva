@@ -11,6 +11,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
 import { CSO_ADDS_A_HAZARD } from "./csoAddsAHazard";
+import { CSO_ADDS_A_MITIGATION } from "./csoAddsAMitigation";
 import { CSO_GETTING_STARTED } from "./csoGettingStarted";
 import { exportName, linkName } from "./stepStory";
 import { isMadeUpStep, type MadeUpStep, type ScreenshotStep, type Step } from "./steps";
@@ -101,6 +102,12 @@ const STORIES: { name: string; steps: readonly Step[]; stories: string; spec: st
     steps: CSO_ADDS_A_HAZARD,
     stories: "CsoAddsAHazard.stories.tsx",
     spec: "cso-adds-a-hazard",
+  },
+  {
+    name: "CSO adds a mitigation",
+    steps: CSO_ADDS_A_MITIGATION,
+    stories: "CsoAddsAMitigation.stories.tsx",
+    spec: "cso-adds-a-mitigation",
   },
 ];
 
