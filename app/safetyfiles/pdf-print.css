@@ -4,9 +4,7 @@
   size: A4;
   margin: 18mm 16mm 20mm;
   @bottom-left {
-    content: "Turva - draft safety evidence";
-    font-size: 8pt;
-    color: #54507c;
+    content: element(made-with);
   }
   @bottom-right {
     content: "Page " counter(page) " of " counter(pages);
@@ -25,11 +23,33 @@ body {
 .cover {
   padding-top: 12mm;
 }
-.brand {
-  font-size: 24pt;
-  font-weight: bold;
+/* The cover leads with the system's own name, over a thin gold rule. */
+.cover-title {
+  padding-bottom: 6pt;
+  border-bottom: 2pt solid #dec55e;
+}
+
+/* Every page's footer: a small logo, and the wordmark in Finlandica as in
+   the app, installed in the image. Quiet, so the export reads as the
+   deploying organisation's document. */
+.made-with {
+  position: running(made-with);
+  font-size: 8pt;
   color: #54507c;
-  border-bottom: 4pt solid #dec55e;
+}
+/* The logo and the wordmark share one middle line, so neither sits low. */
+.made-with-logo {
+  width: 20pt;
+  height: 20pt;
+  vertical-align: middle;
+  margin-right: 5pt;
+}
+.made-with .wordmark {
+  font-family: "Finlandica", "DejaVu Sans", sans-serif;
+  font-weight: bold;
+  font-size: 18pt;
+  line-height: 20pt;
+  vertical-align: middle;
 }
 .warning {
   border-left: 3pt solid #dec55e;

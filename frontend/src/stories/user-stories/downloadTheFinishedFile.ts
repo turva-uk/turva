@@ -31,7 +31,7 @@ export const DOWNLOAD_THE_FINISHED_FILE_STEPS: readonly Step[] = [
   {
     title: "The cover page",
     caption:
-      "The PDF's first page names the version and says plainly that it is a draft, not approval to deploy. Nobody has signed the file off yet.",
+      "The PDF's first page opens with the system's name, names the version and says plainly that it is a draft, not approval to deploy. Turva's logo and wordmark sit in the footer of every page. Nobody has signed the file off yet.",
     image: `${FOLDER}/03-the-cover-page.png`,
   },
 ];
