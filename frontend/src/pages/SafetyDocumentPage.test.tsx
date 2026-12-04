@@ -176,10 +176,12 @@ it("renders the committed document with its version and table structure", async 
     "2026-11-10T10:00:00Z",
   );
   expect(detailBeside("Updated by:")).toHaveTextContent(/^Fictional CSO$/);
-  // No commit reference, file path or save message.
-  expect(document.body).not.toHaveTextContent(
-    /01234567|89abcdef|docs\/index\.md|feat:|Fictional Creator/,
-  );
+  // Human-readable versions do not replace exact snapshot identity (TH-004/TH-007).
+  const provenance = screen.getByText("Source details").closest("details");
+  expect(provenance).not.toHaveAttribute("open");
+  expect(provenance).toHaveTextContent("0123456789abcdef0123456789abcdef01234567");
+  expect(provenance).toHaveTextContent("docs/index.md");
+  expect(provenance).toHaveTextContent("feat: scaffold");
   expect(document.getElementById("doc-overview")).toHaveTextContent("Fictional");
   // One h1 per page: the document's own outline sits beneath the page title.
   expect(document.getElementById("doc-overview")?.tagName).toBe("H2");
@@ -196,6 +198,36 @@ it("renders the committed document with its version and table structure", async 
   expect(screen.queryByRole("navigation", { name: "Safety documents" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Hazard log" })).toBeNull();
 });
+
+it("opens exact source details with the keyboard without changing the document version", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(detail([text("Recorded evidence")]));
+  show();
+  const summary = await screen.findByText("Source details");
+  const user = userEvent.setup();
+  for (let attempt = 0; document.activeElement !== summary && attempt < 10; attempt += 1) {
+    await user.tab();
+  }
+  expect(summary).toHaveFocus();
+  // Native details activation is exercised in the real-browser check as well.
+  await user.click(summary);
+  expect(summary.closest("details")).toHaveAttribute("open");
+  expect(detailBeside("Version:")).toHaveTextContent("3 (saved changes, not approval)");
+  expect(screen.getByText(/Saved safety-file reference:/)).toBeVisible();
+  expect(screen.getByText(/Saved safety-file reference:/).querySelector("code")).toBeNull();
+});
+
+it.each(["", "abc123", "<script>not-a-version</script>", "f".repeat(40)])(
+  "warns if the exact source identity is missing, malformed or mismatched: %s",
+  async (source_commit) => {
+    vi.spyOn(api, "get").mockResolvedValue(
+      detail([text("Recorded evidence")], { source_commit }),
+    );
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Source version unavailable");
+    expect(screen.queryByText(/Saved safety-file reference:/)).not.toBeInTheDocument();
+    expect(document.querySelector("script")).toBeNull();
+  },
+);
 
 it.each([null, 0, -1, 1.5, Number.NaN])(
   "says the version is unavailable rather than guess: %s",
@@ -386,7 +418,9 @@ it("shows omitted heading content in both ordinary and collapsible admonitions",
   show();
   await screen.findByRole("heading", { name: "Overview" });
   expect(screen.getAllByText(/Not shown: An image \(Diagram\)/)).toHaveLength(2);
-  expect(document.querySelector("summary")).toHaveTextContent("Not shown: An image (Diagram)");
+  expect(document.querySelector(`.${documentClasses.document} summary`)).toHaveTextContent(
+    "Not shown: An image (Diagram)",
+  );
   expect(screen.getByText("Some content is not shown")).toBeInTheDocument();
   expect(document.querySelector(".safety-document img")).toBeNull();
 });
@@ -492,7 +526,9 @@ it("keeps deleted text visibly deleted and preserves an initially open details b
   );
   show();
   expect((await screen.findByText("Approved for deployment")).tagName).toBe("DEL");
-  expect(document.querySelector("details")).toHaveAttribute("open");
+  expect(document.querySelector(`.${documentClasses.document} details`)).toHaveAttribute(
+    "open",
+  );
 });
 
 it("does not flatten unsupported response formatting or navigate a dot-segment document link", async () => {
