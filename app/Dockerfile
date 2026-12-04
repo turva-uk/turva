@@ -17,6 +17,12 @@ RUN apt-get update \
 	&& apt-get install --no-install-recommends --yes git libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
 	&& rm -rf /var/lib/apt/lists/*
 
+# Finlandica, the typeface of Turva's wordmark, so the PDF's cover sets
+# "Turva" as the app does. WeasyPrint uses only installed fonts: it may not
+# fetch one. A static bold instance, made from the app's own web font, with
+# its SIL Open Font Licence beside it.
+COPY app/safetyfiles/fonts/Finlandica-Bold.ttf app/safetyfiles/fonts/OFL.txt /usr/local/share/fonts/finlandica/
+
 # Run as a non-root user. Two reasons, both practical:
 #
 #  1. A web application processing untrusted input should not be root.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import resource
 import subprocess
 import sys
@@ -185,13 +186,33 @@ def appendices(job: dict) -> str:
     return "".join(sections) + "</section>"
 
 
+#: Turva's logo, from the site's own favicon, with its rounded corners. It is
+#: read from disk and drawn inline, so the PDF build fetches nothing; its own
+#: size and accessible name give way to the footer's.
+FAVICON = Path(__file__).resolve().parents[1] / "static" / "favicon.svg"
+
+
+def logo_svg() -> str:
+    """The favicon's SVG, sized by the footer and hidden from a screen reader."""
+    svg = FAVICON.read_text(encoding="utf-8").strip()
+    svg = re.sub(r'\s(width|height|role|aria-label)="[^"]*"', "", svg, count=4)
+
+    return svg.replace("<svg ", '<svg class="made-with-logo" aria-hidden="true" ', 1)
+
+
+#: Every page's footer: a small logo and wordmark, saying which tool made the
+#: export without competing with the deploying organisation's own title. The
+#: cover says the export is a draft, so the footer need not.
+MADE_WITH = f'<div class="made-with">{logo_svg()}<span class="wordmark">Turva</span></div>'
+
+
 def document_html(job: dict, site: Path) -> str:
     name = html.escape(job["name"])
     scope = "".join(f"<li>{label} (docs/{path})</li>" for path, label in PDF_PAGES)
     team = job.get("team")
     team_scope = "<li>Named file team at this source version</li>" if team else ""
     cover = (
-        f'<section class="cover"><p class="brand">Turva</p><h1>{name}</h1>'
+        f'<section class="cover"><h1 class="cover-title">{name}</h1>'
         "<h2>DCB0160 clinical safety management file</h2>"
         '<p class="warning">DRAFT - not approval to deploy. Pre-release export for review.</p>'
         f'<p>Source version:</p><p class="commit">{html.escape(job["head"])}</p>'
@@ -223,7 +244,7 @@ def document_html(job: dict, site: Path) -> str:
             + recorded(team["reason"])
             + "<p>This is the recorded team at the cited source version, not a check of current employment, appointment, professional registration or competence. Appointment is not approval to deploy. Narrative pages may retain earlier personnel details and must be reviewed against this team record.</p></section>"
         )
-    return f'<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>{name} - source {html.escape(job["head"])}</title></head><body>{cover}{governance}{pages}{appendices(job)}</body></html>'
+    return f'<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>{name} - source {html.escape(job["head"])}</title></head><body>{MADE_WITH}{cover}{governance}{pages}{appendices(job)}</body></html>'
 
 
 def deny_resources(url, *args, **kwargs):
