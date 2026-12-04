@@ -12,7 +12,14 @@ from pypdf import PdfReader
 
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
 from app.safetyfiles.pdf_export import run_pdf_worker, safety_file_pdf
-from app.safetyfiles.pdf_worker import article_html, built_path, deny_resources, document_html
+from app.safetyfiles.pdf_worker import (
+    FAVICON,
+    MADE_WITH,
+    article_html,
+    built_path,
+    deny_resources,
+    document_html,
+)
 from demo.build import build as build_demo
 from safety_file import Author, git
 from safety_file.team import FileTeam, TeamPerson
@@ -49,6 +56,35 @@ def test_real_demo_build_preserves_all_hazards_mitigation_evidence_and_source_ve
     assert repository.head_sha == head
     assert repository.is_clean
     assert safety_file_pdf(repository, expected_head=head).cached is True
+
+
+def test_the_cover_leads_with_the_system_and_every_footer_names_turva_quietly(settings):
+    """The export reads as the deploying organisation's document: its cover
+    leads with the system's name, and Turva's logo and wordmark sit small in
+    every page's footer, the wordmark in Finlandica, installed in the image."""
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
+
+    result = safety_file_pdf(repository, expected_head=repository.head_sha)
+    reader = PdfReader(BytesIO(result.path.read_bytes()))
+    cover = reader.pages[0]
+    first_line = cover.extract_text().strip().splitlines()[0]
+    fonts = [str(font.get_object()["/BaseFont"]) for font in cover["/Resources"]["/Font"].values()]
+
+    assert first_line.startswith(repository.manifest.name.split()[0])
+    assert any("Finlandica" in name for name in fonts), fonts
+    for page in reader.pages:
+        footer = page.extract_text().strip().splitlines()
+        assert any(line.strip().startswith("Turva") for line in footer[-3:]), footer[-3:]
+    assert "draft safety evidence" not in "".join(page.extract_text() for page in reader.pages)
+
+
+def test_the_footer_logo_is_the_sites_own_rounded_favicon():
+    """The footer draws the favicon inline, rounded corners and all, hidden from
+    a screen reader beside the wordmark that names it."""
+    assert 'rx="70.3"' in FAVICON.read_text(encoding="utf-8")
+    assert 'rx="70.3"' in MADE_WITH
+    assert 'aria-hidden="true"' in MADE_WITH
+    assert "aria-label" not in MADE_WITH
 
 
 def test_real_managed_file_pdf_includes_the_committed_team_not_live_roles(settings):
