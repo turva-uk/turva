@@ -18,6 +18,16 @@ const NOT_FOUND = "That mitigation does not exist, or you do not have access to 
 
 export function MitigationDetailPage() {
   const { slug = "", mitigationId = "" } = useParams();
+  return (
+    <OpenedMitigation
+      key={JSON.stringify([slug, mitigationId])}
+      slug={slug}
+      mitigationId={mitigationId}
+    />
+  );
+}
+
+function OpenedMitigation({ slug, mitigationId }: { slug: string; mitigationId: string }) {
   const [data, setData] = useState<MitigationDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,7 +35,9 @@ export function MitigationDetailPage() {
     const controller = new AbortController();
 
     getMitigation(slug, mitigationId, controller.signal)
-      .then(setData)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setData(loaded);
+      })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
         if (isNotFound(reason)) setError(NOT_FOUND);
