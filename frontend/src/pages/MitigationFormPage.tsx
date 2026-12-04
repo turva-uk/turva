@@ -51,6 +51,26 @@ interface Opened {
 export function MitigationFormPage({ editing = false }: { editing?: boolean }) {
   const { slug = "", mitigationId = "" } = useParams();
   const [query] = useSearchParams();
+  return (
+    <OpenedMitigationForm
+      key={JSON.stringify([slug, mitigationId, editing, query.get("hazard")])}
+      slug={slug}
+      mitigationId={mitigationId}
+      editing={editing}
+    />
+  );
+}
+
+function OpenedMitigationForm({
+  slug,
+  mitigationId,
+  editing,
+}: {
+  slug: string;
+  mitigationId: string;
+  editing: boolean;
+}) {
+  const [query] = useSearchParams();
   const [opened, setOpened] = useState<Opened | null>(null);
   const [options, setOptions] = useState<MitigationOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,8 +100,16 @@ export function MitigationFormPage({ editing = false }: { editing?: boolean }) {
           canEdit: detail.can_edit,
           repositoryMissing: detail.repository_missing,
         }));
-    read.then(setOpened).catch(fail);
-    mitigationOptions(controller.signal).then(setOptions).catch(fail);
+    read
+      .then((loaded) => {
+        if (!controller.signal.aborted) setOpened(loaded);
+      })
+      .catch(fail);
+    mitigationOptions(controller.signal)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setOptions(loaded);
+      })
+      .catch(fail);
 
     return () => controller.abort();
   }, [editing, slug, mitigationId]);

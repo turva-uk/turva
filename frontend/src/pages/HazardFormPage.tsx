@@ -54,6 +54,25 @@ interface Opened {
 
 export function HazardFormPage({ editing = false }: { editing?: boolean }) {
   const { slug = "", hazardId = "" } = useParams();
+  return (
+    <OpenedHazardForm
+      key={JSON.stringify([slug, hazardId, editing])}
+      slug={slug}
+      hazardId={hazardId}
+      editing={editing}
+    />
+  );
+}
+
+function OpenedHazardForm({
+  slug,
+  hazardId,
+  editing,
+}: {
+  slug: string;
+  hazardId: string;
+  editing: boolean;
+}) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [options, setOptions] = useState<HazardOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,8 +100,16 @@ export function HazardFormPage({ editing = false }: { editing?: boolean }) {
           canEdit: detail.can_edit,
           repositoryMissing: detail.repository_missing,
         }));
-    read.then(setOpened).catch(fail);
-    hazardOptions(controller.signal).then(setOptions).catch(fail);
+    read
+      .then((loaded) => {
+        if (!controller.signal.aborted) setOpened(loaded);
+      })
+      .catch(fail);
+    hazardOptions(controller.signal)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setOptions(loaded);
+      })
+      .catch(fail);
 
     return () => controller.abort();
   }, [editing, slug, hazardId]);

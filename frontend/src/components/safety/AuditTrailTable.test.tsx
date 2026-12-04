@@ -18,6 +18,15 @@ const EARLIER: Commit = {
 const TWO_CHANGES = [...SAMPLE_HISTORY, EARLIER];
 
 describe("AuditTrailTable", () => {
+  it.each([10, 50])("discloses the %i-change scope of searching and filtering", (limit) => {
+    renderWithRouter(
+      <AuditTrailTable history={SAMPLE_HISTORY} label="History" limit={limit} />,
+    );
+    expect(
+      screen.getByText(new RegExp(`Showing up to ${limit} most recent changes`)),
+    ).toHaveTextContent("Search and filters apply only to these changes");
+  });
+
   it("names the table by its label for a screen reader", () => {
     renderWithRouter(<AuditTrailTable history={SAMPLE_HISTORY} label="Change history" />);
 

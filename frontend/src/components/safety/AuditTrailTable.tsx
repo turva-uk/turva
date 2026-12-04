@@ -21,7 +21,7 @@ import { Stack } from "@mantine/core";
 import type { Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
 import { filterGroups, type FilterGroup } from "@/components/tables/filterGroups";
-import { BodyTextInline } from "@/components/typography";
+import { BodyText, BodyTextInline } from "@/components/typography";
 import type { Commit } from "@/lib/safety";
 
 const columns: Column<Commit>[] = [
@@ -69,27 +69,35 @@ export interface AuditTrailTableProps {
   history: readonly Commit[];
   /** The table's name for a screen reader, not shown on screen */
   label: string;
+  /** Maximum history supplied by the API, not the table's result/page size. */
+  limit?: number;
 }
 
-export default function AuditTrailTable({ history, label }: AuditTrailTableProps) {
+export default function AuditTrailTable({ history, label, limit = 50 }: AuditTrailTableProps) {
   const rows = [...history];
 
   return (
-    <DataTableControlled<Commit>
-      data={rows}
-      {...filterGroups(rows, FILTER_GROUPS)}
-      filterLabel="Filter changes"
-      filterAriaLabel="Filter changes by who made them"
-      searchFields={(commit) => [
-        commit.short_sha,
-        commit.subject,
-        commit.author_name,
-        commit.author_email,
-      ]}
-      columns={columns}
-      getRowKey={(commit) => commit.short_sha}
-      label={label}
-      emptyMessage="No changes recorded yet."
-    />
+    <Stack gap="sm">
+      <BodyText>
+        Showing up to {limit} most recent changes. Search and filters apply only to these
+        changes; earlier changes remain in the repository.
+      </BodyText>
+      <DataTableControlled<Commit>
+        data={rows}
+        {...filterGroups(rows, FILTER_GROUPS)}
+        filterLabel="Filter changes"
+        filterAriaLabel="Filter changes by who made them"
+        searchFields={(commit) => [
+          commit.short_sha,
+          commit.subject,
+          commit.author_name,
+          commit.author_email,
+        ]}
+        columns={columns}
+        getRowKey={(commit) => commit.short_sha}
+        label={label}
+        emptyMessage="No changes recorded yet."
+      />
+    </Stack>
   );
 }

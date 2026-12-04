@@ -18,6 +18,12 @@ const NOT_FOUND = "That hazard does not exist, or you do not have access to it."
 
 export function HazardDetailPage() {
   const { slug = "", hazardId = "" } = useParams();
+  return (
+    <OpenedHazard key={JSON.stringify([slug, hazardId])} slug={slug} hazardId={hazardId} />
+  );
+}
+
+function OpenedHazard({ slug, hazardId }: { slug: string; hazardId: string }) {
   const [data, setData] = useState<HazardDetailData | null>(null);
   const [options, setOptions] = useState<HazardOptions | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +32,9 @@ export function HazardDetailPage() {
     const controller = new AbortController();
 
     getHazard(slug, hazardId, controller.signal)
-      .then(setData)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setData(loaded);
+      })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
         if (isNotFound(reason)) setError(NOT_FOUND);
@@ -35,7 +43,9 @@ export function HazardDetailPage() {
     // The scores' words. Without them each score shows as its number, so a
     // failure here does not stop the hazard showing.
     hazardOptions(controller.signal)
-      .then(setOptions)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setOptions(loaded);
+      })
       .catch(() => undefined);
 
     return () => controller.abort();
