@@ -54,6 +54,23 @@ describe("PDFDownload", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fictional-pdf");
   });
 
+  it("tells the page which version it prepared, clearing it as each try starts", async () => {
+    vi.spyOn(api, "download").mockResolvedValue(new Blob(["%PDF-example"]));
+    stubObjectUrls();
+    catchClicks();
+    const onPrepared = vi.fn();
+    renderWithMantine(
+      <PDFDownload slug="demo" head={HEAD} onFailure={vi.fn()} onPrepared={onPrepared} />,
+    );
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Download draft safety file (PDF)" }));
+
+    await screen.findByRole("status");
+    expect(onPrepared.mock.calls).toEqual([[null], ["aaaaaaaa"]]);
+  });
+
   it("gives the page a stale or build failure, without claiming a PDF was prepared", async () => {
     const download = vi
       .fn()

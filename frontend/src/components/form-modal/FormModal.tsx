@@ -41,17 +41,15 @@
  * ```
  */
 
-import { Box, Group, Modal, Stack } from "@mantine/core";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { Modal, Stack } from "@mantine/core";
+import { useState, type ReactNode } from "react";
 import type { DefaultValues, FieldValues } from "react-hook-form";
 
 import ButtonPair from "@/components/button/ButtonPair";
 import { Form, FormStatusNarrow, SubmitButton } from "@/components/form/Form";
 import type { FormStatusMessage, FormSubmitResult } from "@/components/form/Form";
-import Icon from "@/components/icons";
-import { IconAlertTriangle, IconCheck } from "@/components/icons/appIcons";
-import { BodyText, BodyTextBold, Heading } from "@/components/typography";
-import { statusColours } from "@/styles/semanticColours";
+import StatusLine from "@/components/message-cards/StatusLine";
+import { BodyText, Heading } from "@/components/typography";
 
 export interface FormModalProps<T extends FieldValues> {
   /** Whether the modal is open */
@@ -76,24 +74,10 @@ export interface FormModalProps<T extends FieldValues> {
 
 type Outcome = { variant: "success" | "warning"; message: FormStatusMessage };
 
-const OUTCOME_ICONS: Record<Outcome["variant"], ReactElement> = {
-  success: <IconCheck />,
-  warning: <IconAlertTriangle />,
-};
-
 /** How the send went, as text: a small coloured icon, the title in bold, then why. */
 function Result({ variant, message }: Outcome) {
   return (
-    <Stack gap="xs" role="status" data-testid="form-modal-result">
-      <Group gap="sm" wrap="nowrap" align="flex-start">
-        {/* `fg`, not `bg`: it follows the colour scheme, so the icon shows in both. */}
-        <Box c={statusColours[variant].fg} lh={0} style={{ flexShrink: 0 }}>
-          <Icon icon={OUTCOME_ICONS[variant]} size="md" />
-        </Box>
-        <BodyTextBold>{message.title}</BodyTextBold>
-      </Group>
-      {message.description && <BodyText>{message.description}</BodyText>}
-    </Stack>
+    <StatusLine variant={variant} title={message.title} description={message.description} />
   );
 }
 

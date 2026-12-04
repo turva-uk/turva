@@ -1,0 +1,5 @@
+/* A wider gap than ButtonPair's own, so the highlight's border, which sits
+   just outside the main button, stays clear of the Cancel button. */
+.pair :global(.mantine-Group-root) {
+  column-gap: var(--mantine-spacing-xl);
+}

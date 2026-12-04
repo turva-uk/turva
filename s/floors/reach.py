@@ -90,7 +90,17 @@ RULES = [
     Rule("trailing-whitespace", "every text file but SVG and .cjs", text_file(r"\.(svg|cjs)$")),
     Rule("end-of-file-fixer", "every text file but SVG and .cjs", text_file(r"\.(svg|cjs)$")),
     Rule("check-merge-conflict", "every text file", text_file()),
-    Rule("check-added-large-files", "every file", lambda path: True),
+    # The user story screenshots have a larger limit of their own.
+    Rule(
+        "check-added-large-files",
+        "every file but the user story screenshots",
+        matches(r".", r"^frontend/public/user-stories/.*\.png$"),
+    ),
+    Rule(
+        "check-user-story-screenshot-size",
+        "every user story screenshot",
+        matches(r"^frontend/public/user-stories/.*\.png$"),
+    ),
     # These are trigger candidates only: the native staged scanner receives
     # no filenames. Its execution coverage is separate canary/scan evidence.
     Rule("gitleaks", "every file as a staged-scan trigger", lambda path: True),
