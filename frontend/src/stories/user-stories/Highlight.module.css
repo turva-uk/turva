@@ -1,0 +1,40 @@
+/* A thick red card with round corners, a light grey wash inside so the
+   element beneath still shows through. */
+.highlight {
+  position: absolute;
+  box-sizing: border-box;
+  border: 0.4rem solid var(--mantine-color-red-8);
+  border-radius: var(--mantine-radius-md);
+  background-color: rgb(128 128 128 / 25%);
+  cursor: pointer;
+}
+
+/* The label is red text just above the card, centred on it. A label wider
+   than the card spills evenly over both sides, sliding sideways only to
+   stay on the picture, and wraps only when it is wider than the picture
+   itself, which the frame makes a container. A thin
+   white halo keeps it readable over a dark part of the picture. */
+.label {
+  position: absolute;
+  bottom: calc(100% + 0.375rem);
+  left: 50%;
+  width: max-content;
+  max-width: 100cqi;
+  color: var(--mantine-color-red-9);
+  font-size: var(--typo-md);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  text-shadow:
+    0 0 0.15rem var(--mantine-color-white),
+    0 0 0.15rem var(--mantine-color-white),
+    0 0 0.3rem var(--mantine-color-white);
+}
+
+/* Where a label has to sit over text, such as in a tight side bar, a small
+   white patch behind it keeps both from running together. */
+.onWhite {
+  padding: 0 var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--mantine-color-white);
+}

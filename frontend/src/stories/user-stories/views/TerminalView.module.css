@@ -1,0 +1,27 @@
+/* A dark terminal, the same in light and dark mode, as a real one is. The
+   text is at least 19px, like every other text in Turva, and wraps rather
+   than scrolling sideways. */
+.terminal {
+  margin: 0;
+  padding: var(--mantine-spacing-lg);
+  border-radius: var(--mantine-radius-md);
+  background-color: #1b1f24;
+  color: #e6edf3;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--typo-md);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  display: block;
+}
+
+.prompt {
+  color: #7ee2a8;
+}
+
+.command {
+  font-weight: 700;
+}

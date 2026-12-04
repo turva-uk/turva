@@ -45,6 +45,8 @@ export interface PDFDownloadProps {
   head: string;
   /** Given why the PDF could not be prepared, for the page to show, or null as each try starts */
   onFailure: (message: string | null) => void;
+  /** Given the version a PDF was prepared for, for the page to show, or null as each try starts */
+  onPrepared?: (version: string | null) => void;
   /** Fetches the PDF. Defaults to `downloadPdf`; stories and tests pass a stand-in. */
   download?: (slug: string, head: string) => Promise<Blob>;
 }
@@ -53,6 +55,7 @@ export default function PDFDownload({
   slug,
   head,
   onFailure,
+  onPrepared,
   download = downloadPdf,
 }: PDFDownloadProps) {
   const pending = useRef(false);
@@ -77,6 +80,7 @@ export default function PDFDownload({
     setWorking(true);
     setFailure(null);
     onFailure(null);
+    onPrepared?.(null);
     setPrepared(false);
 
     try {
@@ -89,6 +93,7 @@ export default function PDFDownload({
       link.download = `${slug}-${version}.pdf`;
       link.click();
       setPrepared(true);
+      onPrepared?.(version);
     } catch (error) {
       const reason =
         error instanceof ApiError ? error.message : "Something went wrong. Please try again.";

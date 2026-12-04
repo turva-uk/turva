@@ -1,0 +1,26 @@
+/* A whole page of the app, in a box the size and shadow of a screenshot:
+   the ribbon across the top, the side bar down the left from the ribbon to
+   the foot, and the page beside it with the footer beneath. */
+.frame {
+  display: grid;
+  overflow: hidden;
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+.ribbon {
+  grid-column: 1 / -1;
+}
+
+.sideBar {
+  grid-row: 2 / -1;
+  border-inline-end: 1px solid var(--mantine-color-default-border);
+}
+
+.page {
+  padding: var(--mantine-spacing-md);
+}
+
+.footer {
+  border-top: 1px solid var(--mantine-color-default-border);
+}

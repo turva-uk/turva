@@ -1,4 +1,4 @@
-import { Box, Group, Stack } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 import { useState } from "react";
 import { Navigate, useLocation, useParams } from "react-router";
 
@@ -6,8 +6,7 @@ import { api } from "../api/client";
 import { useSession } from "../auth/useSession";
 import { SecondaryButton } from "../components/button";
 import { Form, FormStatus, SubmitButton } from "../components/form/Form";
-import { IconAlertTriangle, IconCheck } from "../components/icons/appIcons";
-import { StateMessage } from "../components/message-cards";
+import { StatusLine } from "../components/message-cards";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, PageHeader, TextLink } from "../components/typography";
 import { WelcomeLayout } from "../components/layouts";
@@ -50,24 +49,18 @@ export function VerificationNoticePage() {
           <Stack>
             <FormStatus />
             {location.state?.emailSent === false && (
-              <Box role="status">
-                <StateMessage
-                  icon={<IconAlertTriangle />}
-                  colour="warning"
-                  title="Account created, but email delivery failed"
-                  description="Your account exists. Please wait ten minutes, then request another confirmation email. Contact an administrator if delivery keeps failing."
-                />
-              </Box>
+              <StatusLine
+                variant="warning"
+                title="Account created, but email delivery failed"
+                description="Your account exists. Please wait ten minutes, then request another confirmation email. Contact an administrator if delivery keeps failing."
+              />
             )}
             {location.state?.emailSent === true && (
-              <Box role="status">
-                <StateMessage
-                  icon={<IconCheck />}
-                  colour="success"
-                  title="A confirmation email was sent"
-                  description="Follow the link in it to confirm your email address."
-                />
-              </Box>
+              <StatusLine
+                variant="success"
+                title="A confirmation email was sent"
+                description="Follow the link in it to confirm your email address."
+              />
             )}
             <BodyText>
               Check the inbox for {user?.email}. Follow the confirmation link before opening or
@@ -120,7 +113,11 @@ export function VerificationConfirmPage() {
 
         {confirmed ? (
           <Stack>
-            <FormStatus variant="success" title="Email address confirmed" />
+            <StatusLine
+              variant="success"
+              title="Email address confirmed"
+              description="Your account can now open and create safety files."
+            />
             <TextLink to={user ? "/safety-files" : "/login"} standalone>
               {user ? "Open your safety files" : "Sign in"}
             </TextLink>

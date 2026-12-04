@@ -1,0 +1,28 @@
+/* Room at the foot, so the last of the step is not under the
+   navigation panel. */
+.page {
+  max-width: 80rem;
+  padding-bottom: 13rem;
+}
+
+/* A highlight's label may be as wide as the screenshot or made-up view
+   before it wraps. */
+.area {
+  container-type: inline-size;
+}
+
+/* The highlight sits over the picture, placed by fractions of its size. */
+.picture {
+  position: relative;
+}
+
+.screenshot {
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+/* A dashed edge marks a made-up view off from a real screenshot. */
+.madeUp {
+  padding: var(--mantine-spacing-lg);
+  border: 0.125rem dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}

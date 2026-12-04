@@ -1,0 +1,10 @@
+/* A whole signed-out page, in a box the size and shadow of a screenshot. */
+.frame {
+  overflow: hidden;
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+.page {
+  padding: var(--mantine-spacing-md);
+}

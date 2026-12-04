@@ -1,3 +1,7 @@
 dist/
 coverage/
 package-lock.json
+
+# The committed email renders. The backend writes them, and a backend test
+# checks them byte for byte, so Prettier must leave them as written.
+src/stories/emails/rendered/
