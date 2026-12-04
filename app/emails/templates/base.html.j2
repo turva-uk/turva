@@ -1,0 +1,203 @@
+{#-
+  The layout every Turva email shares: a purple header band with the logo
+  and name, the email on a white card, and a footer saying why it was
+  sent. A long address breaks where it must rather than pushing the card
+  wider than a phone. The theme `t` (app/emails/theme.py) supplies every colour, font
+  and name; nothing here is written as a hex value.
+
+  What each email looks like is on show in Storybook, under
+  Foundations/Emails, from the renders committed in
+  frontend/src/stories/emails/rendered/. Look there before and after
+  changing this file: a change here changes every email.
+
+  A child template extends this and fills these blocks:
+    subject    the subject line (plain text)
+    preheader  the line an inbox shows after the subject
+    body       the email itself
+    reason     why the recipient is getting it, for the footer
+    text       the plain-text version, sent alongside the HTML. Not
+               placed in the layout: render_email renders it on its own.
+-#}
+<!doctype html>
+<html lang="en-GB" xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>{% block subject %}{% endblock subject %}</title>
+    <link rel="stylesheet" href="{{ font_link }}" />
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        -webkit-text-size-adjust: 100%;
+      }
+      table {
+        border-collapse: collapse;
+      }
+      img {
+        border: 0;
+        display: block;
+        outline: none;
+        text-decoration: none;
+      }
+      a {
+        color: {{ t.link }};
+      }
+      @media (max-width: 920px) {
+        .em-container {
+          width: 100% !important;
+        }
+        .em-pad {
+          padding-left: 20px !important;
+          padding-right: 20px !important;
+        }
+        .em-button a {
+          display: block !important;
+        }
+      }
+      /* On a phone: the desktop headings wrap and fill the screen. Inline
+         sizes win unless overridden, hence the !important. */
+      @media (max-width: 480px) {
+        .em-h1 {
+          font-size: 28px !important;
+        }
+        .em-h2 {
+          font-size: 22px !important;
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        .em-bg {
+          background-color: {{ t.dark.background }} !important;
+        }
+        .em-card {
+          background-color: {{ t.dark.card }} !important;
+          border-color: {{ t.dark.border }} !important;
+        }
+        .em-header {
+          background-color: {{ t.dark.header }} !important;
+        }
+        .em-text,
+        .em-text p,
+        .em-text h1,
+        .em-text h2 {
+          color: {{ t.dark.text }} !important;
+        }
+        .em-footer {
+          background-color: {{ t.dark.footer }} !important;
+          border-color: {{ t.dark.border }} !important;
+        }
+        .em-footer,
+        .em-footer p {
+          color: {{ t.dark.text }} !important;
+        }
+        .em-text a,
+        .em-footer a {
+          color: {{ t.dark.link }} !important;
+        }
+        /* Buttons keep their own colours: the fill does not change. */
+        .em-text a.em-button-link {
+          color: {{ t.button_text }} !important;
+        }
+      }
+    </style>
+  </head>
+  <body
+    class="em-bg"
+    style="margin: 0; padding: 0; background-color: {{ t.background }}"
+  >
+    <!-- Preheader: the line an inbox shows after the subject. Hidden in the body. -->
+    <div
+      style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: {{ t.background }}"
+    >
+      {% block preheader %}{% endblock preheader %}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
+    </div>
+
+    <table
+      role="presentation"
+      class="em-bg"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      style="background-color: {{ t.background }}"
+    >
+      <tr>
+        <td align="center" style="padding: 32px 12px">
+          <!--
+            Fluid up to 900px: the card fills a narrower window rather than
+            scrolling sideways, and stops growing at 900px. Classic Outlook
+            on Windows ignores max-width, so it gets a fixed 600px table
+            instead, the width that fits its reading pane.
+          -->
+          <!--[if mso]>
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" align="center"><tr><td>
+          <![endif]-->
+          <table
+            role="presentation"
+            class="em-container em-card"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            style="width: 100%; max-width: 900px; background-color: {{ t.card }}; border: 1px solid {{ t.card_border }}; border-collapse: separate; border-radius: 8px; overflow: hidden"
+          >
+            <!-- Header band: the logo and the name beside it -->
+            <tr>
+              <td
+                class="em-header em-pad"
+                style="background-color: {{ t.header }}; padding: 20px 40px; border-bottom: {{ t.header_rule_width }} solid {{ t.header_rule }}"
+              >
+                {%- set logo = t.header_logo %}
+                <table role="presentation" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td style="padding-right: 16px">
+                      <img
+                        src="{{ asset(logo.src) }}"
+                        width="{{ logo.width }}"
+                        height="{{ logo.height }}"
+                        alt="{{ logo.alt }}"
+                        style="width: {{ logo.width }}px; height: {{ logo.height }}px; border-radius: 8px"
+                      />
+                    </td>
+                    <td
+                      style="font-family: {{ t.wordmark_font_family }}; font-size: 28px; font-weight: {{ t.heading_weight }}; line-height: 1; color: {{ t.header_text }}"
+                    >
+                      {{ t.header_name }}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Content -->
+            <tr>
+              <td
+                class="em-text em-pad"
+                style="padding: 36px 40px 32px; font-family: {{ t.font_family }}; font-size: 19px; line-height: 1.5; color: {{ t.text }}; overflow-wrap: anywhere; word-break: break-word"
+              >
+                {% block body %}{% endblock body %}
+              </td>
+            </tr>
+
+            <!-- Footer -->
+            <tr>
+              <td
+                class="em-footer em-pad"
+                style="padding: 28px 40px 32px; background-color: {{ t.footer_background }}; border-top: 1px solid {{ t.footer_rule }}; font-family: {{ t.font_family }}; font-size: 19px; line-height: 1.5; color: {{ t.footer_text }}; overflow-wrap: anywhere; word-break: break-word"
+              >
+                <p style="margin: 0">
+                  {%- block reason %}{% endblock reason -%}
+                </p>
+              </td>
+            </tr>
+          </table>
+          <!--[if mso]>
+          </td></tr></table>
+          <![endif]-->
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

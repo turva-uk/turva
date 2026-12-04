@@ -1,0 +1,10 @@
+[
+  {
+    "id": "organisation-invitation",
+    "label": "Organisation invitation",
+    "file": "organisation-invitation.html",
+    "subject": "Dr Anita Patel invited you to join Riverbank Health Federation on Turva",
+    "preheader": "Open the invitation to join its safety team. It expires on 11 December 2026.",
+    "fromName": "Turva"
+  }
+]

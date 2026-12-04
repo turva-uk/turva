@@ -1,0 +1,16 @@
+/* The sign-off page with the confirmation drawn over it, inside the step's
+   frame rather than over the whole browser window, so the step's heading
+   stays in view. */
+.stage {
+  position: relative;
+  min-height: 34rem;
+}
+
+.dialog {
+  position: absolute;
+  z-index: 2;
+  top: var(--mantine-spacing-xl);
+  left: 50%;
+  width: min(36rem, calc(100% - 2 * var(--mantine-spacing-md)));
+  transform: translateX(-50%);
+}

@@ -2,10 +2,11 @@ import { MantineProvider } from "@mantine/core";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
 import type {
+  InvitationPreview,
   FileTeam,
   FileTeamDetail,
   OrganisationDetail,
@@ -13,6 +14,7 @@ import type {
   User,
 } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
   id: "person",
@@ -87,6 +89,13 @@ const team: FileTeam = {
 };
 const choices = [{ id: organisation.id, name: organisation.name, csos: [self, colleague] }];
 
+const invitationPreview: InvitationPreview = {
+  organisation_name: "Fictional Riverbank Federation",
+  inviter_name: "Grace Okafor",
+  email: person.email,
+  expires_at: "2026-12-03T10:00:00Z",
+};
+
 function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), {
     status,
@@ -102,28 +111,41 @@ function start(
     write,
     orgList = [organisation],
     failRefresh = false,
+    preview = () => json(invitationPreview),
+    signedOut = false,
   }: {
     detail?: OrganisationDetail;
     teamDetail?: Partial<FileTeamDetail>;
     orgList?: OrganisationDetail[];
     write?: (path: string, payload: Record<string, unknown>) => Response;
     failRefresh?: boolean;
+    preview?: () => Response;
+    signedOut?: boolean;
   } = {},
 ) {
   const writes: { path: string; method: string; payload: Record<string, unknown> }[] = [];
+  const previews: Record<string, unknown>[] = [];
   let organisationReads = 0;
   const fetcher = vi.fn(async (path: string, init: RequestInit) => {
     if (init.method !== "GET") {
       const payload = init.body
         ? (JSON.parse(String(init.body)) as Record<string, unknown>)
         : {};
+      // Reading what an invitation is for changes nothing, so it is not a write.
+      if (path.endsWith("/preview/")) {
+        previews.push(payload);
+        return preview();
+      }
       writes.push({ path, method: String(init.method), payload });
       if (write) return write(path, payload);
       if (path.endsWith("/accept/")) return json({ organisation_id: organisation.id });
       if (path.endsWith("/invitations/")) return json({ email_sent: true }, 201);
       return json({ team, head_sha: "b".repeat(40) });
     }
-    if (path.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
+    if (path.endsWith("/auth/session/"))
+      return signedOut
+        ? json({ user: null, authenticated: false })
+        : json({ user: person, authenticated: true });
     if (path.endsWith("/organisations/")) return json(orgList);
     if (path.endsWith("/organisations/riverbank/")) {
       organisationReads += 1;
@@ -161,11 +183,11 @@ function start(
     { initialEntries: [route] },
   );
   render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <RouterProvider router={router} />
     </MantineProvider>,
   );
-  return { actor: userEvent.setup(), writes, fetcher };
+  return { actor: userEvent.setup(), writes, previews, fetcher };
 }
 
 it("names the organisation under Organisations in the side bar, with no link back", async () => {
@@ -179,6 +201,31 @@ it("names the organisation under Organisations in the side bar, with no link bac
   expect(
     screen.queryByRole("link", { name: "Back to your organisations" }),
   ).not.toBeInTheDocument();
+});
+
+it("names the file and its team beneath Safety files in the side bar, with no link elsewhere", async () => {
+  start("/safety-files/demo/team");
+
+  const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+  const team = await within(navigation).findByRole("link", { name: "File team" });
+
+  // The trail reads down the side bar: Safety files, the file, its team.
+  expect(
+    within(navigation)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["Safety files", "/safety-files"],
+    ["Fictional deployment", "/safety-files/demo"],
+    ["File team", "/safety-files/demo/team"],
+    ["Settings", "/settings"],
+    ["Organisations", "/organisations"],
+  ]);
+  expect(team).toHaveAttribute("aria-current", "page");
+  expect(
+    within(navigation).getByRole("link", { name: "Fictional deployment" }),
+  ).not.toHaveAttribute("aria-current");
+  expect(screen.queryByRole("link", { name: "Your organisations" })).not.toBeInTheDocument();
 });
 
 it("shows an honest empty organisation state without an invitation or file grant", async () => {
@@ -200,16 +247,88 @@ it("lists each organisation with its reference, your role and your CSO appointme
   expect(writes).toHaveLength(0);
 });
 
+it("filters the organisations list by your role in each", async () => {
+  const other: OrganisationDetail = {
+    ...organisation,
+    id: "hillside",
+    name: "Fictional Hillside Practice",
+    membership: { ...self, is_administrator: false },
+  };
+  const { actor } = start("/organisations", { orgList: [organisation, other] });
+  await screen.findByRole("link", { name: other.name });
+
+  await actor.click(screen.getByRole("button", { name: "Filter organisations" }));
+  await actor.click(screen.getByLabelText("Filter organisations", { selector: "input" }));
+  await actor.click(await screen.findByRole("option", { name: "Member" }));
+
+  expect(screen.getByRole("link", { name: other.name })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: organisation.name })).not.toBeInTheDocument();
+});
+
+it("filters an organisation's members by administration and sorts them by name", async () => {
+  const { actor } = start("/organisations/riverbank", {
+    detail: { ...organisation, membership: { ...self, is_administrator: false } },
+  });
+  const table = await screen.findByRole("table", { name: "Members of this organisation" });
+
+  await actor.click(screen.getByRole("button", { name: "Sort by Person" }));
+  await actor.click(screen.getByRole("button", { name: "Sort by Person" }));
+  const rows = within(table).getAllByRole("row").slice(1);
+  expect(rows[0]).toHaveTextContent(colleague.name);
+  expect(rows[1]).toHaveTextContent(self.name);
+
+  await actor.click(screen.getByRole("button", { name: "Filter members" }));
+  await actor.click(screen.getByLabelText("Filter members", { selector: "input" }));
+  await actor.click(await screen.findByRole("option", { name: "Administrator" }));
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  expect(table).toHaveTextContent(self.name);
+});
+
+it("filters invitations by where each stands", async () => {
+  const pending = {
+    id: "fictional-pending",
+    email: "fictional-pending@example.org",
+    created_at: "2026-11-13T10:00:00Z",
+    expires_at: "2099-11-20T10:00:00Z",
+    accepted_at: null,
+    revoked_at: null,
+  };
+  const accepted = {
+    ...pending,
+    id: "fictional-accepted",
+    email: "fictional-accepted@example.org",
+    accepted_at: "2026-11-14T10:00:00Z",
+  };
+  const { actor } = start("/organisations/riverbank", {
+    detail: { ...organisation, invitations: [pending, accepted] },
+  });
+  await screen.findByText(accepted.email);
+
+  await actor.click(screen.getByRole("button", { name: "Filter invitations" }));
+  await actor.click(screen.getByLabelText("Filter invitations", { selector: "input" }));
+  await actor.click(await screen.findByRole("option", { name: "Accepted" }));
+
+  expect(screen.getByText(accepted.email)).toBeInTheDocument();
+  expect(screen.queryByText(pending.email)).not.toBeInTheDocument();
+});
+
 it("sends membership invitations only on deliberate save and reports failed delivery", async () => {
   const { actor, writes } = start("/organisations/riverbank", {
     write: () => json({ email_sent: false }, 201),
   });
-  const email = await screen.findByRole("textbox", { name: "Invitee's email address" });
-  await actor.type(email, "fictional-invitee@example.org");
+  // Inviting starts from the add button in the bar of the Invitations table.
+  expect(await screen.findByRole("heading", { name: "Invitations" })).toBeInTheDocument();
+  await actor.click(screen.getByRole("button", { name: "Invite a member" }));
+  const dialog = await screen.findByRole("dialog", { name: "Invite a member" });
+  await actor.type(
+    within(dialog).getByRole("textbox", { name: "Invitee's email address" }),
+    "fictional-invitee@example.org",
+  );
   expect(writes).toHaveLength(0);
-  await actor.click(screen.getByRole("button", { name: "Send membership invitation" }));
-  await screen.findByText(/email could not be sent/);
-  expect(email).toHaveValue("fictional-invitee@example.org");
+  await actor.click(within(dialog).getByRole("button", { name: "Send membership invitation" }));
+  // A recorded invitation whose email failed is a warning, never a plain success.
+  await within(dialog).findByText("Invitation recorded, email not sent");
+  expect(within(dialog).getByText(/email could not be sent/)).toBeInTheDocument();
   expect(writes[0]!.payload).toEqual({ email: "fictional-invitee@example.org" });
 });
 
@@ -291,37 +410,28 @@ it("saves a role being added straight away, without asking", async () => {
 
 it("groups the invitations, the file teams and the history into a card each", async () => {
   start("/organisations/riverbank");
-  const cardOf = (name: string) =>
-    screen.getByRole("heading", { name }).closest(".mantine-Card-root");
-  await screen.findByRole("heading", { name: "Invite a member" });
+  await screen.findByRole("heading", { name: "Invitations" });
+  const cardOf = (name: string): HTMLElement => {
+    const card = screen.getByRole("heading", { name }).closest(".mantine-Card-root");
+    if (!(card instanceof HTMLElement)) throw new Error(`No card holds "${name}"`);
 
-  const invitations = cardOf("Invite a member");
-  const files = cardOf("This organisation's safety files");
-  const history = cardOf("Recent administration history");
+    return card;
+  };
 
-  expect(invitations).not.toBeNull();
-  expect(cardOf("Recent invitations")).toBe(invitations);
-  expect(files).not.toBeNull();
-  expect(history).not.toBeNull();
-  expect(new Set([invitations, files, history]).size).toBe(3);
-});
+  const invitations = cardOf("Invitations");
 
-it("shows the recent invitations before the form to invite a member", async () => {
-  start("/organisations/riverbank");
-  const form = await screen.findByRole("heading", { name: "Invite a member" });
-  const table = screen.getByRole("heading", { name: "Recent invitations" });
-
-  expect(table.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-});
-
-it("keeps the invitee's email address field to the width of the signed-out email forms", async () => {
-  start("/organisations/riverbank");
-  const field = await screen.findByLabelText(/Invitee's email address/);
-
-  let box: HTMLElement | null = field.parentElement;
-  while (box && !box.style.maxWidth) box = box.parentElement;
-
-  expect(box?.style.maxWidth).toContain("35rem");
+  // The add button sits in the invitations table's own bar, inside its card:
+  // an icon with no words.
+  const invite = within(invitations).getByRole("button", { name: "Invite a member" });
+  expect(invite).toHaveTextContent("");
+  expect(invite.querySelector("svg.tabler-icon-mail-plus")).not.toBeNull();
+  expect(
+    new Set([
+      invitations,
+      cardOf("This organisation's safety files"),
+      cardOf("Recent administration history"),
+    ]).size,
+  ).toBe(3);
 });
 
 it("names each of the administrator's tables for a screen reader", async () => {
@@ -420,9 +530,7 @@ it("shows members but no administrative controls to an ordinary member", async (
   });
   await screen.findByRole("table", { name: "Members of this organisation" });
   expect(screen.queryByRole("button", { name: /Save roles/ })).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Send membership invitation" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Invite a member" })).not.toBeInTheDocument();
 });
 
 it("lists the adopted files in a table, each opening its file team", async () => {
@@ -482,12 +590,34 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
   const select = await screen.findByRole("combobox", { name: "Organisation for this file" });
   const save = screen.getByRole("button", { name: "Adopt file into this organisation" });
   expect(select).toHaveValue("");
-  expect(save).toBeDisabled();
-  await actor.selectOptions(select, organisation.id);
-  expect(screen.getByRole("combobox", { name: "One accountable CSO" })).toHaveValue(self.id);
+  // The shared submit button stays focusable while unavailable: it says so
+  // with aria-disabled, and a press sends nothing.
+  expect(save).toHaveAttribute("aria-disabled", "true");
+  await actor.click(save);
+  expect(writes).toHaveLength(0);
+  // The catalogue's select is a combobox: open it, then choose.
+  await actor.click(select);
   await actor.click(
-    screen.getByRole("checkbox", { name: `${colleague.name} (${colleague.email})` }),
+    await screen.findByRole("option", {
+      name: `${organisation.name} (${organisation.id.slice(0, 8)})`,
+    }),
   );
+  expect(screen.getByRole("combobox", { name: "One accountable CSO" })).toHaveValue(
+    `${self.name} (${self.email})`,
+  );
+  // The collaborators are one group, named for what choosing them does,
+  // and described by what being chosen allows.
+  const collaborators = screen.getByRole("group", {
+    name: "Explicitly named CSO collaborators",
+  });
+  expect(collaborators).toHaveAccessibleDescription(
+    "Every selected person can read and edit the whole file. Do not use this to delegate a single mitigation.",
+  );
+  // Each person is named by their name alone, with their email as the
+  // checkbox's own description, as on the organisation's member cards.
+  const colleagueBox = within(collaborators).getByRole("checkbox", { name: colleague.name });
+  expect(colleagueBox).toHaveAccessibleDescription(colleague.email);
+  await actor.click(colleagueBox);
   await actor.type(
     screen.getByRole("textbox", { name: "Reason for this team decision" }),
     "Explicit fictional adoption.",
@@ -511,6 +641,24 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
   });
 });
 
+it("gives the team-change warning as guidance beside the form, not as a page state", async () => {
+  start("/safety-files/demo/team", { teamDetail: { team: null } });
+  const title = await screen.findByText("A team change is not a clinical judgement");
+
+  // A guidance note sits in the page's flow as advice; a state message is
+  // kept for what has happened, such as a refused save.
+  const note = title.closest('[data-testid="guidance-note"]');
+  expect(note).not.toBeNull();
+  expect(note).toHaveTextContent("It does not change risk scores");
+});
+
+it("shows the opening version in the body font, in full on hover", async () => {
+  start("/safety-files/demo/team", { teamDetail: { team: null } });
+  const reference = await screen.findByText(head.slice(0, 8));
+  expect(reference.closest("code")).toBeNull();
+  expect(reference).toHaveAttribute("title", `Saved version ${head}`);
+});
+
 it("retains a rejected team draft and never refreshes its opened version or appointments", async () => {
   const { actor, writes, fetcher } = start("/safety-files/demo/team", {
     write: () =>
@@ -528,9 +676,11 @@ it("retains a rejected team draft and never refreshes its opened version or appo
   await actor.click(screen.getByRole("button", { name: "Save file team" }));
   await screen.findByText(/CSO appointment changed after this form opened/);
   expect(reason).toHaveValue("Unsaved fictional team decision.");
-  expect(
-    screen.getByRole("link", { name: /Open the latest team in another tab/ }),
-  ).toHaveAttribute("target", "_blank");
+  const error = screen.getByRole("alert");
+  const latest = screen.getByRole("link", { name: /Open the latest team in another tab/ });
+  expectDirectlyBelowTitle(error);
+  expect(error.nextElementSibling).toBe(latest);
+  expect(latest).toHaveAttribute("target", "_blank");
   await actor.click(screen.getByRole("button", { name: "Save file team" }));
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(writes.every((request) => request.payload.expected_head === head)).toBe(true);
@@ -539,6 +689,18 @@ it("retains a rejected team draft and never refreshes its opened version or appo
       ([path, init]) => path.endsWith("/team/") && init.method === "GET",
     ),
   ).toHaveLength(1);
+});
+
+it("shows a refused collaborator choice and retains the selected team", async () => {
+  const { actor, writes } = start("/safety-files/demo/team", {
+    write: () => json({ collaborator_ids: ["That appointment is no longer current."] }, 400),
+  });
+  await actor.click(await screen.findByRole("button", { name: "Save file team" }));
+
+  expect(await screen.findByText(/That appointment is no longer current\./)).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: colleague.name })).toBeChecked();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.payload.expected_head).toBe(head);
 });
 
 it("does not preselect a renewed appointment as though an old grant was still current", async () => {
@@ -553,23 +715,109 @@ it("does not preselect a renewed appointment as though an old grant was still cu
     },
   });
   await screen.findByText("Some recorded appointments are no longer current");
-  expect(
-    screen.getByRole("checkbox", { name: `${colleague.name} (${colleague.email})` }),
-  ).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: colleague.name })).not.toBeChecked();
 });
 
 it("accepts an invitation only on click and never sends the fragment token in a URL", async () => {
-  const { actor, writes, fetcher } = start(
+  const { actor, writes, previews, fetcher } = start(
     "/organisations/invitations/fictional-invitation#fictional-secret-token",
   );
   const accept = await screen.findByRole("button", { name: "Accept invitation" });
   expect(writes).toHaveLength(0);
+  expect(previews).toEqual([{ token: "fictional-secret-token" }]);
   await actor.click(accept);
   await screen.findByText("Membership accepted");
   expect(writes[0]!.payload).toEqual({ token: "fictional-secret-token" });
+  expect(
+    screen.getByText(/^You are now a member of Fictional Riverbank Federation\. /),
+  ).toBeInTheDocument();
+  expectDirectlyBelowTitle(screen.getByText("Membership accepted"));
+  expect(screen.getByRole("link", { name: "Open your organisation" })).toHaveAttribute(
+    "href",
+    expect.stringMatching(/^\/organisations\//),
+  );
   expect(fetcher.mock.calls.every(([url]) => !url.includes("fictional-secret-token"))).toBe(
     true,
   );
+});
+
+it("shows a refused invitation directly below the title, above what it is for", async () => {
+  const { actor } = start(
+    "/organisations/invitations/fictional-invitation#fictional-secret-token",
+    { write: () => json({ detail: "This invitation is no longer available." }, 400) },
+  );
+
+  await actor.click(await screen.findByRole("button", { name: "Accept invitation" }));
+
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("This invitation is no longer available.");
+  expectDirectlyBelowTitle(error);
+  expect(screen.getAllByText(/has invited you to join/)).toHaveLength(1);
+});
+
+describe("the invitation page names the organisation", () => {
+  it("before the accept button", async () => {
+    start("/organisations/invitations/fictional-invitation#fictional-secret-token");
+
+    const accept = await screen.findByRole("button", { name: "Accept invitation" });
+    const details = screen.getByText(
+      "Grace Okafor has invited you to join Fictional Riverbank Federation. The invitation expires on 3 December 2026.",
+    );
+
+    expect(
+      details.compareDocumentPosition(accept) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The card says "you"; the address is given once, below it.
+    expect(details).not.toHaveTextContent(person.email);
+    expect(screen.getByText(`You are signed in as ${person.email}.`)).toBeInTheDocument();
+  });
+
+  it("to a signed-out visitor, beside the welcome panel, with no accept button", async () => {
+    start("/organisations/invitations/fictional-invitation#fictional-secret-token", {
+      signedOut: true,
+    });
+
+    expect(
+      await screen.findByText(
+        "Grace Okafor has invited you to join Fictional Riverbank Federation. The invitation expires on 3 December 2026.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("welcome-panel")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    expect(
+      screen.getByText(new RegExp(`Sign in or register as ${person.email}`)),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
+  });
+
+  it("or says the invitation cannot be used, and offers nothing to accept", async () => {
+    start("/organisations/invitations/fictional-invitation#wrong-token", {
+      preview: () =>
+        json(
+          { non_field_errors: ["This invitation is invalid, expired or no longer available."] },
+          400,
+        ),
+    });
+
+    const alert = await screen.findByRole("alert");
+
+    expect(within(alert).getByText("This invitation cannot be used")).toBeInTheDocument();
+    expect(screen.queryByText(/Fictional Riverbank Federation/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
+  });
+
+  it("and will not accept one sent to another address", async () => {
+    const { writes } = start(
+      "/organisations/invitations/fictional-invitation#fictional-secret-token",
+      { preview: () => json({ ...invitationPreview, email: "someone.else@example.org" }) },
+    );
+
+    expect(
+      await screen.findByText("This invitation is for another address"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
+    expect(writes).toHaveLength(0);
+  });
 });
 
 it("does not invent an eligible organisation or silently change an owner-controlled file", async () => {
@@ -580,11 +828,40 @@ it("does not invent an eligible organisation or silently change an owner-control
   expect(
     screen.queryByRole("button", { name: "Adopt file into this organisation" }),
   ).not.toBeInTheDocument();
+  // With no form to cancel, the way back is a button to the file itself.
+  expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Back to the safety file" })).toBeInTheDocument();
+  expect(writes).toHaveLength(0);
+});
+
+it("cancels a team decision with a button beside the save, back to the file", async () => {
+  const { actor, writes, fetcher } = start("/safety-files/demo/team", {
+    teamDetail: { team: null },
+  });
+  const save = await screen.findByRole("button", { name: "Adopt file into this organisation" });
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+
+  // The two sit together, as a form's actions do, and nothing else offers a way out.
+  expect(save.parentElement).toBe(cancel.parentElement);
+  expect(screen.queryByRole("link", { name: /Cancel and return/ })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Back to the safety file" }),
+  ).not.toBeInTheDocument();
+
+  await actor.click(cancel);
+
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.stringMatching(/\/safety-files\/demo\/$/),
+      expect.anything(),
+    ),
+  );
   expect(writes).toHaveLength(0);
 });
 
 it("does not claim an already recorded change failed when its follow-up read is unavailable", async () => {
   const { actor, writes } = start("/organisations/riverbank", { failRefresh: true });
+  await actor.click(await screen.findByRole("button", { name: "Invite a member" }));
   await actor.type(
     await screen.findByRole("textbox", { name: "Invitee's email address" }),
     "fictional-new-member@example.org",
@@ -592,7 +869,7 @@ it("does not claim an already recorded change failed when its follow-up read is 
   await actor.click(screen.getByRole("button", { name: "Send membership invitation" }));
   await screen.findByText("Change recorded; view not refreshed");
   expect(
-    screen.getByText("Invitation email sent. It expires in seven days."),
+    screen.getByText("The invitation email has been sent. It expires in seven days."),
   ).toBeInTheDocument();
   expect(screen.queryByText("Could not invite this member")).not.toBeInTheDocument();
   expect(

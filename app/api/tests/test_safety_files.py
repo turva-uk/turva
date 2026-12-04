@@ -376,6 +376,38 @@ class TestHazardDetail:
         assert all(commit["author_email"] == cso.email for commit in body["history"])
         assert body["problems"] == []
 
+    def test_names_the_responsible_person_when_they_may_edit_the_file(
+        self, client, cso, hazard_file
+    ):
+        client.force_login(cso)
+        body = client.get(self.url(hazard_file)).json()
+        assert body["hazard"]["owner"] == cso.email
+        assert body["owner_name"] == "Anita Patel"
+
+    def test_gives_no_name_for_an_address_with_no_account(self, client, cso, hazard_file):
+        self._set_owner(hazard_file, cso, "nobody@riverbank.example.nhs.uk")
+        client.force_login(cso)
+        body = client.get(self.url(hazard_file)).json()
+        assert body["hazard"]["owner"] == "nobody@riverbank.example.nhs.uk"
+        assert body["owner_name"] is None
+
+    def test_gives_no_name_for_an_account_that_may_not_edit_the_file(
+        self, client, cso, other_cso, hazard_file
+    ):
+        """Typing an address must not reveal who holds an account."""
+        self._set_owner(hazard_file, cso, other_cso.email)
+        client.force_login(cso)
+        assert client.get(self.url(hazard_file)).json()["owner_name"] is None
+
+    @staticmethod
+    def _set_owner(file, cso, email):
+        from app.safetyfiles.services import author_for
+
+        repository = file.repository()
+        hazard = repository.hazard("HAZ-001")
+        hazard.owner = email
+        repository.save_hazard(hazard, author_for(cso))
+
     def test_private_hazards_are_not_disclosed(self, client, other_cso, hazard_file):
         client.force_login(other_cso)
         assert client.get(self.url(hazard_file)).status_code == 404

@@ -5,8 +5,9 @@ one of them. Docker allows one container per name on a machine, and one
 process per published port, so a fixed `container_name` or a fixed host port
 stops the second stack from starting. Its Django suite then cannot run at all.
 
-These tests read `docker-compose.yml` and hold it to the two rules that keep a
-second stack possible.
+These tests read `docker-compose.yml` and hold it to the rules that keep a
+second stack possible, and to the one that lets a throwaway stack keep its
+safety files apart.
 """
 
 from __future__ import annotations
@@ -81,3 +82,37 @@ def test_the_default_ports_are_unchanged() -> None:
         "TURVA_HTTPS_PORT": "443",
         "TURVA_POSTGRES_PORT": "5433",
     }
+
+
+#: Where the container keeps the safety file repositories, the system of record.
+SAFETY_FILES_IN_CONTAINER = "/srv/.turva-data/safety-files"
+
+#: `${TURVA_DATA_DIR:-<default>}/safety-files`, the host side of that mount.
+SAFETY_FILES_ON_HOST = re.compile(r"^\$\{TURVA_DATA_DIR:-(?P<default>[^}]+)\}/safety-files$")
+
+
+def safety_files_mount() -> str:
+    """The host side of the web service's safety file bind mount."""
+    found: list[str] = []
+
+    for volume in load_services()["web"].get("volumes", []):
+        host, _, container = str(volume).rpartition(":")
+        if container == SAFETY_FILES_IN_CONTAINER:
+            found.append(host)
+
+    assert len(found) == 1, f"expected one mount at {SAFETY_FILES_IN_CONTAINER}, found {found}"
+
+    return found[0]
+
+
+def test_the_safety_files_folder_reads_the_environment() -> None:
+    """The screenshot run gives its throwaway stack a folder of its own."""
+    assert SAFETY_FILES_ON_HOST.match(safety_files_mount())
+
+
+def test_the_safety_files_folder_defaults_to_the_one_used_before() -> None:
+    """Without TURVA_DATA_DIR, every stack keeps the repositories where they were."""
+    match = SAFETY_FILES_ON_HOST.match(safety_files_mount())
+
+    assert match is not None
+    assert match["default"] == "./.turva-data"

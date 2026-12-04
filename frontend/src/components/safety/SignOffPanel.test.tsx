@@ -28,6 +28,9 @@ describe("SignOffPanel", () => {
     const { onSign } = renderPanel();
 
     await userEvent.click(screen.getByRole("button", { name: "Approve the safety case" }));
+    // The whole reference is shown, in the body font: it is what is being approved.
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(SAMPLE_HEAD).closest("code")).toBeNull();
     await userEvent.type(screen.getByLabelText("Authenticator code"), "123456");
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
 
