@@ -1,0 +1,32 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="User stories tools/Highlight/Guide" />
+
+# Highlight
+
+A highlight points at one element in a user story's screenshot: the button to press, or the text to read. It is a thick red card with round corners over the element, with a light grey wash inside so the element still shows. An optional label sits above it in red.
+
+## How it behaves
+
+- **The label is centred on the card.** A label wider than the card spills over both sides. It wraps only when it is wider than the screenshot, and slides sideways only to stay on it.
+- **Pressing the card hides it for ten seconds**, so the reader can see what it covers. Its tooltip says so.
+- **It stays on its element at any size**, because it sits over the picture by fractions of the picture's width and height.
+- **A screen reader hears its label**, and that pressing it hides it. Say in the step's caption what the highlight points at, too.
+
+## Add one to a step
+
+1. In the spec that takes the screenshot, pass the element to `shot()`, as the same locator the spec presses:
+
+   ```ts
+   await shot(page, `${STORY}/04-press-invite-a-member`, { highlight: inviteAMember });
+   ```
+
+2. In the step, ask for the highlight, with a label if one helps:
+
+   ```ts
+   highlight: { label: "Press this" },
+   ```
+
+3. Retake the screenshots with `just uss`. The run records where the element sits in `highlights.json`, so a later retake keeps the highlight on it.
+
+The story checks fail if a step asks for a highlight that has no recorded box, or if a box is left that no step asks for.

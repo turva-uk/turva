@@ -1,0 +1,47 @@
+{#-
+  The pieces an email's body is built from: a heading, a paragraph, a
+  note and a button. Import with context, so `t` (the theme) is in scope:
+
+    {% import "_components.html.j2" as c with context %}
+
+  Every style is inline: email clients ignore stylesheets often enough
+  that inline is the only thing to rely on. No text is below 19px.
+-#}
+
+{#- The main heading. -#}
+{% macro heading(text) -%}
+<h1 class="em-h1" style="margin: 0 0 20px; font-family: {{ t.font_family }}; font-size: {{ t.h1_size }}; line-height: 1.3; font-weight: {{ t.heading_weight }}; color: {{ t.heading }}">{{ text }}</h1>
+{%- endmacro %}
+
+{#- A heading within the email, below the main one. -#}
+{% macro subheading(text) -%}
+<h2 class="em-h2" style="margin: 0 0 8px; font-family: {{ t.font_family }}; font-size: {{ t.h2_size }}; line-height: 1.4; font-weight: {{ t.heading_weight }}; color: {{ t.heading }}">{{ text }}</h2>
+{%- endmacro %}
+
+{#- Body text. Call with a block to hold markup: {% call c.paragraph() %} -#}
+{% macro paragraph(text=None) -%}
+<p style="margin: 0 0 16px">{% if caller is defined %}{{ caller() }}{% else %}{{ text }}{% endif %}</p>
+{%- endmacro %}
+
+{#-
+  A closing note, such as when a link expires or what to do if the email
+  was not expected. The same size and colour as the body: only the
+  spacing differs.
+-#}
+{% macro note(text) -%}
+<p style="margin: 0 0 12px">{{ text }}</p>
+{%- endmacro %}
+
+{#-
+  A "bulletproof" button: a table cell carrying the colour, so Outlook,
+  which ignores padding on links, still draws a filled button.
+-#}
+{% macro button(label, href) -%}
+<table role="presentation" class="em-button" cellpadding="0" cellspacing="0" style="margin: 32px 0 32px; border-collapse: separate">
+  <tr>
+    <td style="border-radius: {{ t.button_radius }}; background-color: {{ t.button_background }}">
+      <a href="{{ href }}" class="em-button-link" style="display: inline-block; padding: 14px 24px; font-family: {{ t.font_family }}; font-size: 19px; font-weight: 700; line-height: 1.2; color: {{ t.button_text }}; text-decoration: none; border-radius: {{ t.button_radius }}; text-align: center">{{ label }}</a>
+    </td>
+  </tr>
+</table>
+{%- endmacro %}

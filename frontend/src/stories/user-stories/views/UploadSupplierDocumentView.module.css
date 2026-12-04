@@ -1,0 +1,13 @@
+/* The made-up file field, drawn like TextField's input */
+[data-mantine-color-scheme="dark"] .fileField :global(.mantine-FileInput-input) {
+  border-color: var(--mantine-color-primary-9);
+}
+
+.fileField :global(.mantine-FileInput-input:focus) {
+  border-color: var(--mantine-color-primary-4) !important;
+}
+
+.fileField :global(.mantine-FileInput-input[data-error]) {
+  border-width: 2px;
+  border-color: var(--error-color) !important;
+}

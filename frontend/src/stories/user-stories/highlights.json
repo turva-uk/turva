@@ -1,0 +1,408 @@
+{
+  "user-stories/cso-adds-a-colleague/02-organisations.png": [
+    {
+      "x": 0.2156,
+      "y": 0.4503,
+      "width": 0.75,
+      "height": 0.0917
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/04-open-the-organisation.png": [
+    {
+      "x": 0.2156,
+      "y": 0.4503,
+      "width": 0.75,
+      "height": 0.0917
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/05-press-invite-a-member.png": [
+    {
+      "x": 0.9055,
+      "y": 0.543,
+      "width": 0.0266,
+      "height": 0.0179
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/06-invite-a-colleague.png": [
+    {
+      "x": 0.4047,
+      "y": 0.5631,
+      "width": 0.2297,
+      "height": 0.0221
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/07-invitation-sent.png": [
+    {
+      "x": 0.6555,
+      "y": 0.5274,
+      "width": 0.0742,
+      "height": 0.0216
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/11-declare-the-role.png": [
+    {
+      "x": 0.232,
+      "y": 0.4672,
+      "width": 0.5297,
+      "height": 0.1135
+    },
+    {
+      "x": 0.232,
+      "y": 0.6,
+      "width": 0.5297,
+      "height": 0.1843
+    },
+    {
+      "x": 0.5781,
+      "y": 0.8721,
+      "width": 0.1188,
+      "height": 0.0505
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/13-open-the-organisation.png": [
+    {
+      "x": 0.2156,
+      "y": 0.4503,
+      "width": 0.75,
+      "height": 0.0917
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/14-a-new-member.png": [
+    {
+      "x": 0.2336,
+      "y": 0.4054,
+      "width": 0.7359,
+      "height": 0.1522
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/15-appoint-the-colleague.png": [
+    {
+      "x": 0.2336,
+      "y": 0.4932,
+      "width": 0.7359,
+      "height": 0.027
+    },
+    {
+      "x": 0.7367,
+      "y": 0.5402,
+      "width": 0.2328,
+      "height": 0.0174
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/16-appoint-themselves.png": [
+    {
+      "x": 0.2336,
+      "y": 0.3095,
+      "width": 0.7359,
+      "height": 0.0265
+    },
+    {
+      "x": 0.7367,
+      "y": 0.3556,
+      "width": 0.2328,
+      "height": 0.0171
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/17-both-appointed.png": [
+    {
+      "x": 0.0094,
+      "y": 0.0328,
+      "width": 0.1836,
+      "height": 0.0186
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/18-open-the-safety-file.png": [
+    {
+      "x": 0.2156,
+      "y": 0.3199,
+      "width": 0.7719,
+      "height": 0.0917
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/19-open-the-file-team.png": [
+    {
+      "x": 0.6242,
+      "y": 0.3546,
+      "width": 0.3469,
+      "height": 0.0388
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/20-adopt-the-file.png": [
+    {
+      "x": 0.2156,
+      "y": 0.256,
+      "width": 0.7031,
+      "height": 0.0334
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/21-name-the-team.png": [
+    {
+      "x": 0.2336,
+      "y": 0.508,
+      "width": 0.6672,
+      "height": 0.0482
+    },
+    {
+      "x": 0.2156,
+      "y": 0.6115,
+      "width": 0.7031,
+      "height": 0.0764
+    }
+  ],
+  "user-stories/cso-adds-a-colleague/22-name-the-colleague.png": [
+    {
+      "x": 0.5688,
+      "y": 0.9213,
+      "width": 0.2547,
+      "height": 0.0312
+    }
+  ],
+  "user-stories/cso-adds-a-hazard/03-the-safety-file.png": [
+    {
+      "x": 0.232,
+      "y": 0.5914,
+      "width": 0.3469,
+      "height": 0.0388
+    }
+  ],
+  "user-stories/cso-adds-a-hazard/04-the-hazard-log.png": [
+    {
+      "x": 0.2156,
+      "y": 0.1339,
+      "width": 0.7719,
+      "height": 0.8084
+    }
+  ],
+  "user-stories/cso-adds-a-hazard/05-press-record-hazard.png": [
+    {
+      "x": 0.8672,
+      "y": 0.1066,
+      "width": 0.0266,
+      "height": 0.0172
+    }
+  ],
+  "user-stories/cso-adds-a-hazard/06-describe-it.png": [
+    {
+      "x": 0.2172,
+      "y": 0.1474,
+      "width": 0.6219,
+      "height": 0.0169
+    },
+    {
+      "x": 0.2172,
+      "y": 0.2904,
+      "width": 0.6219,
+      "height": 0.0415
+    },
+    {
+      "x": 0.2172,
+      "y": 0.3672,
+      "width": 0.6219,
+      "height": 0.0415
+    },
+    {
+      "x": 0.2172,
+      "y": 0.4441,
+      "width": 0.6219,
+      "height": 0.0415
+    }
+  ],
+  "user-stories/cso-adds-a-hazard/07-score-its-risk.png": [
+    {
+      "x": 0.2352,
+      "y": 0.5186,
+      "width": 0.5859,
+      "height": 0.0165
+    },
+    {
+      "x": 0.2352,
+      "y": 0.5528,
+      "width": 0.5859,
+      "height": 0.0165
+    },
+    {
+      "x": 0.2352,
+      "y": 0.6527,
+      "width": 0.5859,
+      "height": 0.0165
+    },
+    {
+      "x": 0.2352,
+      "y": 0.687,
+      "width": 0.5859,
+      "height": 0.0165
+    },
+    {
+      "x": 0.5852,
+      "y": 0.9584,
+      "width": 0.1188,
+      "height": 0.0165
+    }
+  ],
+  "user-stories/cso-adds-a-hazard/08-saved.png": [
+    {
+      "x": 0.0094,
+      "y": 0.1242,
+      "width": 0.1836,
+      "height": 0.0245
+    }
+  ],
+  "user-stories/cso-adds-a-hazard/09-in-the-log.png": [
+    {
+      "x": 0.2156,
+      "y": 0.8555,
+      "width": 0.7719,
+      "height": 0.0925
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/01-your-safety-files.png": [
+    {
+      "x": 0.2156,
+      "y": 0.3199,
+      "width": 0.7719,
+      "height": 0.0917
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/02-the-safety-file.png": [
+    {
+      "x": 0.232,
+      "y": 0.5914,
+      "width": 0.3469,
+      "height": 0.0388
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/03-the-hazard-log.png": [
+    {
+      "x": 0.2156,
+      "y": 0.8157,
+      "width": 0.7719,
+      "height": 0.1266
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/04-the-hazard.png": [
+    {
+      "x": 0.9391,
+      "y": 0.5908,
+      "width": 0.0266,
+      "height": 0.0132
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/05-a-new-mitigation.png": [
+    {
+      "x": 0.2172,
+      "y": 0.6995,
+      "width": 0.6219,
+      "height": 0.1077
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/06-describe-it.png": [
+    {
+      "x": 0.2172,
+      "y": 0.2121,
+      "width": 0.6219,
+      "height": 0.0228
+    },
+    {
+      "x": 0.2172,
+      "y": 0.5041,
+      "width": 0.6219,
+      "height": 0.0228
+    },
+    {
+      "x": 0.2172,
+      "y": 0.6172,
+      "width": 0.6219,
+      "height": 0.0715
+    },
+    {
+      "x": 0.5609,
+      "y": 0.9428,
+      "width": 0.143,
+      "height": 0.0228
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/07-saved.png": [
+    {
+      "x": 0.2156,
+      "y": 0.5906,
+      "width": 0.75,
+      "height": 0.0568
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/08-the-hazard-lists-it.png": [
+    {
+      "x": 0.3172,
+      "y": 0.6257,
+      "width": 0.2523,
+      "height": 0.0198
+    },
+    {
+      "x": 0.0094,
+      "y": 0.0467,
+      "width": 0.1836,
+      "height": 0.039
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/09-back-to-the-file.png": [
+    {
+      "x": 0.6242,
+      "y": 0.5914,
+      "width": 0.3469,
+      "height": 0.0388
+    }
+  ],
+  "user-stories/cso-adds-a-mitigation/10-in-the-mitigations.png": [
+    {
+      "x": 0.2156,
+      "y": 0.8572,
+      "width": 0.7719,
+      "height": 0.0762
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/01-your-safety-files.png": [
+    {
+      "x": 0.2156,
+      "y": 0.3199,
+      "width": 0.7719,
+      "height": 0.0917
+    }
+  ],
+  "user-stories/someone-downloads-the-file/01-the-safety-file.png": [
+    {
+      "x": 0.6242,
+      "y": 0.8827,
+      "width": 0.3469,
+      "height": 0.0388
+    }
+  ],
+  "user-stories/someone-downloads-the-file/02-download-the-draft.png": [
+    {
+      "x": 0.2156,
+      "y": 0.1573,
+      "width": 0.7719,
+      "height": 0.1072
+    }
+  ],
+  "user-stories/someone-signs-in/01-the-sign-in-page.png": [
+    {
+      "x": 0.6125,
+      "y": 0.3593,
+      "width": 0.35,
+      "height": 0.0525
+    },
+    {
+      "x": 0.6133,
+      "y": 0.4748,
+      "width": 0.3484,
+      "height": 0.05
+    }
+  ],
+  "user-stories/someone-signs-in/02-enter-your-details.png": [
+    {
+      "x": 0.8273,
+      "y": 0.5861,
+      "width": 0.1352,
+      "height": 0.0525
+    }
+  ]
+}

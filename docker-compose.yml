@@ -44,7 +44,11 @@ services:
       # On the VPS this is a host path on backed-up storage, the system of
       # record for evidence. Also back up the database: only its
       # safety-file index, not operational identities/access, is rebuildable.
-      - ./.turva-data/safety-files:/srv/.turva-data/safety-files
+      #
+      # TURVA_DATA_DIR moves it, and only the user story screenshot run sets
+      # it, to a throwaway folder of its own (s/user-stories/screenshots).
+      # Every other stack takes the default, the folder used before.
+      - ${TURVA_DATA_DIR:-./.turva-data}/safety-files:/srv/.turva-data/safety-files
     ports:
       - "${TURVA_WEB_PORT:-8000}:8000"
     env_file:

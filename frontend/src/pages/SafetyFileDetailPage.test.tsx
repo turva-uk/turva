@@ -210,6 +210,29 @@ describe("the safety file overview", () => {
     expect(screen.queryByText("This file changed.")).not.toBeInTheDocument();
   });
 
+  it("says a prepared PDF directly below the title, as well as under the download", async () => {
+    vi.spyOn(api, "download").mockResolvedValue(new Blob(["%PDF-example"]));
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => "blob:fictional-pdf"),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const { actor } = show(SAMPLE_FILE_DETAIL);
+
+    await actor.click(
+      await screen.findByRole("button", { name: "Download draft safety file (PDF)" }),
+    );
+
+    const said = await screen.findByText("PDF prepared");
+    const message = said.closest<HTMLElement>("[role=status]");
+    expect(message).not.toBeNull();
+    expect(message?.previousElementSibling).toContainElement(
+      screen.getByRole("heading", { level: 1, name: SAMPLE_FILE_DETAIL.safety_file.name }),
+    );
+    expect(screen.getAllByText(/PDF prepared for version/)).toHaveLength(2);
+  });
+
   it("lists a file's validation problems", async () => {
     show({ ...SAMPLE_FILE_DETAIL, problems: ["HAZ-009 has no owner."] });
 

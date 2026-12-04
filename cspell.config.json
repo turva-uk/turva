@@ -28,6 +28,7 @@
     "venv"
   ],
   "words": [
+    "Adeyemi",
     "aiosqlite",
     "Alembic",
     "antihypertensive",
@@ -44,6 +45,7 @@
     "Caddy",
     "Caddyfile",
     "Celery",
+    "cellspacing",
     "challengeable",
     "Channing",
     "collectstatic",
@@ -69,7 +71,9 @@
     "dockerised",
     "docstrings",
     "Docz",
+    "endcall",
     "endfor",
+    "endmacro",
     "errorlist",
     "FastAPI",
     "Finlandica",
@@ -109,6 +113,7 @@
     "mkdocstrings",
     "mmHg",
     "mypy",
+    "nbsp",
     "NHSE",
     "NICE",
     "Ninja",
@@ -123,9 +128,11 @@
     "Pandoc",
     "Patel",
     "pathspec",
+    "pdftoppm",
     "PGDATA",
     "Postgres",
     "postgresql",
+    "preheader",
     "psycopg",
     "Pydantic",
     "pygit",
@@ -178,6 +185,7 @@
     "WSGI",
     "Zensical",
     "Zizmor",
-    "zstd"
+    "zstd",
+    "zwnj"
   ]
 }

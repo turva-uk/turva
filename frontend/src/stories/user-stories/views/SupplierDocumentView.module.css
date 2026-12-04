@@ -1,0 +1,32 @@
+/* The document's facts: each label beside its value, stacked on a narrow screen */
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+}
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(10rem, 16rem) 1fr;
+  gap: var(--mantine-spacing-md);
+}
+
+.value {
+  margin: 0;
+}
+
+@media (max-width: 36em) {
+  .detail {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+/* The next-step card's buttons line up along their foot, so a button with
+   room above for its highlight's label sits level with the one beside it, and clear of the
+   highlight's border. */
+.nextStep :global(.mantine-Group-root) {
+  align-items: flex-end;
+  column-gap: var(--mantine-spacing-xl);
+}

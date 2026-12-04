@@ -729,8 +729,13 @@ it("accepts an invitation only on click and never sends the fragment token in a 
   await screen.findByText("Membership accepted");
   expect(writes[0]!.payload).toEqual({ token: "fictional-secret-token" });
   expect(
-    screen.getByText("You are now a member of Fictional Riverbank Federation."),
+    screen.getByText(/^You are now a member of Fictional Riverbank Federation\. /),
   ).toBeInTheDocument();
+  expectDirectlyBelowTitle(screen.getByText("Membership accepted"));
+  expect(screen.getByRole("link", { name: "Open your organisation" })).toHaveAttribute(
+    "href",
+    expect.stringMatching(/^\/organisations\//),
+  );
   expect(fetcher.mock.calls.every(([url]) => !url.includes("fictional-secret-token"))).toBe(
     true,
   );

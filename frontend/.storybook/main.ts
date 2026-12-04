@@ -24,6 +24,9 @@ const config: StorybookConfig = {
     },
     "@storybook/addon-a11y",
     "@storybook/addon-vitest",
+    // linkTo, which the user stories' back and forward buttons use to move
+    // from one step's story to the next.
+    "@storybook/addon-links",
     // Forces :hover, :focus and the rest on a story, for StateRow.
     "storybook-addon-pseudo-states",
   ],
