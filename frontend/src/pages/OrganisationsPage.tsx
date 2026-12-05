@@ -62,6 +62,10 @@ export function OrganisationsPage() {
       <Stack>
         <PageHeader title="Your organisations" />
         <BodyText>
+          These are your organisation memberships on this Turva installation. Your account and
+          memberships on other Turva services are separate.
+        </BodyText>
+        <BodyText>
           Membership, administration and CSO appointment are separate from access to a safety
           file. Federation and practice files are not shared automatically.
         </BodyText>

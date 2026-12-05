@@ -8,7 +8,7 @@ const meta: Meta<typeof AuditTrailTable> = {
   title: "Safety/Audit trail table",
   component: AuditTrailTable,
   parameters: { layout: "padded" },
-  args: { history: SAMPLE_HISTORY, label: "Change history" },
+  args: { history: SAMPLE_HISTORY, label: "Change history", limit: 10 },
 };
 
 export default meta;

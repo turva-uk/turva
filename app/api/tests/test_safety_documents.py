@@ -170,6 +170,17 @@ def test_the_files_list_agrees_with_each_documents_own_page(client, owner, file)
     assert listed[-1]["last_changed"] is not None
 
 
+def test_file_history_is_only_the_ten_latest_changes_not_the_whole_audit_trail(client, owner, file):
+    for number in range(12):
+        head = commit_change(file, "docs/index.md", f"# Fictional overview\n\nRevision {number}.\n")
+    client.force_login(owner)
+    response = client.get(reverse("v1:safety-file-detail", kwargs={"slug": file.slug}))
+    assert response.status_code == 200
+    assert len(response.json()["history"]) == 10
+    assert response.json()["history"][0]["short_sha"] == head[:8]
+    assert len(file.repository().history(limit=None)) == 13
+
+
 def test_a_document_that_cannot_be_read_has_no_version(client, owner, file):
     git.run(["rm", "--quiet", "docs/index.md"], cwd=file.repository_path)
     git.run(["commit", "--quiet", "-m", "test: remove"], cwd=file.repository_path, author=FICTIONAL)

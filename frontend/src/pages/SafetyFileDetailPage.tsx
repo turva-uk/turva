@@ -137,15 +137,36 @@ function SafetyFileLoader({
   part?: Part;
   children: (detail: SafetyFileDetail) => ReactNode;
 }) {
-  const { slug } = useParams<{ slug: string }>();
+  const { slug = "" } = useParams<{ slug: string }>();
+
+  // A new route must not show another file's evidence, warnings or actions,
+  // even before effects run. Keep the opened resource keyed, like documents.
+  return (
+    <OpenedSafetyFile key={slug} slug={slug} part={part}>
+      {children}
+    </OpenedSafetyFile>
+  );
+}
+
+function OpenedSafetyFile({
+  slug,
+  part,
+  children,
+}: {
+  slug: string;
+  part?: Part;
+  children: (detail: SafetyFileDetail) => ReactNode;
+}) {
   const [detail, setDetail] = useState<SafetyFileDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    getFile(slug ?? "", controller.signal)
-      .then(setDetail)
+    getFile(slug, controller.signal)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setDetail(loaded);
+      })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
         if (isNotFound(reason)) setError(NOT_FOUND);
@@ -224,8 +245,38 @@ function PartView({
   return (
     <Stack gap="lg">
       <PageHeader title={PART_TITLES[part]} subtitle={detail.safety_file.name} />
+      <ValidationProblems detail={detail} />
       {detail.repository_missing ? <RepositoryMissing detail={detail} /> : children}
     </Stack>
+  );
+}
+
+/** Direct evidence routes must not hide an invalid safety-file warning. */
+function ValidationProblems({ detail }: { detail: SafetyFileDetail }) {
+  if (!detail.problems?.length) return null;
+
+  return (
+    <Box role="alert">
+      <StateMessage
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="This safety file does not validate"
+        description={
+          <Stack gap="sm">
+            <ul>
+              {detail.problems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+            <BodyText>
+              This warning does not repair or remove records. A missing linked record cannot be
+              opened or unlinked from its own page. Ask the file's CSO and an authorised
+              platform operator to review it; there is no repair action in this interface.
+            </BodyText>
+          </Stack>
+        }
+      />
+    </Box>
   );
 }
 
@@ -279,22 +330,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
         <RepositoryMissing detail={detail} />
       ) : (
         <>
-          {detail.problems && detail.problems.length > 0 && (
-            <Box role="alert">
-              <StateMessage
-                icon={<IconAlertCircle />}
-                colour="alert"
-                title="This safety file does not validate"
-                description={
-                  <ul>
-                    {detail.problems.map((problem) => (
-                      <li key={problem}>{problem}</li>
-                    ))}
-                  </ul>
-                }
-              />
-            </Box>
-          )}
+          <ValidationProblems detail={detail} />
 
           {blocking.length > 0 && (
             // A quiet note rather than a filled alert: it names what to do
@@ -347,7 +383,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
             <ActionCard
               icon={<IconClock />}
               title="Audit trail"
-              subtitle={`${count(detail.history?.length ?? 0, "change")}, each a commit attributed to the person who made it.`}
+              subtitle={`${count(detail.history?.length ?? 0, "recent change")}, showing up to the 10 most recent, each attributed to the person who made it.`}
               buttonLabel="Open audit trail"
               onClick={() => void navigate(`${path}/audit-trail`)}
             />
@@ -368,6 +404,7 @@ export function SafetyFileDocumentsPage() {
     <SafetyFileLoader part="documents">
       {(detail) => (
         <PartView part="documents" detail={detail}>
+          <BodyText>Document versions count saved changes, not approvals.</BodyText>
           <DataTableControlled<SafetyDocumentListing>
             data={detail.documents ?? []}
             columns={documentColumns}
@@ -475,7 +512,7 @@ export function SafetyFileAuditTrailPage() {
             Every change is a commit attributed to the person who made it. This is the record a
             regulator or a court would examine.
           </BodyText>
-          <AuditTrailTable history={detail.history ?? []} label="Change history" />
+          <AuditTrailTable history={detail.history ?? []} label="Change history" limit={10} />
         </PartView>
       )}
     </SafetyFileLoader>

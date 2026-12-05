@@ -19,6 +19,7 @@ import { ActionIcon } from "@mantine/core";
 
 import Icon from "@/components/icons/Icon";
 import { IconMail } from "@/components/icons/appIcons";
+import AppTooltip from "@/components/tooltip/AppTooltip";
 import classes from "./InboxButton.module.css";
 
 export interface InboxButtonProps {
@@ -37,14 +38,16 @@ export default function InboxButton({ label, count = 0, onClick }: InboxButtonPr
 
   return (
     <div className={classes.trigger}>
-      <ActionIcon
-        variant="transparent"
-        className={classes.button}
-        aria-label={name}
-        onClick={onClick}
-      >
-        <Icon icon={<IconMail />} size="mlg" colour="var(--mantine-color-white)" />
-      </ActionIcon>
+      <AppTooltip label={`Open ${label.toLowerCase()}`} position="bottom">
+        <ActionIcon
+          variant="transparent"
+          className={classes.button}
+          aria-label={name}
+          onClick={onClick}
+        >
+          <Icon icon={<IconMail />} size="mlg" colour="var(--mantine-color-white)" />
+        </ActionIcon>
+      </AppTooltip>
       {count > 0 && (
         <span className={classes.count} data-testid="inbox-count">
           {count >= 10 ? "9+" : count}

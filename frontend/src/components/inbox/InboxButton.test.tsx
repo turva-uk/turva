@@ -6,6 +6,15 @@ import { renderWithMantine } from "@/test/test-utils";
 import InboxButton from "./InboxButton";
 
 describe("InboxButton", () => {
+  it.each(["hover", "focus"] as const)("explains the envelope on %s", async (interaction) => {
+    const user = userEvent.setup();
+    renderWithMantine(<InboxButton label="Inbox" onClick={() => undefined} />);
+    if (interaction === "hover")
+      await user.hover(screen.getByRole("button", { name: "Inbox" }));
+    else await user.tab();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Open inbox");
+  });
+
   it("opens the inbox when pressed", async () => {
     const onClick = vi.fn();
     renderWithMantine(<InboxButton label="Inbox" onClick={onClick} />);

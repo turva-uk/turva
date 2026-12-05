@@ -73,6 +73,10 @@ export function LoginPage() {
         >
           <Stack>
             <FormStatusNarrow />
+            <BodyText>
+              Sign in with your account on this Turva installation. An account on another
+              organisation's Turva service does not sign you in here.
+            </BodyText>
             <SignInFields />
             <SubmitButton />
           </Stack>

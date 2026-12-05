@@ -60,7 +60,9 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
     const controller = new AbortController();
 
     getDocument(slug, documentKey, controller.signal)
-      .then(setData)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setData(loaded);
+      })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
         if (isNotFound(reason)) setError(NOT_FOUND);
@@ -114,11 +116,24 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   if (!data) return <PageSpinner label="Loading the document" />;
 
   const { document: doc, safety_file: file, first_saved: first, last_changed: last } = data;
+  const sourceAvailable =
+    /^[a-f0-9]{40}$/.test(doc.source_commit) && doc.source_commit === data.head_sha;
 
   return (
     <Box maw={960}>
       <Stack gap="lg">
         <PageHeader title={doc.title} />
+
+        {!sourceAvailable && (
+          <Box role="alert">
+            <StateMessage
+              icon={<IconAlertCircle />}
+              colour="alert"
+              title="Source version unavailable"
+              description="A matching full source reference was not supplied. This view cannot establish which saved safety-file version the document belongs to."
+            />
+          </Box>
+        )}
 
         {/* Laid out as the hazard and mitigation pages' own lists are. */}
         <Stack gap="xs">
@@ -143,6 +158,28 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
             <BodyText>{savedAt(last)}</BodyText>
           </Group>
         </Stack>
+
+        <Box component="details">
+          <Box component="summary" fw={700}>
+            Source details
+          </Box>
+          <Stack gap="xs" mt="sm">
+            {sourceAvailable && (
+              <BodyText preserveLines>
+                Saved safety-file reference: {doc.source_commit}
+              </BodyText>
+            )}
+            <BodyText preserveLines>
+              Source file: <code>{doc.path}</code>
+            </BodyText>
+            {last && <BodyText preserveLines>Last change: {last.subject}</BodyText>}
+            <BodyText>
+              Read-only committed evidence. This view is not a PDF export or clinical approval.
+              The saved safety-file reference identifies the snapshot cited by a PDF; the
+              document version counts only this document's saved changes.
+            </BodyText>
+          </Stack>
+        </Box>
 
         <DocumentNodes document={doc} slug={file.slug} />
       </Stack>
