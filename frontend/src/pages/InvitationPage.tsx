@@ -24,7 +24,17 @@ type PreviewState =
   | { status: "failed"; message: string };
 
 const MEMBERSHIP_ONLY =
-  "This invitation grants membership only, not a CSO appointment or access to safety evidence. Nothing happens until you choose Accept invitation.";
+  "Joining this organisation grants membership only, not a CSO appointment or access to safety evidence.";
+
+function AccountScope() {
+  return (
+    <BodyText>
+      Your account belongs to this Turva installation, not to every Turva service. Organisations
+      have their own memberships within an installation. An account on another NHS
+      organisation's Turva service does not sign you in here.
+    </BodyText>
+  );
+}
 
 /**
  * Ask the server what the invitation is for, so nobody accepts one blind.
@@ -154,16 +164,21 @@ export function InvitationPage() {
           {about}
           {preview.status === "ready" && (
             <Stack>
-              <BodyText>{MEMBERSHIP_ONLY}</BodyText>
+              <AccountScope />
               <BodyText>
-                Sign in or register as {preview.preview.email}, confirm the address, then reopen
-                this invitation link from the email.
+                First, sign in here as {preview.preview.email}. If you do not have an account on
+                this installation, create one with that address and confirm your email.
+              </BodyText>
+              <BodyText>
+                Then reopen this invitation link from your email to review and accept membership
+                of {preview.preview.organisation_name}. Signing in or creating an account does
+                not accept the invitation.
               </BodyText>
               <TextLink to="/login" standalone>
-                Sign in
+                Sign in to this Turva
               </TextLink>
               <TextLink to="/register" standalone>
-                Create an account
+                Create an account on this Turva
               </TextLink>
             </Stack>
           )}
@@ -191,7 +206,7 @@ export function InvitationPage() {
               icon={<IconAlertTriangle />}
               colour="warning"
               title="Confirm your email address first"
-              description="Confirm your email address before accepting, then reopen this invitation."
+              description="Your account exists on this Turva installation, but its email address is not yet confirmed. Confirm it, then reopen this invitation to review and accept organisation membership."
             />
             <TextLink to="/verify-email" standalone>
               Confirm your email
@@ -201,6 +216,7 @@ export function InvitationPage() {
           <Stack>
             <FormStatus variant="success" title="Membership accepted" />
             <BodyText>You are now a member of {preview.preview.organisation_name}.</BodyText>
+            <BodyText>{MEMBERSHIP_ONLY}</BodyText>
             <TextLink to={`/organisations/${accepted}`} standalone>
               Open your organisation
             </TextLink>
@@ -223,8 +239,11 @@ export function InvitationPage() {
             <Stack>
               <FormStatus />
               {about}
+              <BodyText>
+                You are signed in to this Turva installation as {user.email}. Choose Accept
+                invitation to join {preview.preview.organisation_name} with this account.
+              </BodyText>
               <BodyText>{MEMBERSHIP_ONLY}</BodyText>
-              <BodyText>You are signed in as {user.email}.</BodyText>
               <SubmitButton />
             </Stack>
           </Form>

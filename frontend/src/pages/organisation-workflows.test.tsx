@@ -764,7 +764,13 @@ describe("the invitation page names the organisation", () => {
     ).toBeTruthy();
     // The card says "you"; the address is given once, below it.
     expect(details).not.toHaveTextContent(person.email);
-    expect(screen.getByText(`You are signed in as ${person.email}.`)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        new RegExp(`You are signed in to this Turva installation as ${person.email}`),
+      ),
+    ).toHaveTextContent(
+      "Choose Accept invitation to join Fictional Riverbank Federation with this account.",
+    );
   });
 
   it("to a signed-out visitor, beside the welcome panel, with no accept button", async () => {
@@ -778,10 +784,21 @@ describe("the invitation page names the organisation", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId("welcome-panel")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: "Sign in to this Turva" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
     expect(
-      screen.getByText(new RegExp(`Sign in or register as ${person.email}`)),
+      screen.getByRole("link", { name: "Create an account on this Turva" }),
+    ).toHaveAttribute("href", "/register");
+    expect(
+      screen.getByText(new RegExp(`First, sign in here as ${person.email}`)),
     ).toBeVisible();
+    expect(screen.getByText(/Your account belongs to this Turva installation/)).toBeVisible();
+    expect(
+      screen.getByText(/Signing in or creating an account does not accept the invitation/),
+    ).toBeVisible();
+    expect(screen.queryByText(/Nothing happens until/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
   });
 

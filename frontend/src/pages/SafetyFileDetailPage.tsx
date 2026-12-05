@@ -262,11 +262,18 @@ function ValidationProblems({ detail }: { detail: SafetyFileDetail }) {
         colour="alert"
         title="This safety file does not validate"
         description={
-          <ul>
-            {detail.problems.map((problem) => (
-              <li key={problem}>{problem}</li>
-            ))}
-          </ul>
+          <Stack gap="sm">
+            <ul>
+              {detail.problems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+            <BodyText>
+              This warning does not repair or remove records. A missing linked record cannot be
+              opened or unlinked from its own page. Ask the file's CSO and an authorised
+              platform operator to review it; there is no repair action in this interface.
+            </BodyText>
+          </Stack>
         }
       />
     </Box>

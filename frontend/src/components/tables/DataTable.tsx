@@ -33,12 +33,12 @@ import {
   Center,
   useMantineTheme,
   useComputedColorScheme,
-  NativeSelect,
 } from "@mantine/core";
 import { useElementSize, useMediaQuery } from "@mantine/hooks";
 import { BodyText, BodyTextBold } from "@/components/typography";
 import { StateMessage } from "@/components/message-cards";
 import { IconAlertCircle } from "@/components/icons/appIcons";
+import SelectField from "@/components/form/SelectField";
 import SortHeader, { type SortDirection } from "./SortHeader";
 import TablePagination from "./TablePagination";
 import DataCard, { DataCardSkeleton } from "./DataCard";
@@ -434,12 +434,19 @@ function DataTableView<T>({
       <Stack gap="md" ref={measureRef}>
         {controlRow}
         {cardSortOptions.length > 0 && (
-          <NativeSelect
+          <SelectField
             label="Sort rows"
             value={sortColumnIndex === null ? "" : `${sortColumnIndex}:${sortDirection}`}
             data={[{ value: "", label: "Original order" }, ...cardSortOptions]}
-            onChange={(event) => {
-              const [index, direction] = event.currentTarget.value.split(":");
+            allowDeselect={false}
+            // An in-page popup follows the viewport in browser emulation too;
+            // a native OS select popup can open outside the simulated screen.
+            comboboxProps={{
+              position: "bottom-start",
+              middlewares: { flip: true, shift: true },
+            }}
+            onChange={(value) => {
+              const [index, direction] = (value ?? "").split(":");
               const column = Number(index);
               if (
                 (direction === "asc" || direction === "desc") &&
