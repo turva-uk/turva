@@ -44,9 +44,9 @@ gunicorn
 -r ../safety_file/requirements.in
 
 # Controlled PDF export: build rendered pages, extract articles, then print.
-# Keep Zensical at the currently validated documentation pin for this parcel;
-# adopting its newer minor line is separate upgrade work.
-zensical==0.1.3
+# Pin the reviewed 0.1 line: its real-engine PDF and documentation checks must
+# pass before changing this version. Repository configuration remains untrusted.
+zensical==0.1.5
 beautifulsoup4
 weasyprint
 
