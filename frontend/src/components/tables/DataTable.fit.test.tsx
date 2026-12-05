@@ -122,6 +122,21 @@ describe("DataTable fit", () => {
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
+  it("stays a table with no headings at any width when hideHeader is set", () => {
+    size.width = 200;
+    render(three.slice(0, 2), { hideHeader: true });
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["a1", "b1"]);
+  });
+
+  it("loads with no headings when hideHeader is set", () => {
+    size.width = 200;
+    render(three.slice(0, 2), { hideHeader: true, loading: true });
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
+  });
+
   it("draws loading skeletons as cards when the columns do not fit", () => {
     size.width = 500;
     render(seven, { loading: true });

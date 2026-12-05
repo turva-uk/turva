@@ -1,0 +1,433 @@
+import { MantineProvider } from "@mantine/core";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { api, ApiError } from "../api/client";
+import type { SafetyFileDetail } from "../api/types";
+import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
+import SideNav from "../components/navigation/SideNav";
+import { documentPath } from "../lib/safety";
+import { SAMPLE_FILE_DETAIL, SAMPLE_MITIGATIONS } from "../test/safetyFile";
+import { cssVariablesResolver, theme } from "../theme";
+import {
+  SafetyFileAuditTrailPage,
+  SafetyFileDetailPage,
+  SafetyFileDocumentsPage,
+  SafetyFileHazardsPage,
+  SafetyFileMitigationsPage,
+} from "./SafetyFileDetailPage";
+
+const slug = SAMPLE_FILE_DETAIL.safety_file.slug;
+const name = SAMPLE_FILE_DETAIL.safety_file.name;
+
+const WITH_DOCUMENTS: SafetyFileDetail = {
+  ...SAMPLE_FILE_DETAIL,
+  documents: [
+    {
+      key: "plan",
+      title: "Clinical Risk Management Plan",
+      version: 12,
+      last_changed: {
+        short_sha: "01234567",
+        subject: "feat: create safety file",
+        author_name: "Dr Anita Patel",
+        author_email: "a.patel@riverbank.example.nhs.uk",
+        committed_at: "2026-11-10T10:00:00Z",
+      },
+    },
+    {
+      key: "case",
+      title: "Clinical Safety Case Report",
+      version: 9,
+      last_changed: {
+        short_sha: "01234567",
+        subject: "feat: create safety file",
+        author_name: "Dr Anita Patel",
+        author_email: "a.patel@riverbank.example.nhs.uk",
+        committed_at: "2026-11-24T10:00:00Z",
+      },
+    },
+    { key: "log", title: "Hazard log", version: null, last_changed: null },
+  ],
+};
+
+/**
+ * Open `path`, with the server answering `detail`, and the side bar shown
+ * so the trail beneath the file can be checked.
+ */
+function show(detail: SafetyFileDetail, path = `/safety-files/${slug}`) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(detail), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    ),
+  );
+
+  const page = (element: React.ReactNode) => (
+    <NavSublinkProvider>
+      <SideNav onSignOut={() => undefined} />
+      {element}
+    </NavSublinkProvider>
+  );
+  const router = createMemoryRouter(
+    [
+      { path: "/safety-files/:slug", element: page(<SafetyFileDetailPage />) },
+      { path: "/safety-files/:slug/documents", element: page(<SafetyFileDocumentsPage />) },
+      { path: "/safety-files/:slug/hazards", element: page(<SafetyFileHazardsPage />) },
+      { path: "/safety-files/:slug/mitigations", element: page(<SafetyFileMitigationsPage />) },
+      { path: "/safety-files/:slug/audit-trail", element: page(<SafetyFileAuditTrailPage />) },
+      { path: "*", element: <p>Elsewhere: another page</p> },
+    ],
+    { initialEntries: [path] },
+  );
+
+  render(
+    <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} env="test">
+      <RouterProvider router={router} />
+    </MantineProvider>,
+  );
+
+  return { actor: userEvent.setup(), router };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("the safety file overview", () => {
+  it("shows a card for each part, in order, and no tables", async () => {
+    show(WITH_DOCUMENTS);
+
+    await screen.findByRole("heading", { level: 1, name });
+    const cards = screen
+      .getAllByRole("heading")
+      .map((heading) => heading.textContent)
+      .filter((text) =>
+        [
+          "Documents",
+          "Team",
+          "Hazards",
+          "Mitigations",
+          "Audit trail",
+          "Draft safety file",
+        ].includes(text ?? ""),
+      );
+
+    expect(cards).toEqual([
+      "Documents",
+      "Team",
+      "Hazards",
+      "Mitigations",
+      "Audit trail",
+      "Draft safety file",
+    ]);
+    // The download is an ordinary card, its button drawn as every other card's is.
+    const download = screen.getByRole("button", { name: "Download draft safety file (PDF)" });
+    const open = screen.getByRole("button", { name: "Open hazards" });
+    expect(download.getAttribute("data-variant")).toBe(open.getAttribute("data-variant"));
+    expect(download.className).toBe(open.className);
+    expect(
+      screen.getByText("3 documents, read-only views of the committed files."),
+    ).toBeVisible();
+    expect(screen.getByText("3 hazards, 2 open, 1 blocking go-live.")).toBeVisible();
+    expect(
+      screen.getByText("1 mitigation, each linked to the hazards it controls."),
+    ).toBeVisible();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("warns, as a quiet note, about an open hazard whose residual risk must be eliminated", async () => {
+    show(SAMPLE_FILE_DETAIL);
+
+    const alert = (
+      await screen.findByText("Residual risk requires elimination before go-live")
+    ).closest<HTMLElement>("[role=alert]");
+
+    expect(alert).toHaveTextContent(
+      "HAZ-002 has a derived residual risk level of 4 or 5 and is still open.",
+    );
+    expect(within(alert as HTMLElement).getByTestId("guidance-note")).toBeInTheDocument();
+  });
+
+  it("shows a failed PDF download directly below the title, and clears it on another try", async () => {
+    vi.spyOn(api, "download")
+      .mockRejectedValueOnce(new ApiError(409, "This safety file changed. Reload it first."))
+      .mockReturnValueOnce(new Promise(() => undefined));
+    // With a warning on the page too, which the failure must come before.
+    const { actor } = show(SAMPLE_FILE_DETAIL);
+    const download = await screen.findByRole("button", {
+      name: "Download draft safety file (PDF)",
+    });
+
+    await actor.click(download);
+
+    const failure = await screen.findByTestId("form-status");
+    expect(failure).toHaveRole("alert");
+    expect(failure).toHaveTextContent("Could not prepare the PDF");
+    expect(failure).toHaveTextContent("This safety file changed. Reload it first.");
+    expect(failure).toHaveFocus();
+    expect(failure.previousElementSibling).toContainElement(
+      screen.getByRole("heading", { level: 1, name }),
+    );
+    // Repeated under the download card, outside the alert.
+    const reasons = screen.getAllByText("This safety file changed. Reload it first.");
+    expect(reasons).toHaveLength(2);
+    expect(reasons.filter((reason) => !failure.contains(reason))).toHaveLength(1);
+
+    await actor.click(download);
+
+    expect(screen.queryByTestId("form-status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/This safety file changed/)).not.toBeInTheDocument();
+  });
+
+  it("does not show one file's failed PDF download on another", async () => {
+    vi.spyOn(api, "download").mockRejectedValue(new ApiError(409, "This file changed."));
+    const { actor, router } = show(SAMPLE_FILE_DETAIL);
+    await actor.click(
+      await screen.findByRole("button", { name: "Download draft safety file (PDF)" }),
+    );
+    await screen.findByTestId("form-status");
+
+    const other: SafetyFileDetail = {
+      ...SAMPLE_FILE_DETAIL,
+      safety_file: { ...SAMPLE_FILE_DETAIL.safety_file, slug: "other", name: "Another file" },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(other), { status: 200 })),
+    );
+    await act(() => router.navigate("/safety-files/other"));
+
+    await screen.findByRole("heading", { level: 1, name: "Another file" });
+    expect(screen.queryByTestId("form-status")).not.toBeInTheDocument();
+    expect(screen.queryByText("This file changed.")).not.toBeInTheDocument();
+  });
+
+  it("lists a file's validation problems", async () => {
+    show({ ...SAMPLE_FILE_DETAIL, problems: ["HAZ-009 has no owner."] });
+
+    expect(await screen.findByText("This safety file does not validate")).toBeInTheDocument();
+    expect(screen.getByText("HAZ-009 has no owner.")).toBeInTheDocument();
+  });
+
+  it("says a missing repository needs a person, and offers none of the file's parts", async () => {
+    show({
+      ...SAMPLE_FILE_DETAIL,
+      repository_missing: true,
+      repository_path: "/srv/safety-files/bp-at-home",
+    });
+
+    expect(await screen.findByText("The repository is not on disk")).toBeInTheDocument();
+    expect(screen.getByText("/srv/safety-files/bp-at-home")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open hazards" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open documents" })).not.toBeInTheDocument();
+  });
+
+  it("offers to manage the team only to somebody who may", async () => {
+    show({ ...SAMPLE_FILE_DETAIL, can_manage_team: false });
+
+    const team = (await screen.findByText(/Owner-controlled file:/)).closest<HTMLElement>(
+      ".mantine-Card-root",
+    );
+
+    expect(team).not.toBeNull();
+    expect(within(team as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(team as HTMLElement).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Open documents", "documents"],
+    ["Open hazards", "hazards"],
+    ["Open mitigations", "mitigations"],
+    ["Open audit trail", "audit-trail"],
+  ])("opens a part's own view from %s", async (button, part) => {
+    const { actor, router } = show(WITH_DOCUMENTS);
+
+    await actor.click(await screen.findByRole("button", { name: button }));
+
+    expect(router.state.location.pathname).toBe(`/safety-files/${slug}/${part}`);
+  });
+});
+
+describe("a safety file's part views", () => {
+  it("lists the documents as rows that open each one", async () => {
+    const { actor, router } = show(WITH_DOCUMENTS, `/safety-files/${slug}/documents`);
+
+    const table = await screen.findByRole("table", { name: "Safety documents" });
+    await actor.click(within(table).getByText("Clinical Safety Case Report"));
+
+    expect(router.state.location.pathname).toBe(documentPath(slug, "case"));
+  });
+
+  it("shows each document's version and when it was last updated", async () => {
+    show(WITH_DOCUMENTS, `/safety-files/${slug}/documents`);
+
+    const table = await screen.findByRole("table", { name: "Safety documents" });
+    const rows = within(table).getAllByRole("row");
+
+    expect(rows[0]).toHaveTextContent(/Document.*Version.*Last updated/);
+    expect(rows[1]).toHaveTextContent(
+      /Clinical Risk Management Plan12\D?10 Nov 2026, \d{2}:00/,
+    );
+    expect(rows[2]).toHaveTextContent(/Clinical Safety Case Report9\D?24 Nov 2026, \d{2}:00/);
+    expect(rows[3]).toHaveTextContent(/Hazard log\s*Unavailable\s*Not recorded/);
+    expect(within(table).queryByText(/01234567/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Read-only views/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Version", ["Clinical Safety Case Report", "Clinical Risk Management Plan", "Hazard log"]],
+    [
+      "Last updated",
+      ["Clinical Risk Management Plan", "Clinical Safety Case Report", "Hazard log"],
+    ],
+  ])("sorts the documents by %s, with one that has none last", async (heading, titles) => {
+    const { actor } = show(WITH_DOCUMENTS, `/safety-files/${slug}/documents`);
+
+    const table = await screen.findByRole("table", { name: "Safety documents" });
+    await actor.click(within(table).getByRole("button", { name: new RegExp(heading) }));
+
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[0]?.textContent),
+    ).toEqual(titles);
+  });
+
+  it("shows the hazards, with Record hazard in the table's bar for somebody who may edit", async () => {
+    show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/hazards`);
+
+    await screen.findByRole("table", { name: "Hazards recorded in this safety file" });
+    const record = screen.getByRole("button", { name: "Record hazard" });
+
+    expect(record.closest(".mantine-Group-root")).toContainElement(
+      screen.getByRole("button", { name: /Filter/ }),
+    );
+    // An icon with no words.
+    expect(record).toHaveTextContent("");
+    expect(record.querySelector("svg.tabler-icon-triangle-plus-2")).not.toBeNull();
+    expect(
+      screen.getByText(/Risk level is derived from severity and likelihood/),
+    ).toBeVisible();
+  });
+
+  it("shows the mitigations, with Record mitigation for somebody who may edit", async () => {
+    show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/mitigations`);
+
+    expect(
+      await screen.findByRole("table", { name: "Mitigations and their linked hazards" }),
+    ).toBeInTheDocument();
+    const record = screen.getByRole("button", { name: "Record mitigation" });
+    expect(record).toHaveTextContent("");
+    expect(record.querySelector("svg.tabler-icon-shield-plus")).not.toBeNull();
+  });
+
+  it.each([
+    ["anywhere on its row", "cell"],
+    ["its reference, for a keyboard or screen reader", "button"],
+  ])("opens a mitigation from %s, with no links in the table", async (_from, target) => {
+    const [mitigation] = SAMPLE_FILE_DETAIL.mitigations ?? [];
+    if (!mitigation) throw new Error("No sample mitigation");
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/mitigations`);
+    const table = within(
+      await screen.findByRole("table", { name: "Mitigations and their linked hazards" }),
+    );
+
+    expect(table.queryByRole("link")).not.toBeInTheDocument();
+    await actor.click(
+      target === "button"
+        ? table.getByRole("button", { name: mitigation.id })
+        : table.getByText(mitigation.control_type),
+    );
+
+    expect(router.state.location.pathname).toBe(
+      `/safety-files/${slug}/mitigations/${mitigation.id}`,
+    );
+  });
+
+  it("shows a mitigation's status as a badge, or says it is not recorded", async () => {
+    const [mitigation] = SAMPLE_FILE_DETAIL.mitigations ?? [];
+    if (!mitigation) throw new Error("No sample mitigation");
+    show(
+      {
+        ...SAMPLE_FILE_DETAIL,
+        mitigations: [
+          { ...mitigation, status: "verified" },
+          { ...mitigation, id: "MIT-099", status: "" },
+        ],
+      },
+      `/safety-files/${slug}/mitigations`,
+    );
+
+    const badge = await screen.findByText("Verified");
+    expect(badge.closest(".mantine-Badge-root")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("row", { name: /MIT-099/ })).getByText("Not recorded"),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the record mitigation button in the mitigations table's bar", async () => {
+    show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/mitigations`);
+
+    const record = await screen.findByRole("button", { name: "Record mitigation" });
+    const bar = record.closest(".mantine-Group-root");
+
+    expect(bar).toContainElement(screen.getByRole("button", { name: "Filter mitigations" }));
+  });
+
+  it("filters the mitigations by control type", async () => {
+    const [first] = SAMPLE_MITIGATIONS;
+    if (!first) throw new Error("No sample mitigation");
+    const procedural = {
+      ...first,
+      id: "MIT-002",
+      title: "Weekly review of unflagged readings",
+      control_type: "procedural",
+      status: "planned",
+    };
+    const { actor } = show(
+      { ...SAMPLE_FILE_DETAIL, mitigations: [first, procedural] },
+      `/safety-files/${slug}/mitigations`,
+    );
+
+    await actor.click(await screen.findByRole("button", { name: "Filter mitigations" }));
+    await actor.click(screen.getByLabelText("Filter mitigations", { selector: "input" }));
+    await actor.click(await screen.findByRole("option", { name: "procedural" }));
+
+    expect(screen.getByText(procedural.title)).toBeInTheDocument();
+    expect(screen.queryByText(first.title)).not.toBeInTheDocument();
+  });
+
+  it("offers no record buttons to somebody who may not edit", async () => {
+    show({ ...SAMPLE_FILE_DETAIL, can_edit: false }, `/safety-files/${slug}/hazards`);
+
+    await screen.findByRole("table", { name: "Hazards recorded in this safety file" });
+    expect(screen.queryByRole("button", { name: "Record hazard" })).not.toBeInTheDocument();
+  });
+
+  it("shows the audit trail", async () => {
+    show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/audit-trail`);
+
+    expect(await screen.findByRole("table", { name: "Change history" })).toBeInTheDocument();
+  });
+
+  it("names the part beneath the file in the side bar, marking only the part as current", async () => {
+    show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/hazards`);
+
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    const part = await within(navigation).findByRole("link", { name: "Hazards" });
+    const file = within(navigation).getByRole("link", { name });
+
+    expect(part).toHaveAttribute("href", `/safety-files/${slug}/hazards`);
+    expect(part).toHaveAttribute("aria-current", "page");
+    expect(file).not.toHaveAttribute("aria-current");
+  });
+});

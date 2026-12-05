@@ -1,10 +1,15 @@
 /**
  * HazardForm Component
  *
- * Add or change one hazard: its title, owner and status; its cause,
+ * Add or change one hazard: its title, status and owner; its cause,
  * effect and harm; a severity and likelihood before and after
- * mitigation; the justification for its residual risk; and its notes, in
- * the Markdown editor.
+ * mitigation; the justification for its residual risk; and its narrative,
+ * in the rich text editor, which saves Markdown. A narrative the editor
+ * cannot keep exactly opens as its Markdown source instead (TH-001).
+ * The fields keep `HazardDetail`'s order.
+ *
+ * Each reminder sits where it is needed: what not to enter at the top, and
+ * what saving does, with the opened version, beside the save button.
  *
  * Each pair of scores shows the level the server derives from it, asked
  * of `previewAssessment` as soon as a score is picked. The browser never
@@ -18,18 +23,21 @@
  * exceed its initial one, and a closed hazard needs a justification.
  *
  * Which mitigations a hazard relies on is not set here. Turva records it
- * on the mitigation, which names its hazards.
+ * on the mitigation, which names its hazards. The form says so when it is
+ * given `linkedMitigations`.
  */
 
-import { Alert, Button, Fieldset, SimpleGrid, Stack } from "@mantine/core";
+import { Alert, Button, Fieldset, Stack } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import ButtonPair from "@/components/button/ButtonPair";
 import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { BrandSpinner } from "@/components/loading-spinner";
+import { BodyText, BodyTextInline, ErrorMessage, Heading } from "@/components/typography";
+import { IconAlertTriangle } from "@/components/icons/appIcons";
 import MarkdownEditor from "@/components/markdown-editor";
-import { BodyText, BodyTextInline, ErrorMessage } from "@/components/typography";
+import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import {
   blankHazard,
   hazardInputFrom,
@@ -54,22 +62,26 @@ function statusLabel(status: string): string {
 }
 
 function AssessmentFields({
-  title,
+  stage,
   value,
   options,
   preview,
   onChange,
   tried,
   readOnly,
+  errors,
 }: {
-  title: string;
+  stage: "initial" | "residual";
   value: AssessmentDraft;
   options: HazardOptions;
   preview: PreviewAssessment;
   onChange: (value: AssessmentDraft) => void;
   tried: boolean;
   readOnly: boolean;
+  /** The server's messages for this assessment's scores */
+  errors: { severity?: string; likelihood?: string };
 }) {
+  const title = stage === "initial" ? "Initial assessment" : "Residual assessment";
   const level = useAssessmentPreview(value.severity, value.likelihood, preview);
 
   function score(next: string | null): RiskScore | null {
@@ -83,14 +95,17 @@ function AssessmentFields({
       <Fieldset legend={<BodyTextInline bold>{title}</BodyTextInline>} variant="unstyled">
         <Stack gap="sm">
           <SelectField
-            label="Severity"
+            label={`Severity - ${stage}`}
             required
             readOnly={readOnly}
             aria-readonly={readOnly}
             data={options.severity}
             value={value.severity === null ? null : String(value.severity)}
-            placeholder="Choose severity"
-            error={tried && value.severity === null ? "Choose a severity score." : undefined}
+            placeholder="Select a score"
+            error={
+              errors.severity ??
+              (tried && value.severity === null ? "Choose a severity score." : undefined)
+            }
             allowDeselect={false}
             onChange={(next) => {
               const severity = score(next);
@@ -98,15 +113,16 @@ function AssessmentFields({
             }}
           />
           <SelectField
-            label="Likelihood"
+            label={`Likelihood - ${stage}`}
             required
             readOnly={readOnly}
             aria-readonly={readOnly}
             data={options.likelihood}
             value={value.likelihood === null ? null : String(value.likelihood)}
-            placeholder="Choose likelihood"
+            placeholder="Select a score"
             error={
-              tried && value.likelihood === null ? "Choose a likelihood score." : undefined
+              errors.likelihood ??
+              (tried && value.likelihood === null ? "Choose a likelihood score." : undefined)
             }
             allowDeselect={false}
             onChange={(next) => {
@@ -114,12 +130,19 @@ function AssessmentFields({
               if (likelihood) onChange({ ...value, likelihood });
             }}
           />
-          {level.state === "ready" && <RiskScoreBadge assessment={level.assessment} />}
+          {level.state === "ready" && (
+            <Stack gap={4}>
+              <BodyText c="dimmed">Derived risk preview - not saved</BodyText>
+              <RiskScoreBadge assessment={level.assessment} withScores />
+            </Stack>
+          )}
           {level.state === "none" && (
-            <BodyText>Choose both scores to request the derived risk preview.</BodyText>
+            <BodyText c="dimmed">
+              Select both scores to see the derived risk. No low-risk value is assumed.
+            </BodyText>
           )}
           {level.state === "working" && (
-            <BrandSpinner label={`Working out the ${title.toLowerCase()} level`} size="2rem" />
+            <BrandSpinner label={`Working out the ${stage} risk level`} size="2rem" />
           )}
           {level.state === "failed" && (
             <ErrorMessage>
@@ -152,6 +175,20 @@ export interface HazardFormProps {
   error?: string | null;
   /** Revokes editing without replacing the mounted draft. The server remains the authority. */
   readOnly?: boolean;
+  /**
+   * The server's messages for particular fields, by the name it gives
+   * them: `title`, `owner`, `cause`, `initial.severity` and so on. Each
+   * shows under its field.
+   */
+  fieldErrors?: Partial<Record<string, string>>;
+  /** The cancel button's words. Defaults to "Cancel". */
+  cancelLabel?: string;
+  /** Which version of the hazard the form opened, such as "2". Leave out for a new hazard. */
+  version?: string;
+  /** The full reference of the safety file the form opened, shown shortened above the save button */
+  reference?: string;
+  /** The mitigations the recorded hazard relies on, which this form does not change. Leave out for a new hazard. */
+  linkedMitigations?: readonly string[];
 }
 
 type OpenedHazard =
@@ -241,12 +278,12 @@ function ReadOnlyHazard({
           />
         ))}
       <TextAreaField
-        label="Justification of residual risk"
+        label="Risk justification or closure reason"
         value={record.justification}
         readOnly
         autosize
       />
-      <MarkdownEditor label="Notes" value={record.body} readOnly onChange={() => {}} />
+      <TextAreaField label="Additional narrative" value={record.body} readOnly autosize />
       <Button variant="outline" onClick={onCancel} disabled={saving}>
         Cancel
       </Button>
@@ -263,6 +300,11 @@ function EditableHazardForm({
   saving = false,
   error = null,
   readOnly = false,
+  fieldErrors = {},
+  cancelLabel,
+  version,
+  reference,
+  linkedMitigations,
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
   const [tried, setTried] = useState(false);
@@ -308,27 +350,25 @@ function EditableHazardForm({
             Editing is no longer available. Your opened draft is retained; no save is enabled.
           </Alert>
         )}
-        <BodyText>This is a draft, not clinical approval. Do not enter patient data.</BodyText>
-        <Fieldset variant="unstyled" legend="Hazard details">
+        <GuidanceNote
+          icon={<IconAlertTriangle />}
+          colour="warning"
+          title="Do not enter patient data"
+          description="This is a draft record, not clinical approval."
+        />
+        <Fieldset variant="unstyled" legend={<Heading>Hazard details</Heading>}>
           <Stack gap="lg">
             <TextField
-              label="Hazard"
+              label="Hazard title"
               required
+              maxLength={200}
               readOnly={readOnly}
               value={value.title}
               onChange={(event) => set("title", event.currentTarget.value)}
-            />
-            <TextField
-              label="Owner's email"
-              type="email"
-              required
-              readOnly={readOnly}
-              description="Records responsibility only. It does not invite anyone or grant access."
-              value={value.owner}
-              onChange={(event) => set("owner", event.currentTarget.value)}
+              error={fieldErrors["title"]}
             />
             <SelectField
-              label="Status"
+              label="Hazard status"
               readOnly={readOnly}
               aria-readonly={readOnly}
               data={statuses}
@@ -337,67 +377,141 @@ function EditableHazardForm({
               onChange={(next) => {
                 if (next && isHazardStatus(next)) set("status", next);
               }}
+              error={fieldErrors["status"]}
+            />
+            {value.status !== "open" && (
+              <StateMessage
+                icon={<IconAlertTriangle />}
+                colour="warning"
+                title="Closing or transferring does not reduce risk"
+                description="The assessment and history remain. Closing needs a reason; transferring does not record acceptance by another organisation."
+              />
+            )}
+            <TextField
+              label="Responsible email address"
+              type="email"
+              required
+              readOnly={readOnly}
+              description="This records responsibility. It does not invite anyone or grant access."
+              value={value.owner}
+              onChange={(event) => set("owner", event.currentTarget.value)}
+              error={fieldErrors["owner"]}
             />
             <TextAreaField
               label="Cause"
+              required
+              description="What could cause this hazard?"
               readOnly={readOnly}
               autosize
-              minRows={2}
+              minRows={3}
               value={value.cause}
               onChange={(event) => set("cause", event.currentTarget.value)}
+              error={fieldErrors["cause"]}
             />
             <TextAreaField
-              label="Effect"
+              label="Effect on the care pathway"
+              required
+              description="What happens to the care process?"
               readOnly={readOnly}
               autosize
-              minRows={2}
+              minRows={3}
               value={value.effect}
               onChange={(event) => set("effect", event.currentTarget.value)}
+              error={fieldErrors["effect"]}
             />
             <TextAreaField
               label="Potential harm"
+              required
+              description="What harm could follow for a patient or other person?"
               readOnly={readOnly}
               autosize
-              minRows={2}
+              minRows={3}
               value={value.harm}
               onChange={(event) => set("harm", event.currentTarget.value)}
+              error={fieldErrors["harm"]}
             />
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <AssessmentFields
-                title="Initial risk"
-                value={value.initial}
-                options={options}
-                preview={previewAssessment}
-                onChange={(next) => set("initial", next)}
-                tried={tried}
-                readOnly={readOnly}
-              />
-              <AssessmentFields
-                title="Residual risk"
-                value={value.residual}
-                options={options}
-                preview={previewAssessment}
-                onChange={(next) => set("residual", next)}
-                tried={tried}
-                readOnly={readOnly}
-              />
-            </SimpleGrid>
+            <AssessmentFields
+              stage="initial"
+              value={value.initial}
+              options={options}
+              preview={previewAssessment}
+              onChange={(next) => set("initial", next)}
+              tried={tried}
+              readOnly={readOnly}
+              errors={{
+                severity: fieldErrors["initial.severity"],
+                likelihood: fieldErrors["initial.likelihood"],
+              }}
+            />
+            <AssessmentFields
+              stage="residual"
+              value={value.residual}
+              options={options}
+              preview={previewAssessment}
+              onChange={(next) => set("residual", next)}
+              tried={tried}
+              readOnly={readOnly}
+              errors={{
+                severity: fieldErrors["residual.severity"],
+                likelihood: fieldErrors["residual.likelihood"],
+              }}
+            />
+            <BodyText c="dimmed">
+              Residual severity and likelihood cannot exceed the initial scores. Risk level is
+              calculated on the server and cannot be entered.
+            </BodyText>
             <TextAreaField
-              label="Justification of residual risk"
+              label="Risk justification or closure reason"
+              required={value.status === "closed"}
               readOnly={readOnly}
               autosize
-              minRows={2}
+              minRows={3}
               value={value.justification}
               onChange={(event) => set("justification", event.currentTarget.value)}
+              error={fieldErrors["justification"]}
             />
+            {/* A rich text editor that saves Markdown. Anything it cannot keep
+                exactly, such as a comment or an image, opens as plain Markdown
+                instead, so nothing is lost (TH-001). */}
             <MarkdownEditor
-              label="Notes"
-              value={value.body}
+              label="Additional narrative"
               readOnly={readOnly}
-              onChange={(next) => set("body", next)}
+              value={value.body}
+              onChange={(markdown) => set("body", markdown)}
             />
+            {fieldErrors["body"] && <ErrorMessage>{fieldErrors["body"]}</ErrorMessage>}
           </Stack>
         </Fieldset>
+        <Stack gap="xs">
+          {linkedMitigations && (
+            <BodyText>
+              {linkedMitigations.length > 0
+                ? `Linked mitigations (${linkedMitigations.join(", ")}) do not change here. Edit them on the mitigation's own page.`
+                : "No mitigations are linked to this hazard. Link one on the mitigation's own page."}
+            </BodyText>
+          )}
+          <BodyText>
+            Saving records one version in your name and updates the hazard log. It is not
+            approval to deploy.
+          </BodyText>
+          {(version || reference) && (
+            <BodyText>
+              {version && `Version: ${version}`}
+              {reference && (
+                <>
+                  {version
+                    ? ", reference "
+                    : linkedMitigations
+                      ? "Reference: "
+                      : "Safety file reference: "}
+                  <BodyTextInline title={`Saved version ${reference}`}>
+                    {reference.slice(0, 8)}
+                  </BodyTextInline>
+                </>
+              )}
+            </BodyText>
+          )}
+        </Stack>
         {tried && problems.length > 0 && (
           <Stack role="alert" aria-label="Hazard validation problems" gap="xs">
             {problems.map((problem) => (
@@ -415,6 +529,7 @@ function EditableHazardForm({
           acceptType="submit"
           acceptDisabled={readOnly}
           onCancel={onCancel}
+          cancelLabel={cancelLabel}
           acceptLoading={saving}
           cancelDisabled={saving}
         />

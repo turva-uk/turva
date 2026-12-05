@@ -603,15 +603,18 @@ class SafetyFileRepository:
 
     # ------------------------------------------------------------- audit trail
 
-    def history(self, file_path: str | None = None, limit: int = 50) -> list[Commit]:
-        """The commit history of one artefact, or of the whole safety file."""
+    def history(self, file_path: str | None = None, limit: int | None = 50) -> list[Commit]:
+        """The commit history of one artefact, or of the whole safety file.
+
+        Newest first, and complete when `limit` is None.
+        """
         return git.history(self.root, file_path=file_path, limit=limit)
 
-    def hazard_history(self, hazard_id: str, limit: int = 50) -> list[Commit]:
+    def hazard_history(self, hazard_id: str, limit: int | None = 50) -> list[Commit]:
         """Every recorded decision about one hazard."""
         return self.history(self.path_for(self.hazard(hazard_id)), limit=limit)
 
-    def mitigation_history(self, mitigation_id: str, limit: int = 50) -> list[Commit]:
+    def mitigation_history(self, mitigation_id: str, limit: int | None = 50) -> list[Commit]:
         """Every recorded decision about one mitigation, including link changes."""
         return self.history(self.path_for(self.mitigation(mitigation_id)), limit=limit)
 

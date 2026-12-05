@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
   id: "demo-user",
@@ -117,11 +118,13 @@ it("registers, preserves the new session and reports failed email delivery hones
         status.textContent?.includes("Account created, but email delivery failed"),
       ),
   ).toBe(true);
+  expectDirectlyBelowTitle(screen.getByText("Account created, but email delivery failed"));
   expect(writes).toHaveLength(1);
   await actor.click(screen.getByRole("button", { name: "Resend confirmation email" }));
   expect(
     await screen.findByText(/Wait ten minutes before requesting another email/),
   ).toBeInTheDocument();
+  expectDirectlyBelowTitle(screen.getByRole("alert"));
 });
 
 it("gates an unverified account before fetching safety evidence", async () => {
@@ -184,6 +187,20 @@ it("does not pretend to sign out when the server logout fails", async () => {
 });
 
 describe("signing in", () => {
+  it("states Turva's intended use beside the form, outside the welcome panel", async () => {
+    start("/login");
+
+    const intendedUse = await screen.findByText(
+      "Turva manages clinical safety evidence. It does not make clinical decisions and does not replace a Clinical Safety Officer.",
+    );
+    const panel = screen.getByTestId("welcome-panel");
+
+    // The panel is hidden on a narrow screen, and this line must show at
+    // every width, so it must never be inside the panel.
+    expect(panel).not.toContainElement(intendedUse);
+    expect(panel).toHaveClass("mantine-visible-from-md");
+  });
+
   it("sends the email and password to the same endpoint, then opens the safety files", async () => {
     const bodies: unknown[] = [];
     const { actor } = start("/login", null, (url, init) => {
@@ -239,6 +256,7 @@ it("shows the server's message for a registration field under that field", async
     screen.getAllByText("A user with that email address already exists.").length,
   ).toBeGreaterThan(0);
   expect(screen.getByRole("alert")).toHaveTextContent("Your entries have not been cleared.");
+  expectDirectlyBelowTitle(screen.getByRole("alert"));
 });
 
 describe("the email confirmation pages", () => {
