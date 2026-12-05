@@ -7,6 +7,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Stack } from "@mantine/core";
+import { expect, userEvent, within } from "storybook/test";
 import { StoryNote } from "@/stories/variants";
 import FormStatus from "./FormStatus";
 
@@ -93,6 +94,40 @@ export const DraftKept: Story = {
 /**
  * Dark mode
  */
+/** A refused save, with a button that opens the latest version in a new tab. */
+export const WithAnAction: Story = {
+  render: () => (
+    <FormStatus
+      variant="error"
+      title="Could not save the mitigation"
+      description="This safety file changed after you opened it. Nothing was saved."
+      retainsDraft
+      action={{
+        label: "Open latest version",
+        href: "/safety-files/demo/mitigations/MIT-001",
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const alert = within(canvasElement).getByRole("alert");
+    const link = within(alert).getByRole("link", {
+      name: "Open latest version (opens in a new tab)",
+    });
+    await expect(link).toHaveAttribute("target", "_blank");
+
+    // White, with its words in the error's red, so it stands out on the card.
+    const button = getComputedStyle(link);
+    await expect(button.backgroundColor).toBe("rgb(255, 255, 255)");
+    await expect(button.color).toBe("rgb(201, 42, 42)");
+
+    // The error takes focus, and the next Tab reaches the button, whose
+    // focus ring is white so it shows on the red.
+    await userEvent.tab();
+    await expect(link).toHaveFocus();
+    await expect(getComputedStyle(link).outlineColor).toBe("rgb(255, 255, 255)");
+  },
+};
+
 export const DarkMode: Story = {
   ...AllVariants,
   globals: { colorScheme: "dark" },

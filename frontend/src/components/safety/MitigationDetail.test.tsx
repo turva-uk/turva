@@ -1,0 +1,235 @@
+/**
+ * MitigationDetail Component Tests
+ */
+
+import { describe, expect, it, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { renderWithMantine } from "@/test/test-utils";
+import { FLAGGING_MITIGATION, SAMPLE_HAZARDS } from "@/test/safetyFile";
+
+import MitigationDetail from "./MitigationDetail";
+
+describe("MitigationDetail", () => {
+  it.each([
+    ["Status:", "Implemented"],
+    ["Control type:", "technical"],
+    ["Responsible person:", FLAGGING_MITIGATION.owner],
+    ["Created:", "18 Feb 2026"],
+    ["Updated:", "2 Mar 2026"],
+  ])("shows %s on its own line, with its value", (label, value) => {
+    renderWithMantine(
+      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+    );
+
+    // Each label and its value share one row, apart from the others.
+    expect(screen.getByText(label).parentElement).toHaveTextContent(
+      new RegExp(`^${label}\\s*${value}$`),
+    );
+  });
+
+  it("lists the responsible person second and the control type third", () => {
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+        version="2"
+      />,
+    );
+
+    const labels = screen
+      .getAllByText(/^(Status|Responsible person|Control type|Version|Created|Updated):$/)
+      .map((label) => label.textContent);
+
+    expect(labels).toEqual([
+      "Status:",
+      "Responsible person:",
+      "Control type:",
+      "Version:",
+      "Created:",
+      "Updated:",
+    ]);
+  });
+
+  it("says when the status, control type or responsible person is not recorded", () => {
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={{ ...FLAGGING_MITIGATION, status: "", control_type: "", owner: "" }}
+        hazards={[]}
+      />,
+    );
+
+    for (const label of ["Status:", "Control type:", "Responsible person:"]) {
+      expect(screen.getByText(label).parentElement).toHaveTextContent("Not recorded");
+    }
+  });
+
+  it("shows the recorded evidence", () => {
+    renderWithMantine(
+      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+    );
+
+    expect(screen.getByText(FLAGGING_MITIGATION.evidence)).toBeInTheDocument();
+  });
+
+  it("says a proposed control without evidence is not evidence of risk reduction", () => {
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={{ ...FLAGGING_MITIGATION, status: "proposed", evidence: "" }}
+        hazards={SAMPLE_HAZARDS}
+      />,
+    );
+
+    expect(
+      screen.getByText(/A proposed control is not evidence of risk reduction\./),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the responsible person's name with their address when it is known", () => {
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+        ownerName="Joseph Okafor"
+      />,
+    );
+
+    expect(
+      screen.getByText(`Joseph Okafor (${FLAGGING_MITIGATION.owner})`),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the version and short reference, in full on hover, only when given", () => {
+    const reference = "c".repeat(40);
+    const { unmount } = renderWithMantine(
+      <MitigationDetail
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+        version="3"
+        reference={reference}
+      />,
+    );
+
+    const line = screen.getByText("Version:").closest(".mantine-Group-root");
+    expect(line).toHaveTextContent(/^Version:\s*3, reference c{8}$/);
+    expect(line?.querySelector("code")).toBeNull();
+    expect(screen.getByText("cccccccc")).toHaveAttribute("title", `Saved version ${reference}`);
+    unmount();
+
+    renderWithMantine(
+      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+    );
+    expect(screen.queryByText("Version:")).not.toBeInTheDocument();
+  });
+
+  it("renders the narrative's Markdown, with raw HTML kept as text", async () => {
+    const body = "## Heading\n\n*as typed*\n\n<script>alert(1)</script>";
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={{ ...FLAGGING_MITIGATION, body }}
+        hazards={SAMPLE_HAZARDS}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Heading" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recorded narrative" })).toBeInTheDocument();
+    expect(screen.getByText("as typed").tagName).toBe("EM");
+    expect(screen.getByText(/<script>alert/)).toBeInTheDocument();
+    expect(document.querySelector("script")).toBeNull();
+  });
+
+  it("shows only the linked hazards, in a table", () => {
+    const hazard = SAMPLE_HAZARDS.find(({ id }) => id === "HAZ-001")!;
+    renderWithMantine(
+      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+    );
+
+    const table = screen.getByRole("table", { name: "Hazards this mitigation addresses" });
+    expect(within(table).getByText("HAZ-001")).toBeInTheDocument();
+    expect(within(table).getByText(hazard.title)).toBeInTheDocument();
+    expect(within(table).getByText(hazard.status, { exact: false })).toBeInTheDocument();
+    expect(within(table).getByText(hazard.owner)).toBeInTheDocument();
+    expect(within(table).queryByText("HAZ-002")).not.toBeInTheDocument();
+  });
+
+  it("opens a linked hazard from its row, by mouse or keyboard", async () => {
+    const user = userEvent.setup();
+    const hazard = SAMPLE_HAZARDS.find(({ id }) => id === "HAZ-001")!;
+    const select = vi.fn();
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+        onSelectHazard={select}
+      />,
+    );
+
+    await user.click(screen.getByText(hazard.title));
+    expect(select).toHaveBeenLastCalledWith(hazard);
+
+    screen.getByRole("button", { name: "HAZ-001" }).focus();
+    await user.keyboard("{Enter}");
+    expect(select).toHaveBeenCalledTimes(2);
+  });
+
+  it("says when a linked hazard's details were not supplied", () => {
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={{ ...FLAGGING_MITIGATION, hazards: ["HAZ-001", "HAZ-099"] }}
+        hazards={SAMPLE_HAZARDS}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "HAZ-099 is recorded against this mitigation, but its details were not supplied.",
+    );
+  });
+
+  it("never says none are recorded when every linked hazard is unavailable", () => {
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={{ ...FLAGGING_MITIGATION, hazards: ["HAZ-099"] }}
+        hazards={SAMPLE_HAZARDS}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent("HAZ-099");
+    expect(screen.queryByText("No linked hazards recorded.")).not.toBeInTheDocument();
+  });
+
+  it("says when nothing is linked", () => {
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={{ ...FLAGGING_MITIGATION, hazards: [] }}
+        hazards={SAMPLE_HAZARDS}
+      />,
+    );
+
+    expect(screen.getByText("No linked hazards recorded.")).toBeInTheDocument();
+  });
+
+  it("says links and status never change a risk assessment", () => {
+    renderWithMantine(
+      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+    );
+
+    expect(
+      screen.getByText(/never change a risk assessment automatically/),
+    ).toBeInTheDocument();
+  });
+
+  it("can leave the title to the page header", () => {
+    renderWithMantine(
+      <MitigationDetail
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+        showTitle={false}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("heading", { name: `MIT-001: ${FLAGGING_MITIGATION.title}` }),
+    ).not.toBeInTheDocument();
+  });
+});

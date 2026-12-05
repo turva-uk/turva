@@ -37,6 +37,12 @@ describe("ActionCard", () => {
       expect(screen.getByRole("link", { name: /Click Me/i })).toBeInTheDocument();
     });
 
+    it("shows no button, rather than an unnamed one, without a label or an action", () => {
+      renderWithRouter(<ActionCard title="Team" subtitle="Owner-controlled file." />);
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    });
+
     it("makes its button red when the action takes something away", () => {
       renderWithMantine(
         <ActionCard

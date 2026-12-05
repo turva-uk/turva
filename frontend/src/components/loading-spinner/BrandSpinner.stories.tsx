@@ -27,8 +27,8 @@ export const AllSizes: Story = {
       <VariantRow label="4rem (default)">
         <BrandSpinner />
       </VariantRow>
-      <VariantRow label="8rem, as PageSpinner draws it">
-        <BrandSpinner size="8rem" />
+      <VariantRow label="4.8rem, as PageSpinner draws it">
+        <BrandSpinner size="4.8rem" />
       </VariantRow>
     </VariantStack>
   ),

@@ -22,7 +22,7 @@ export interface PageSpinnerProps {
 export default function PageSpinner({ label = "Loading" }: PageSpinnerProps) {
   return (
     <Center mih="60dvh">
-      <BrandSpinner size="8rem" label={label} />
+      <BrandSpinner size="4.8rem" label={label} />
     </Center>
   );
 }

@@ -14,7 +14,6 @@ import DocumentTable from "./DocumentTable";
 import ExtractionReview from "./ExtractionReview";
 import NextStepCard from "./NextStepCard";
 import ProcessStepTable from "./ProcessStepTable";
-import SafetyDocumentSheet from "./SafetyDocumentSheet";
 import SafetyStatusBadge from "./SafetyStatusBadge";
 import { useAssessmentPreview } from "./useAssessmentPreview";
 
@@ -47,38 +46,6 @@ describe("ahead-of-API evidence presentation (TH-001/TH-008/TH-010/TH-011)", () 
     expect(screen.getByRole("alert")).toHaveTextContent(/archived/);
     expect(screen.queryByText("Accepted for go-live")).not.toBeInTheDocument();
   });
-
-  it("keeps the complete source version and comment content in the document view", () => {
-    const commit = "abcdef12" + "3".repeat(32);
-    renderWithMantine(
-      <SafetyDocumentSheet
-        system="Fictional system"
-        status="draft"
-        commit={commit}
-        text="Before <!-- a recorded qualification --> after."
-      />,
-    );
-    expect(screen.getByText(`As at commit ${commit}`)).toBeInTheDocument();
-    expect(screen.getByText(/a recorded qualification/)).toBeInTheDocument();
-  });
-
-  it.each([null, "abcdef12", "not-a-version"])(
-    "warns when a document has no supported full source version: %s",
-    (commit) => {
-      renderWithMantine(
-        <SafetyDocumentSheet
-          system="Fictional system"
-          status="accepted"
-          commit={commit}
-          text="Report"
-        />,
-      );
-      expect(
-        screen.getByRole("alert", { name: "Source version unavailable" }),
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/^As at commit/)).not.toBeInTheDocument();
-    },
-  );
 
   it("shows every drafted narrative field and the raw scores for comparison", async () => {
     const row = {

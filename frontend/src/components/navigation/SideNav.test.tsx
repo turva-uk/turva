@@ -30,6 +30,21 @@ function FileTeamPageStandIn() {
   return null;
 }
 
+/** A page three deep, as a hazard is: the file, its hazards, then the hazard. */
+function HazardPageStandIn() {
+  usePageSublink([
+    { parent: "/safety-files", to: "/safety-files/demo", label: "BP@Home" },
+    { parent: "/safety-files/demo", to: "/safety-files/demo/hazards", label: "Hazards" },
+    {
+      parent: "/safety-files/demo/hazards",
+      to: "/safety-files/demo/hazards/HAZ-001",
+      label: "HAZ-001",
+    },
+  ]);
+
+  return null;
+}
+
 describe("SideNav", () => {
   it("names the main navigation and lists its three links in order", () => {
     renderWithRouter(<SideNav onSignOut={() => undefined} />);
@@ -97,6 +112,30 @@ describe("SideNav", () => {
     expect(file.className).toMatch(/nested/);
     expect(file.className).not.toMatch(/nestedTwice/);
     expect(team.className).toMatch(/nestedTwice/);
+  });
+
+  it("shows a page's trail three deep, marking only the deepest as current", async () => {
+    renderWithRouter(
+      <NavSublinkProvider>
+        <SideNav onSignOut={() => undefined} />
+        <HazardPageStandIn />
+      </NavSublinkProvider>,
+      { initialRoute: "/safety-files/demo/hazards/HAZ-001" },
+    );
+
+    const hazard = await screen.findByRole("link", { name: "HAZ-001" });
+    const hazards = screen.getByRole("link", { name: "Hazards" });
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+
+    expect(
+      within(navigation)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Safety files", "BP@Home", "Hazards", "HAZ-001", "Settings", "Organisations"]);
+    expect(hazard).toHaveAttribute("aria-current", "page");
+    expect(hazards).not.toHaveAttribute("aria-current");
+    expect(hazards.className).toMatch(/nestedTwice/);
+    expect(hazard.className).toMatch(/nestedThrice/);
   });
 
   it("shows no page sublink outside a provider", () => {

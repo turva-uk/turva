@@ -12,12 +12,14 @@
   border-bottom: 0.25rem solid var(--brand-secondary);
 }
 
-/* The Turva wordmark: Finlandica, 40% bigger than the body text. */
+/* The Turva wordmark: Finlandica, nearly twice the size of the body text,
+   and 10px in from the band's own padding. */
 .home,
 .home:hover {
   color: var(--mantine-color-white);
   font-family: "Finlandica Variable", var(--mantine-font-family);
-  font-size: calc(var(--mantine-font-size-md) * 1.4);
+  font-size: calc(var(--mantine-font-size-md) * 1.96);
+  margin-left: 0.625rem;
   font-weight: 700;
   line-height: 1;
   text-decoration: none;

@@ -1,11 +1,14 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
 import type { DocumentNode, SafetyDocumentDetail } from "../api/types";
+import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
+import SideNav from "../components/navigation/SideNav";
+import documentClasses from "../components/safety/DocumentNodes.module.css";
 import { SafetyDocumentPage } from "./SafetyDocumentPage";
 
 afterEach(() => vi.restoreAllMocks());
@@ -28,6 +31,13 @@ function detail(
     } as SafetyDocumentDetail["safety_file"],
     documents: DOCUMENTS,
     head_sha: "0123456789abcdef0123456789abcdef01234567",
+    first_saved: {
+      short_sha: "89abcdef",
+      subject: "feat: create the file",
+      author_name: "Fictional Creator",
+      author_email: "creator@example.org",
+      committed_at: "2026-10-02T12:00:00Z",
+    },
     last_changed: {
       short_sha: "01234567",
       subject: "feat: scaffold",
@@ -40,6 +50,7 @@ function detail(
       title: "Overview",
       path: "docs/index.md",
       source_commit: "0123456789abcdef0123456789abcdef01234567",
+      version: 3,
       available: true,
       blocks,
       unsupported: 0,
@@ -48,10 +59,12 @@ function detail(
   };
 }
 
+/** Open `path`, with a link to the plan outside the page, to leave any document by. */
 function show(path = "/safety-files/demo/documents/overview") {
   render(
     <MantineProvider>
       <MemoryRouter initialEntries={[path]}>
+        <Link to="/safety-files/demo/documents/risk-management-plan/">Go to the plan</Link>
         <Routes>
           <Route
             path="/safety-files/:slug/documents/:documentKey"
@@ -63,9 +76,43 @@ function show(path = "/safety-files/demo/documents/overview") {
   );
 }
 
+/** Open `path` with the side bar beside the page, to check its trail. */
+function showWithSideBar(path: string) {
+  render(
+    <MantineProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <NavSublinkProvider>
+          <SideNav onSignOut={() => undefined} />
+          <Routes>
+            <Route
+              path="/safety-files/:slug/documents/:documentKey"
+              element={<SafetyDocumentPage />}
+            />
+          </Routes>
+        </NavSublinkProvider>
+      </MemoryRouter>
+    </MantineProvider>,
+  );
+}
+
+/** What the list at the top of the page says beside `label`. */
+function detailBeside(label: string): HTMLElement {
+  const value = screen.getByText(label).nextElementSibling;
+  if (!(value instanceof HTMLElement)) throw new Error(`Nothing is shown beside ${label}`);
+
+  return value;
+}
+
 const text = (value: string): DocumentNode => ({ type: "text", text: value });
 
-it("renders the committed document with its source commit and table structure", async () => {
+/** A link inside a document to the file's clinical risk management plan. */
+const PLAN_LINK: DocumentNode = {
+  type: "document",
+  document: "risk-management-plan",
+  children: [text("Read the plan")],
+};
+
+it("renders the committed document with its version and table structure", async () => {
   const spy = vi.spyOn(api, "get").mockResolvedValue(
     detail([
       { type: "element", tag: "h1", attrs: { id: "overview" }, children: [text("Fictional")] },
@@ -108,8 +155,31 @@ it("renders the committed document with its source commit and table structure", 
     await screen.findByRole("heading", { name: "Overview", level: 1 }),
   ).toBeInTheDocument();
   expect(spy).toHaveBeenCalledWith("/safety-files/demo/documents/overview/", expect.anything());
-  expect(screen.getByText("0123456789abcdef0123456789abcdef01234567")).toBeInTheDocument();
-  expect(screen.getByText(/Last changed in/)).toHaveTextContent("Fictional CSO");
+  // One version, with who last changed the document and when (TH-004).
+  expect(screen.getAllByText("Version:")).toHaveLength(1);
+  expect(
+    screen
+      .getAllByText(/^(Updated by|Version|Created|Updated):$/)
+      .map((label) => label.textContent),
+  ).toEqual(["Updated by:", "Version:", "Created:", "Updated:"]);
+  expect(screen.queryByText("View:")).not.toBeInTheDocument();
+  expect(screen.queryByText("Version numbers do not show approval")).not.toBeInTheDocument();
+  expect(detailBeside("Version:")).toHaveTextContent(/^3 \(saved changes, not approval\)$/);
+  expect(detailBeside("Created:")).toHaveTextContent(/^2 Oct 2026, \d{2}:00$/);
+  expect(detailBeside("Created:").querySelector("time")).toHaveAttribute(
+    "datetime",
+    "2026-10-02T12:00:00Z",
+  );
+  expect(detailBeside("Updated:")).toHaveTextContent(/^10 Nov 2026, \d{2}:00$/);
+  expect(detailBeside("Updated:").querySelector("time")).toHaveAttribute(
+    "datetime",
+    "2026-11-10T10:00:00Z",
+  );
+  expect(detailBeside("Updated by:")).toHaveTextContent(/^Fictional CSO$/);
+  // No commit reference, file path or save message.
+  expect(document.body).not.toHaveTextContent(
+    /01234567|89abcdef|docs\/index\.md|feat:|Fictional Creator/,
+  );
   expect(document.getElementById("doc-overview")).toHaveTextContent("Fictional");
   // One h1 per page: the document's own outline sits beneath the page title.
   expect(document.getElementById("doc-overview")?.tagName).toBe("H2");
@@ -119,11 +189,39 @@ it("renders the committed document with its source commit and table structure", 
   ).toHaveTextContent("Do not go live.");
   const region = screen.getByRole("region", { name: /Table/ });
   expect(region).toHaveAttribute("tabindex", "0");
-  expect(within(region).getByRole("cell", { name: "4" })).toHaveClass("align-center");
-  expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
-    "aria-current",
-    "page",
+  expect(within(region).getByRole("cell", { name: "4" })).toHaveClass(
+    documentClasses.alignCenter ?? "missing-css-module-class",
   );
+  // The file's Documents page lists its documents, so this page does not.
+  expect(screen.queryByRole("navigation", { name: "Safety documents" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Hazard log" })).toBeNull();
+});
+
+it.each([null, 0, -1, 1.5, Number.NaN])(
+  "says the version is unavailable rather than guess: %s",
+  async (version) => {
+    vi.spyOn(api, "get").mockResolvedValue(detail([text("Recorded evidence")], { version }));
+    show();
+
+    await screen.findByText("Recorded evidence");
+    expect(detailBeside("Version:")).toHaveTextContent(/^Unavailable$/);
+    expect(detailBeside("Updated by:")).toHaveTextContent(/^Fictional CSO$/);
+  },
+);
+
+it("says so when no changes are recorded", async () => {
+  vi.spyOn(api, "get").mockResolvedValue({
+    ...detail([text("Recorded evidence")]),
+    first_saved: null,
+    last_changed: null,
+  });
+  show();
+
+  await screen.findByText("Recorded evidence");
+  expect(detailBeside("Version:")).toHaveTextContent(/^3 \(saved changes, not approval\)$/);
+  expect(detailBeside("Created:")).toHaveTextContent(/^Not recorded$/);
+  expect(detailBeside("Updated:")).toHaveTextContent(/^Not recorded$/);
+  expect(detailBeside("Updated by:")).toHaveTextContent(/^Not recorded$/);
 });
 
 it("never executes, fetches or styles from document content", async () => {
@@ -159,7 +257,10 @@ it("never executes, fetches or styles from document content", async () => {
   );
   show();
   await screen.findByRole("heading", { name: "Overview", level: 1 });
-  const main = document.querySelector(".safety-document") as HTMLElement;
+  const main = document.querySelector(
+    `.${documentClasses.document ?? "missing-css-module-class"}`,
+  );
+  if (!(main instanceof HTMLElement)) throw new Error("The document did not render");
   expect(main.querySelector("script, img, iframe, style, [style], [onerror]")).toBeNull();
   expect(main).toHaveTextContent('<script>alert("x")</script>');
   expect(screen.getByText(/Not shown: An image \(diagram\)/)).toBeInTheDocument();
@@ -203,12 +304,12 @@ it("reports a failed or forbidden read as an error, not an empty document", asyn
   );
 });
 
-it("moves between the documents by keyboard", async () => {
-  const spy = vi.spyOn(api, "get").mockResolvedValue(detail([text("Overview text")]));
+it("follows a link to another document by keyboard", async () => {
+  const spy = vi.spyOn(api, "get").mockResolvedValue(detail([PLAN_LINK]));
   show();
   await screen.findByRole("heading", { name: "Overview", level: 1 });
   const user = userEvent.setup();
-  const plan = screen.getByRole("link", { name: "Clinical risk management plan" });
+  const plan = screen.getByRole("link", { name: "Read the plan" });
   for (let attempts = 0; document.activeElement !== plan && attempts < 20; attempts += 1) {
     await user.tab();
   }
@@ -250,7 +351,11 @@ it("encodes document fragments once and scrolls to the literal heading id", asyn
   );
   show("/safety-files/demo/documents/overview#doc-100%25%20reviewed");
   await screen.findByText("Section");
-  expect(scroll).toHaveBeenCalled();
+  // The page scrolls in an effect after the heading appears, so wait for
+  // the call rather than checking at once: under a full parallel run the
+  // check could come first.
+  await waitFor(() => expect(scroll).toHaveBeenCalled());
+  expect(scroll.mock.contexts[0]).toBe(document.getElementById("doc-100% reviewed"));
   expect(screen.getByRole("link", { name: "Here" })).toHaveAttribute(
     "href",
     "#doc-100%25%20reviewed",
@@ -322,10 +427,53 @@ it.each([
   show(path);
   expect(await screen.findByRole("alert")).toHaveTextContent("identifier is invalid");
   expect(spy).not.toHaveBeenCalled();
-  expect(screen.getByRole("link", { name: "All safety files" })).toHaveAttribute(
-    "href",
-    "/safety-files",
-  );
+  // The side bar leads back to the list, so the page has no link of its own.
+  expect(screen.queryByRole("link", { name: "All safety files" })).not.toBeInTheDocument();
+});
+
+// The app's own links end in a slash, and an address typed by hand may not.
+it.each(["/safety-files/demo/documents/overview", "/safety-files/demo/documents/overview/"])(
+  "names the document three deep in the side bar, with no link back: %s",
+  async (path) => {
+    vi.spyOn(api, "get").mockResolvedValue(detail([text("Recorded evidence")]));
+    showWithSideBar(path);
+
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+    const current = await within(navigation).findByRole("link", { name: "Overview" });
+    const links = within(navigation).getAllByRole("link");
+    const trail = links.slice(0, 4);
+
+    expect(trail.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Safety files", "/safety-files"],
+      ["Fictional file", "/safety-files/demo"],
+      ["Documents", "/safety-files/demo/documents"],
+      ["Overview", "/safety-files/demo/documents/overview"],
+    ]);
+    // Only the open page is marked.
+    expect(links.filter((link) => link.hasAttribute("aria-current"))).toEqual([current]);
+    expect(screen.queryByRole("link", { name: /^Back to/ })).not.toBeInTheDocument();
+  },
+);
+
+it("moves the side bar's trail to the next document", async () => {
+  vi.spyOn(api, "get")
+    .mockResolvedValueOnce(detail([PLAN_LINK]))
+    .mockResolvedValueOnce(
+      detail([text("Plan text")], {
+        key: "risk-management-plan",
+        title: "Clinical risk management plan",
+      }),
+    );
+  showWithSideBar("/safety-files/demo/documents/overview/");
+
+  const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+  await within(navigation).findByRole("link", { name: "Overview" });
+  await userEvent.setup().click(screen.getByRole("link", { name: "Read the plan" }));
+
+  expect(
+    await within(navigation).findByRole("link", { name: "Clinical risk management plan" }),
+  ).toHaveAttribute("aria-current", "page");
+  expect(within(navigation).queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
 });
 
 it("keeps deleted text visibly deleted and preserves an initially open details block", async () => {
@@ -380,11 +528,9 @@ it("removes a previous source view while another document loads", async () => {
     );
   show();
   await screen.findByText("Previous committed source");
-  await userEvent
-    .setup()
-    .click(screen.getByRole("link", { name: "Clinical risk management plan" }));
+  await userEvent.setup().click(screen.getByRole("link", { name: "Go to the plan" }));
   expect(screen.queryByText("Previous committed source")).toBeNull();
-  expect(screen.getByLabelText("Loading the document")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Loading the document");
   resolvePlan(
     detail([text("Plan content")], {
       key: "risk-management-plan",

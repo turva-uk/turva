@@ -14,6 +14,7 @@ export {
   documentPath,
   getFile,
   getHazard,
+  getDocument,
   getMitigation,
   hazardOptions,
   isConflict,
@@ -25,8 +26,21 @@ export {
   updateMitigation,
 } from "./api";
 export { blankHazard, hazardInputFrom, hazardProblems } from "./hazardInput";
+export { hazardVersion } from "./hazardVersion";
+export {
+  blankMitigation,
+  completeMitigation,
+  mitigationInputFrom,
+  mitigationProblems,
+} from "./mitigationInput";
 export { isRiskScore, RISK_SCORES } from "./risk";
-export { EXTRACTION_FIELDS, isHazardStatus, isSafetyFileStatus } from "./types";
+export {
+  EXTRACTION_FIELDS,
+  isControlType,
+  isHazardStatus,
+  isMitigationStatus,
+  isSafetyFileStatus,
+} from "./types";
 export type {
   AssessmentInput,
   AssessmentDraft,
@@ -37,6 +51,7 @@ export type {
   ColumnMap,
   Commit,
   ControlType,
+  DocumentNode,
   DocumentRef,
   Extraction,
   ExtractionField,
@@ -52,6 +67,7 @@ export type {
   Member,
   Mitigation,
   MitigationDetail,
+  MitigationDraft,
   MitigationInput,
   MitigationOptions,
   MitigationStatus,
@@ -61,6 +77,9 @@ export type {
   ProcessStep,
   RiskScore,
   SafetyDocument,
+  SafetyDocumentContent,
+  SafetyDocumentDetail,
+  SafetyDocumentSummary,
   SafetyFile,
   SafetyFileDetail,
   SafetyFileExtras,

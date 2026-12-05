@@ -116,7 +116,7 @@ export interface SafetyFileDetail {
   can_edit: boolean;
   repository_missing: boolean;
   /** The controlled, read-only safety documents. Absent when the repository is missing. */
-  documents?: SafetyDocumentSummary[];
+  documents?: SafetyDocumentListing[];
   /** Present only when the repository is missing from disk. */
   repository_path?: string;
   hazards?: Hazard[];
@@ -155,6 +155,15 @@ export interface OrganisationInvitation {
   expires_at: string;
   accepted_at: string | null;
   revoked_at: string | null;
+}
+
+/** What an invitation is for, read before anyone accepts it. */
+export interface InvitationPreview {
+  organisation_name: string;
+  inviter_name: string;
+  /** The address invited, in lower case. */
+  email: string;
+  expires_at: string;
 }
 
 export interface OrganisationDetail extends OrganisationSummary {
@@ -215,6 +224,12 @@ export interface HazardDetail {
   safety_file: SafetyFile;
   can_edit: boolean;
   hazard: Hazard;
+  /**
+   * The responsible person's name, when an account with the hazard's
+   * `owner` address may edit this file; otherwise null, and the address
+   * stands alone.
+   */
+  owner_name?: string | null;
   mitigations: Mitigation[];
   history: Commit[];
   problems: string[];
@@ -231,6 +246,12 @@ export interface MitigationDetail {
   safety_file: SafetyFile;
   can_edit: boolean;
   mitigation: Mitigation;
+  /**
+   * The responsible person's name: the account's, as for `HazardDetail`, or
+   * else the one this mitigation's own history records with the `owner`
+   * address. Null when neither gives one.
+   */
+  owner_name?: string | null;
   hazards: Hazard[];
   history: Commit[];
   problems: string[];
@@ -245,6 +266,14 @@ export interface MitigationOptions {
 export interface SafetyDocumentSummary {
   key: string;
   title: string;
+}
+
+/** A document in its file's list, with what its own page says about its saves. */
+export interface SafetyDocumentListing extends SafetyDocumentSummary {
+  /** How many saved changes it has had, not an approval. Null when it cannot be read. */
+  version: number | null;
+  /** The latest saved change to it. */
+  last_changed: Commit | null;
 }
 
 /**
@@ -287,6 +316,9 @@ export interface SafetyDocumentContent {
   path: string;
   /** The full commit the document was read at. */
   source_commit: string;
+  /** How many saved changes this document has had, not an approval. Null when
+   *  the document cannot be read. */
+  version: number | null;
   available: boolean;
   reason?: string;
   message?: string;
@@ -302,6 +334,9 @@ export interface SafetyDocumentDetail {
   safety_file: SafetyFile;
   documents: SafetyDocumentSummary[];
   document: SafetyDocumentContent;
+  /** The first saved change to this document, when it was created. */
+  first_saved: Commit | null;
+  /** The latest saved change to this document. */
   last_changed: Commit | null;
   head_sha: string;
 }
