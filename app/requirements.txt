@@ -23,8 +23,6 @@ click==8.5.1
     # via zensical
 cssselect2==0.10.1
     # via weasyprint
-deepmerge==4.0.0
-    # via zensical
 django==6.1.3
     # via
     #   -r app/requirements.in
@@ -56,9 +54,9 @@ pathspec==1.1.1
     # via zensical
 pillow==13.0.0
     # via weasyprint
-psycopg==3.3.8
+psycopg==3.3.9
     # via -r app/requirements.in
-psycopg-binary==3.3.8
+psycopg-binary==3.3.9
     # via psycopg
 pycparser==3.11
     # via cffi
@@ -66,13 +64,13 @@ pydyf==0.13.0
     # via weasyprint
 pygments==2.21.0
     # via zensical
-pymdown-extensions==13.0
+pymdown-extensions==13.1.2
     # via
     #   -r app/requirements.in
     #   zensical
 pyphen==0.18.1
     # via weasyprint
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via
     #   -r app/../safety_file/requirements.in
     #   pymdown-extensions
@@ -100,9 +98,9 @@ webencodings==0.6.1
     #   tinyhtml5
 whitenoise==6.12.0
     # via -r app/requirements.in
-zensical==0.0.74
+zensical==0.1.5
     # via -r app/requirements.in
-zensical-ui==0.0.41
+zensical-ui==0.0.44
     # via zensical
 zopfli==0.4.3
     # via fonttools
