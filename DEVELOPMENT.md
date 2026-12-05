@@ -1,5 +1,7 @@
 # Turva development notes
 
+<!-- cspell:ignore joshwooding -->
+
 ## Running the development environment
 
 1. Clone the repo
@@ -118,7 +120,12 @@ Declarations live in `app/requirements.in`, `app/requirements.dev.in` and `docs/
 
 Commit the `.in` change and the regenerated `.txt` together, and review the resolved dependency diff.
 
-The frontend temporarily overrides the development-only transitive dependency `minimatch` to 11.0.1 for [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249). As checked on 2026-11-10, the latest ESLint 10.14.0 and TypeScript ESLint 8.72.2 still require vulnerable 10.x versions. This deliberately crosses their declared major-version range; the full frontend gate validates our usage, not every possible glob pattern. Remove the override when those upstream dependency ranges accept a patched release. The package comes from the existing npm registry and remains a development dependency, not a browser runtime dependency.
+The frontend temporarily overrides two development-only transitive dependencies, reviewed on 5 December 2026:
+
+- `minimatch` 11.0.10 retains the fix for [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) and fixes the later [quadratic compilation](https://github.com/advisories/GHSA-cf2h-pxjq-68xw) and [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4) advisories. The locked ESLint 10.14.0 and TypeScript ESLint 8.72.2 still require vulnerable 10.x versions, so this deliberately crosses their declared major-version range. Newer upstream releases accept 11.x; remove the override when a separately reviewed linter update allows every resolved copy to meet the patched baseline.
+- Storybook's `@joshwooding/vite-plugin-react-docgen-typescript` is overridden from its declared 0.7.x range to 0.9.1. That upstream release replaces `glob` with `tinyglobby`, removing the vulnerable dependency rather than forcing a new glob major through the old plugin. It retains the legacy parser default and supports our TypeScript 6 and Node.js versions; no native TypeScript backend is enabled. Remove this override when the adopted Storybook release accepts the patched plugin.
+
+Both overrides use the existing npm registry and remain development dependencies, not browser runtime dependencies. The full frontend and browser gates validate our usage, not every possible glob pattern. `frontend/tests/dependency-security.test.mjs` guards every nested glob/minimatch lock entry against the reviewed security baselines and exercises Storybook's actual TypeScript-docgen preset through Vite, including literal brace paths, required props and excluded files. The latter path need not run in an ordinary Storybook build, so it is tested explicitly.
 
 ## Database migrations
 
