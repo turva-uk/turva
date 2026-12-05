@@ -10,6 +10,7 @@ import { IconAlertTriangle, IconCheck } from "../components/icons/appIcons";
 import { StateMessage } from "../components/message-cards";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, PageHeader, TextLink } from "../components/typography";
+import { WelcomeLayout } from "../components/layouts";
 import { apiFailure } from "../lib/forms";
 
 /** These forms send no fields, only the request itself. */
@@ -35,34 +36,9 @@ export function VerificationNoticePage() {
   }
 
   return (
-    <Box maw={560} mx="auto">
+    <WelcomeLayout>
       <Stack>
         <PageHeader title="Confirm your email address" />
-        <BodyText>
-          Check the inbox for {user?.email}. Follow the confirmation link before opening or
-          creating safety files. You can still edit your profile.
-        </BodyText>
-
-        {location.state?.emailSent === false && (
-          <Box role="status">
-            <StateMessage
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Account created, but email delivery failed"
-              description="Your account exists. Please wait ten minutes, then request another confirmation email. Contact an administrator if delivery keeps failing."
-            />
-          </Box>
-        )}
-        {location.state?.emailSent === true && (
-          <Box role="status">
-            <StateMessage
-              icon={<IconCheck />}
-              colour="success"
-              title="A confirmation email was sent"
-              description="Follow the link in it to confirm your email address."
-            />
-          </Box>
-        )}
 
         <Form<NoValues>
           defaultValues={{}}
@@ -73,6 +49,30 @@ export function VerificationNoticePage() {
         >
           <Stack>
             <FormStatus />
+            {location.state?.emailSent === false && (
+              <Box role="status">
+                <StateMessage
+                  icon={<IconAlertTriangle />}
+                  colour="warning"
+                  title="Account created, but email delivery failed"
+                  description="Your account exists. Please wait ten minutes, then request another confirmation email. Contact an administrator if delivery keeps failing."
+                />
+              </Box>
+            )}
+            {location.state?.emailSent === true && (
+              <Box role="status">
+                <StateMessage
+                  icon={<IconCheck />}
+                  colour="success"
+                  title="A confirmation email was sent"
+                  description="Follow the link in it to confirm your email address."
+                />
+              </Box>
+            )}
+            <BodyText>
+              Check the inbox for {user?.email}. Follow the confirmation link before opening or
+              creating safety files. You can still edit your profile.
+            </BodyText>
             <SubmitButton />
           </Stack>
         </Form>
@@ -92,7 +92,7 @@ export function VerificationNoticePage() {
           Edit your profile
         </TextLink>
       </Stack>
-    </Box>
+    </WelcomeLayout>
   );
 }
 
@@ -114,7 +114,7 @@ export function VerificationConfirmPage() {
   }
 
   return (
-    <Box maw={560} mx="auto">
+    <WelcomeLayout>
       <Stack>
         <PageHeader title="Confirm the email address in this link" />
 
@@ -147,6 +147,6 @@ export function VerificationConfirmPage() {
           </Form>
         )}
       </Stack>
-    </Box>
+    </WelcomeLayout>
   );
 }

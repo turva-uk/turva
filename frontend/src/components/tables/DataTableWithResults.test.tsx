@@ -57,6 +57,24 @@ describe("DataTableWithResults", () => {
     expect(screen.getByText("Module C")).toBeInTheDocument();
   });
 
+  it.each([
+    ["highlights a row on hover when it opens", () => undefined, true],
+    ["leaves a row as it is on hover when it does not open", undefined, false],
+  ])("%s", (_name, onRowClick, highlighted) => {
+    renderWithMantine(
+      <DataTableWithResults
+        data={rows}
+        columns={columns}
+        getRowKey={(r) => r.id}
+        onRowClick={onRowClick}
+      />,
+    );
+
+    expect(screen.getByText("Module A").closest("tr")?.hasAttribute("data-hover")).toBe(
+      highlighted,
+    );
+  });
+
   it("renders sub-rows when getSubRow returns content", () => {
     renderWithMantine(
       <DataTableWithResults

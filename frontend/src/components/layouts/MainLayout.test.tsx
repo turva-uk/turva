@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import userEvent from "@testing-library/user-event";
@@ -11,6 +11,7 @@ import { cssVariablesResolver, theme } from "@/theme";
 import MainLayout from "./MainLayout";
 import classes from "./MainLayout.module.css";
 import { LAYOUT_RIBBON_HEIGHT } from "./layoutConstants";
+import { SHELL_SHORTCUTS } from "./shellShortcuts";
 
 /** Make the screen read as narrow, below `md`, or wide. */
 function screenIs(width: "narrow" | "wide") {
@@ -34,6 +35,103 @@ afterEach(() => {
 });
 
 describe("MainLayout", () => {
+  it("opens navigation using the keyboard shortcut and restores focus on Escape", async () => {
+    screenIs("narrow");
+    renderWithRouter(
+      <MainLayout signedIn onSignOut={() => undefined}>
+        <p>The page</p>
+      </MainLayout>,
+    );
+    const button = screen.getByRole("button", { name: "Open navigation" });
+    const user = userEvent.setup();
+    button.focus();
+    await user.keyboard("{Alt>}{Shift>}m{/Shift}{/Alt}");
+    expect(await screen.findByRole("dialog", { name: "Menu" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it("also opens the collapsed menu with Tab and Enter, without a shortcut", async () => {
+    screenIs("narrow");
+    renderWithRouter(
+      <MainLayout signedIn onSignOut={() => undefined}>
+        <p>The page</p>
+      </MainLayout>,
+    );
+    const user = userEvent.setup();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Open navigation" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog", { name: "Menu" })).toBeInTheDocument();
+  });
+
+  it("shows every registered shortcut in help, closes with Escape and returns focus", async () => {
+    screenIs("wide");
+    renderWithRouter(
+      <MainLayout signedIn onSignOut={() => undefined}>
+        <p>The page</p>
+      </MainLayout>,
+    );
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "Keyboard shortcuts" });
+    await user.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    for (const shortcut of SHELL_SHORTCUTS) {
+      expect(within(dialog).getByText(shortcut.label)).toBeInTheDocument();
+      expect(within(dialog).getByText(shortcut.description)).toBeInTheDocument();
+    }
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(button).toHaveFocus());
+    button.blur();
+    await user.keyboard("{Alt>}{Shift>}k{/Shift}{/Alt}");
+    expect(
+      await screen.findByRole("dialog", { name: "Keyboard shortcuts" }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not steal keys from typing or another dialog, or create a hidden desktop drawer", async () => {
+    screenIs("wide");
+    const { rerender } = renderWithRouter(
+      <MainLayout signedIn onSignOut={() => undefined}>
+        <input aria-label="Draft" defaultValue="Unchanged draft" />
+        <div role="dialog" aria-modal="true" aria-label="Keep draft">
+          <button>Keep draft</button>
+        </div>
+      </MainLayout>,
+    );
+    fireEvent.keyDown(document, { key: "k", code: "KeyK", altKey: true, shiftKey: true });
+    expect(
+      screen.queryByRole("dialog", { name: "Keyboard shortcuts" }),
+    ).not.toBeInTheDocument();
+    rerender(
+      <MainLayout signedIn onSignOut={() => undefined}>
+        <input aria-label="Draft" defaultValue="Unchanged draft" />
+      </MainLayout>,
+    );
+    const input = screen.getByRole("textbox", { name: "Draft" });
+    fireEvent.keyDown(input, { key: "k", code: "KeyK", altKey: true, shiftKey: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "m", code: "KeyM", altKey: true, shiftKey: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(input).toHaveValue("Unchanged draft");
+  });
+
+  it("does not install app shortcuts for a signed-out visitor", () => {
+    screenIs("narrow");
+    renderWithRouter(
+      <MainLayout signedIn={false} onSignOut={() => undefined}>
+        <p>Sign in</p>
+      </MainLayout>,
+    );
+    fireEvent.keyDown(document, { key: "k", code: "KeyK", altKey: true, shiftKey: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Keyboard shortcuts" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("puts the page in main, where the skip link points", () => {
     screenIs("wide");
     renderWithRouter(

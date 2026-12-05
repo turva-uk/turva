@@ -56,6 +56,22 @@ describe.each(variants)("%s row actions", (_name, table) => {
       expect(open).toHaveBeenCalledExactlyOnceWith(data[0]);
     });
 
+    it("opens a row clicked anywhere, inside a focusable page such as the skip link's <main>", async () => {
+      const user = userEvent.setup();
+      const open = vi.fn();
+      const twoColumns: Props["columns"] = [
+        ...columns,
+        { header: "Cause", render: () => "Batch review of readings" },
+      ];
+      renderWithMantine(
+        <main tabIndex={-1}>
+          {table({ data, columns: twoColumns, getRowKey, onRowClick: open })}
+        </main>,
+      );
+      await user.click(screen.getByText("Batch review of readings"));
+      expect(open).toHaveBeenCalledExactlyOnceWith(data[0]);
+    });
+
     it("does not treat a nested button or checkbox label as a row action", async () => {
       const user = userEvent.setup();
       const open = vi.fn();
@@ -150,12 +166,14 @@ describe("responsive table sorting", () => {
     ];
     const view = <DataTable data={rows} columns={sortedColumns} getRowKey={getRowKey} />;
     const { rerender } = renderWithMantine(view);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Sort rows" }), "0:asc");
+    await user.click(screen.getByRole("combobox", { name: "Sort rows" }));
+    await user.click(await screen.findByRole("option", { name: "Title ascending" }));
     expect(screen.getAllByText(/^(Alpha|Zebra)$/).map((node) => node.textContent)).toEqual([
       "Alpha",
       "Zebra",
     ]);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Sort rows" }), "0:desc");
+    await user.click(screen.getByRole("combobox", { name: "Sort rows" }));
+    await user.click(await screen.findByRole("option", { name: "Title descending" }));
     media.isMobile = false;
     rerender(<DataTable data={rows} columns={sortedColumns} getRowKey={getRowKey} />);
     expect(screen.getByRole("button", { name: "Sort by Title" }).closest("th")).toHaveAttribute(

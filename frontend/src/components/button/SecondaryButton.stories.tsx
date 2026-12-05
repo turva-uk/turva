@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Group } from "@mantine/core";
+import { Box, Group } from "@mantine/core";
 import { expect, fn, within } from "storybook/test";
 
 import SecondaryButton from "./SecondaryButton";
@@ -43,6 +43,43 @@ export const OnARow: Story = {
     });
 
     await expect(button).toHaveTextContent(/^Revoke$/);
+  },
+};
+
+/** Under way, such as while a PDF is prepared. */
+export const Loading: Story = {
+  args: { children: "Download draft safety file (PDF)", loading: true },
+};
+
+/** In a narrow space, the words wrap and the button grows, so none are cut off. */
+export const LongWordsInANarrowSpace: Story = {
+  decorators: [
+    (Story) => (
+      <Box w="14rem">
+        <Story />
+      </Box>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole("button", {
+      name: "I have confirmed my email - check again",
+    });
+    const label = button.querySelector(".mantine-Button-label");
+    if (!label) throw new Error("The button has no label");
+
+    const words = document.createRange();
+    words.selectNodeContents(label);
+    const text = words.getBoundingClientRect();
+    const edge = button.getBoundingClientRect();
+
+    // More than one line, all of it inside the button.
+    await expect(
+      new Set([...words.getClientRects()].map((line) => line.top)).size,
+    ).toBeGreaterThan(1);
+    await expect(text.left).toBeGreaterThanOrEqual(edge.left);
+    await expect(text.right).toBeLessThanOrEqual(edge.right);
+    await expect(text.top).toBeGreaterThanOrEqual(edge.top);
+    await expect(text.bottom).toBeLessThanOrEqual(edge.bottom);
   },
 };
 

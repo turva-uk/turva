@@ -17,17 +17,15 @@ import { describe, expect, it } from "vitest";
 import breakpoints from "./breakpoints.json";
 import {
   BODY_FONT,
-  BRAND,
-  BRAND_TEXT,
+  brandColours,
   DARK_SURFACES,
   cssVariablesResolver,
   linkColourVariables,
   primaryScale,
+  secondaryScale,
   statusColourValues,
   statusTextColourValues,
   theme,
-  TURVA_PURPLE,
-  TURVA_YELLOW,
   typographyTokens,
 } from "./theme";
 
@@ -66,10 +64,25 @@ it("uses normal text colour for small alert headings, not low-contrast semantic 
 });
 
 describe("shared component tokens", () => {
-  it("names Turva's own scales as primary and secondary, unchanged", () => {
-    expect(theme.colors?.["primary"]).toEqual([...TURVA_PURPLE]);
-    expect(theme.colors?.["secondary"]).toEqual([...TURVA_YELLOW]);
-    expect(theme.primaryColor).toBe("turva");
+  it("names Turva's own scales as primary and secondary, and nothing else", () => {
+    expect(theme.colors?.["primary"]).toEqual([...primaryScale]);
+    expect(theme.colors?.["secondary"]).toEqual([...secondaryScale]);
+    expect(Object.keys(theme.colors ?? {})).toEqual(["primary", "secondary"]);
+    expect(theme.primaryColor).toBe("primary");
+  });
+
+  it("takes each brand colour from the scales, so none is a new colour", () => {
+    expect(brandColours.primary).toBe(primaryScale[6]);
+    expect(brandColours.secondary).toBe(secondaryScale[6]);
+    expect(brandColours.mark).toBe(primaryScale[6]);
+  });
+
+  it("gives the ink on the yellow at least 7:1 on every shade it may sit on", () => {
+    for (const shade of [6, 7]) {
+      expect(
+        contrast(brandColours.accentInk, secondaryScale[shade] ?? ""),
+      ).toBeGreaterThanOrEqual(7);
+    }
   });
 
   it("gives white text at least 4.5:1 on every status fill that takes it", () => {
@@ -104,6 +117,26 @@ describe("shared component tokens", () => {
     expect(BODY_FONT).toContain("Atkinson Hyperlegible Next Variable");
   });
 
+  it("sets no text size below 19px, for text or headings", () => {
+    const minimum = 1.1875; // rem, 19px
+    const sizes = [
+      ...Object.values(typographyTokens.fontSizes),
+      ...Object.values(typographyTokens.headings).map((heading) => heading.fontSize),
+    ];
+
+    for (const size of sizes) {
+      expect(size).toMatch(/^[\d.]+rem$/);
+      expect(parseFloat(size)).toBeGreaterThanOrEqual(minimum);
+    }
+  });
+
+  it("gives Mantine's small sizes the 19px minimum too", () => {
+    const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
+
+    expect(resolved.variables["--typo-xs"]).toBe("1.1875rem");
+    expect(resolved.variables["--typo-sm"]).toBe("1.1875rem");
+  });
+
   it("takes its breakpoints from breakpoints.json", () => {
     expect(theme.breakpoints).toEqual(breakpoints);
   });
@@ -112,18 +145,19 @@ describe("shared component tokens", () => {
     const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
 
     expect(resolved.variables["--success-color"]).toBe(statusColourValues.success);
-    expect(resolved.variables["--brand-primary"]).toBe(BRAND);
+    expect(resolved.variables["--brand-primary"]).toBe(primaryScale[6]);
     expect(resolved.light["--success-text-color"]).toBe(statusTextColourValues.light.success);
     expect(resolved.dark["--success-text-color"]).toBe(statusTextColourValues.dark.success);
   });
 
-  it("gives dimmed text at least 4.5:1 on the dark body and card in dark mode", () => {
-    const merged = mergeMantineTheme(DEFAULT_THEME, theme);
-    const dimmed = cssVariablesResolver(merged).dark["--mantine-color-dimmed"] ?? "";
+  it.each(["light", "dark"] as const)(
+    "draws dimmed text in the foundation text colour, the title's, in %s mode",
+    (scheme) => {
+      const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
 
-    expect(contrast(dimmed, DARK_SURFACES.body)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(dimmed, DARK_SURFACES.card)).toBeGreaterThanOrEqual(4.5);
-  });
+      expect(resolved[scheme]["--mantine-color-dimmed"]).toBe("var(--mantine-color-text)");
+    },
+  );
 
   it("leaves links to the scheme's link colour, readable in dark mode", () => {
     const merged = mergeMantineTheme(DEFAULT_THEME, theme);
@@ -200,6 +234,7 @@ describe("readable text on every page", () => {
   const defaults = defaultCssVariablesResolver(merged);
 
   describe.each([
+    ["the foundation text colour", "--mantine-color-text"],
     ["guidance and form descriptions", "--mantine-color-dimmed"],
     ["validation errors", "--mantine-color-error"],
   ] as const)("%s", (_description, variable) => {
@@ -215,10 +250,11 @@ describe("readable text on every page", () => {
         ...defaults[scheme],
         ...resolved[scheme],
       };
-      const colour = variables[variable] ?? "";
-      const foreground = colour.startsWith("var(")
-        ? (variables[colour.slice(4, -1)] ?? "")
-        : colour;
+      // Follow var() references down to the colour itself.
+      let foreground = variables[variable] ?? "";
+      for (let depth = 0; foreground.startsWith("var(") && depth < 5; depth += 1) {
+        foreground = variables[foreground.slice(4, -1)] ?? "";
+      }
 
       expect(foreground).toMatch(/^#[0-9a-f]{6}$/i);
       expect(contrast(foreground, background ?? "")).toBeGreaterThanOrEqual(4.5);
@@ -245,8 +281,8 @@ describe("links", () => {
     ).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("darken on hover to BRAND_TEXT, short of the body text's own colour", () => {
-    expect(resolved.light["--link-hover-color"]).toBe(BRAND_TEXT);
+  it("darken on hover to primary shade 8, short of the body text's own colour", () => {
+    expect(resolved.light["--link-hover-color"]).toBe(primaryScale[8]);
     expect(resolved.light["--link-hover-color"]).not.toBe(primaryScale[9]);
     expect(resolved.light["--link-color"]).not.toBe(primaryScale[9]);
   });
@@ -299,7 +335,7 @@ describe("dark-mode surfaces", () => {
   });
 
   it("gives the ribbon the brand purple in light mode and the page's colour in dark", () => {
-    expect(resolved.light["--ribbon-bg"]).toBe(BRAND);
+    expect(resolved.light["--ribbon-bg"]).toBe(primaryScale[6]);
     expect(resolved.dark["--ribbon-bg"]).toBe(DARK_SURFACES.body);
   });
 

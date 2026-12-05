@@ -126,8 +126,11 @@ type TextColourConfig = {
 /**
  * Every text colour here meets WCAG AA, 4.5:1, on the surfaces it is
  * used on, in both colour schemes; `theme.test.ts` holds them to it.
- * `muted`, `link` and `error` change with the scheme, which the
- * Foundations/Colours story shows by switching the toolbar.
+ * `body` is the foundation text colour, the title's, and all text uses it
+ * unless it carries a meaning. `muted` is kept as a name, for the places
+ * that ask for it, but is the same colour as `body`, not a grey. `link`
+ * and `error` change with the scheme, which the Foundations/Colours story
+ * shows by switching the toolbar.
  *
  * Input placeholders are deliberately not listed here: a placeholder is
  * never a colour for content, and a text sample of one would fail the
@@ -145,7 +148,8 @@ export const textColours: Record<string, TextColourConfig> = {
   },
   muted: {
     value: "var(--mantine-color-dimmed)",
-    usage: "FieldDescription, EmptyState - secondary text",
+    usage:
+      "FieldDescription, EmptyState, subtitles - the foundation text colour, the same as body",
   },
   link: {
     value: "var(--link-color)",
