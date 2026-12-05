@@ -331,6 +331,25 @@ export const ThreeColumnsInANarrowSpace: StoryObj<typeof DataTable<MitigationRow
 };
 
 /**
+ * Labels and their values, whose columns have no headings. It stays a
+ * table at every width, so each value keeps its label beside it.
+ */
+export const LabelsAndValuesWithNoHeadings: Story = {
+  args: {
+    data: sampleUsers,
+    columns: userColumns.slice(0, 2).map((column) => ({ ...column, header: "" })),
+    getRowKey: (user) => user.id,
+    hideHeader: true,
+    label: "Names and email addresses",
+  },
+  render: (args) => (
+    <Container size={358} px={0}>
+      <DataTable {...args} />
+    </Container>
+  ),
+};
+
+/**
  * Seven columns at the full width of the page container. Drag the
  * Storybook canvas narrower than about 56rem and it switches to cards;
  * widen it past 58rem and it comes back, the 2rem margin stopping it

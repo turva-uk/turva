@@ -17,12 +17,12 @@ describe("PageSpinner", () => {
   // Every whole-page wait must match, or the belt jumps as one hands
   // over to the next. The size and the place are fixed here and nowhere
   // else, so there are no props to vary them.
-  it("draws the belt 8rem square", () => {
+  it("draws the belt 4.8rem square", () => {
     renderWithMantine(<PageSpinner />);
     const belt = screen.getByRole("status").parentElement;
 
-    expect(belt?.style.width).toContain("8rem");
-    expect(belt?.style.height).toContain("8rem");
+    expect(belt?.style.width).toContain("4.8rem");
+    expect(belt?.style.height).toContain("4.8rem");
   });
 
   it("centres it in most of the screen's height", () => {

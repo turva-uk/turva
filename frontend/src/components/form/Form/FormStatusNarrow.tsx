@@ -10,7 +10,9 @@
  * - Shows the title and the server's reason on one line, with
  *   `retainsDraft` adding that the entries were kept, as `FormStatus` does
  * - Is an alert, and takes focus when a submission fails, so a keyboard or
- *   screen reader user lands on it rather than on the button they pressed
+ *   screen reader user lands on it rather than on the button they pressed.
+ *   It shows no outline then: it is text, not a control, and Tab never
+ *   stops on it
  * - Uses the ErrorMessage typography component for consistent styling
  *
  * @example
@@ -70,6 +72,8 @@ function NarrowLine({ children, takesFocus }: { children: ReactNode; takesFocus:
       ref={ref}
       role="alert"
       tabIndex={takesFocus ? -1 : undefined}
+      // The browser draws a black box round it otherwise.
+      style={{ outlineStyle: "none" }}
       data-testid="form-status-narrow"
     >
       <ErrorMessage>{children}</ErrorMessage>

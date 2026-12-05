@@ -10,6 +10,7 @@
 import { ActionIcon, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { IconMenu2 } from "@/components/icons/appIcons";
+import AppTooltip from "@/components/tooltip/AppTooltip";
 
 interface BurgerButtonProps {
   /** Whether the navigation is currently open */
@@ -26,22 +27,28 @@ export default function BurgerButton({ navOpen, onClick, stroke = 2.5 }: BurgerB
     getInitialValueInEffect: false,
   });
   return (
-    <ActionIcon
-      variant="subtle"
-      size={isMobile ? 44 : "lg"}
-      onClick={onClick}
-      aria-controls="app-navbar"
-      aria-label={navOpen ? "Close navigation" : "Open navigation"}
-      aria-expanded={navOpen}
-      // The theme's secondary 5 as a variable, not a value read when this
-      // file loads, so the icon follows the brand of the theme around it.
-      style={{
-        color: "var(--mantine-color-secondary-5)",
-        "--ai-hover": "var(--burger-hover-bg)",
-        "--ai-hover-color": "var(--mantine-color-secondary-5)",
-      }}
+    <AppTooltip
+      label={navOpen ? "Close navigation" : "Open navigation (Alt + Shift + M)"}
+      position="bottom"
     >
-      <IconMenu2 size={32} stroke={stroke} />
-    </ActionIcon>
+      <ActionIcon
+        variant="subtle"
+        size={isMobile ? 44 : "lg"}
+        onClick={onClick}
+        aria-controls="app-navbar"
+        aria-label={navOpen ? "Close navigation" : "Open navigation"}
+        aria-expanded={navOpen}
+        aria-keyshortcuts="Alt+Shift+M"
+        // The theme's secondary 5 as a variable, not a value read when this
+        // file loads, so the icon follows the brand of the theme around it.
+        style={{
+          color: "var(--mantine-color-secondary-5)",
+          "--ai-hover": "var(--burger-hover-bg)",
+          "--ai-hover-color": "var(--mantine-color-secondary-5)",
+        }}
+      >
+        <IconMenu2 size={32} stroke={stroke} />
+      </ActionIcon>
+    </AppTooltip>
   );
 }

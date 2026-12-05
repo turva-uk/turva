@@ -1,0 +1,52 @@
+/*
+ * Where the panel and the form start: below the app shell's header and
+ * padding, and the layout's own `md` top margin. Outside the app shell, as
+ * in Storybook, the shell's variables fall back to nothing.
+ */
+.layout {
+  --welcome-panel-top: calc(
+    var(--app-shell-header-offset, 0rem) + var(--app-shell-padding, 0rem) +
+      var(--mantine-spacing-md)
+  );
+}
+
+/*
+ * The panel's column stays still while a long form, such as registration,
+ * scrolls past it, with its text centred in the window.
+ *
+ * It sticks where it already starts, so it never moves. It is the window's
+ * height less that and the shell's bottom padding, so the end of its row
+ * never pushes it up at the foot of the page.
+ */
+.column {
+  position: sticky;
+  top: var(--welcome-panel-top);
+  align-self: flex-start;
+  height: calc(100dvh - var(--welcome-panel-top) - var(--app-shell-padding, 0rem));
+}
+
+/* The panel's logo, heading and lines, centred in the column. */
+.panel {
+  height: 100%;
+  justify-content: center;
+}
+
+/*
+ * With the panel showing, the form keeps the same space from the page's
+ * right edge as the panel's text keeps from its left: the panel's own
+ * `xl` padding.
+ *
+ * It is at least as tall as the panel, with the page in its middle, so a
+ * short form is centred beside the panel's text. A longer one makes it
+ * taller, so it starts at the top and scrolls as usual, and none of it is
+ * cut off.
+ */
+@media (min-width: $mantine-breakpoint-md) {
+  .form {
+    padding-right: var(--mantine-spacing-xl);
+    display: flex;
+    min-height: calc(100dvh - var(--welcome-panel-top) - var(--app-shell-padding, 0rem));
+    flex-direction: column;
+    justify-content: center;
+  }
+}

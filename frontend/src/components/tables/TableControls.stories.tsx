@@ -7,6 +7,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Container } from "@mantine/core";
+import { expect, userEvent, within } from "storybook/test";
 import type { Column } from "./DataTable";
 import {
   hazardFilterData,
@@ -67,4 +68,34 @@ export const DarkMode: Story = {
     </Container>
   ),
   globals: { colorScheme: "dark" },
+};
+
+/** Card sorting uses a bounded in-page popup, not a native OS picker. */
+export const NarrowSorting: Story = {
+  render: () => (
+    <Container w={360} maw="100%" py="md">
+      <DataTableControlled
+        data={hazardRows}
+        columns={columns}
+        getRowKey={(h) => h.id}
+        searchFields={(h) => [h.id, h.title]}
+      />
+    </Container>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const select = await canvas.findByRole("combobox", { name: "Sort rows" });
+    await userEvent.click(select);
+    const option = await body.findByRole("option", { name: "Title ascending" });
+    const popup = body.getByRole("listbox").getBoundingClientRect();
+    const control = select.getBoundingClientRect();
+    await expect(popup.left).toBeGreaterThanOrEqual(control.left - 2);
+    await expect(popup.right).toBeLessThanOrEqual(control.right + 2);
+    await userEvent.click(option);
+    await expect(select).toHaveValue("Title ascending");
+    select.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(await body.findByRole("listbox")).toBeVisible();
+  },
 };

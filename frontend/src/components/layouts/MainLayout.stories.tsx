@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Stack } from "@mantine/core";
-import { fn } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { BodyText, PageHeader } from "@/components/typography";
 import MainLayout from "./MainLayout";
@@ -35,4 +35,24 @@ export const SignedOut: Story = {
 
 export const DarkMode: Story = {
   globals: { colorScheme: "dark" },
+};
+
+/** The modal is keyboard-operable, and closing it returns to the same page/control. */
+export const KeyboardShortcuts: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const trigger = canvas.getByRole("button", { name: "Keyboard shortcuts" });
+    trigger.focus();
+    await userEvent.keyboard("{Enter}");
+    const dialog = await body.findByRole("dialog", { name: "Keyboard shortcuts" });
+    await waitFor(() => expect(within(dialog).getByText("Alt + Shift + M")).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await userEvent.keyboard("{Alt>}{Shift>}k{/Shift}{/Alt}");
+    await waitFor(() =>
+      expect(body.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible(),
+    );
+  },
 };
