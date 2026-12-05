@@ -33,8 +33,30 @@ export const Current: Story = {
 
 /** Beneath another link, such as "Your profile" under "Settings": indented, with no icon. */
 export const Nested: Story = {
-  args: { to: "/settings/profile", label: "Your profile", icon: undefined, nested: true },
+  args: { to: "/settings/profile", label: "Your profile", icon: undefined, level: 1 },
   parameters: { routerPath: "/settings/profile" },
+};
+
+/** Beneath a sublink, such as "File team" under a safety file: indented once more. */
+export const NestedTwice: Story = {
+  args: {
+    to: "/safety-files/demo-bp-at-home/team",
+    label: "File team",
+    icon: undefined,
+    level: 2,
+  },
+  parameters: { routerPath: "/safety-files/demo-bp-at-home/team" },
+};
+
+/** Three deep, such as a hazard under its file's "Hazards": indented once more again. */
+export const NestedThrice: Story = {
+  args: {
+    to: "/safety-files/demo-bp-at-home/hazards/HAZ-001",
+    label: "HAZ-001",
+    icon: undefined,
+    level: 3,
+  },
+  parameters: { routerPath: "/safety-files/demo-bp-at-home/hazards/HAZ-001" },
 };
 
 export const DarkMode: Story = {

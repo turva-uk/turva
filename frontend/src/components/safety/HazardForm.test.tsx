@@ -57,13 +57,63 @@ function initialLikelihood(): HTMLElement {
 }
 
 describe("HazardForm", () => {
+  it("heads its fields with an h2 that also names the group", () => {
+    renderForm();
+
+    const group = screen.getByRole("group", { name: "Hazard details" });
+    const heading = screen.getByRole("heading", { name: "Hazard details", level: 2 });
+    expect(heading.closest("legend")?.parentElement).toBe(group);
+  });
+
+  it("puts its fields in HazardDetail's order", async () => {
+    renderForm();
+    await screen.findByRole("textbox", { name: "Additional narrative" });
+
+    const fields = [
+      screen.getByRole("textbox", { name: "Hazard title" }),
+      screen.getByRole("combobox", { name: "Hazard status" }),
+      screen.getByRole("textbox", { name: "Responsible email address" }),
+      screen.getByRole("textbox", { name: "Cause" }),
+      screen.getByRole("textbox", { name: "Effect on the care pathway" }),
+      screen.getByRole("textbox", { name: "Potential harm" }),
+      // The initial assessment's severity, then the residual one's.
+      ...screen.getAllByRole("combobox", { name: /^Severity/ }),
+      screen.getByRole("textbox", { name: "Risk justification or closure reason" }),
+      screen.getByRole("textbox", { name: "Additional narrative" }),
+    ];
+    const onScreen = [...fields].sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    );
+
+    expect(onScreen).toEqual(fields);
+  });
+
+  it.each([
+    [["MIT-001", "MIT-002"], /^Linked mitigations \(MIT-001, MIT-002\) do not change here/],
+    [[], /^No mitigations are linked to this hazard/],
+  ])("says what it does not change, given mitigations %j", (linkedMitigations, words) => {
+    renderWithMantine(
+      <HazardForm
+        initial={hazardInputFrom(MITIGATED_HAZARD)}
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={samplePreview}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        linkedMitigations={linkedMitigations}
+      />,
+    );
+
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByText(/^Version|reference/i)).not.toBeInTheDocument();
+  });
+
   describe("the level shown", () => {
     it("is the one the server gives each assessment", async () => {
       const { preview } = renderForm();
 
       expect(
         await screen.findByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-      ).toHaveTextContent(/^4\s*Mandatory elimination$/);
+      ).toHaveTextContent(/^S4 L3\s*4\s*Mandatory elimination$/);
       expect(
         await screen.findByRole("img", {
           name: /^Risk level 2, Acceptable if cost of reduction exceeds benefit/,

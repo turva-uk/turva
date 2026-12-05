@@ -8,6 +8,10 @@
  * plain Mantine `Loader` with `aria-hidden`, because the button already
  * says what is happening.
  *
+ * The belt's fold moves at one steady speed and never pauses. That timing
+ * is in the image: each frame lasts as long as the fold takes to reach the
+ * next one.
+ *
  * A picture with no text says nothing to a screen reader, so the image is
  * hidden from assistive technology and paired with a visually hidden
  * `role="status"` saying "Loading" (WCAG 4.1.3 Status messages).

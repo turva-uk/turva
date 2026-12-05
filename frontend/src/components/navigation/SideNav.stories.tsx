@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Box } from "@mantine/core";
-import { fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 
 import { LAYOUT_SIDEBAR_WIDTH } from "@/components/layouts/layoutConstants";
+import { BodyText } from "@/components/typography";
 import NavSublinkProvider from "./NavSublinkProvider";
 import { usePageSublink } from "./pageSublink";
 import SideNav from "./SideNav";
@@ -14,6 +15,24 @@ function OrganisationSublink() {
     to: "/organisations/riverbank-health-federation",
     label: "Riverbank Health Federation",
   });
+
+  return null;
+}
+
+/** Stands in for the file team page, which names a trail two deep. */
+function FileTeamSublinks() {
+  usePageSublink([
+    {
+      parent: "/safety-files",
+      to: "/safety-files/demo-bp-at-home",
+      label: "BP@Home remote blood pressure monitoring",
+    },
+    {
+      parent: "/safety-files/demo-bp-at-home",
+      to: "/safety-files/demo-bp-at-home/team",
+      label: "File team",
+    },
+  ]);
 
   return null;
 }
@@ -75,4 +94,48 @@ export const InAnOrganisation: Story = {
       </NavSublinkProvider>
     ),
   ],
+};
+
+/**
+ * On a file's team page: the file names itself beneath Safety files, and
+ * "File team" sits beneath the file, indented once more.
+ */
+export const InAFileTeam: Story = {
+  parameters: { routerPath: "/safety-files/demo-bp-at-home/team" },
+  decorators: [
+    (Story) => (
+      <NavSublinkProvider>
+        <FileTeamSublinks />
+        <Story />
+      </NavSublinkProvider>
+    ),
+  ],
+};
+
+/** Every link, the indented ones and Sign out too, is as bold as body text. */
+export const AsBoldAsBodyText: Story = {
+  ...InAFileTeam,
+  render: (args) => (
+    <>
+      <SideNav {...args} />
+      <BodyText>Body text</BodyText>
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bodyWeight = getComputedStyle(canvas.getByText("Body text")).fontWeight;
+    const words = [
+      "Safety files",
+      "BP@Home remote blood pressure monitoring",
+      "File team",
+      "Settings",
+      "Organisations",
+      "Sign out",
+    ];
+
+    for (const word of words) {
+      const link = await canvas.findByText(word);
+      await expect(getComputedStyle(link).fontWeight).toBe(bodyWeight);
+    }
+  },
 };

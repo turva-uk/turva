@@ -71,10 +71,14 @@ export interface DataTableControlledProps<T> {
    */
   onFilteredData?: (data: T[]) => void;
   /**
-   * Optional: a control for the table's own action, such as an "Add"
-   * button, shown in the same row as search and filter, before them.
+   * Optional: a control for the table's own action, such as adding a
+   * record, shown in the same row as search and filter, before them. Use
+   * `ExtraButton`, never a button with words: it is an icon with a tooltip,
+   * as search and filter are.
    */
   action?: ReactNode;
+  /** The table's name for a screen reader, not shown on screen. See `DataTable`. */
+  label?: string;
 }
 
 function DataTableControlledInner<T>({
@@ -92,6 +96,7 @@ function DataTableControlledInner<T>({
   searchFields,
   filterPredicate,
   onFilteredData,
+  label,
   action,
 }: DataTableControlledProps<T>) {
   const [filters, setFilters] = useState<string[]>([]);
@@ -160,6 +165,7 @@ function DataTableControlledInner<T>({
       pageSize={pageSize}
       fullControls
       controls={controls}
+      label={label}
     />
   );
 }

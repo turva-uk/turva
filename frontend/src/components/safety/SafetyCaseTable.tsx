@@ -15,11 +15,27 @@ import type { ReactNode } from "react";
 
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
+import { filterGroups, type FilterGroup } from "@/components/tables/filterGroups";
 import type { SafetyFile } from "@/lib/safety";
+
+function visibilityOf(file: SafetyFile): string {
+  return file.visibility === "public" ? "Public" : "Private";
+}
+
+/** Filter by the standard a file is written against, and by who may read it. */
+const FILTER_GROUPS: FilterGroup<SafetyFile>[] = [
+  { key: "standard", label: "Standard", valueOf: (file) => file.standard },
+  {
+    key: "visibility",
+    label: "Visibility",
+    valueOf: visibilityOf,
+    values: ["Public", "Private"],
+  },
+];
 
 const columns: Column<SafetyFile>[] = [
   {
-    header: "Safety file",
+    header: "System",
     render: (file) => file.name,
     accessor: (file) => file.name,
   },
@@ -35,12 +51,14 @@ const columns: Column<SafetyFile>[] = [
   },
   {
     header: "Visibility",
-    render: (file) => (file.visibility === "public" ? "Public" : "Private"),
-    accessor: (file) => file.visibility,
+    render: visibilityOf,
+    accessor: visibilityOf,
   },
   {
-    header: "Created (UTC)",
+    header: "Created",
     // created_at is an instant, not a YYYY-MM-DD safety-record calendar date.
+    // It is shown in UTC, so every reader sees the same day; a date alone
+    // needs no zone in its header.
     render: (file) => (
       <time dateTime={file.created_at} title={file.created_at}>
         {new Date(file.created_at).toLocaleDateString("en-GB", {
@@ -57,8 +75,8 @@ const columns: Column<SafetyFile>[] = [
 
 export interface SafetyCaseTableProps {
   /**
-   * The table's own action, such as an add button, shown in the row with
-   * search and filter. See `DataTableControlled`.
+   * The table's own action, such as an `ExtraButton` to add a file, shown
+   * in the row with search and filter. See `DataTableControlled`.
    */
   action?: ReactNode;
   /** The files, in the order to show them */
@@ -67,6 +85,10 @@ export interface SafetyCaseTableProps {
   loading?: boolean;
   /** Called when a file is chosen */
   onSelect?: (file: SafetyFile) => void;
+  /** The table's name for a screen reader, not shown on screen */
+  label?: string;
+  /** What to say when there are no files */
+  emptyMessage?: string;
 }
 
 export default function SafetyCaseTable({
@@ -75,18 +97,27 @@ export default function SafetyCaseTable({
   onSelect,
   error,
   loading,
+  label,
+  emptyMessage = "No safety files yet",
 }: SafetyCaseTableProps) {
+  const rows = [...cases];
+  const filters = filterGroups(rows, FILTER_GROUPS);
+
   return (
     <DataTableControlled
       action={action}
       searchFields={(file) => [file.name, file.organisation, file.standard]}
-      data={[...cases]}
+      {...filters}
+      filterLabel="Filter safety files"
+      filterAriaLabel="Filter safety files"
+      data={rows}
       error={error}
       loading={loading}
       columns={columns}
       getRowKey={(file) => file.slug}
       onRowClick={onSelect}
-      emptyMessage="No safety files yet"
+      label={label}
+      emptyMessage={emptyMessage}
     />
   );
 }
