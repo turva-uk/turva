@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -55,5 +58,36 @@ describe("SecondaryButton", () => {
 
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("ignores presses while what it started is under way", async () => {
+    const onClick = vi.fn();
+    renderWithMantine(
+      <SecondaryButton onClick={onClick} loading>
+        Download
+      </SecondaryButton>,
+    );
+
+    const button = screen.getByRole("button", { name: "Download" });
+    await userEvent.setup().click(button);
+
+    expect(button).toHaveAttribute("data-loading");
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  // jsdom lays nothing out, so this reads the rules. The story with long
+  // words in a narrow space checks that they fit, in a real browser.
+  it("wraps its words and grows to fit them, keeping its usual height for one line", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "SecondaryButton.module.css"),
+      "utf8",
+    );
+    const root = /\.root \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const label = /\.label \{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(root).toContain("height: auto");
+    expect(root).toContain("min-height: var(--button-height)");
+    expect(label).toContain("white-space: normal");
+    expect(label).toContain("overflow: visible");
   });
 });

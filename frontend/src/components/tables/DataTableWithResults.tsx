@@ -166,7 +166,8 @@ function DataTableWithResultsView<T>({
   }
 
   return (
-    <Table highlightOnHover>
+    // Only where a click opens the row: a highlight says that it does.
+    <Table highlightOnHover={onRowClick !== undefined}>
       <Table.Thead>
         <Table.Tr>
           {columns.map((column, index) => (

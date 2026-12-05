@@ -1,0 +1,207 @@
+/**
+ * MitigationDetail Component
+ *
+ * One mitigation in full: its status, responsible person and control
+ * type; its implementation and verification evidence; the hazards it
+ * addresses; and its recorded narrative. The hazards are a table, each
+ * row opening that hazard's own page, as `HazardDetail` shows its
+ * mitigations. It says plainly that a mitigation's status and links never
+ * change a hazard's assessment, and that a recorded verification is the
+ * author's judgement.
+ *
+ * Last is the narrative, rendered by `MarkdownView`, as `HazardDetail`
+ * renders a hazard's: sanitised, with no images drawn (see `SAFETY.md`).
+ *
+ * @example
+ * ```tsx
+ * <MitigationDetail
+ *   mitigation={detail.mitigation}
+ *   hazards={detail.hazards}
+ *   onSelectHazard={(hazard) => navigate(`/safety-files/${slug}/hazards/${hazard.id}`)}
+ * />
+ * ```
+ */
+
+import { Box, Group, Stack } from "@mantine/core";
+
+import BaseCard from "@/components/base-card/BaseCard";
+import FormattedDate from "@/components/data/Date";
+import { IconAlertCircle } from "@/components/icons/appIcons";
+import { StateMessage } from "@/components/message-cards";
+import { DataTable } from "@/components/tables";
+import type { Column } from "@/components/tables/DataTable";
+import {
+  BodyText,
+  BodyTextBold,
+  BodyTextInline,
+  Heading,
+  MarkdownView,
+} from "@/components/typography";
+import type { Hazard, Mitigation } from "@/lib/safety";
+
+import HazardStatusBadge from "./HazardStatusBadge";
+import MitigationStatusBadge from "./MitigationStatusBadge";
+
+export interface MitigationDetailProps {
+  mitigation: Mitigation;
+  /** The file's hazards, so the ones this mitigation names can be shown */
+  hazards: Hazard[];
+  /**
+   * The responsible person's name, when the server gives one, from their
+   * account or the mitigation's history. Shown as "Name (address)"; without it, the address alone.
+   */
+  ownerName?: string | null;
+  /**
+   * Which version of the mitigation this is, such as "1", counted from its
+   * history by the page. Shown with `reference` under the control type;
+   * left out when not given.
+   */
+  version?: string;
+  /** The full saved version of the file, shown short with the full form on hover */
+  reference?: string;
+  /** Show the mitigation's reference and title as a heading. Off where the page header shows them. */
+  showTitle?: boolean;
+  /** Called when a linked hazard's row is chosen, such as to open its page */
+  onSelectHazard?: (hazard: Hazard) => void;
+}
+
+const hazardColumns: Column<Hazard>[] = [
+  { header: "ID", render: (h) => h.id, accessor: (h) => h.id, width: "7.5rem" },
+  { header: "Hazard", render: (h) => h.title, accessor: (h) => h.title },
+  {
+    header: "Status",
+    render: (h) => (h.status ? <HazardStatusBadge status={h.status} /> : "Not recorded"),
+    accessor: (h) => h.status,
+    // Wide enough for "TRANSFERRED", as in `HazardTable`.
+    width: "11rem",
+  },
+  { header: "Responsible person", render: (h) => h.owner || "Not recorded" },
+];
+
+export default function MitigationDetail({
+  mitigation,
+  hazards,
+  ownerName,
+  version,
+  reference,
+  showTitle = true,
+  onSelectHazard,
+}: MitigationDetailProps) {
+  const linked = mitigation.hazards.flatMap((id) => {
+    const hazard = hazards.find((h) => h.id === id);
+    return hazard ? [hazard] : [];
+  });
+  const missing = mitigation.hazards.filter((id) => !hazards.some((h) => h.id === id));
+
+  return (
+    <Stack gap="lg">
+      {showTitle && (
+        <Heading>
+          {mitigation.id}: {mitigation.title}
+        </Heading>
+      )}
+      <Stack gap="xs">
+        <Group gap="sm">
+          <BodyTextBold>Status:</BodyTextBold>
+          {mitigation.status ? (
+            <MitigationStatusBadge status={mitigation.status} />
+          ) : (
+            <BodyText>Not recorded</BodyText>
+          )}
+        </Group>
+        <Group gap="sm">
+          <BodyTextBold>Responsible person:</BodyTextBold>
+          <BodyText>
+            {!mitigation.owner
+              ? "Not recorded"
+              : ownerName
+                ? `${ownerName} (${mitigation.owner})`
+                : mitigation.owner}
+          </BodyText>
+        </Group>
+        <Group gap="sm">
+          <BodyTextBold>Control type:</BodyTextBold>
+          <BodyText>{mitigation.control_type || "Not recorded"}</BodyText>
+        </Group>
+        {version && (
+          <Group gap="sm">
+            <BodyTextBold>Version:</BodyTextBold>
+            <BodyText>
+              {version}
+              {reference && (
+                <>
+                  , reference{" "}
+                  <BodyTextInline title={`Saved version ${reference}`}>
+                    {reference.slice(0, 8)}
+                  </BodyTextInline>
+                </>
+              )}
+            </BodyText>
+          </Group>
+        )}
+        <Group gap="sm">
+          <BodyTextBold>Created:</BodyTextBold>
+          <BodyText>
+            <FormattedDate date={mitigation.created} format="medium" />
+          </BodyText>
+        </Group>
+        <Group gap="sm">
+          <BodyTextBold>Updated:</BodyTextBold>
+          <BodyText>
+            <FormattedDate date={mitigation.updated} format="medium" />
+          </BodyText>
+        </Group>
+      </Stack>
+
+      <Stack gap="xs">
+        <Heading>Implementation and verification evidence</Heading>
+        <BodyText preserveLines>
+          {mitigation.evidence.trim()
+            ? mitigation.evidence
+            : "No implementation evidence recorded. A proposed control is not evidence of risk reduction."}
+        </BodyText>
+      </Stack>
+
+      <Stack gap="xs">
+        <Heading>Linked hazards</Heading>
+        {/* With every linked hazard unavailable, the alert below stands alone:
+            an empty table would say that none are recorded. */}
+        {(linked.length > 0 || missing.length === 0) && (
+          <DataTable<Hazard>
+            data={linked}
+            columns={hazardColumns}
+            getRowKey={(hazard) => hazard.id}
+            onRowClick={onSelectHazard}
+            label="Hazards this mitigation addresses"
+            emptyMessage="No linked hazards recorded."
+          />
+        )}
+        {missing.length > 0 && (
+          <Box role="alert">
+            <StateMessage
+              icon={<IconAlertCircle />}
+              colour="alert"
+              title="Linked hazard unavailable"
+              description={`${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} recorded against this mitigation, but ${missing.length === 1 ? "its" : "their"} details were not supplied. The hazard links are incomplete in this view.`}
+            />
+          </Box>
+        )}
+        <BodyText c="dimmed">
+          Mitigation status and links never change a risk assessment automatically. Verification
+          is recorded judgement, not certification by Turva.
+        </BodyText>
+      </Stack>
+
+      {mitigation.body.trim() && (
+        <Stack component="section" aria-label="Recorded narrative" gap="xs">
+          <Heading>Recorded narrative</Heading>
+          {/* In a card, as on the hazard page, so the narrative's own headings
+              stay apart from the page's. */}
+          <BaseCard>
+            <MarkdownView source={mitigation.body} />
+          </BaseCard>
+        </Stack>
+      )}
+    </Stack>
+  );
+}

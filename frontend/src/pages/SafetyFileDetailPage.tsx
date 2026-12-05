@@ -1,164 +1,520 @@
-import { Alert, Anchor, Box, Button, Group, Loader, Text, Title } from "@mantine/core";
-import { Link, useParams } from "react-router";
+/**
+ * A safety file's pages: an overview, and a view for each of its parts.
+ *
+ * The overview shows the file's name and anything that needs attention,
+ * then a card for each part: documents, team, hazards, mitigations and the
+ * audit trail, and last the PDF download. Each card opens that part's own view,
+ * at its own address, which the side bar names beneath the file. All of
+ * them read the same `getFile` response, so a view shows exactly what the
+ * overview counted.
+ */
 
-import type { SafetyFileDetail } from "../api/types";
-import { useApiResource } from "../api/useApiResource";
-import { HazardLog } from "../components/HazardLog";
-import { HistoryTable } from "../components/HistoryTable";
-import { PDFDownload } from "../components/PDFDownload";
-import { MitigationList } from "../components/MitigationList";
-import { documentPath } from "../lib/safety/api";
+import { Box, SimpleGrid, Stack } from "@mantine/core";
+import { useEffect, useState, type ReactNode } from "react";
+import { useNavigate, useParams } from "react-router";
+
+import { ApiError } from "../api/client";
+import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
+import ActionCard from "../components/action-card";
+import { ExtraButton } from "../components/button";
+import { FormStatus } from "../components/form/Form";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconClock,
+  IconFileText,
+  IconShieldCheck,
+  IconShieldPlus,
+  IconTrianglePlus2,
+  IconUser,
+} from "../components/icons/appIcons";
+import { PageSpinner } from "../components/loading-spinner";
+import { GuidanceNote, StateMessage } from "../components/message-cards";
+import { usePageSublink } from "../components/navigation";
+import AuditTrailTable from "../components/safety/AuditTrailTable";
+import PDFDownload from "../components/safety/PDFDownload";
+import HazardTable from "../components/safety/HazardTable";
+import MitigationStatusBadge from "../components/safety/MitigationStatusBadge";
+import { savedAt, versionText } from "../components/safety/documentSaves";
+import {
+  CellLines,
+  DataTableControlled,
+  filterGroups,
+  type FilterGroup,
+} from "../components/tables";
+import type { Column } from "../components/tables/DataTable";
+import { BodyText, PageHeader } from "../components/typography";
+import { documentPath, getFile, isNotFound } from "../lib/safety";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
 
-export function SafetyFileDetailPage() {
-  const { slug } = useParams<{ slug: string }>();
-  const {
-    data: detail,
-    error,
-    loading,
-  } = useApiResource<SafetyFileDetail>(`/safety-files/${slug}/`, NOT_FOUND);
+/** The parts of a file that have a view of their own. */
+type Part = "documents" | "hazards" | "mitigations" | "audit-trail";
+
+const PART_TITLES: Record<Part, string> = {
+  documents: "Documents",
+  hazards: "Hazards",
+  mitigations: "Mitigations",
+  "audit-trail": "Audit trail",
+};
+
+/** "1 hazard", "3 hazards": a number with its noun, singular or plural. */
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** The mitigation columns. Each row opens the mitigation's own page. */
+const mitigationColumns: Column<Mitigation>[] = [
+  // Fixed widths for the short words, so "MIT-001" and "IMPLEMENTED" each
+  // stay on one line rather than breaking at a hyphen or mid-word.
+  {
+    header: "ID",
+    render: (mitigation) => mitigation.id,
+    accessor: (m) => m.id,
+    width: "7.5rem",
+  },
+  {
+    header: "Mitigation",
+    render: (mitigation) => mitigation.title,
+    accessor: (mitigation) => mitigation.title,
+  },
+  {
+    header: "Status",
+    render: (m) => (m.status ? <MitigationStatusBadge status={m.status} /> : "Not recorded"),
+    accessor: (m) => m.status,
+    // Wide enough for "IMPLEMENTED", the longest status, in its badge.
+    width: "12rem",
+  },
+  {
+    header: "Control type",
+    render: (m) => m.control_type,
+    accessor: (m) => m.control_type,
+    width: "10rem",
+  },
+  {
+    header: "Hazards",
+    // One to a line, with room for "HAZ-002", so a reference never breaks at
+    // its hyphen.
+    render: (mitigation) => <CellLines lines={mitigation.hazards} empty="Not linked" />,
+    width: "7.5rem",
+  },
+];
+
+/** Filter mitigations by where each stands and by the kind of control. */
+const MITIGATION_FILTERS: FilterGroup<Mitigation>[] = [
+  { key: "status", label: "Status", valueOf: (mitigation) => mitigation.status },
+  { key: "control", label: "Control type", valueOf: (mitigation) => mitigation.control_type },
+];
+
+const documentColumns: Column<SafetyDocumentListing>[] = [
+  {
+    header: "Document",
+    render: (document) => document.title,
+    accessor: (document) => document.title,
+  },
+  {
+    header: "Version",
+    render: (document) => versionText(document.version),
+    accessor: (document) => document.version,
+  },
+  {
+    header: "Last updated",
+    render: (document) => savedAt(document.last_changed),
+    accessor: (document) =>
+      document.last_changed && new Date(document.last_changed.committed_at),
+  },
+];
+
+/**
+ * Loads the file, names it in the side bar, and shows an error or a wait
+ * until it arrives. A part's view names itself beneath the file, as the
+ * file team page does.
+ */
+function SafetyFileLoader({
+  part,
+  children,
+}: {
+  part?: Part;
+  children: (detail: SafetyFileDetail) => ReactNode;
+}) {
+  const { slug = "" } = useParams<{ slug: string }>();
+
+  // A new route must not show another file's evidence, warnings or actions,
+  // even before effects run. Keep the opened resource keyed, like documents.
+  return (
+    <OpenedSafetyFile key={slug} slug={slug} part={part}>
+      {children}
+    </OpenedSafetyFile>
+  );
+}
+
+function OpenedSafetyFile({
+  slug,
+  part,
+  children,
+}: {
+  slug: string;
+  part?: Part;
+  children: (detail: SafetyFileDetail) => ReactNode;
+}) {
+  const [detail, setDetail] = useState<SafetyFileDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getFile(slug, controller.signal)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setDetail(loaded);
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isNotFound(reason)) setError(NOT_FOUND);
+        else setError(reason instanceof ApiError ? reason.message : "Something went wrong.");
+      });
+
+    return () => controller.abort();
+  }, [slug]);
+
+  // The file names itself beneath "Safety files" in the side bar, in place
+  // of a link back to the list, and a part's view beneath the file.
+  const filePath = detail ? `/safety-files/${detail.safety_file.slug}` : "";
+  usePageSublink(
+    detail
+      ? [
+          { parent: "/safety-files", to: filePath, label: detail.safety_file.name },
+          ...(part
+            ? [{ parent: filePath, to: `${filePath}/${part}`, label: PART_TITLES[part] }]
+            : []),
+        ]
+      : null,
+  );
 
   if (error) {
     return (
-      <Alert color="red" role="alert" title="Could not load that safety file">
-        {error}
-      </Alert>
+      <Stack>
+        <PageHeader title={part ? PART_TITLES[part] : "Safety file"} />
+        <Box role="alert">
+          <StateMessage
+            icon={<IconAlertCircle />}
+            colour="alert"
+            title="Could not load that safety file"
+            description={error}
+          />
+        </Box>
+      </Stack>
     );
   }
+  if (detail === null) return <PageSpinner label="Loading the safety file" />;
 
-  if (loading || detail === null) {
-    return <Loader aria-label="Loading the safety file" />;
-  }
+  return <>{children(detail)}</>;
+}
 
-  const file = detail.safety_file;
-
+/** The alert for a file whose repository has gone from disk. */
+function RepositoryMissing({ detail }: { detail: SafetyFileDetail }) {
   return (
-    <Box>
-      <Title order={1} size="h2">
-        {file.name}
-      </Title>
-      <Text c="dimmed" mb="md">
-        {file.standard_display} &middot; {file.organisation}
-      </Text>
-      <Box my="md">
-        <Text>
-          {detail.team
-            ? `Recorded accountable CSO: ${detail.team.accountable.name} (${detail.team.accountable.email})`
-            : `Owner-controlled file: ${file.owner_name}`}
-        </Text>
-        {detail.team && (
-          <Text size="sm">
-            {detail.team.organisation_name} · {detail.team.collaborators.length} named CSO
-            collaborators. Appointments are not professional verification.
-          </Text>
-        )}
-        {detail.can_manage_team && (
-          <Anchor component={Link} to={`/safety-files/${file.slug}/team`}>
-            {detail.team ? "Manage file team" : "Adopt into an organisation / name a file team"}
-          </Anchor>
-        )}
-      </Box>
-      <Anchor component={Link} to="/safety-files">
-        All safety files
-      </Anchor>
-
-      {detail.repository_missing ? (
-        <Alert color="red" mt="md" role="alert" title="The repository is not on disk">
-          <Text size="sm">
-            Turva expected to find it at <code>{detail.repository_path}</code>.
-          </Text>
-          <Text size="sm" mt="xs">
-            The repository is the record and the database is only an index, so this is
-            recoverable but needs a person: restore the repository from backup, then run{" "}
+    <Box role="alert">
+      <StateMessage
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="The repository is not on disk"
+        description={
+          <>
+            Turva expected to find it at <code>{detail.repository_path}</code>. The repository
+            is the record and the database is only an index, so this is recoverable but needs a
+            person: restore the repository from backup, then run{" "}
             <code>manage.py reindex_safety_files</code>. Do not delete this entry - it is the
             evidence that the safety file existed.
-          </Text>
-        </Alert>
+          </>
+        }
+      />
+    </Box>
+  );
+}
+
+/** A part's view: its title, the file it belongs to, then its content. */
+function PartView({
+  part,
+  detail,
+  children,
+}: {
+  part: Part;
+  detail: SafetyFileDetail;
+  children: ReactNode;
+}) {
+  return (
+    <Stack gap="lg">
+      <PageHeader title={PART_TITLES[part]} subtitle={detail.safety_file.name} />
+      <ValidationProblems detail={detail} />
+      {detail.repository_missing ? <RepositoryMissing detail={detail} /> : children}
+    </Stack>
+  );
+}
+
+/** Direct evidence routes must not hide an invalid safety-file warning. */
+function ValidationProblems({ detail }: { detail: SafetyFileDetail }) {
+  if (!detail.problems?.length) return null;
+
+  return (
+    <Box role="alert">
+      <StateMessage
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="This safety file does not validate"
+        description={
+          <Stack gap="sm">
+            <ul>
+              {detail.problems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+            <BodyText>
+              This warning does not repair or remove records. A missing linked record cannot be
+              opened or unlinked from its own page. Ask the file's CSO and an authorised
+              platform operator to review it; there is no repair action in this interface.
+            </BodyText>
+          </Stack>
+        }
+      />
+    </Box>
+  );
+}
+
+export function SafetyFileDetailPage() {
+  return (
+    <SafetyFileLoader>
+      {/* A new file or version starts afresh, so one's failed download never
+          shows on another. */}
+      {(detail) => (
+        <Overview key={`${detail.safety_file.slug} ${detail.head_sha}`} detail={detail} />
+      )}
+    </SafetyFileLoader>
+  );
+}
+
+function Overview({ detail }: { detail: SafetyFileDetail }) {
+  const navigate = useNavigate();
+  const [pdfFailure, setPdfFailure] = useState<string | null>(null);
+  const file = detail.safety_file;
+  const path = `/safety-files/${file.slug}`;
+  const hazards = detail.hazards ?? [];
+  const blocking = detail.blocking ?? [];
+  const open = hazards.filter((hazard) => hazard.status === "open").length;
+  const team = detail.team;
+
+  const teamSummary = team
+    ? `Accountable CSO: ${team.accountable.name} (${team.accountable.email}). ${team.organisation_name}, ${count(team.collaborators.length, "named CSO collaborator")}. Appointments are not professional verification.`
+    : `Owner-controlled file: ${file.owner_name}.`;
+  const teamButton = detail.can_manage_team
+    ? team
+      ? "Manage team"
+      : "Adopt into an organisation"
+    : undefined;
+
+  return (
+    <Stack gap="lg">
+      <PageHeader
+        title={file.name}
+        subtitle={`${file.standard_display} · ${file.organisation}`}
+      />
+
+      {pdfFailure && (
+        <FormStatus
+          variant="error"
+          title="Could not prepare the PDF"
+          description={pdfFailure}
+        />
+      )}
+
+      {detail.repository_missing ? (
+        <RepositoryMissing detail={detail} />
       ) : (
         <>
-          {detail.head_sha && file.standard === "DCB0160" && (
-            <PDFDownload key={detail.head_sha} slug={file.slug} head={detail.head_sha} />
-          )}
-          {detail.problems && detail.problems.length > 0 && (
-            <Alert color="red" mt="md" role="alert" title="This safety file does not validate">
-              <ul>
-                {detail.problems.map((problem) => (
-                  <li key={problem}>{problem}</li>
-                ))}
-              </ul>
-            </Alert>
-          )}
+          <ValidationProblems detail={detail} />
 
-          {detail.blocking && detail.blocking.length > 0 && (
-            <Alert
-              color="red"
-              mt="md"
-              role="alert"
-              title="Residual risk requires elimination before go-live"
-            >
-              {detail.blocking.join(", ")} {detail.blocking.length === 1 ? "has" : "have"} a
-              derived residual risk level of 4 or 5 and{" "}
-              {detail.blocking.length === 1 ? "is" : "are"} still open.
-            </Alert>
-          )}
-
-          {detail.documents && detail.documents.length > 0 && (
-            <Box component="section" mt="xl" aria-labelledby="safety-documents">
-              <Title order={2} size="h3" id="safety-documents" mb="xs">
-                Safety documents
-              </Title>
-              <Text size="sm" c="dimmed" mb="xs">
-                Read-only views of the committed documents.
-              </Text>
-              <ul className="document-list">
-                {detail.documents.map((item) => (
-                  <li key={item.key}>
-                    <Anchor component={Link} to={documentPath(file.slug, item.key)}>
-                      {item.title}
-                    </Anchor>
-                  </li>
-                ))}
-              </ul>
+          {blocking.length > 0 && (
+            // A quiet note rather than a filled alert: it names what to do
+            // next, and the hazards view shows each one.
+            <Box role="alert">
+              <GuidanceNote
+                icon={<IconAlertCircle />}
+                colour="alert"
+                title="Residual risk requires elimination before go-live"
+                description={`${blocking.join(", ")} ${blocking.length === 1 ? "has" : "have"} a derived residual risk level of 4 or 5 and ${blocking.length === 1 ? "is" : "are"} still open.`}
+              />
             </Box>
           )}
-
-          <Group justify="space-between" mt="xl" mb="sm">
-            <Title order={2} size="h3">
-              Hazards
-            </Title>
-            {detail.can_edit && (
-              <Button component={Link} to={`/safety-files/${file.slug}/hazards/new`}>
-                Record hazard
-              </Button>
-            )}
-          </Group>
-
-          <HazardLog hazards={detail.hazards ?? []} slug={file.slug} />
-
-          <Group justify="space-between" mt="xl" mb="sm" id="mitigations">
-            <Title order={2} size="h3">
-              Mitigations
-            </Title>
-            {detail.can_edit && (
-              <Button component={Link} to={`/safety-files/${file.slug}/mitigations/new`}>
-                Record mitigation
-              </Button>
-            )}
-          </Group>
-          <MitigationList mitigations={detail.mitigations ?? []} slug={file.slug} />
-
-          <Title order={2} size="h3" mt="xl" mb="sm">
-            Audit trail
-          </Title>
-          <Text size="sm" c="dimmed" mb="sm">
-            Every change is a commit attributed to the person who made it. This is the record a
-            regulator or a court would examine.
-          </Text>
-
-          <HistoryTable history={detail.history ?? []} caption="The ten most recent changes" />
         </>
       )}
-    </Box>
+
+      <SimpleGrid cols={{ base: 1, md: 2 }}>
+        {!detail.repository_missing && (
+          <ActionCard
+            icon={<IconFileText />}
+            title="Documents"
+            subtitle={`${count(detail.documents?.length ?? 0, "document")}, read-only views of the committed files.`}
+            buttonLabel="Open documents"
+            onClick={() => void navigate(`${path}/documents`)}
+          />
+        )}
+        <ActionCard
+          icon={<IconUser />}
+          title="Team"
+          subtitle={teamSummary}
+          buttonLabel={teamButton}
+          onClick={teamButton ? () => void navigate(`${path}/team`) : undefined}
+        />
+        {!detail.repository_missing && (
+          <>
+            <ActionCard
+              icon={<IconAlertTriangle />}
+              title="Hazards"
+              subtitle={`${count(hazards.length, "hazard")}, ${open} open, ${blocking.length} blocking go-live.`}
+              buttonLabel="Open hazards"
+              onClick={() => void navigate(`${path}/hazards`)}
+            />
+            <ActionCard
+              icon={<IconShieldCheck />}
+              title="Mitigations"
+              subtitle={`${count(detail.mitigations?.length ?? 0, "mitigation")}, each linked to the hazards it controls.`}
+              buttonLabel="Open mitigations"
+              onClick={() => void navigate(`${path}/mitigations`)}
+            />
+            <ActionCard
+              icon={<IconClock />}
+              title="Audit trail"
+              subtitle={`${count(detail.history?.length ?? 0, "recent change")}, showing up to the 10 most recent, each attributed to the person who made it.`}
+              buttonLabel="Open audit trail"
+              onClick={() => void navigate(`${path}/audit-trail`)}
+            />
+            {detail.head_sha && file.standard === "DCB0160" && (
+              <PDFDownload slug={file.slug} head={detail.head_sha} onFailure={setPdfFailure} />
+            )}
+          </>
+        )}
+      </SimpleGrid>
+    </Stack>
+  );
+}
+
+export function SafetyFileDocumentsPage() {
+  const navigate = useNavigate();
+
+  return (
+    <SafetyFileLoader part="documents">
+      {(detail) => (
+        <PartView part="documents" detail={detail}>
+          <BodyText>Document versions count saved changes, not approvals.</BodyText>
+          <DataTableControlled<SafetyDocumentListing>
+            data={detail.documents ?? []}
+            columns={documentColumns}
+            getRowKey={(document) => document.key}
+            searchFields={(document) => [document.title]}
+            onRowClick={(document) =>
+              void navigate(documentPath(detail.safety_file.slug, document.key))
+            }
+            label="Safety documents"
+            emptyMessage="No documents in this safety file."
+          />
+        </PartView>
+      )}
+    </SafetyFileLoader>
+  );
+}
+
+export function SafetyFileHazardsPage() {
+  const navigate = useNavigate();
+
+  return (
+    <SafetyFileLoader part="hazards">
+      {(detail) => {
+        const slug = detail.safety_file.slug;
+
+        return (
+          <PartView part="hazards" detail={detail}>
+            <HazardTable
+              hazards={detail.hazards ?? []}
+              label="Hazards recorded in this safety file"
+              emptyMessage="No hazards recorded yet. An empty hazard log is not evidence of a safe system. It means hazard identification has not been done."
+              onSelect={(hazard) => void navigate(`/safety-files/${slug}/hazards/${hazard.id}`)}
+              action={
+                detail.can_edit ? (
+                  <ExtraButton
+                    aria-label="Record hazard"
+                    icon={<IconTrianglePlus2 />}
+                    onClick={() => void navigate(`/safety-files/${slug}/hazards/new`)}
+                  />
+                ) : undefined
+              }
+            />
+            <BodyText>
+              Risk level is derived from severity and likelihood by the storage layer. It is
+              never entered.
+            </BodyText>
+          </PartView>
+        );
+      }}
+    </SafetyFileLoader>
+  );
+}
+
+export function SafetyFileMitigationsPage() {
+  const navigate = useNavigate();
+
+  return (
+    <SafetyFileLoader part="mitigations">
+      {(detail) => {
+        const slug = detail.safety_file.slug;
+        const mitigations = detail.mitigations ?? [];
+
+        return (
+          <PartView part="mitigations" detail={detail}>
+            <DataTableControlled<Mitigation>
+              data={mitigations}
+              {...filterGroups(mitigations, MITIGATION_FILTERS)}
+              filterLabel="Filter mitigations"
+              filterAriaLabel="Filter mitigations"
+              searchFields={(mitigation) => [
+                mitigation.id,
+                mitigation.title,
+                ...mitigation.hazards,
+              ]}
+              action={
+                detail.can_edit ? (
+                  <ExtraButton
+                    aria-label="Record mitigation"
+                    icon={<IconShieldPlus />}
+                    onClick={() => void navigate(`/safety-files/${slug}/mitigations/new`)}
+                  />
+                ) : undefined
+              }
+              columns={mitigationColumns}
+              getRowKey={(mitigation) => mitigation.id}
+              onRowClick={(mitigation) =>
+                void navigate(`/safety-files/${slug}/mitigations/${mitigation.id}`)
+              }
+              label="Mitigations and their linked hazards"
+              emptyMessage="No mitigations recorded yet."
+            />
+          </PartView>
+        );
+      }}
+    </SafetyFileLoader>
+  );
+}
+
+export function SafetyFileAuditTrailPage() {
+  return (
+    <SafetyFileLoader part="audit-trail">
+      {(detail) => (
+        <PartView part="audit-trail" detail={detail}>
+          <BodyText>
+            Every change is a commit attributed to the person who made it. This is the record a
+            regulator or a court would examine.
+          </BodyText>
+          <AuditTrailTable history={detail.history ?? []} label="Change history" limit={10} />
+        </PartView>
+      )}
+    </SafetyFileLoader>
   );
 }

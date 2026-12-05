@@ -20,9 +20,9 @@
  * ```
  */
 
-import { AppShell, Container } from "@mantine/core";
+import { AppShell, Container, Group } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import NavigationDrawer from "@/components/drawers/NavigationDrawer";
@@ -38,6 +38,8 @@ import {
 } from "./layoutConstants";
 import classes from "./MainLayout.module.css";
 import { useNavCollapsed } from "./useNavCollapsed";
+import KeyboardHelp from "./KeyboardHelp";
+import { shellShortcutFor } from "./shellShortcuts";
 
 /** The footer's height in pixels. */
 const FOOTER_HEIGHT = 48;
@@ -65,8 +67,30 @@ export default function MainLayout({
   const navigate = useNavigate();
   const collapsed = useNavCollapsed();
   const [drawerOpen, drawer] = useDisclosure(false);
+  const [helpOpen, help] = useDisclosure(false);
   const showSideBar = signedIn && !collapsed;
   const showBurger = signedIn && collapsed;
+
+  const openHelp = help.open;
+  const openDrawer = drawer.open;
+  useEffect(() => {
+    if (!signedIn) return;
+    function onKeyDown(event: KeyboardEvent) {
+      // Leave all modal interactions to their own focus/keyboard handling,
+      // including unsaved-draft and in-progress-save confirmations.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const action = shellShortcutFor(event);
+      if (action === "help") {
+        event.preventDefault();
+        openHelp();
+      } else if (action === "navigation" && showBurger) {
+        event.preventDefault();
+        openDrawer();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [signedIn, showBurger, openHelp, openDrawer]);
 
   return (
     // The page and the side bar share the page's own sublink, such as an
@@ -94,7 +118,10 @@ export default function MainLayout({
             onBurgerClick={drawer.toggle}
             end={
               signedIn ? (
-                <InboxButton label="Inbox" onClick={() => void navigate("/inbox")} />
+                <Group gap="sm" wrap="nowrap">
+                  <KeyboardHelp opened={helpOpen} onOpen={help.open} onClose={help.close} />
+                  <InboxButton label="Inbox" onClick={() => void navigate("/inbox")} />
+                </Group>
               ) : undefined
             }
           />
