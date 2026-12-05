@@ -1,5 +1,7 @@
 # Clinical Safety
 
+<!-- cspell:ignore pypdf -->
+
 Turva is a tool for managing clinical safety evidence. That makes its own safety profile unusual: it never touches a patient, but a defect in it can cause an unsafe system to be deployed in the belief that it is safe. This file is the entry point for Turva's own clinical safety considerations.
 
 This is a governance record maintained alongside the code. It is not a completed safety case, and it is not regulatory advice.
@@ -169,6 +171,12 @@ The DCB0160 draft download captures committed source under a clean shared snapsh
 Export review also exposed an ignored-file edge case: Git's clean status alone does not report ignored, untracked hazards/mitigations. Shared read/edit snapshots now reject those artefacts, and saves refuse ignored destination paths before writing. This prevents a generated log being committed while its underlying hazard silently remains outside Git (TH-003/TH-004). Regression tests retain the ignored file for inspection rather than discarding it.
 
 Private cache files are keyed by source and exporter/renderer identity, published only after complete output is available, and accessed through verified-user visibility checks on every request, including hits (TH-005/TH-007). A save during rendering cannot alter the captured input. Tests render the fictional demo through both real engines and extract the PDF's text/metadata; failure, permission, stale-state and cache paths are also covered. Embedded/active HTML and unsupported resources block export, network/local fetching is denied, appendices escape narrative text, and the subprocess does not inherit application secrets. Time/memory/output bounds reduce rendering exposure but are not a full sandbox or deployment-wide quota. Production capacity, rate limiting, customer-specimen review, clinical review and approval remain outstanding. See [ADR 0005](specifications/adr/0005-controlled-pdf-exports.md); this does not close the safety hazards.
+
+### December dependency upgrade assurance
+
+The 5 December 2026 dependency review adopts Zensical 0.1.5 for the controlled draft PDF build, PyYAML 6.0.4 for evidence parsing, psycopg 3.3.9 for the PostgreSQL index, and PyMdown Extensions 13.1.2 for document rendering. Zensical's 0.1 line remains upstream beta; adopting it does not change Turva's pre-release status. The application pin is explicit, locks are regenerated with the project's resolver, and the mypy hook uses the same PyYAML version. pypdf 7.2.0 remains test-only, not a supplier-upload parser.
+
+The upgrade must pass the existing storage round-trip and validation tests, PostgreSQL authentication/authority/save tests, restricted document-rendering tests, real-engine PDF text/source/cache tests and the documentation build (TH-001/TH-003/TH-004/TH-005/TH-007). Renderer identity includes the runtime lock, so changed dependencies invalidate cached output. Controlled scope, refusal of repository configuration and external resources, opened-version saves, live file authority, attribution and risk derivation are unchanged. This is dependency compatibility evidence, not clinical acceptance; no hazard is closed.
 
 ### Read-only safety document evidence
 
