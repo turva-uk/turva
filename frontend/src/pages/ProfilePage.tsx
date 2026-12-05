@@ -270,14 +270,6 @@ function ProfileForm({ user, options }: { user: User; options: ProfileOptions })
     <Box maw={720}>
       <Stack>
         <PageHeader title="Your profile" />
-        <BodyText>
-          Your name and registration are copied into new safety files. Saving here does not
-          rewrite existing safety evidence.
-        </BodyText>
-        <BodyText>
-          Signed in as {user.email}. Email changes require a separate confirmation process and
-          are not available here.
-        </BodyText>
 
         <Form<ProfileValues>
           defaultValues={{
@@ -296,6 +288,14 @@ function ProfileForm({ user, options }: { user: User; options: ProfileOptions })
         >
           <Stack gap="lg">
             <FormStatus retainsDraft />
+            <BodyText>
+              Your name and registration are copied into new safety files. Saving here does not
+              rewrite existing safety evidence.
+            </BodyText>
+            <BodyText>
+              Signed in as {user.email}. Email changes require a separate confirmation process
+              and are not available here.
+            </BodyText>
             <ProfileSteps user={user} options={options} />
           </Stack>
         </Form>

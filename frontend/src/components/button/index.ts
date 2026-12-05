@@ -3,6 +3,7 @@ export { default as AddButton } from "./AddButton";
 export { default as BurgerButton } from "./BurgerButton";
 export { default as ButtonPair } from "./ButtonPair";
 export { default as ButtonPairRed } from "./ButtonPairRed";
+export { default as ExtraButton } from "./ExtraButton";
 export { default as IconButton } from "./IconButton";
 export { default as IconTextButton } from "./IconTextButton";
 export { default as PreviousNextButton } from "./PreviousNextButton";

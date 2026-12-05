@@ -1,0 +1,21 @@
+/*
+ * DocumentContentTable styles
+ *
+ * `DataTable` sits inside a document, whose paragraphs have space below
+ * them. Its headings and labels are paragraphs too, and must not.
+ */
+
+.table {
+  margin: 1rem 0;
+}
+
+.table.table p {
+  margin: 0;
+}
+
+.cell {
+  min-width: 0;
+  font-size: var(--mantine-font-size-md);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}

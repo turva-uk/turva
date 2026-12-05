@@ -23,7 +23,7 @@ interface ActionCardProps {
   title: string;
   /** Card subtitle/description. Omit it when the title and action say enough */
   subtitle?: string;
-  /** Button label text (required unless action is provided) */
+  /** Button label text. Without it, and without an action, the card has no button */
   buttonLabel?: string;
   /** Button destination URL */
   buttonUrl?: string;
@@ -94,16 +94,19 @@ export default function ActionCard({
             marginBottom: "calc(var(--mantine-spacing-md) * -0.5)",
           }}
         />
-        {action ?? (
-          <ActionCardButton
-            label={buttonLabel ?? ""}
-            url={buttonUrl}
-            onClick={onClick}
-            disabled={disabled}
-            variant={buttonVariant}
-            destructive={buttonDestructive}
-          />
-        )}
+        {/* No label and no action means no button: a button without a name
+            cannot be read out. */}
+        {action ??
+          (buttonLabel && (
+            <ActionCardButton
+              label={buttonLabel}
+              url={buttonUrl}
+              onClick={onClick}
+              disabled={disabled}
+              variant={buttonVariant}
+              destructive={buttonDestructive}
+            />
+          ))}
         {disabled && disabledReason && <BodyText c="dimmed">{disabledReason}</BodyText>}
       </Stack>
     </BaseCard>

@@ -60,7 +60,7 @@ repos:
           - markupsafe==3.0.4
           - pyyaml==6.0.3
           - pytest==9.2.0
-          - types-PyYAML==6.0.12.20261113
+          - types-PyYAML==6.0.12.20261122
 
   # A security linter for Python: shell commands, unsafe YAML loading, weak
   # hashes and the like. It scans app/, safety_file/ and demo/, without the
@@ -126,13 +126,13 @@ repos:
         args: [--write]
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.50.0
+    rev: v0.50.1
     hooks:
       - id: markdownlint
         args: ["--config", ".markdownlint.json"]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.5
+    rev: v0.17.6
     hooks:
       # No `files:` filter: ruff.toml owns the include/exclude rules, so the
       # hook and a bare `ruff check .` agree. The previous `^api/` filter meant

@@ -18,7 +18,7 @@ import { Alert, Stack } from "@mantine/core";
 import BaseCard from "@/components/base-card/BaseCard";
 import IconTextButton from "@/components/button/IconTextButton";
 import CodeConfirmModal from "@/components/confirm-modal/CodeConfirmModal";
-import { BodyText, FieldDescription, Heading } from "@/components/typography";
+import { BodyText, BodyTextInline, FieldDescription, Heading } from "@/components/typography";
 import { isSafetyFileStatus, type SafetyFileExtras } from "@/lib/safety";
 import { isFullSourceVersion, postHolderProblem } from "./proposedWorkflow";
 
@@ -214,10 +214,9 @@ export default function SignOffPanel({ file, head, onSign }: SignOffPanelProps) 
         {signing && (
           <>
             Proposed {signing.kind === "approved" ? "approval" : "acceptance"} for{" "}
-            {signing.fileName}, opened commit{" "}
-            <code style={{ overflowWrap: "anywhere" }}>{signing.head}</code>. This demonstration
-            does not sign or tag evidence. A future service must check live authority and this
-            exact version.
+            {signing.fileName}, opened commit <BodyTextInline>{signing.head}</BodyTextInline>.
+            This demonstration does not sign or tag evidence. A future service must check live
+            authority and this exact version.
           </>
         )}
       </CodeConfirmModal>

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from safety_file import SafetyFileRepository
+from safety_file import SafetyFileRepository, git
 from safety_file.errors import NotASafetyFileError, SchemaVersionError, ValidationError
 from safety_file.models import Assessment, Hazard
 from safety_file.repository import slugify
@@ -262,6 +262,36 @@ class TestAuditTrail:
 
         first_history = repo.hazard_history("HAZ-001")
         assert all("HAZ-002" not in commit.subject for commit in first_history)
+
+    def test_a_complete_history_does_not_stop_at_the_usual_limit(self, repo, author):
+        """A version number and a created date need every change, not 50."""
+        path = "docs/index.md"
+        before = repo.history(path, limit=None)
+        for number in range(51):
+            (repo.root / path).write_text(f"# Revision {number}\n", encoding="utf-8")
+            git.commit_all(repo.root, f"test: revision {number}", author)
+
+        complete = repo.history(path, limit=None)
+        assert len(repo.history(path)) == 50
+        assert len(complete) == len(before) + 51
+        assert complete[-1] == before[-1]
+        assert complete[0].subject == "test: revision 50"
+
+    def test_a_complete_history_ignores_other_files(self, repo, hazard, author):
+        before = repo.history("docs/index.md", limit=None)
+        repo.save_hazard(hazard, author)
+
+        assert len(before) == 1
+        assert repo.history("docs/index.md", limit=None) == before
+        assert repo.history("docs/never-committed.md", limit=None) == []
+
+    def test_a_complete_history_follows_a_rename(self, repo, hazard, author):
+        first = repo.save_hazard(hazard, author)
+        hazard.title = "Severe reading not escalated within 24 hours"
+        second = repo.save_hazard(hazard, author)
+
+        history = repo.hazard_history(hazard.id, limit=None)
+        assert [commit.sha for commit in history] == [second, first]
 
     def test_history_records_who_and_when(self, repo, hazard, author, other_author):
         repo.save_hazard(hazard, author)

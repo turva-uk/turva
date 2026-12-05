@@ -142,6 +142,25 @@ describe("DataTable", () => {
       expect(handleRowClick).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ["highlights a row on hover when it opens", vi.fn(), true],
+      ["leaves a row as it is on hover when it does not open", undefined, false],
+    ])("%s", (_name, onRowClick, highlighted) => {
+      renderWithMantine(
+        <DataTable
+          data={[{ id: 1, name: "Alice" }]}
+          columns={[{ header: "Name", render: (user) => user.name }]}
+          onRowClick={onRowClick}
+          getRowKey={(user) => user.id}
+        />,
+      );
+
+      // Mantine marks the rows it highlights with `data-hover`.
+      expect(screen.getByText("Alice").closest("tr")?.hasAttribute("data-hover")).toBe(
+        highlighted,
+      );
+    });
+
     it("opens a row from its first cell, which is a button named by its own text", async () => {
       const user = userEvent.setup();
       const users: TestUser[] = [{ id: 1, name: "Alice", email: "alice@example.com" }];
@@ -240,6 +259,40 @@ describe("DataTable", () => {
       // Headers shown, but data content is not rendered
       expect(screen.getByText("Name")).toBeInTheDocument();
       expect(screen.queryByText("Alice")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("The controls row", () => {
+    const columns: Column<TestUser>[] = [{ header: "Name", render: (u) => u.name }];
+    const controls = <button type="button">Add user</button>;
+
+    it("keeps the table's action while the rows load", () => {
+      renderWithMantine(
+        <DataTable
+          data={[]}
+          columns={columns}
+          getRowKey={(u) => u.id}
+          controls={controls}
+          loading
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "Add user" })).toBeInTheDocument();
+    });
+
+    it("keeps the table's action when the rows fail to load", () => {
+      renderWithMantine(
+        <DataTable
+          data={[]}
+          columns={columns}
+          getRowKey={(u) => u.id}
+          controls={controls}
+          error="Failed to load data"
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "Add user" })).toBeInTheDocument();
+      expect(screen.getByText("Failed to load data")).toBeInTheDocument();
     });
   });
 

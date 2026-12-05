@@ -257,3 +257,37 @@ export function expectInlineStyle(
 function toKebabCase(property: string): string {
   return property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }
+
+/**
+ * Assert that nothing is written between the page's title and an element,
+ * such as the error from a failed save.
+ *
+ * @example
+ * expectDirectlyBelowTitle(await screen.findByRole("alert"));
+ */
+export function expectDirectlyBelowTitle(element: HTMLElement): void {
+  const title = document.querySelector("h1");
+  if (!title) throw new Error("The page has no title");
+
+  const between: string[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    const isBetween =
+      !title.contains(text) &&
+      !element.contains(text) &&
+      title.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING &&
+      element.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_PRECEDING;
+
+    // Mantine puts some of its styles in the body, which nobody reads.
+    if (isBetween && !text.parentElement?.closest("style") && text.textContent?.trim()) {
+      between.push(text.textContent);
+    }
+  }
+
+  expect(
+    title.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    "the element comes after the title",
+  ).toBeTruthy();
+  expect(between, "text between the title and the element").toEqual([]);
+}

@@ -9,6 +9,7 @@ from app.api.tests.test_hazard_writes import VALUES as HAZARD
 from app.api.tests.test_safety_files import a_safety_file, make_user
 from app.safetyfiles.models import Visibility
 from app.safetyfiles.services import save_hazard, save_mitigation
+from safety_file import Author
 from safety_file.errors import ValidationError
 
 pytestmark = pytest.mark.django_db
@@ -78,6 +79,48 @@ def test_create_updates_both_links_and_log_in_one_attributable_commit(client, ow
     assert detail["head_sha"] == response.json()["head_sha"]
     assert detail["can_edit"] is True
     assert detail["hazards"][0]["id"] == "HAZ-001"
+
+
+def test_names_the_responsible_person_when_they_may_edit_the_file(client, owner, file):
+    client.force_login(owner)
+    create(client, file, owner=owner.email)
+    detail = client.get(url(file, "MIT-001")).json()
+    assert detail["mitigation"]["owner"] == owner.email
+    assert detail["owner_name"] == owner.get_full_name()
+    assert detail["owner_name"]
+
+
+def test_gives_no_name_for_an_address_with_no_account(client, owner, file):
+    client.force_login(owner)
+    create(client, file)
+    detail = client.get(url(file, "MIT-001")).json()
+    assert detail["mitigation"]["owner"] == VALUES["owner"]
+    assert detail["owner_name"] is None
+
+
+def test_gives_no_name_for_an_account_that_may_not_edit_the_file(client, owner, file):
+    """Typing an address must not reveal who holds an account."""
+    other = make_user("other@riverbank.example.nhs.uk")
+    client.force_login(owner)
+    create(client, file, owner=other.email)
+    detail = client.get(url(file, "MIT-001")).json()
+    assert detail["mitigation"]["owner"] == other.email
+    assert detail["owner_name"] is None
+
+
+def test_names_a_person_with_no_account_from_the_mitigations_own_history(client, owner, file):
+    """The history sent with the page already shows this name and address."""
+    client.force_login(owner)
+    create(client, file)
+    repository = file.repository()
+    mitigation = repository.mitigation("MIT-001")
+    mitigation.evidence = "Recorded by the responsible person."
+    repository.save_mitigation(
+        mitigation, author=Author(name="Joseph Okafor", email=VALUES["owner"].upper())
+    )
+    detail = client.get(url(file, "MIT-001")).json()
+    assert detail["history"][0]["author_name"] == "Joseph Okafor"
+    assert detail["owner_name"] == "Joseph Okafor"
 
 
 def test_full_form_noop_preserves_evidence_and_identity_then_rename_follows_history(
