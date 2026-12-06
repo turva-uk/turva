@@ -1,0 +1,70 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "A paragraph before the callout.",
+    "sha256": "604e38c728bd32ffafd7039cfab13e2e58eda939c4f94fce5fc9720e6372dec9",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph before the callout."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "details",
+    "text": "??? warning \"Read this first\"\n    Hidden until it is opened.",
+    "sha256": "c3d1fa4e9328377288f812a6846bdd87a39fbf70b2ce253bebe94c561cae7f3a",
+    "structure": [
+      {
+        "type": "admonition",
+        "kind": "warning",
+        "collapsible": true,
+        "open": false,
+        "title": [
+          {
+            "type": "text",
+            "text": "Read this first"
+          }
+        ],
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Hidden until it is opened."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": false
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "A paragraph after the callout.",
+    "sha256": "7c9a2155a745b19d82d87f38d0d17e10149e599ebde811e5de4cbe4667e6509e",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph after the callout."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

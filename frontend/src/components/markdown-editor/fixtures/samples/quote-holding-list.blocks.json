@@ -1,0 +1,69 @@
+[
+  {
+    "id": 0,
+    "kind": "quote",
+    "text": "> A quote that opens with a paragraph.\n>\n> - A list item inside the quote\n> - A second item\n>\n> A closing paragraph, with *emphasis*.",
+    "sha256": "d53d5708d81adac869447d24dd0d577e4e8d513fbb57f672edb9b2f5c621130f",
+    "structure": [
+      {
+        "type": "quote",
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "A quote that opens with a paragraph."
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "ordered": false,
+            "items": [
+              {
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "A list item inside the quote"
+                  }
+                ]
+              },
+              {
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "A second item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "A closing paragraph, with "
+              },
+              {
+                "type": "emphasis",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "emphasis"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

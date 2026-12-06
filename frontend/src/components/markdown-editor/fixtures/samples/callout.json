@@ -1,0 +1,43 @@
+[
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A paragraph before the callout."
+      }
+    ]
+  },
+  {
+    "type": "admonition",
+    "kind": "note",
+    "collapsible": false,
+    "open": false,
+    "title": [
+      {
+        "type": "text",
+        "text": "Check the dose"
+      }
+    ],
+    "children": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Before every clinic."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A paragraph after the callout."
+      }
+    ]
+  }
+]
