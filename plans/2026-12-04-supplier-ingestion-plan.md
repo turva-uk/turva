@@ -77,11 +77,11 @@ Once deployed, this phase's code writes supplier evidence into safety files' Git
 
 ## Phase 5: The supplier documents pages
 
-- [ ] Add "Supplier documents" beneath a safety file in the side bar, a list page, an upload form and a document page, following user story 9's mock-ups and built only from shared components. Each page names its trail with `usePageSublink`.
-- [ ] Show the supplier-stated details as not verified by Turva, the checksum, who uploaded it and when, and a download button.
-- [ ] Show refusals in the shared form status, directly below the title: a scan is accepted but warned about, and a refused file says why.
-- [ ] Test the pages, their stories and their accessibility in light and dark. Retake story 9's screenshots from the real pages, and change its steps from mock-ups to real pages.
-- [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
+- [x] Add "Supplier documents" beneath a safety file in the side bar, a list page, an upload form and a document page, following user story 9's mock-ups and built only from shared components. Each page names its trail with `usePageSublink`. Built as `frontend/src/pages/SupplierSourcePages.tsx`, with a card on the file's overview. The file field is the shared `MediaDropzone`, brought across from the catalogue Turva's components came from, as Mark Bailey chose on 6 December 2026 when asked whether a new atomic component could be added; it adds `@mantine/dropzone` 9.8.0, MIT. Two new safety components, `SupplierSourceForm` and `SupplierSourceDetail`, hold the form and the record.
+- [x] Show the supplier-stated details as not verified by Turva, the checksum, who uploaded it and when, and a download button.
+- [x] Show refusals in the shared form status, directly below the title: a scan is accepted but warned about, and a refused file says why. The server cannot tell a scan until Phase 7 reads it, so the form warns about scans beside the file field, and Phase 7's unreadable item reports one. The API now names a refusal's code `refused_because`, not `reason`, which is also an upload field, and sends a version clash as a `confirm_clash` error so the form can offer the confirmation.
+- [x] Test the pages, their stories and their accessibility in light and dark. Retaking story 9's screenshots from the real pages, and changing its steps from mock-ups to real pages, moved to Phase 10: the user stories live in #214, which is not under this stack now that #226 is based on `main`.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 6 December 2026, in [#243](https://github.com/turva-uk/turva/pull/243): the upload page showed its form to someone who may only read the file, unlike the hazard and mitigation forms, and a long filename inside the drop zone, which cannot wrap, would push it off a phone's screen. Both were fixed with a failing test first. A double submit was checked and is already guarded.
 
 ## Phase 6: Read a Word hazard table
 
@@ -129,6 +129,7 @@ Once deployed, this phase's code writes review decisions, and hazards promoted f
 - [ ] The add form does not show the supplier's scores, and never fills them in; they stay on the comparison page ([#227](https://github.com/turva-uk/turva/issues/227) asks whether that should change). Risk levels come from the server.
 - [ ] Show each source's review status, and list promoted hazards with their source in the hazard log.
 - [ ] Test the pages, their stories and their accessibility. Retake story 10's screenshots from the real pages, and change its steps from mock-ups to real pages. Update TH-010 for the review controls and their residual risk, drafted for Mark Bailey to approve in review, flagged under `## Decisions to check`.
+- [ ] Once #214 has merged, retake story 9's screenshots from the real supplier documents pages, and change its steps from mock-ups to real pages. Moved here from Phase 5.
 - [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
 
 ## Decisions

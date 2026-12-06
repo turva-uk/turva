@@ -106,12 +106,16 @@ class SourceRouteView(RepositoryView):
 
     def handle_exception(self, exc):
         if isinstance(exc, UnacceptableDocumentError):
-            return Response({"file": [str(exc)], "reason": exc.reason}, status=400)
+            # `refused_because`, not `reason`: the upload form has a `reason`
+            # field of its own, and a page shows each key beside its field.
+            return Response({"file": [str(exc)], "refused_because": exc.reason}, status=400)
         if isinstance(exc, DuplicateSourceError):
             return Response({"detail": str(exc), "existing": [exc.existing]}, status=409)
         if isinstance(exc, SupplierClashError):
+            # As an error on `confirm_clash`, not a bare `detail`, so a page
+            # can offer the confirmation rather than report a conflict.
             return Response(
-                {"detail": str(exc), "existing": exc.existing, "needs": "confirm_clash"},
+                {"confirm_clash": [str(exc)], "existing": exc.existing},
                 status=409,
             )
         if isinstance(exc, ValidationError):

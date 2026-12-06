@@ -9,10 +9,13 @@
 export {
   addHazard,
   addMitigation,
+  addSource,
   createFile,
   downloadPdf,
   documentPath,
+  downloadSource,
   getFile,
+  getSource,
   getHazard,
   getDocument,
   getMitigation,
@@ -20,6 +23,7 @@ export {
   isConflict,
   isNotFound,
   listFiles,
+  listSources,
   mitigationOptions,
   previewAssessment,
   updateHazard,
@@ -36,6 +40,7 @@ export {
 export { isRiskScore, RISK_SCORES } from "./risk";
 export {
   EXTRACTION_FIELDS,
+  SUPPLIER_DOCUMENT_TYPES,
   isControlType,
   isHazardStatus,
   isMitigationStatus,
@@ -88,5 +93,11 @@ export type {
   SafetyProcess,
   SafetySource,
   SignOffs,
+  SupplierOriginal,
+  SupplierSource,
+  SupplierSourceDetail,
+  SupplierSourceInput,
+  SupplierSourceList,
+  SupplierSourceWrite,
   WorkshopInput,
 } from "./types";
