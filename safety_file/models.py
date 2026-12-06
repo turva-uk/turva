@@ -103,6 +103,49 @@ class Assessment:
         return cls(severity=data["severity"], likelihood=data["likelihood"])
 
 
+SOURCE_REFERENCE_PATTERN = re.compile(r"^SRC-\d{3}/EXT-\d{3}/(C|U)-\d{3}$")
+
+
+@dataclass
+class SupplierReference:
+    """A hazard's link to the supplier item it was promoted, linked or transcribed from."""
+
+    ref: str
+    supplier_id: str = ""
+
+    def __post_init__(self) -> None:
+        _require(
+            isinstance(self.ref, str) and bool(SOURCE_REFERENCE_PATTERN.fullmatch(self.ref)),
+            f"source reference must look like SRC-001/EXT-001/C-001, got {self.ref!r}",
+        )
+        _require(isinstance(self.supplier_id, str), "source supplier_id must be text")
+
+    @property
+    def source(self) -> str:
+        return self.ref.split("/")[0]
+
+    @property
+    def extraction(self) -> str:
+        return self.ref.split("/")[1]
+
+    @property
+    def item(self) -> str:
+        return self.ref.split("/")[2]
+
+    def to_dict(self) -> dict[str, str]:
+        data = {"ref": self.ref}
+        if self.supplier_id:
+            data["supplier_id"] = self.supplier_id
+        return data
+
+    @classmethod
+    def from_dict(cls, data: Any, name: str) -> SupplierReference:
+        _require(isinstance(data, dict), f"{name} must be a mapping")
+        _require("ref" in data, f"{name} is missing ref")
+        _known_fields(data, {"ref", "supplier_id"}, name)
+        return cls(ref=data["ref"], supplier_id=data.get("supplier_id", ""))
+
+
 @dataclass
 class Hazard:
     """A potential source of harm, as recorded in one Markdown file."""
@@ -120,6 +163,8 @@ class Hazard:
     harm: str = ""
     justification: str = ""
     mitigations: list[str] = field(default_factory=list)
+    #: Supplier items this hazard came from; only in a version-3 safety file.
+    source: list[SupplierReference] = field(default_factory=list)
     body: str = ""
 
     def __post_init__(self) -> None:
@@ -163,6 +208,8 @@ class Hazard:
             )
 
         _references(self.mitigations, MITIGATION_ID_PATTERN, f"{self.id}.mitigations")
+        refs = [reference.ref for reference in self.source]
+        _require(len(refs) == len(set(refs)), f"{self.id}.source contains duplicate references")
 
     @property
     def requires_elimination(self) -> bool:
@@ -189,6 +236,8 @@ class Hazard:
             data["mitigations"] = list(self.mitigations)
         if self.justification:
             data["justification"] = self.justification
+        if self.source:
+            data["source"] = [reference.to_dict() for reference in self.source]
         return data
 
     @classmethod
@@ -202,9 +251,11 @@ class Hazard:
         identifier = data["id"]
         _known_fields(
             data,
-            required | {"cause", "effect", "harm", "justification", "mitigations"},
+            required | {"cause", "effect", "harm", "justification", "mitigations", "source"},
             identifier,
         )
+        source = data.get("source", [])
+        _require(isinstance(source, list), f"{identifier}.source must be a list")
         return cls(
             id=identifier,
             title=data["title"],
@@ -219,6 +270,10 @@ class Hazard:
             harm=data.get("harm", ""),
             justification=data.get("justification", ""),
             mitigations=data.get("mitigations", []),
+            source=[
+                SupplierReference.from_dict(reference, f"{identifier}.source")
+                for reference in source
+            ],
             body=body,
         )
 
@@ -308,7 +363,8 @@ class Manifest:
     """`.turva/manifest.yaml` - the safety file's identity."""
 
     #: Bump when the on-disk layout changes incompatibly, and provide an upgrade.
-    CURRENT_SCHEMA_VERSION = 2
+    #: 1 is owner-controlled, 2 adds a named file team, 3 adds supplier sources.
+    CURRENT_SCHEMA_VERSION = 3
 
     schema_version: int
     project_id: str
