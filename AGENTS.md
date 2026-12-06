@@ -99,6 +99,17 @@ except where it was needed.
 - Review the diff and the validation output after agent changes. Several problems in this repo arose from plausible-looking configuration that was never exercised: an unpinned dependency file silently overriding a pinned one, a test harness that could not override its own environment, a docs link to a path that did not exist.
 - For anything touching the risk matrix, the audit trail, permissions, or AI-generated safety content, update [SAFETY.md](SAFETY.md) in the same commit or state why no change is needed.
 
+### Human live-test scripts
+
+When creating or reviewing a pull request whose changes could meaningfully be checked through the user interface or a user workflow, suggest a short, achievable walkthrough. Include it in the PR description's folded details when creating a PR, or in the review comment when reviewing, and point to it in the hand-off. Update it when review fixes change what needs testing.
+
+- Normally aim for 5-15 minutes and 3-7 numbered steps, not a full regression suite. State the time estimate, branch or commit, setup, starting URL, required account role and fictional test data. Give a concrete action and observable expected result for each step.
+- Cover the main changed workflow and its most important failure or regression case. Add keyboard, narrow-screen, zoom or colour-scheme checks where relevant; keep longer specialist checks separate and say when they are needed. Automated test commands alone are not a human walkthrough.
+- For stacked PRs, offer one cumulative script and say which PRs the test branch includes and which separate changes it does not. Do not imply that testing one branch covers an independent dependency update.
+- "Live" means a running local or explicitly authorised isolated test instance, not production. Use fictional data; never reset or reseed existing demo data without permission. Warn before steps that change access or evidence, and use disposable fixtures for them.
+- Providing a script does not require a human to run it before merge. The reviewer may skip it based on the change's size, confidence or testing already completed during development. Record it as suggested/not run or skipped, with a brief reason, unless a human reports an actual result. Keep human results separate from agent-run checks. Neither replaces automated gates, independent review or clinical acceptance.
+- A PR may omit a walkthrough when it is certain that the change affects neither the interface nor user workflows and no meaningful human check applies. Briefly explain why; do not invent a walkthrough or substitute an unnecessary inspection. If uncertain, provide the script. A change being backend-only or having passing automated tests is not, by itself, an exemption: backend changes can affect user workflows.
+
 ## Approval Required
 
 Ask before publishing releases, deleting branches, force-pushing, changing secrets, closing or merging pull requests, bypassing branch protection or deployment approvals, or taking any externally visible action.
