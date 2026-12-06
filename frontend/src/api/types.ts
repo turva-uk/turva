@@ -124,6 +124,11 @@ export interface SafetyFileDetail {
   /** Hazard IDs still open at a residual risk level requiring elimination. */
   blocking?: string[];
   history?: Commit[];
+  /**
+   * How many supplier documents the file holds, or null when one cannot be
+   * read. Never 0 for an unreadable record.
+   */
+  source_count?: number | null;
   problems?: string[];
   head_sha?: string;
 }
@@ -338,5 +343,55 @@ export interface SafetyDocumentDetail {
   first_saved: Commit | null;
   /** The latest saved change to this document. */
   last_changed: Commit | null;
+  head_sha: string;
+}
+
+/** What Turva computed from a supplier document's bytes. Never the bytes. */
+export interface SupplierOriginal {
+  media_type: string;
+  size_bytes: number;
+  sha256: string;
+  supplied_filename: string;
+}
+
+/** One supplier document recorded in a safety file, as `source.yaml` holds it. */
+export interface SupplierSource {
+  id: string;
+  status: "active" | "superseded" | "withdrawn";
+  title: string;
+  supplier: string;
+  /** What the document says about itself, not verified by Turva. */
+  supplier_reference: string;
+  supplier_version: string;
+  supplier_date: string | null;
+  original: SupplierOriginal;
+  reason: string;
+  supersedes: string | null;
+  superseded_by: string | null;
+  withdrawn_reason: string;
+  /** Whether the original store holds the document whole. Absent after an upload. */
+  original_available: boolean | null;
+}
+
+export interface SupplierSourceList {
+  safety_file: SafetyFile;
+  can_edit: boolean;
+  /** Whether an upload would be accepted: a file without a team refuses it. */
+  can_upload: boolean;
+  sources: SupplierSource[];
+  head_sha: string;
+}
+
+export interface SupplierSourceDetail {
+  safety_file: SafetyFile;
+  can_edit: boolean;
+  source: SupplierSource;
+  /** Newest first: the last entry is the upload. */
+  history: Commit[];
+  head_sha: string;
+}
+
+export interface SupplierSourceWrite {
+  source: SupplierSource;
   head_sha: string;
 }

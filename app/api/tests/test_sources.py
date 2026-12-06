@@ -21,6 +21,7 @@ from app.api.tests.test_organisations import adopt, appoint
 from app.api.tests.test_organisations import team_context as team_context
 from app.safetyfiles.models import Visibility
 from safety_file import git
+from safety_file.repository import SafetyFileRepository
 
 pytestmark = pytest.mark.django_db
 
@@ -112,7 +113,7 @@ class TestUpload:
         legacy = (FIXTURES / "renamed-legacy.docx").read_bytes()
         response = upload(owner_client, adopted, legacy)
         assert response.status_code == 400
-        assert response.json()["reason"] == "legacy-format"
+        assert response.json()["refused_because"] == "legacy-format"
 
     def test_a_duplicate_names_the_existing_source(self, adopted, owner_client, uploaded):
         response = upload(owner_client, adopted, supplier_version="9")
@@ -122,7 +123,8 @@ class TestUpload:
     def test_a_supplier_clash_asks_for_confirmation(self, adopted, owner_client, uploaded):
         response = upload(owner_client, adopted, PDF)
         assert response.status_code == 409
-        assert response.json()["needs"] == "confirm_clash"
+        assert response.json()["existing"] == ["SRC-001"]
+        assert "confirm_clash" in response.json()
         confirmed = upload(owner_client, adopted, PDF, confirm_clash="true")
         assert confirmed.status_code == 201, confirmed.content
 
@@ -149,7 +151,7 @@ class TestUpload:
         settings.SUPPLIER_UPLOAD_MAX_BYTES = len(WORD) - 1
         response = upload(owner_client, adopted)
         assert response.status_code == 400
-        assert response.json()["reason"] == "too-large"
+        assert response.json()["refused_because"] == "too-large"
 
     def test_a_failed_commit_never_shows_a_source(self, adopted, owner_client, monkeypatch):
         def fail(*args, **kwargs):
@@ -166,6 +168,46 @@ class TestUpload:
         listing = owner_client.get(url("source-list", adopted))
         assert listing.status_code == 404
         assert "SRC-001" not in listing.content.decode()
+
+
+class TestWhatThePagesAreTold:
+    """The safety file's page offers the upload straight away while there is
+    nothing to list, and only to someone the upload would accept."""
+
+    def detail(self, client, context):
+        return client.get(reverse("v1:safety-file-detail", kwargs={"slug": context["file"].slug}))
+
+    def test_a_team_file_with_no_documents_may_take_one(self, adopted, owner_client):
+        assert self.detail(owner_client, adopted).json()["source_count"] == 0
+        assert owner_client.get(url("source-list", adopted)).json()["can_upload"] is True
+
+    def test_the_file_counts_its_documents(self, adopted, owner_client, uploaded):
+        assert self.detail(owner_client, adopted).json()["source_count"] == 1
+
+    def test_a_file_without_a_team_offers_no_upload(self, team_context):
+        client = Client()
+        client.force_login(team_context["owner"])
+
+        listing = client.get(url("source-list", team_context)).json()
+
+        assert listing["can_edit"] is True
+        assert listing["can_upload"] is False
+        assert self.detail(client, team_context).json()["source_count"] == 0
+
+    def test_an_unreadable_record_leaves_the_count_unknown(
+        self, adopted, owner_client, uploaded, monkeypatch
+    ):
+        """Never 0, which would offer an upload over a document that is there."""
+
+        def unreadable(_repository):
+            raise storage_layer.ValidationError("SRC-001 has no source.yaml")
+
+        monkeypatch.setattr(SafetyFileRepository, "sources", unreadable)
+
+        response = self.detail(owner_client, adopted)
+
+        assert response.status_code == 200
+        assert response.json()["source_count"] is None
 
 
 class TestReadingAndWithdrawing:
@@ -317,7 +359,7 @@ class TestReviewFindings:
         monkeypatch.setattr(InMemoryUploadedFile, "read", never_read)
         response = upload(owner_client, adopted, file=sent)
         assert response.status_code == 400
-        assert response.json()["reason"] == "too-large"
+        assert response.json()["refused_because"] == "too-large"
 
     def test_a_storage_failure_on_upload_is_not_called_a_missing_original(
         self, adopted, owner_client, monkeypatch

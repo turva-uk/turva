@@ -26,6 +26,9 @@ import type {
   SafetyDocumentDetail,
   SafetyFile,
   SafetyFileDetail,
+  SupplierSourceDetail,
+  SupplierSourceList,
+  SupplierSourceWrite,
 } from "@/api/types";
 
 import type {
@@ -36,7 +39,9 @@ import type {
   MitigationWrite,
   RiskScore,
   SafetyFileInput,
+  SupplierSourceInput,
 } from "./types";
+import { SUPPLIER_DOCUMENT_TYPES } from "./types";
 
 const FILES = "/safety-files/";
 
@@ -220,6 +225,65 @@ export async function previewAssessment(
 /** The file moved on since it was read: somebody else saved first. */
 export function isConflict(error: unknown): boolean {
   return error instanceof ApiError && error.status === 409;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Supplier documents                                                 */
+/* ------------------------------------------------------------------ */
+
+function sourcePath(slug: string, sourceId: string): string {
+  if (!/^SRC-[0-9]{3}$/.test(sourceId)) throw new Error("Invalid supplier source identifier.");
+  return `${filePath(slug)}sources/${sourceId}/`;
+}
+
+/** The supplier documents a file records, and whether each original is held. */
+export function listSources(slug: string, signal?: AbortSignal): Promise<SupplierSourceList> {
+  return api.get<SupplierSourceList>(`${filePath(slug)}sources/`, signal);
+}
+
+/** One supplier document, with its history. */
+export function getSource(
+  slug: string,
+  sourceId: string,
+  signal?: AbortSignal,
+): Promise<SupplierSourceDetail> {
+  return api.get<SupplierSourceDetail>(sourcePath(slug, sourceId), signal);
+}
+
+/**
+ * Uploads a supplier document. `confirmClash` keeps a second document
+ * that states the same supplier reference and version as one already
+ * recorded, which the server otherwise refuses with 409.
+ */
+export function addSource(
+  slug: string,
+  input: SupplierSourceInput,
+  file: File,
+  headSha: string,
+  confirmClash = false,
+): Promise<SupplierSourceWrite> {
+  const form = new FormData();
+
+  form.append("expected_head", headSha);
+  form.append("file", file);
+  form.append("title", input.title);
+  form.append("supplier", input.supplier);
+  form.append("supplier_reference", input.supplier_reference);
+  form.append("supplier_version", input.supplier_version);
+  if (input.supplier_date) form.append("supplier_date", input.supplier_date);
+  form.append("reason", input.reason);
+  form.append("no_patient_data", input.no_patient_data ? "true" : "false");
+  if (confirmClash) form.append("confirm_clash", "true");
+
+  return api.upload<SupplierSourceWrite>(`${filePath(slug)}sources/`, form);
+}
+
+/** The original, exactly as recorded at the version the page opened. */
+export function downloadSource(slug: string, sourceId: string, headSha: string): Promise<Blob> {
+  return api.download(
+    `${sourcePath(slug, sourceId)}original/?version=${encodeURIComponent(headSha)}`,
+    SUPPLIER_DOCUMENT_TYPES,
+  );
 }
 
 /** No such file, hazard or mitigation, or one the person may not see. */
