@@ -105,6 +105,20 @@ def safety_files_mount() -> str:
     return found[0]
 
 
+def test_supplier_originals_move_with_the_safety_files() -> None:
+    """ADR 0009: originals are evidence beside the repositories, in the same folder.
+
+    So the screenshot run's throwaway stack never reaches the real ones.
+    """
+    hosts = [
+        str(volume).rpartition(":")[0]
+        for volume in load_services()["web"].get("volumes", [])
+        if str(volume).rpartition(":")[2] == "/srv/.turva-data/supplier-originals"
+    ]
+
+    assert hosts == ["${TURVA_DATA_DIR:-./.turva-data}/supplier-originals"]
+
+
 def test_the_safety_files_folder_reads_the_environment() -> None:
     """The screenshot run gives its throwaway stack a folder of its own."""
     assert SAFETY_FILES_ON_HOST.match(safety_files_mount())

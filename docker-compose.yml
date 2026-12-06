@@ -49,6 +49,10 @@ services:
       # it, to a throwaway folder of its own (s/user-stories/screenshots).
       # Every other stack takes the default, the folder used before.
       - ${TURVA_DATA_DIR:-./.turva-data}/safety-files:/srv/.turva-data/safety-files
+      # Supplier originals, kept outside Git (ADR 0009). Evidence too: back it
+      # up with the safety files. A bind mount for the same reasons as above,
+      # moved by TURVA_DATA_DIR with them.
+      - ${TURVA_DATA_DIR:-./.turva-data}/supplier-originals:/srv/.turva-data/supplier-originals
     ports:
       - "${TURVA_WEB_PORT:-8000}:8000"
     env_file:
