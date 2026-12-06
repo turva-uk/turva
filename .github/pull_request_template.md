@@ -12,7 +12,7 @@
 
 ## Human live-test script
 
-<!-- Follow AGENTS.md's Human live-test scripts section. Normally 5-15 minutes and 3-7 steps. For changes without meaningful live behaviour, replace this scaffold with the reason and a brief inspection. -->
+<!-- Follow AGENTS.md's Human live-test scripts section. Normally 5-15 minutes and 3-7 steps where a person can meaningfully check the interface or a user workflow. If the change certainly affects neither and no meaningful human check applies, omit this scaffold and briefly explain why no walkthrough is needed. If uncertain, provide it. Running the script is discretionary: record skipped/not run honestly rather than implying a human pass. -->
 
 **Time:**
 
@@ -24,6 +24,6 @@
 2. Action - expected result.
 3. Action - expected result.
 
-**Human result:** Not run.
+**Human result:** Not run. If skipped, say why; record an actual human result only when reported.
 
 </details>
