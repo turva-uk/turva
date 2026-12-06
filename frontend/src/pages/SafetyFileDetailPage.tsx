@@ -2,8 +2,8 @@
  * A safety file's pages: an overview, and a view for each of its parts.
  *
  * The overview shows the file's name and anything that needs attention,
- * then a card for each part: documents, team, hazards, mitigations and the
- * audit trail, and last the PDF download. Each card opens that part's own view,
+ * then a card for each part: documents, team, hazards, mitigations, supplier
+ * documents and the audit trail, and last the PDF download. Each card opens that part's own view,
  * at its own address, which the side bar names beneath the file. All of
  * them read the same `getFile` response, so a view shows exactly what the
  * overview counted.
@@ -27,6 +27,7 @@ import {
   IconShieldCheck,
   IconShieldPlus,
   IconTrianglePlus2,
+  IconUpload,
   IconUser,
 } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
@@ -393,6 +394,13 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
               subtitle={`${count(detail.mitigations?.length ?? 0, "mitigation")}, each linked to the hazards it controls.`}
               buttonLabel="Open mitigations"
               onClick={() => void navigate(`${path}/mitigations`)}
+            />
+            <ActionCard
+              icon={<IconUpload />}
+              title="Supplier documents"
+              subtitle="Suppliers' DCB0129 safety cases this file relies on, each kept by its checksum."
+              buttonLabel="Open supplier documents"
+              onClick={() => void navigate(`${path}/sources`)}
             />
             <ActionCard
               icon={<IconClock />}

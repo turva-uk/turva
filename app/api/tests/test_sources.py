@@ -112,7 +112,7 @@ class TestUpload:
         legacy = (FIXTURES / "renamed-legacy.docx").read_bytes()
         response = upload(owner_client, adopted, legacy)
         assert response.status_code == 400
-        assert response.json()["reason"] == "legacy-format"
+        assert response.json()["refused_because"] == "legacy-format"
 
     def test_a_duplicate_names_the_existing_source(self, adopted, owner_client, uploaded):
         response = upload(owner_client, adopted, supplier_version="9")
@@ -122,7 +122,8 @@ class TestUpload:
     def test_a_supplier_clash_asks_for_confirmation(self, adopted, owner_client, uploaded):
         response = upload(owner_client, adopted, PDF)
         assert response.status_code == 409
-        assert response.json()["needs"] == "confirm_clash"
+        assert response.json()["existing"] == ["SRC-001"]
+        assert "confirm_clash" in response.json()
         confirmed = upload(owner_client, adopted, PDF, confirm_clash="true")
         assert confirmed.status_code == 201, confirmed.content
 
@@ -149,7 +150,7 @@ class TestUpload:
         settings.SUPPLIER_UPLOAD_MAX_BYTES = len(WORD) - 1
         response = upload(owner_client, adopted)
         assert response.status_code == 400
-        assert response.json()["reason"] == "too-large"
+        assert response.json()["refused_because"] == "too-large"
 
     def test_a_failed_commit_never_shows_a_source(self, adopted, owner_client, monkeypatch):
         def fail(*args, **kwargs):
@@ -317,7 +318,7 @@ class TestReviewFindings:
         monkeypatch.setattr(InMemoryUploadedFile, "read", never_read)
         response = upload(owner_client, adopted, file=sent)
         assert response.status_code == 400
-        assert response.json()["reason"] == "too-large"
+        assert response.json()["refused_because"] == "too-large"
 
     def test_a_storage_failure_on_upload_is_not_called_a_missing_original(
         self, adopted, owner_client, monkeypatch

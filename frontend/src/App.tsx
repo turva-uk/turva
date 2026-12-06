@@ -30,6 +30,11 @@ import { FileTeamPage } from "./pages/FileTeamPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { VerificationConfirmPage, VerificationNoticePage } from "./pages/VerificationPage";
 import { PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/PasswordResetPage";
+import {
+  SupplierSourcePage,
+  SupplierSourcesPage,
+  SupplierSourceUploadPage,
+} from "./pages/SupplierSourcePages";
 
 /**
  * Gate a route behind a session.
@@ -255,6 +260,30 @@ export function App() {
             element={
               <RequireSession verified>
                 <SafetyFileDocumentsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/new"
+            element={
+              <RequireSession verified>
+                <SupplierSourceUploadPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId"
+            element={
+              <RequireSession verified>
+                <SupplierSourcePage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources"
+            element={
+              <RequireSession verified>
+                <SupplierSourcesPage />
               </RequireSession>
             }
           />

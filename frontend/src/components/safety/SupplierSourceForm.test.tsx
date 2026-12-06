@@ -1,0 +1,119 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { renderWithMantine } from "@/test/test-utils";
+import SupplierSourceForm from "./SupplierSourceForm";
+import { supplierSourceProblems } from "./supplierSource";
+
+const WORD = new File(["PK"], "EXR CSCR v3.1 FINAL.docx", {
+  type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+});
+
+async function fillIn(container: HTMLElement) {
+  await userEvent.type(screen.getByLabelText(/Document title/), "ExampleRecord safety case");
+  await userEvent.type(
+    screen.getByRole("textbox", { name: /^Supplier$/ }),
+    "Example Supplier Ltd (fictional)",
+  );
+  await userEvent.type(screen.getByLabelText(/Why it is in this file/), "For the release.");
+  const input = container.querySelector('input[type="file"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error("No file input");
+  Object.defineProperty(input, "files", { value: [WORD] });
+  fireEvent.change(input);
+  await screen.findByText("Chosen: EXR CSCR v3.1 FINAL.docx");
+}
+
+describe("SupplierSourceForm", () => {
+  it("sends nothing until the no patient data confirmation is ticked", async () => {
+    const onSubmit = vi.fn();
+    const { container } = renderWithMantine(
+      <SupplierSourceForm onSubmit={onSubmit} onCancel={vi.fn()} />,
+    );
+    await fillIn(container);
+
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText("Confirm the document holds no patient data.")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText("This document holds no patient data"));
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    const [input, file, confirmClash] = onSubmit.mock.calls[0] ?? [];
+    expect(input).toMatchObject({
+      title: "ExampleRecord safety case",
+      supplier: "Example Supplier Ltd (fictional)",
+      no_patient_data: true,
+    });
+    expect(file).toBe(WORD);
+    expect(confirmClash).toBe(false);
+  });
+
+  it("asks for confirmation before keeping a second copy of a version", async () => {
+    const onSubmit = vi.fn();
+    const { container } = renderWithMantine(
+      <SupplierSourceForm onSubmit={onSubmit} onCancel={vi.fn()} clashWith={["SRC-001"]} />,
+    );
+    await fillIn(container);
+    await userEvent.click(screen.getByLabelText("This document holds no patient data"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByLabelText("Keep it beside SRC-001"));
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.anything(), WORD, true));
+  });
+
+  it("shows the server's message for a field", () => {
+    renderWithMantine(
+      <SupplierSourceForm
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        fieldErrors={{ file: "The document is in the old Word format (.doc)." }}
+      />,
+    );
+
+    expect(
+      screen.getByText("The document is in the old Word format (.doc)."),
+    ).toBeInTheDocument();
+  });
+
+  it("lists what is missing", () => {
+    expect(
+      Object.keys(
+        supplierSourceProblems(
+          {
+            title: " ",
+            supplier: "",
+            supplier_reference: "",
+            supplier_version: "",
+            supplier_date: "",
+            reason: "",
+            no_patient_data: false,
+          },
+          null,
+        ),
+      ).sort(),
+    ).toEqual(["file", "no_patient_data", "reason", "supplier", "title"]);
+  });
+
+  it("keeps the drop zone's label short, naming a long file on its own line", async () => {
+    // The pill cannot wrap, so a long name inside it would push it off a
+    // phone's screen. The name goes beneath it, where it can wrap.
+    const long = new File(["PK"], `${"a".repeat(120)}.docx`, { type: WORD.type });
+    const { container } = renderWithMantine(
+      <SupplierSourceForm onSubmit={vi.fn()} onCancel={vi.fn()} />,
+    );
+    const input = container.querySelector('input[type="file"]');
+    if (!(input instanceof HTMLInputElement)) throw new Error("No file input");
+
+    Object.defineProperty(input, "files", { value: [long] });
+    fireEvent.change(input);
+
+    expect(await screen.findByText(`Chosen: ${long.name}`)).toBeInTheDocument();
+    expect(screen.getByText("Drop another file, or click to choose one")).toBeInTheDocument();
+  });
+});
