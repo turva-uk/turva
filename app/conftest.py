@@ -37,4 +37,15 @@ def _safety_files_in_tmp(settings, tmp_path):
     root.mkdir()
     settings.SAFETY_FILE_ROOT = root
     settings.SAFETY_FILE_EXPORT_ROOT = tmp_path / "pdf-cache"
+    # Supplier originals are evidence too (ADR 0009). Changing STORAGES makes
+    # Django rebuild its storages, so no test reaches the real folder.
+    storages = {key: dict(value) for key, value in settings.STORAGES.items()}
+    storages["supplier_originals"] = {
+        **storages["supplier_originals"],
+        "OPTIONS": {
+            **storages["supplier_originals"]["OPTIONS"],
+            "location": str(tmp_path / "supplier-originals"),
+        },
+    }
+    settings.STORAGES = storages
     return root

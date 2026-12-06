@@ -1,0 +1,199 @@
+"""Supplier sources for the API: upload, withdraw, list and download.
+
+The storage layer does the work; this module adds who may do it, through the
+shared access services, and supplies the original store from Django's
+`STORAGES["supplier_originals"]` (ADR 0009). Like the hazard services, it
+writes to Git under the file, organisation and user row locks and the
+opened-version check, and never to a database row.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date
+
+import yaml
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.core.files.base import ContentFile
+from django.core.files.storage import Storage, storages
+
+from app.accounts.models import User
+from app.safetyfiles.access import can_edit, edit_evidence, read_evidence
+from app.safetyfiles.models import SafetyFile
+from app.safetyfiles.services import author_for
+from safety_file.errors import GitError, OriginalMismatchError, ValidationError
+from safety_file.sources import Source
+from safety_file.sources.store import sha256_of
+
+FULL_COMMIT = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+SOURCE_ID = re.compile(r"^SRC-[0-9]{3}$")
+
+
+class StorageOriginalStore:
+    """The original store on a Django storage: a private folder by default.
+
+    Each original is named `<first two characters>/<sha256>`. The bytes are
+    checked against the checksum before they are filed and every time they
+    are read, so a changed original is never served.
+    """
+
+    def __init__(self, storage: Storage) -> None:
+        self.storage = storage
+
+    @staticmethod
+    def _name(sha256: str) -> str:
+        if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+            raise ValueError("An original is filed under 64 lowercase hexadecimal characters")
+        return f"{sha256[:2]}/{sha256}"
+
+    def put(self, sha256: str, data: bytes) -> None:
+        name = self._name(sha256)
+        if sha256_of(data) != sha256:
+            raise OriginalMismatchError("These bytes do not match the checksum they were given")
+        if self.storage.exists(name):
+            if self.check(sha256):
+                return
+            raise OriginalMismatchError(
+                f"An original filed under {sha256} no longer matches it. "
+                "Ask an administrator to inspect the original store."
+            )
+
+        saved = self.storage.save(name, ContentFile(data))
+        # A storage may rename rather than overwrite; this one must not.
+        if saved != name or not self.check(sha256):
+            self.storage.delete(saved)
+            raise OriginalMismatchError("The original could not be filed whole. Nothing was kept.")
+
+    def get(self, sha256: str) -> bytes:
+        name = self._name(sha256)
+        if not self.storage.exists(name):
+            raise FileNotFoundError(f"No original is filed under {sha256}")
+        with self.storage.open(name, "rb") as stream:
+            data = stream.read()
+        if sha256_of(data) != sha256:
+            raise OriginalMismatchError(
+                f"The original filed under {sha256} no longer matches its checksum. "
+                "It is not shown, so no one compares against different bytes."
+            )
+        return data
+
+    def check(self, sha256: str) -> bool:
+        try:
+            self.get(sha256)
+        except FileNotFoundError, OriginalMismatchError:
+            return False
+        return True
+
+
+def original_store() -> StorageOriginalStore:
+    return StorageOriginalStore(storages["supplier_originals"])
+
+
+@dataclass(frozen=True)
+class SourceDetails:
+    """What the CSO enters about a supplier document. Turva computes the rest."""
+
+    title: str
+    supplier: str
+    supplier_reference: str
+    supplier_version: str
+    supplier_date: date | None
+    reason: str
+
+
+def add_supplier_source(
+    safety_file: SafetyFile,
+    actor: User,
+    data: bytes,
+    details: SourceDetails,
+    *,
+    supplied_filename: str,
+    expected_head: str,
+    no_patient_data: bool,
+    supersedes: str | None = None,
+    confirm_clash: bool = False,
+) -> tuple[Source, str]:
+    """Upload a supplier document, enabling supplier sources first if needed.
+
+    The CSO must confirm the document holds no patient data before anything
+    is read. The first upload to a file-team file makes the explicit upgrade
+    to layout version 3, in its own commit; a version-1 file is refused.
+    """
+    if no_patient_data is not True:
+        raise ValidationError(
+            "Confirm the document holds no patient data before uploading it. Nothing was written."
+        )
+
+    with edit_evidence(safety_file, actor, expected_head) as repository:
+        author = author_for(actor)
+        if not repository.supports_sources:
+            repository.enable_supplier_sources(author)
+        source = repository.add_source(
+            data,
+            store=original_store(),
+            author=author,
+            title=details.title,
+            supplier=details.supplier,
+            supplier_reference=details.supplier_reference,
+            supplier_version=details.supplier_version,
+            supplier_date=details.supplier_date,
+            supplied_filename=supplied_filename,
+            reason=details.reason,
+            supersedes=supersedes,
+            confirm_clash=confirm_clash,
+            max_bytes=settings.SUPPLIER_UPLOAD_MAX_BYTES,
+        )
+        return source, repository.head_sha
+
+
+def withdraw_supplier_source(
+    safety_file: SafetyFile,
+    actor: User,
+    source_id: str,
+    *,
+    reason: str,
+    expected_head: str,
+) -> tuple[Source, str]:
+    with edit_evidence(safety_file, actor, expected_head) as repository:
+        source = repository.withdraw_source(source_id, reason=reason, author=author_for(actor))
+        return source, repository.head_sha
+
+
+@dataclass(frozen=True)
+class Original:
+    data: bytes
+    source: Source
+
+
+def read_original(safety_file: SafetyFile, actor: User, source_id: str, version: str) -> Original:
+    """The original as recorded at `version`, for a current file team member only.
+
+    A public file's readers may see that a source exists, but never the
+    supplier's document: it is the supplier's confidential material.
+    """
+    if not isinstance(version, str) or not FULL_COMMIT.fullmatch(version):
+        raise ValidationError("Name the full version the source was opened at.")
+    # The identifier becomes part of a path read from Git, so only an exact
+    # source identifier is accepted: never `..`, a slash or anything else.
+    if not SOURCE_ID.fullmatch(source_id):
+        raise ValidationError("That is not a supplier source identifier.")
+
+    with read_evidence(safety_file, actor) as repository:
+        if not can_edit(safety_file, actor, repository):
+            raise PermissionDenied(
+                "Only a current member of this file's team may download a supplier's original."
+            )
+        path = f"sources/{source_id}/source.yaml"
+        try:
+            recorded = repository.version_at(version, path)
+        except GitError as exc:
+            raise ValidationError(f"{source_id} is not recorded at that version.") from exc
+        try:
+            source = Source.from_dict(yaml.safe_load(recorded))
+        except yaml.YAMLError as exc:
+            raise ValidationError(f"{source_id} could not be read at that version.") from exc
+        if source.id != source_id:
+            raise ValidationError(f"{source_id} is not recorded at that version.")
+        return Original(data=original_store().get(source.original.sha256), source=source)

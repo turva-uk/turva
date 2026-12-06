@@ -1,0 +1,3 @@
+# Follow `source` directives into the file they name, so a hook given one
+# script alone checks it the same way as a run over every file.
+external-sources=true
