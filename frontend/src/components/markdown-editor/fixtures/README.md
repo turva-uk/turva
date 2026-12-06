@@ -8,6 +8,16 @@ Test data for editing safety documents. Nothing in the app imports it. Both test
 
 Each `.md` file sits beside a `.json` file of the same name. The `.json` file is the reading `structure_of()` in `app/safetyfiles/documents.py` gives for it: the plain tree of what a reader of the safety file's site sees.
 
+Each also sits beside a `.blocks.json` file: the blocks `open_blocks()` in `app/safetyfiles/blocks.py` gives for it, as the server will send them to the editor. The browser's tests classify and save these, so they work on what the server really sends.
+
+- **`demo/narratives.json`** - the body of each hazard and mitigation the demo builds. A narrative is saved as one field, so it has no blocks.
+- **`dialect/`** - every example of the CommonMark specification and of the extensions GitHub adds to it, with what each reader makes of each: `*.server.json` is Turva's own reader and its blocks, `*.site.json` the file's own site, and `*.browser.json` the editor's dialect. Its `LICENCE.md` says where the examples come from. They are not under Turva's licence.
+- **`measurement.json`** - how much of the templates and the demo opens as formatted text, how much is locked, and why.
+
+## Recording again
+
+The server's records are written by hand from what the tests in `app/safetyfiles/tests/test_editor_corpus.py` compute, and those tests fail when one is out of date. The browser's records, `dialect/*.browser.json` and `measurement.json`, are written by running their test file with `UPDATE_RECORDS=1`. Read the difference before committing it: a record that changed is a reader that changed.
+
 ## Rules
 
 - **The bytes are the point.** No formatter or linter rewrites this folder. A line break is two trailing spaces, so an editor that trims them breaks a sample.

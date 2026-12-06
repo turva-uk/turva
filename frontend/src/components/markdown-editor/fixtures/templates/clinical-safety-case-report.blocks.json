@@ -1,0 +1,436 @@
+[
+  {
+    "id": 0,
+    "kind": "heading",
+    "text": "# Clinical Safety Case Report",
+    "sha256": "6710ec236d0fad9ced799f5510c1606c8c932d77ffb9d80e4af6b1b2f5dcdb0f",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 1,
+        "id": "clinical-safety-case-report",
+        "children": [
+          {
+            "type": "text",
+            "text": "Clinical Safety Case Report"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "heading",
+    "text": "## 1. System",
+    "sha256": "cf2d4799a8d94c70f7382a66fdadc5a8845494316d92d7b3658564d12412468c",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "1-system",
+        "children": [
+          {
+            "type": "text",
+            "text": "1. System"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "**{{ name }}**, deployed by {{ organisation }}.",
+    "sha256": "a9f18c84aefe40c07b0629030407bcb4b5dd01a7eaf04498ad3a1c167015e0d2",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "{{ name }}"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", deployed by {{ organisation }}."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 3,
+    "kind": "paragraph",
+    "text": "{{ intended_use }}",
+    "sha256": "caf469912682db734b06398d629d274f089cfee066e0481c25361ebb9a3d22ef",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ intended_use }}"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 4,
+    "kind": "heading",
+    "text": "## 2. Clinical context",
+    "sha256": "ba71c025de26717f5c4eda067896dc16ebc1c413440d734e35915f316869e0b1",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "2-clinical-context",
+        "children": [
+          {
+            "type": "text",
+            "text": "2. Clinical context"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 5,
+    "kind": "paragraph",
+    "text": "{{ clinical_context }}",
+    "sha256": "43ca1e6b197bc6bf25b00a244638cad5aa727c2218e98c6515cb39c0a6c337cf",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ clinical_context }}"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 6,
+    "kind": "heading",
+    "text": "## 3. Safety argument",
+    "sha256": "0ae7a470c0873436e65f6b3f7a16d268024ba4ef980a7b8138593d2cfc96ad84",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "3-safety-argument",
+        "children": [
+          {
+            "type": "text",
+            "text": "3. Safety argument"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 7,
+    "kind": "paragraph",
+    "text": "This report argues that the deployment of {{ name }} within {{ organisation }} is acceptably safe for its intended use, on the following grounds:",
+    "sha256": "ce863b620ac6d3b20f67e23d86a1bfd84d57cee61360dfda50ba3a7e5e988e1e",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "This report argues that the deployment of {{ name }} within {{ organisation }} is acceptably safe for its intended use, on the following grounds:"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 8,
+    "kind": "list",
+    "text": "1. The hazards arising from this deployment have been systematically identified, and are recorded in the [hazard log](hazards/index.md)\n2. Each hazard has been assessed for severity and likelihood, with risk level derived consistently rather than assigned\n3. Controls have been specified for each hazard, preferring design and technical controls over procedural ones\n4. Residual risk has been reassessed after those controls, and no hazard remains at a risk level requiring mandatory elimination\n5. Evidence of implementation is recorded against each control\n6. Arrangements are in place to detect and respond to safety issues after go-live",
+    "sha256": "e813ec5e073d037f89b8c5e53b8b96cbfd9617e6fe39bf2046798449774c6696",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": true,
+        "start": 1,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "The hazards arising from this deployment have been systematically identified, and are recorded in the "
+              },
+              {
+                "type": "link",
+                "href": "hazards/index.md",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "hazard log"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Each hazard has been assessed for severity and likelihood, with risk level derived consistently rather than assigned"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Controls have been specified for each hazard, preferring design and technical controls over procedural ones"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Residual risk has been reassessed after those controls, and no hazard remains at a risk level requiring mandatory elimination"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Evidence of implementation is recorded against each control"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Arrangements are in place to detect and respond to safety issues after go-live"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 9,
+    "kind": "heading",
+    "text": "## 4. Hazard summary",
+    "sha256": "0c94f4d5283f0c3ca7b475071d9863f53d15b31ff4568a8826dfc2262e6aaaef",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "4-hazard-summary",
+        "children": [
+          {
+            "type": "text",
+            "text": "4. Hazard summary"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 10,
+    "kind": "paragraph",
+    "text": "See the [hazard log](hazards/index.md) for the complete record.",
+    "sha256": "b57670e88e95dc4fba3797721739eab57ba717e68907a30774335a846e8eeb6d",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "See the "
+          },
+          {
+            "type": "link",
+            "href": "hazards/index.md",
+            "children": [
+              {
+                "type": "text",
+                "text": "hazard log"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " for the complete record."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 11,
+    "kind": "heading",
+    "text": "## 5. Residual risk",
+    "sha256": "051c62a83de427a1354d427fce440d02341941c2510254e4f46d754d28ea0096",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "5-residual-risk",
+        "children": [
+          {
+            "type": "text",
+            "text": "5. Residual risk"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 12,
+    "kind": "paragraph",
+    "text": "{{ residual_risk_statement }}",
+    "sha256": "0b8c3ee85e4349023b7b128366b458daab38bcd9fcedc3e0130a7f29e2b7fc66",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ residual_risk_statement }}"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 13,
+    "kind": "heading",
+    "text": "## 6. Conclusion and sign-off",
+    "sha256": "7c9b42a142661a3739923bbf4c0c0909be6fd89a279b707aee987444b3935a60",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "6-conclusion-and-sign-off",
+        "children": [
+          {
+            "type": "text",
+            "text": "6. Conclusion and sign-off"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 14,
+    "kind": "comment",
+    "text": "<!-- This section is completed by the Clinical Safety Officer at approval. It is\n     deliberately left incomplete in a new safety file: an unsigned safety case\n     should look unsigned. -->",
+    "sha256": "31a20a2c4c392885effbbf93378732af42061a6a5e40c55b00163ab211b4d425",
+    "structure": [
+      {
+        "type": "comment",
+        "text": " This section is completed by the Clinical Safety Officer at approval. It is\n     deliberately left incomplete in a new safety file: an unsigned safety case\n     should look unsigned. "
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 15,
+    "kind": "table",
+    "text": "|                           |     |\n| ------------------------- | --- |\n| Clinical Safety Officer   |     |\n| Professional registration |     |\n| Signature date            |     |\n| Approved for go-live      |     |",
+    "sha256": "b1092024d833a9c694da7de65ed1cd1ce683d57d2bdb1db0a8fe23e743790340",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [],
+          []
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "Clinical Safety Officer"
+              }
+            ],
+            []
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Professional registration"
+              }
+            ],
+            []
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Signature date"
+              }
+            ],
+            []
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Approved for go-live"
+              }
+            ],
+            []
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 16,
+    "kind": "paragraph",
+    "text": "Approval is a judgement made by a named, registered individual on the evidence in this file. It is not produced by generating this document.",
+    "sha256": "b0ef280cc0cd6a318757c52a57b834d0225b5277e7f5d610ae7858028c3d3f64",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Approval is a judgement made by a named, registered individual on the evidence in this file. It is not produced by generating this document."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

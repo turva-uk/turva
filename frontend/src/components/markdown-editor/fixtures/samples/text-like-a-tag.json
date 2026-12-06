@@ -1,0 +1,22 @@
+[
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Restart "
+      },
+      {
+        "type": "element",
+        "tag": "pod-name",
+        "attrs": {},
+        "children": [
+          {
+            "type": "text",
+            "text": " now."
+          }
+        ]
+      }
+    ]
+  }
+]
