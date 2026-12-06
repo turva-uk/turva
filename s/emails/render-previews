@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Renders the styled emails with sample values, into
+# frontend/src/stories/emails/rendered/, for Storybook to show.
+#
+# Usage: s/emails/render-previews
+#
+# Storybook's Foundations/Emails story and step 1 of the journey's user
+# story 7 show these renders. Storybook has no Python, so the renders are
+# committed, and app/emails/tests/test_previews.py fails while they are
+# behind the templates. Run this after changing anything in app/emails/,
+# and commit what changes.
+#
+# It renders in a one-off application container, so it uses the same
+# Python and Jinja as the tests. That container sees the frontend's source
+# read-only, so the renders folder is mounted on its own, writable. The
+# container runs as uid 1000, the same as the default host user, so the
+# files it writes are yours. Nothing here needs the database.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+
+readonly RENDERED=frontend/src/stories/emails/rendered
+
+mkdir -p "$RENDERED"
+
+docker compose run --rm --no-deps -T \
+	--volume "$PWD/$RENDERED:/srv/rendered" \
+	web python -m app.emails.previews /srv/rendered

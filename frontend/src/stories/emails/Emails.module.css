@@ -1,0 +1,25 @@
+/* Holds the frame, and anything drawn over it, such as a highlight. */
+.holder {
+  position: relative;
+}
+
+.frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--mantine-color-gray-3);
+  border-radius: 8px;
+  background-color: #fff;
+}
+
+/* Roughly an inbox reading pane: the 900px email sits centred in it, as
+   it would in a mail client on a laptop. */
+.desktop {
+  width: 100%;
+  max-width: 1020px;
+}
+
+.phone {
+  width: 375px;
+  max-width: 100%;
+}

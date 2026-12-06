@@ -1,0 +1,5 @@
+/* Room above the next step's buttons for the highlight's label, so it
+   sits clear of the line of text above them. */
+.roomAbove :global(.mantine-Group-root) {
+  margin-top: var(--mantine-spacing-lg);
+}

@@ -21,6 +21,7 @@ import { FormStatus } from "../components/form/Form";
 import {
   IconAlertCircle,
   IconAlertTriangle,
+  IconCheck,
   IconClock,
   IconFileText,
   IconShieldCheck,
@@ -295,6 +296,7 @@ export function SafetyFileDetailPage() {
 function Overview({ detail }: { detail: SafetyFileDetail }) {
   const navigate = useNavigate();
   const [pdfFailure, setPdfFailure] = useState<string | null>(null);
+  const [pdfPrepared, setPdfPrepared] = useState<string | null>(null);
   const file = detail.safety_file;
   const path = `/safety-files/${file.slug}`;
   const hazards = detail.hazards ?? [];
@@ -324,6 +326,18 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
           title="Could not prepare the PDF"
           description={pdfFailure}
         />
+      )}
+
+      {/* Said under the title too, so it is seen however far down the card is. */}
+      {pdfPrepared && (
+        <Box role="status">
+          <StateMessage
+            icon={<IconCheck />}
+            colour="success"
+            title="PDF prepared"
+            description={`PDF prepared for version ${pdfPrepared}. Check your browser downloads. It is a draft, not approval to deploy.`}
+          />
+        </Box>
       )}
 
       {detail.repository_missing ? (
@@ -388,7 +402,12 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
               onClick={() => void navigate(`${path}/audit-trail`)}
             />
             {detail.head_sha && file.standard === "DCB0160" && (
-              <PDFDownload slug={file.slug} head={detail.head_sha} onFailure={setPdfFailure} />
+              <PDFDownload
+                slug={file.slug}
+                head={detail.head_sha}
+                onFailure={setPdfFailure}
+                onPrepared={setPdfPrepared}
+              />
             )}
           </>
         )}

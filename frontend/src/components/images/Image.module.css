@@ -1,0 +1,8 @@
+/* Full width, in the picture's own proportions, with the cards' border
+   and corners. */
+.image {
+  width: 100%;
+  height: auto;
+  border: 0.0625rem solid var(--card-border-color);
+  border-radius: var(--mantine-radius-md);
+}

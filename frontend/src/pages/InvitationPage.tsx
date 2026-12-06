@@ -7,7 +7,12 @@ import type { InvitationPreview } from "../api/types";
 import { useSession } from "../auth/useSession";
 import { Form, FormStatus, SubmitButton } from "../components/form/Form";
 import { BaseCard } from "../components/base-card";
-import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
+import ActionCard from "../components/action-card";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconBuildingCommunity,
+} from "../components/icons/appIcons";
 import { WelcomeLayout } from "../components/layouts";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
@@ -198,7 +203,7 @@ export function InvitationPage() {
     <Box maw={720}>
       <Stack>
         <PageHeader title="Join an organisation" />
-        {!canAccept && about}
+        {!canAccept && !accepted && about}
 
         {preview.status !== "ready" ? null : !user.is_verified ? (
           <Stack>
@@ -214,12 +219,19 @@ export function InvitationPage() {
           </Stack>
         ) : accepted ? (
           <Stack>
-            <FormStatus variant="success" title="Membership accepted" />
-            <BodyText>You are now a member of {preview.preview.organisation_name}.</BodyText>
-            <BodyText>{MEMBERSHIP_ONLY}</BodyText>
-            <TextLink to={`/organisations/${accepted}`} standalone>
-              Open your organisation
-            </TextLink>
+            <FormStatus
+              variant="success"
+              title="Membership accepted"
+              description={`You are now a member of ${preview.preview.organisation_name}. ${MEMBERSHIP_ONLY}`}
+            />
+            <ActionCard
+              icon={<IconBuildingCommunity />}
+              title={preview.preview.organisation_name}
+              subtitle="See its members, their appointments and the safety files it has adopted."
+              buttonLabel="Open your organisation"
+              buttonUrl={`/organisations/${accepted}`}
+              fullWidth
+            />
           </Stack>
         ) : invitedElsewhere ? (
           <StateMessage
