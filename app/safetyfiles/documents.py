@@ -27,7 +27,7 @@ from markdown.treeprocessors import Treeprocessor
 
 from app.safetyfiles.pdf_contract import PDF_PAGES
 from safety_file import SafetyFileRepository
-from safety_file.errors import UnreadableSourceError
+from safety_file.errors import DocumentIntegrityError, UnreadableSourceError
 from safety_file.render import render_hazard_log
 
 #: Committed sources above this size are refused whole, never truncated.
@@ -454,19 +454,433 @@ class _Converter:
         return BY_PATH.get(joined) or BY_PATH.get(f"{joined}/index.md")
 
 
-def render_document(source: str, source_path: str) -> dict:
-    """Markdown to an allowlisted node tree, with a count of what is not shown."""
+#: The extensions the safety file's own site is built with when its
+#: `mkdocs.yml` names none, which is how a new safety file is scaffolded:
+#: Zensical's defaults, and the two it always adds. They read more syntax
+#: than `MARKDOWN_EXTENSIONS`, which Turva's reader and the PDF download use.
+#: `test_editor_corpus.py` fails when this list and Zensical's drift apart.
+SITE_EXTENSIONS = [
+    "toc",
+    "tables",
+    "abbr",
+    "admonition",
+    "attr_list",
+    "def_list",
+    "footnotes",
+    "md_in_html",
+    "pymdownx.arithmatex",
+    "pymdownx.betterem",
+    "pymdownx.caret",
+    "pymdownx.details",
+    "pymdownx.emoji",
+    "pymdownx.highlight",
+    "pymdownx.inlinehilite",
+    "pymdownx.keys",
+    "pymdownx.magiclink",
+    "pymdownx.mark",
+    "pymdownx.smartsymbols",
+    "pymdownx.superfences",
+    "pymdownx.tabbed",
+    "pymdownx.tasklist",
+    "pymdownx.tilde",
+]
+
+#: Settings that change what is read, as Zensical sets them. Left out on
+#: purpose: heading permalinks and syntax colouring, which decorate a page
+#: without changing what it says, and the site's own emoji pictures.
+SITE_EXTENSION_CONFIGS = {
+    "pymdownx.arithmatex": {"generic": True},
+    "pymdownx.highlight": {"use_pygments": False},
+    "pymdownx.tabbed": {"alternate_style": True, "combine_header_slug": True},
+    "pymdownx.tasklist": {"custom_checkbox": True},
+}
+
+READER_EXTENSION_CONFIGS = {"pymdownx.highlight": {"use_pygments": False}}
+
+
+def _parsed(
+    source: str,
+    extensions: list[str] = MARKDOWN_EXTENSIONS,
+    configs: dict[str, dict] = READER_EXTENSION_CONFIGS,
+) -> BeautifulSoup:
+    """Markdown read by Python-Markdown with these extensions, as parsed HTML."""
     html = markdown.markdown(
         source,
-        extensions=[*MARKDOWN_EXTENSIONS, _BoundedMarkdown()],
-        extension_configs={"pymdownx.highlight": {"use_pygments": False}},
+        extensions=[*extensions, _BoundedMarkdown()],
+        extension_configs=configs,
         output_format="html",
     )
     if len(html) > MAX_RENDERED_CHARACTERS:
         raise _TooComplex
+
+    return BeautifulSoup(html, "html.parser")
+
+
+def render_document(source: str, source_path: str) -> dict:
+    """Markdown to an allowlisted node tree, with a count of what is not shown."""
     converter = _Converter(source_path)
-    soup = BeautifulSoup(html, "html.parser")
+    soup = _parsed(source)
     return {"blocks": converter.children(soup, -1), "unsupported": converter.unsupported}
+
+
+#: Node types that sit inside a line of text. Every other type is a block.
+INLINE_TYPES = frozenset(
+    {"text", "emphasis", "strong", "link", "inline_code", "break", "image", "comment"}
+)
+
+#: HTML elements a browser draws as blocks. Any other element with no plain
+#: form of its own sits inside a line of text, so the spaces round it show.
+_BLOCK_TAGS = frozenset(
+    {
+        "address", "article", "aside", "blockquote", "body", "caption", "dd", "details",
+        "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+        "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "li",
+        "main", "menu", "nav", "ol", "p", "pre", "search", "section", "summary", "table",
+        "tbody", "td", "tfoot", "th", "thead", "tr", "ul",
+    }
+)  # fmt: skip
+
+_HEADINGS = {f"h{level}": level for level in range(1, 7)}
+#: The white space a browser folds: a space, tab, line feed, form feed and
+#: carriage return. A non-breaking space, or any other Unicode space, is a
+#: character in its own right and is never folded.
+_WHITE_SPACE = re.compile(r"[ \t\n\f\r]+")
+
+#: Elements whose text a browser shows exactly as written.
+_EXACT_TAGS = frozenset({"pre", "textarea", "script", "style", "listing", "plaintext", "xmp"})
+_ALIGNMENT = re.compile(r"\s*text-align\s*:\s*(left|center|right)\s*;?\s*", re.IGNORECASE)
+_LANGUAGE = re.compile(r"language-([\w.+-]+)")
+
+
+class _Structure:
+    """Reduces parsed HTML to the plain tree `structure_of()` returns.
+
+    Unlike `_Converter`, this is a comparison, not a display: it keeps
+    comments, never refuses formatting it does not know, and drops nothing.
+    Whatever has no plain form of its own becomes an `element` node holding
+    its tag, every attribute and its children, so two readings differ
+    whenever the HTML does.
+    """
+
+    def __init__(self) -> None:
+        self.nodes = 0
+
+    def content(self, tag: Tag, depth: int) -> list[dict]:
+        """A tag's children, with white space between and around them tidied."""
+        nodes: list[dict] = []
+
+        for child in tag.children:
+            node = self.node(child, depth + 1)
+            if node["type"] == "text" and nodes and nodes[-1]["type"] == "text":
+                nodes[-1]["text"] += node["text"]
+            else:
+                nodes.append(node)
+
+        if any(parent.name in _EXACT_TAGS for parent in (tag, *tag.parents)):
+            return nodes
+
+        # Only a block has edges where a space is not drawn. Inside a link,
+        # or any other element that sits in a line of text, a space at the
+        # start or end is drawn like any other.
+        is_block = tag.parent is None or tag.name.lower() in _BLOCK_TAGS
+
+        return _tidied(nodes, edges_show=not is_block)
+
+    def node(self, child, depth: int) -> dict:
+        self.nodes += 1
+        if self.nodes > MAX_NODES or depth > MAX_DEPTH:
+            raise _TooComplex
+
+        if isinstance(child, Comment):
+            return {"type": "comment", "text": str(child)}
+        if type(child) is NavigableString:
+            return {"type": "text", "text": str(child)}
+        if not isinstance(child, Tag):
+            # A doctype, CDATA section, declaration or processing instruction.
+            return {"type": "raw", "kind": type(child).__name__.lower(), "text": str(child)}
+
+        return self.plain(child, depth) or self.element(child, depth)
+
+    def element(self, tag: Tag, depth: int) -> dict:
+        """The fallback, which keeps everything: tag, attributes and children."""
+        attrs = {name: tag.attrs[name] for name in sorted(tag.attrs)}
+
+        return {
+            "type": "element",
+            "tag": tag.name.lower(),
+            "attrs": attrs,
+            "children": self.content(tag, depth),
+        }
+
+    def plain(self, tag: Tag, depth: int) -> dict | None:
+        """The plain form of what Markdown itself writes, or None for the fallback."""
+        name = tag.name.lower()
+        attrs = set(tag.attrs)
+
+        if name == "p" and not attrs:
+            return {"type": "paragraph", "children": self.content(tag, depth)}
+        if name in _HEADINGS and attrs <= {"id"}:
+            return {
+                "type": "heading",
+                "level": _HEADINGS[name],
+                "id": tag.get("id"),
+                "children": self.content(tag, depth),
+            }
+        if name in {"ul", "ol"}:
+            return self.list_node(tag, depth)
+        if name == "blockquote" and not attrs:
+            return {"type": "quote", "children": self.content(tag, depth)}
+        if name == "pre":
+            return self.code_node(tag)
+        if name == "hr" and not attrs:
+            return {"type": "rule"}
+        if name == "br" and not attrs:
+            return {"type": "break"}
+        if name in {"em", "strong"} and not attrs:
+            kind = "emphasis" if name == "em" else "strong"
+            return {"type": kind, "children": self.content(tag, depth)}
+        if name == "a" and "href" in attrs and attrs <= {"href", "title"}:
+            node = {"type": "link", "href": tag["href"], "children": self.content(tag, depth)}
+            if "title" in attrs:
+                node["title"] = tag["title"]
+            return node
+        if name == "code" and not attrs:
+            return {"type": "inline_code", "text": tag.get_text()}
+        if name == "img" and {"src"} <= attrs <= {"src", "alt", "title"}:
+            return {"type": "image", **{key: tag[key] for key in sorted(attrs)}}
+        if name == "table" and not attrs:
+            return self.table_node(tag, depth)
+        if name == "div" and attrs == {"class"} and "admonition" in tag["class"]:
+            return self.admonition(tag, depth, collapsible=False)
+        if name == "details" and attrs <= {"class", "open"}:
+            return self.admonition(tag, depth, collapsible=True)
+
+        return None
+
+    def list_node(self, tag: Tag, depth: int) -> dict | None:
+        ordered = tag.name.lower() == "ol"
+        items = _only_tags(tag, {"li"})
+        if items is None or set(tag.attrs) - ({"start"} if ordered else set()):
+            return None
+        if any(item.attrs for item in items):
+            return None
+
+        node: dict = {"type": "list", "ordered": ordered}
+        if ordered:
+            start = str(tag.get("start", "1"))
+            if not (start.isascii() and start.isdecimal()):
+                return None
+            node["start"] = int(start)
+        node["items"] = [{"children": self.content(item, depth + 1)} for item in items]
+
+        return node
+
+    def code_node(self, tag: Tag) -> dict | None:
+        """A code block. Its text is kept exactly, white space and all."""
+        children = [child for child in tag.children if isinstance(child, Tag) or str(child)]
+        if len(children) != 1 or not isinstance(children[0], Tag) or children[0].name != "code":
+            return None
+        if tag.attrs not in ({}, {"class": ["highlight"]}):
+            return None
+
+        code = children[0]
+        classes = code.get("class") or []
+        language = _LANGUAGE.fullmatch(classes[0]) if len(classes) == 1 else None
+        if set(code.attrs) - {"class"} or (classes and language is None):
+            return None
+
+        return {
+            "type": "code",
+            "language": language[1] if language else None,
+            "text": code.get_text(),
+        }
+
+    def table_node(self, tag: Tag, depth: int) -> dict | None:
+        sections = _only_tags(tag, {"thead", "tbody"})
+        if sections is None or [section.name for section in sections] != ["thead", "tbody"]:
+            return None
+        if any(section.attrs for section in sections):
+            return None
+
+        head_rows = _only_tags(sections[0], {"tr"})
+        body_rows = _only_tags(sections[1], {"tr"})
+        if head_rows is None or body_rows is None or len(head_rows) != 1:
+            return None
+
+        header = self.row(head_rows[0], "th", depth)
+        rows = [self.row(row, "td", depth) for row in body_rows]
+        if header is None or any(row is None for row in rows):
+            return None
+
+        align = header[0]
+        if any(row[0] != align for row in rows if row is not None):
+            return None
+
+        return {
+            "type": "table",
+            "align": align,
+            "header": header[1],
+            "rows": [row[1] for row in rows if row is not None],
+        }
+
+    def row(self, tag: Tag, cell_name: str, depth: int) -> tuple[list, list] | None:
+        """One table row: the alignment of each cell, and the content of each."""
+        cells = _only_tags(tag, {cell_name})
+        if cells is None or tag.attrs:
+            return None
+
+        align: list[str | None] = []
+
+        for cell in cells:
+            if set(cell.attrs) - {"style"}:
+                return None
+            style = _ALIGNMENT.fullmatch(str(cell["style"])) if "style" in cell.attrs else None
+            if "style" in cell.attrs and style is None:
+                return None
+            align.append(style[1].lower() if style else None)
+
+        return align, [self.content(cell, depth + 2) for cell in cells]
+
+    def admonition(self, tag: Tag, depth: int, *, collapsible: bool) -> dict | None:
+        classes = [name for name in tag.get("class") or [] if name != "admonition"]
+        title = tag.find(True)
+        if len(classes) > 1 or not isinstance(title, Tag) or title.parent is not tag:
+            return None
+        if title.name != ("summary" if collapsible else "p"):
+            return None
+        if title.attrs != ({} if collapsible else {"class": ["admonition-title"]}):
+            return None
+
+        # The title is read on its own, then taken out so it is not also
+        # read as the first paragraph of the body.
+        title_nodes = self.content(title, depth + 1)
+        title.extract()
+
+        return {
+            "type": "admonition",
+            "kind": classes[0] if classes else None,
+            "collapsible": collapsible,
+            "open": collapsible and "open" in tag.attrs,
+            "title": title_nodes,
+            "children": self.content(tag, depth),
+        }
+
+
+def _only_tags(tag: Tag, names: set[str]) -> list[Tag] | None:
+    """A tag's children when all are tags with these names, bar white space."""
+    found: list[Tag] = []
+
+    for child in tag.children:
+        if isinstance(child, Tag) and child.name.lower() in names:
+            found.append(child)
+        elif type(child) is NavigableString and not child.strip():
+            continue
+        else:
+            return None
+
+    return found
+
+
+def _tidied(nodes: list[dict], *, edges_show: bool = False) -> list[dict]:
+    """Fold white space in text as a browser does, and drop what it would not show.
+
+    A run of white space counts as one space. It counts as nothing beside a
+    line break and beside another block, since neither is drawn. It counts
+    as nothing at the start or end of a block too, but `edges_show` is true
+    for the content of an element inside a line of text, where a space at
+    either end is drawn. Text inside code is never passed here.
+    """
+    tidied: list[dict] = []
+
+    for position, node in enumerate(nodes):
+        if node["type"] != "text":
+            tidied.append(node)
+            continue
+
+        text = _WHITE_SPACE.sub(" ", node["text"])
+        before = nodes[position - 1] if position else None
+        after = nodes[position + 1] if position + 1 < len(nodes) else None
+        if not (_shows_a_space_beside(before) if before else edges_show):
+            text = text.lstrip(" ")
+        if not (_shows_a_space_beside(after) if after else edges_show):
+            text = text.rstrip(" ")
+        if text:
+            tidied.append({"type": "text", "text": text})
+
+    return tidied
+
+
+def _shows_a_space_beside(node: dict) -> bool:
+    """Whether a space next to this node is drawn: it is, beside inline content."""
+    if node["type"] == "break":
+        return False
+    if node["type"] == "element":
+        return node["tag"] not in _BLOCK_TAGS
+
+    return node["type"] in INLINE_TYPES
+
+
+def structure_of(source: str) -> list[dict]:
+    """The plain tree of what a reader sees in Turva and in the PDF download.
+
+    This is what "the same document" means when a save is checked: two
+    sources are the same when their structures are equal, which is far
+    stricter than their words matching. It reads the source with the same
+    Python-Markdown pipeline as `render_document()`, which the PDF download
+    shares. `site_structure_of()` is the reading of the file's own site.
+
+    The tree holds paragraphs, headings with their level and identifier,
+    lists with their nesting and start number, tables with their rows,
+    columns and alignment, quotes, code, rules, admonitions, emphasis, links
+    with their addresses, images, line breaks and comments. Anything else is
+    kept whole as an `element` node, so nothing is ever left out. White
+    space in text is folded as a browser folds it; inside code it is exact.
+
+    Args:
+        source: The Markdown source of a document, or of one block of it.
+
+    Returns:
+        The top-level nodes, in order. Each is a JSON-ready dict.
+
+    Raises:
+        DocumentIntegrityError: The source is too large or too deeply nested
+            to read safely.
+    """
+    return _structure(source, MARKDOWN_EXTENSIONS, READER_EXTENSION_CONFIGS)
+
+
+def site_structure_of(source: str) -> list[dict]:
+    """The plain tree of what a reader of the safety file's own site sees.
+
+    A safety file is also a site anyone can build from its repository. That
+    site reads more syntax than Turva's reader: struck-through and marked
+    text, footnotes, abbreviations, task lists, bare web addresses as links,
+    and symbols such as "1st" and "(c)". The same source can therefore mean
+    one thing in Turva and another on the site. A block is safe to edit only
+    where `structure_of()` and this agree on it.
+
+    Args:
+        source: The Markdown source of a document, or of one block of it.
+
+    Returns:
+        The top-level nodes, in order, in the form `structure_of()` gives.
+
+    Raises:
+        DocumentIntegrityError: The source is too large or too deeply nested
+            to read safely.
+    """
+    return _structure(source, SITE_EXTENSIONS, SITE_EXTENSION_CONFIGS)
+
+
+def _structure(source: str, extensions: list[str], configs: dict[str, dict]) -> list[dict]:
+    structure = _Structure()
+
+    try:
+        return structure.content(_parsed(source, extensions, configs), -1)
+    except (_TooComplex, RecursionError) as error:
+        raise DocumentIntegrityError(
+            "The document is too large or too deeply nested to check."
+        ) from error
 
 
 def summarise_document(repository: SafetyFileRepository, document: SafetyDocument) -> dict:

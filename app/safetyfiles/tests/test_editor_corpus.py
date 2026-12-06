@@ -1,0 +1,597 @@
+"""Tests for what the published site reads, and for the corpus that pins it.
+
+`structure_of()` reduces a document to the plain tree of what a reader of the
+safety file's site sees. The corpus in the frontend's fixtures folder holds one
+sample for each thing the editor writes, the template documents and the demo's
+documents, each beside the reading recorded for it. Both test suites read that
+one copy: this one proves the record is what the site reads, and the frontend's
+proves the editor agrees with it.
+
+A sample that fails here is fixed in the editor's output or locked. The recorded
+reading is never changed to make a test pass.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+from pathlib import Path
+
+import pytest
+from hypothesis import given, settings
+
+from app.safetyfiles import blocks
+from app.safetyfiles.blocks import (
+    BlockKind,
+    Kept,
+    Split,
+    Written,
+    open_blocks,
+    place,
+    same_reading,
+    split_blocks,
+)
+from app.safetyfiles.documents import SITE_EXTENSIONS, site_structure_of, structure_of
+from app.safetyfiles.tests.test_blocks import stored_files
+from demo.build import build
+from safety_file.errors import DocumentIntegrityError
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+CORPUS = REPO_ROOT / "frontend" / "src" / "components" / "markdown-editor" / "fixtures"
+TEMPLATES = REPO_ROOT / "safety-file-templates" / "dcb0160-deployment" / "docs"
+
+#: The documents a person edits. The hazard log is generated, and read-only.
+EDITED_DOCUMENTS = (
+    "index.md",
+    "clinical-risk-management-plan.md",
+    "clinical-safety-case-report.md",
+)
+
+SAMPLES = sorted(CORPUS.glob("*/*.md"))
+
+
+def sample_id(path: Path) -> str:
+    return f"{path.parent.name}/{path.stem}"
+
+
+def text(nodes: list[dict]) -> str:
+    """The words of a reading, for a test that only needs to find some."""
+    return json.dumps(nodes, ensure_ascii=False)
+
+
+@pytest.fixture(scope="module")
+def demo_documents(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The demo safety file's documents folder, built once for this module."""
+    repository = build(tmp_path_factory.mktemp("demo") / "safety-file", force=True)
+
+    return repository.root / "docs"
+
+
+def test_the_corpus_holds_every_kind_of_document() -> None:
+    folders = {path.parent.name for path in SAMPLES}
+
+    assert folders == {"samples", "templates", "demo"}
+    assert len(SAMPLES) >= 19
+
+
+@pytest.mark.parametrize("sample", SAMPLES, ids=sample_id)
+def test_the_site_reads_each_sample_as_recorded(sample: Path) -> None:
+    recorded = json.loads(sample.with_suffix(".json").read_text(encoding="utf-8"))
+
+    assert structure_of(sample.read_bytes().decode("utf-8")) == recorded
+
+
+@pytest.mark.parametrize("name", EDITED_DOCUMENTS)
+def test_a_template_copy_matches_its_template(name: str) -> None:
+    assert (CORPUS / "templates" / name).read_bytes() == (TEMPLATES / name).read_bytes()
+
+
+@pytest.mark.parametrize("name", EDITED_DOCUMENTS)
+def test_a_demo_copy_matches_what_the_demo_builds(name: str, demo_documents: Path) -> None:
+    assert (CORPUS / "demo" / name).read_bytes() == (demo_documents / name).read_bytes()
+
+
+def test_every_document_a_person_edits_has_a_copy() -> None:
+    for folder in ("templates", "demo"):
+        copies = {path.name for path in (CORPUS / folder).glob("*.md")}
+
+        assert copies == set(EDITED_DOCUMENTS)
+
+
+@pytest.mark.parametrize("sample", SAMPLES, ids=sample_id)
+def test_every_corpus_document_opens_for_editing(sample: Path) -> None:
+    data = sample.read_bytes()
+    opened = open_blocks(data)
+    shares = [node for block in opened for node in block.structure]
+
+    assert shares == structure_of(data.decode("utf-8"))
+    assert all(data[block.start : block.end].decode("utf-8") == block.text for block in opened)
+
+
+@pytest.mark.parametrize("name", EDITED_DOCUMENTS)
+def test_every_block_of_a_template_document_is_editable(name: str) -> None:
+    opened = open_blocks((CORPUS / "templates" / name).read_bytes())
+
+    assert [block.id for block in opened if not block.editable] == []
+
+
+def test_a_list_nested_by_two_spaces_is_not_nested_on_the_site() -> None:
+    # The editor's own parser nests this. The site needs four spaces, so it
+    # shows three items side by side. This is why structure is compared.
+    two_spaces = structure_of("- Parent\n  - Child\n")
+    four_spaces = structure_of("- Parent\n    - Child\n")
+
+    assert len(two_spaces[0]["items"]) == 2
+    assert len(four_spaces[0]["items"]) == 1
+    assert four_spaces[0]["items"][0]["children"][1]["type"] == "list"
+
+
+def test_a_note_is_a_callout_on_the_site_not_a_paragraph() -> None:
+    # The editor's own parser reads "!!! note" as plain text.
+    (note,) = structure_of('!!! note "Check the dose"\n    Before every clinic.\n')
+
+    assert note["type"] == "admonition"
+    assert note["kind"] == "note"
+    assert note["title"] == [{"type": "text", "text": "Check the dose"}]
+    assert note["children"] == [
+        {"type": "paragraph", "children": [{"type": "text", "text": "Before every clinic."}]}
+    ]
+
+
+def test_a_list_always_starts_at_one_on_the_site() -> None:
+    # Python-Markdown, as the site sets it up, ignores the number a list
+    # starts with. The reading says so, so an editor that shows 3 disagrees.
+    (numbered,) = structure_of("3. Third\n4. Fourth\n")
+
+    assert numbered["start"] == 1
+
+
+def test_white_space_in_text_is_folded_as_a_browser_folds_it() -> None:
+    spaced = structure_of("Some   text\nover two lines,   with *emphasis* .\n")
+    plain = structure_of("Some text over two lines, with *emphasis* .\n")
+
+    assert spaced == plain
+
+
+def test_white_space_inside_code_is_kept_exactly() -> None:
+    one_space = structure_of("```\nif x:\n    return  1\n```\n")
+    two_spaces = structure_of("```\nif x:\n    return 1\n```\n")
+
+    assert one_space[0]["text"] == "if x:\n    return  1"
+    assert one_space != two_spaces
+    assert structure_of("`a  b`") != structure_of("`a b`")
+
+
+def test_a_non_breaking_space_is_not_folded_into_an_ordinary_one() -> None:
+    # A browser never folds one, and it keeps a dose beside its unit. Losing
+    # it is a change, so the reading must show it.
+    assert structure_of("Take 5\u00a0mg daily.") != structure_of("Take 5 mg daily.")
+    assert structure_of("Thin\u2009space") != structure_of("Thin space")
+
+
+def test_white_space_inside_raw_preformatted_html_is_kept_exactly() -> None:
+    two_spaces = structure_of("<pre>\ndose:  5\n  unit: mg\n</pre>")
+    one_space = structure_of("<pre>\ndose: 5\n unit: mg\n</pre>")
+
+    assert two_spaces != one_space
+    assert "dose:  5\\n  unit: mg" in text(two_spaces)
+
+
+def test_a_space_at_the_inner_edge_of_a_link_or_of_strong_text_is_kept() -> None:
+    # A browser draws that space, so "the plan today" and "the plantoday"
+    # must never compare equal.
+    assert structure_of("See [the plan ](https://example.org/plan)today.") != structure_of(
+        "See [the plan](https://example.org/plan)today."
+    )
+    assert structure_of("See<strong> the plan</strong>.") != structure_of(
+        "See<strong>the plan</strong>."
+    )
+    assert structure_of("See<span> the plan </span>today.") != structure_of(
+        "See<span>the plan</span>today."
+    )
+
+
+def test_a_space_at_the_edge_of_a_block_is_still_dropped() -> None:
+    assert structure_of("<div> Inside. </div>") == structure_of("<div>Inside.</div>")
+    assert structure_of("| a   |\n| --- |\n|  1  |\n") == structure_of("| a |\n| - |\n| 1 |\n")
+
+
+def test_a_space_beside_inline_content_is_kept() -> None:
+    assert structure_of("*a* *b*") != structure_of("*a**b*")
+    assert structure_of("a <span>b</span> c") != structure_of("a<span>b</span>c")
+
+
+def test_a_comment_is_part_of_the_reading() -> None:
+    reading = structure_of("<!-- Replace before sign-off. -->\n\nText <!-- inside --> here.\n")
+
+    assert reading[0] == {"type": "comment", "text": " Replace before sign-off. "}
+    assert {"type": "comment", "text": " inside "} in reading[1]["children"]
+
+
+def test_a_changed_comment_is_a_changed_reading() -> None:
+    assert structure_of("<!-- one -->") != structure_of("<!-- two -->")
+
+
+def test_html_the_reading_has_no_plain_form_for_is_kept_whole() -> None:
+    (element,) = structure_of('<div class="wide" data-step="2">\n\nInside.\n\n</div>\n')
+
+    assert element["type"] == "element"
+    assert element["tag"] == "div"
+    assert element["attrs"] == {"class": ["wide"], "data-step": "2"}
+    assert "Inside." in text(element["children"])
+
+
+def test_an_attribute_on_a_plain_element_stops_it_reading_as_plain() -> None:
+    # A struck-through or hidden paragraph must never compare equal to an
+    # ordinary one, so its style is part of the reading.
+    styled = structure_of('<p style="text-decoration: line-through">Approved.</p>')
+    plain = structure_of("Approved.")
+
+    assert styled != plain
+    assert styled[0]["attrs"] == {"style": "text-decoration: line-through"}
+
+
+def test_a_heading_carries_its_level_and_its_identifier() -> None:
+    reading = structure_of("## Review\n\n### Review\n")
+
+    assert [(node["level"], node["id"]) for node in reading] == [(2, "review"), (3, "review_1")]
+
+
+def test_a_link_carries_its_address_and_its_title() -> None:
+    (paragraph,) = structure_of('[the plan](https://example.org/plan "The plan")')
+
+    assert paragraph["children"] == [
+        {
+            "type": "link",
+            "href": "https://example.org/plan",
+            "children": [{"type": "text", "text": "the plan"}],
+            "title": "The plan",
+        }
+    ]
+
+
+def test_a_table_carries_its_alignment_rows_and_columns() -> None:
+    (table,) = structure_of("| a | b |\n| :-- | --: |\n| 1 | 2 |\n| 3 | 4 |\n")
+
+    assert table["align"] == ["left", "right"]
+    assert len(table["header"]) == 2
+    assert [len(row) for row in table["rows"]] == [2, 2]
+
+
+def test_a_document_nested_too_deeply_to_read_is_refused() -> None:
+    with pytest.raises(DocumentIntegrityError, match="too large or too deeply nested"):
+        structure_of("<div>" * 60 + "Deep." + "</div>" * 60)
+
+
+def test_a_block_carries_its_text_its_hash_and_its_reading() -> None:
+    data = b"# Scope\n\nThis plan covers one clinic.\n"
+    heading, paragraph = open_blocks(data)
+
+    assert (heading.id, heading.kind, heading.text) == (0, BlockKind.HEADING, "# Scope")
+    assert paragraph.text == "This plan covers one clinic."
+    assert paragraph.sha256 == hashlib.sha256(b"This plan covers one clinic.").hexdigest()
+    assert paragraph.structure == structure_of("This plan covers one clinic.")
+    assert heading.editable
+    assert paragraph.editable
+
+
+def test_a_blocks_reading_is_its_share_of_the_whole_document() -> None:
+    # Read alone, the second heading would be "review". In the document it
+    # is "review_1", and that is what the block carries.
+    opened = open_blocks(b"## Review\n\nText.\n\n## Review\n")
+
+    assert opened[2].structure[0]["id"] == "review_1"
+    assert opened[2].editable
+
+
+@pytest.mark.parametrize(
+    ("source", "locked"),
+    [
+        pytest.param('<div class="wide">\n\nInside.\n\n</div>\n', 0, id="an HTML block"),
+        pytest.param(
+            "See [the plan][plan].\n\n[plan]: https://example.org\n", 1, id="a link definition"
+        ),
+        pytest.param(
+            "See [the plan][plan].\n\n[plan]: https://example.org\n",
+            0,
+            id="a paragraph that reads differently without the rest of the document",
+        ),
+        pytest.param("A claim.[^1]\n\n[^1]: The source.\n", 1, id="a footnote definition"),
+        pytest.param("*[CSO]: Clinical Safety Officer\n", 0, id="an abbreviation definition"),
+        pytest.param('=== "First"\n    One.\n', 0, id="content tabs"),
+        pytest.param('!!! note "Check"\n    Body.\n', 0, id="an admonition"),
+        pytest.param('??? note "More"\n    Body.\n', 0, id="a details block"),
+        pytest.param("## Scope {: .wide }\n", 0, id="an attribute list"),
+        pytest.param("Text {#anchor}\n", 0, id="a short attribute list"),
+        pytest.param("Text with <span>raw HTML</span> in it.\n", 0, id="HTML inside a paragraph"),
+        pytest.param("![A chart](chart.png)\n", 0, id="an image"),
+        pytest.param("# Heading\nText straight under it.\n", 0, id="two elements in one block"),
+        pytest.param("Text.\n\n    indented code\n", 0, id="a paragraph with code beneath it"),
+    ],
+)
+def test_a_block_the_editor_cannot_be_trusted_with_is_locked(source: str, locked: int) -> None:
+    assert not open_blocks(source.encode())[locked].editable
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param("The ~~old~~ dose.\n", id="struck-through text"),
+        pytest.param("The ==agreed== dose.\n", id="marked text"),
+        pytest.param("Give the 1st dose.\n", id="an ordinal"),
+        pytest.param("Half a tablet is 1/2 a dose.\n", id="a fraction"),
+        pytest.param("See https://example.org/plan for more.\n", id="a bare web address"),
+        pytest.param("Write to someone@example.org.\n", id="an email address"),
+        pytest.param("- [ ] Check the dose\n", id="a task list"),
+        pytest.param("Dose\n:   5 mg daily\n", id="a definition list"),
+        pytest.param("Press ++ctrl+s++ to save.\n", id="a key press"),
+        pytest.param("Water is H~2~O.\n", id="subscript"),
+    ],
+)
+def test_a_block_the_site_reads_differently_from_turva_is_locked(source: str) -> None:
+    (block,) = open_blocks(source.encode())
+
+    assert block.site_structure != block.structure
+    assert not block.editable
+
+
+def test_the_site_and_turva_read_plain_writing_the_same_way() -> None:
+    source = (
+        "A paragraph with *emphasis*, **strong text**, `code` and [a link](https://example.org)."
+    )
+
+    assert site_structure_of(source) == structure_of(source)
+
+
+def test_a_document_with_footnotes_opens_with_every_block_locked() -> None:
+    # The site gathers footnotes at the end of the page, so its reading
+    # cannot be divided among the blocks, and nothing can be proven about
+    # any one of them.
+    opened = open_blocks(b"A claim.[^1]\n\n[^1]: The source.\n\nMore text.\n")
+
+    assert len(opened) == 3
+    assert all(block.site_structure is None for block in opened)
+    assert not any(block.editable for block in opened)
+
+
+def test_the_site_extensions_are_the_ones_the_site_builder_uses() -> None:
+    # The list is a copy, so that the web process never loads the site
+    # builder. This fails when the builder's defaults move on without it.
+    config = importlib.import_module("zensical.config")
+    always_added = {"toc", "tables"}
+
+    assert set(SITE_EXTENSIONS) == set(config.DEFAULT_MARKDOWN_EXTENSIONS) | always_added
+
+
+def test_a_template_placeholder_is_not_taken_for_an_attribute_list() -> None:
+    (block,) = open_blocks(b"Deployed by {{ organisation }}.\n")
+
+    assert block.editable
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(
+            b"Approved by the board \\{: .hidden }\n", id="escaped, as the editor writes it"
+        ),
+        pytest.param(b"## Scope \\{#scope}\n", id="escaped in a heading"),
+        pytest.param(b"Use `{: .hidden }` to hide a line.\n", id="in code"),
+        pytest.param(b"```\n{: .hidden }\n```\n", id="in a code sample"),
+    ],
+)
+def test_an_attribute_list_escaped_or_in_code_leaves_the_block_editable(source: bytes) -> None:
+    (block,) = open_blocks(source)
+
+    assert block.editable
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(b"Approved by the board \\\\{: .hidden }\n", id="after an escaped backslash"),
+        pytest.param(b"```{: .python }\nprint()\n```\n", id="on a code sample's fence"),
+    ],
+)
+def test_an_attribute_list_that_only_looks_escaped_or_in_code_is_locked(source: bytes) -> None:
+    (block,) = open_blocks(source)
+
+    assert not block.editable
+
+
+def test_a_document_whose_split_disagrees_with_the_site_does_not_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A faulty splitter that cuts one list in two. Each half reads alone as
+    # a list, but the site reads one list, not two.
+    data = b"- One\n\n- Two\n"
+    (whole,) = split_blocks(data).blocks
+    halves = Split(
+        preamble_end=0,
+        blocks=(
+            blocks.Block(id=0, kind=BlockKind.LIST, start=0, end=5, separator_end=7),
+            blocks.Block(id=1, kind=BlockKind.LIST, start=7, end=whole.end, separator_end=12),
+        ),
+        tail_start=whole.end,
+    )
+    monkeypatch.setattr(blocks, "split_blocks", lambda _data: halves)
+
+    with pytest.raises(DocumentIntegrityError, match="does not divide into its parts"):
+        open_blocks(data)
+
+
+def test_a_document_that_reads_as_more_than_its_blocks_does_not_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A faulty splitter that hides a paragraph in the preamble.
+    data = b"Hidden.\n\nShown.\n"
+    hidden = Split(
+        preamble_end=0,
+        blocks=(blocks.Block(id=0, kind=BlockKind.PARAGRAPH, start=0, end=7, separator_end=7),),
+        tail_start=7,
+    )
+    monkeypatch.setattr(blocks, "split_blocks", lambda _data: hidden)
+    monkeypatch.setattr(blocks, "tiles", lambda _data, _split: None)
+
+    with pytest.raises(DocumentIntegrityError, match="does not divide into its parts"):
+        open_blocks(data)
+
+
+def test_a_document_too_large_to_read_in_good_time_does_not_open() -> None:
+    too_many_blocks = b"A.\n\n" * (blocks.MAX_BLOCKS + 1)
+    too_many_bytes = b"A long line of text. " * 30_000
+
+    with pytest.raises(DocumentIntegrityError, match="too many parts"):
+        open_blocks(too_many_blocks)
+    with pytest.raises(DocumentIntegrityError, match="too large"):
+        open_blocks(too_many_bytes)
+
+
+def test_front_matter_is_not_read_as_part_of_the_first_block() -> None:
+    data = b"---\ntitle: Overview\n---\n\n# Overview\n\nText.\n"
+    opened = open_blocks(data)
+
+    assert [block.text for block in opened] == ["# Overview", "Text."]
+    assert opened[0].structure[0]["id"] == "overview"
+
+
+def changed(source: str, entries: list[Kept | Written]) -> list[int]:
+    """The kept blocks that read differently once a save's entries are placed."""
+    base = source.encode()
+    spliced = place(base, split_blocks(base), entries)
+
+    return same_reading(base, spliced.data, spliced.kept)
+
+
+def test_a_change_to_one_block_leaves_the_others_reading_as_they_did() -> None:
+    source = "# Scope\n\nOne clinic.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n- One\n- Two\n"
+
+    assert changed(source, [Kept(0), Written("Two clinics."), Kept(2), Kept(3)]) == []
+
+
+def test_a_deleted_or_added_block_leaves_the_others_reading_as_they_did() -> None:
+    source = "# Scope\n\nOne clinic.\n\nLast.\n"
+
+    assert changed(source, [Kept(0), Kept(2)]) == []
+    assert changed(source, [Kept(0), Written("New."), Kept(1), Kept(2)]) == []
+
+
+def test_a_second_link_definition_that_takes_over_a_kept_link_is_reported() -> None:
+    # Python-Markdown lets the last definition of a label win, so the kept
+    # paragraph keeps every byte and now points somewhere else.
+    source = "See [the plan][plan].\n\n[plan]: https://example.org/old\n"
+
+    assert changed(source, [Kept(0), Kept(1), Written("[plan]: https://example.org/new")]) == [0]
+
+
+def test_a_definition_with_a_footnote_label_that_takes_over_is_reported() -> None:
+    source = "A claim.[^1]\n\n[^1]: https://example.org/old\n"
+
+    assert 0 in changed(source, [Kept(0), Kept(1), Written("[^1]: https://example.org/new")])
+
+
+def test_an_abbreviation_defined_elsewhere_changes_a_kept_block_on_the_site_only() -> None:
+    # Turva's reader shows the definition as text and leaves the paragraph
+    # alone. The file's own site marks every "CSO" in the document with it.
+    source = "The CSO signs the report.\n\nLast.\n"
+    entries = [Kept(0), Kept(1), Written("*[CSO]: Clinical Safety Officer")]
+
+    assert changed(source, entries) == [0]
+
+
+def test_a_deleted_definition_a_kept_link_needs_is_reported() -> None:
+    source = "See [the plan][plan].\n\n[plan]: https://example.org/plan\n"
+
+    assert changed(source, [Kept(0)]) == [0]
+
+
+def test_a_renamed_heading_that_takes_a_kept_headings_identifier_is_reported() -> None:
+    # Links to "#risks" used to reach the kept heading. Now they reach the
+    # renamed one, and the kept heading has become "risks_1".
+    source = "# Scope\n\nText.\n\n# Risks\n"
+
+    assert changed(source, [Written("# Risks"), Kept(1), Kept(2)]) == [2]
+
+
+def test_a_new_list_beside_a_kept_list_is_reported() -> None:
+    # The site joins the two into one list, even where the markers differ.
+    source = "- Kept item\n\nAfter.\n"
+
+    assert changed(source, [Written("* New item"), Kept(0), Kept(1)]) == [0]
+
+
+def test_text_set_directly_above_a_kept_rule_is_reported() -> None:
+    # With no blank line between them, the rule turns the text into a heading.
+    base = b"First.\n\n---\n\nLast.\n"
+    result = b"First.\n\nNew text\n---\n\nLast.\n"
+    kept = {0: 0, 1: result.index(b"---"), 2: result.index(b"Last.")}
+
+    assert same_reading(base, result, kept) == [1]
+
+
+def test_a_changed_block_that_ends_without_a_blank_line_is_reported() -> None:
+    # The kept paragraph is drawn into the changed one above it.
+    base = b"One.\n\nTwo.\n\nThree.\n"
+    result = b"Changed\nTwo.\n\nThree.\n"
+    kept = {1: result.index(b"Two."), 2: result.index(b"Three.")}
+
+    assert same_reading(base, result, kept) == [1]
+
+
+def test_a_kept_block_whose_bytes_changed_is_reported() -> None:
+    base = b"One.\n\nTwo.\n"
+    result = b"One.\n\nTwO.\n"
+
+    assert same_reading(base, result, {0: 0, 1: 6}) == [1]
+
+
+def test_a_change_inside_code_elsewhere_is_never_folded_away() -> None:
+    # A looser comparison that folds all white space could miss a change in
+    # code. A kept code block is compared exactly.
+    base = b"Text.\n\n```\nreturn  1\n```\n"
+    result = b"Text.\n\n```\nreturn 1\n```\n"
+
+    assert same_reading(base, result, {0: 0, 1: 7}) == [1]
+
+
+def test_a_result_the_site_and_the_splitter_disagree_on_reports_every_kept_block(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = b"One.\n\nTwo.\n"
+    opened = open_blocks(base)
+
+    def only_the_base_opens(data: bytes) -> tuple[blocks.OpenBlock, ...]:
+        if data != base:
+            raise DocumentIntegrityError("The result does not open.")
+
+        return opened
+
+    monkeypatch.setattr(blocks, "open_blocks", only_the_base_opens)
+
+    assert same_reading(base, b"One.\n\nTwo.\n\nNew.\n", {0: 0, 1: 6}) == [0, 1]
+
+
+def test_a_kept_id_the_document_does_not_hold_is_refused() -> None:
+    with pytest.raises(DocumentIntegrityError, match="does not exist"):
+        same_reading(b"One.\n", b"One.\n", {4: 0})
+
+
+@settings(database=None, max_examples=300, deadline=None)
+@given(stored_files())
+def test_any_file_opens_with_shares_that_add_up_or_is_refused(data: bytes) -> None:
+    # Whatever the bytes, there are two outcomes: the document opens and its
+    # blocks' readings add up to the reading of the whole, or it is refused.
+    # It never opens on a split the site disagrees with, and never fails in
+    # some other way.
+    split = split_blocks(data)
+
+    try:
+        opened = open_blocks(data)
+    except DocumentIntegrityError:
+        return
+
+    shares = [node for block in opened for node in block.structure]
+
+    assert shares == structure_of(data[split.preamble_end :].decode("utf-8"))
+    assert same_reading(data, data, {block.id: block.start for block in opened}) == []

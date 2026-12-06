@@ -1,0 +1,26 @@
+[
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "6-approval",
+    "children": [
+      {
+        "type": "text",
+        "text": "6. Approval"
+      }
+    ]
+  },
+  {
+    "type": "comment",
+    "text": " This section is completed by the Clinical Safety Officer at approval. "
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Approved by the Clinical Safety Officer."
+      }
+    ]
+  }
+]

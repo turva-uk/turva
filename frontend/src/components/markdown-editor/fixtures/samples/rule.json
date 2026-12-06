@@ -1,0 +1,23 @@
+[
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Above the rule."
+      }
+    ]
+  },
+  {
+    "type": "rule"
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Below the rule."
+      }
+    ]
+  }
+]
