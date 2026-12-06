@@ -107,6 +107,7 @@ def launch(tmp_path: Path) -> Callable:
         commands = [json.loads(line) for line in (root / "commands.jsonl").read_text().splitlines()]
         assert all(project == "isolated-worktree" for _, project in commands)
         assert (root / ".turva-data/safety-files").is_dir()
+        assert (root / ".turva-data/supplier-originals").is_dir()
         assert (root / "frontend/node_modules").is_dir()
         return result, [args for args, _ in commands], browser
 

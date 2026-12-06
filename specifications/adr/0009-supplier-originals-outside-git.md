@@ -1,6 +1,6 @@
 # ADR 0009: Supplier originals are kept outside Git
 
-- **Status**: Accepted; the storage layout, its validation, the framework-free original store and adding a source are implemented; the Django store and upload route follow
+- **Status**: Accepted; implemented in the storage layer and the API, with the original store on Django's file system storage; backing up the store follows
 - **Date**: 2026-12-06
 - **Decision-maker**: Mark Bailey, recorded on [#233](https://github.com/turva-uk/turva/issues/233)
 - **Amends**: [supplier-input-storage.md](../supplier-input-storage.md), accepted on 4 December 2026 ([#223](https://github.com/turva-uk/turva/issues/223)), which committed the supplier's original document into the safety file's repository
