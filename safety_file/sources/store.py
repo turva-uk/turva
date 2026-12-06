@@ -103,8 +103,10 @@ class FolderOriginalStore:
         return data
 
     def check(self, sha256: str) -> bool:
+        # Any failure to read the original whole, including a permission
+        # error, means it cannot be shown: unavailable, never assumed present.
         try:
             self.get(sha256)
-        except FileNotFoundError, OriginalMismatchError:
+        except OSError, OriginalMismatchError:
             return False
         return True

@@ -183,7 +183,42 @@ def appendices(job: dict) -> str:
             "<h3>Implementation evidence</h3>" + recorded(mitigation.get("evidence", ""))
         )
         sections.append("<h3>Recorded narrative (Markdown)</h3>" + recorded(mitigation["body"]))
-    return "".join(sections) + "</section>"
+    sections.append("</section>")
+    sections.append(provenance(job.get("sources", [])))
+    return "".join(sections)
+
+
+def provenance(sources: list[dict]) -> str:
+    """Which supplier documents the file relied on, by checksum. No supplier text."""
+    if not sources:
+        return ""
+
+    rows = "".join(
+        "<tr>"
+        + "".join(
+            f"<td>{html.escape(str(source[field]) or 'Not stated')}</td>"
+            for field in (
+                "id",
+                "status",
+                "supplier",
+                "supplier_reference",
+                "supplier_version",
+                "supplier_date",
+            )
+        )
+        + f'<td class="commit">{html.escape(source["sha256"])}</td></tr>'
+        for source in sources
+    )
+
+    return (
+        '<section class="page"><h1>Supplier source provenance</h1>'
+        "<p>Each supplier document this safety file relied on, identified by the SHA-256 checksum of its exact bytes. "
+        "The reference, version and date are what the document states about itself, not verified by Turva. "
+        "The documents themselves and their text are not part of this export.</p>"
+        "<table><thead><tr><th>Source</th><th>Status</th><th>Supplier</th><th>Stated reference</th>"
+        "<th>Stated version</th><th>Stated date</th><th>SHA-256</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table></section>"
+    )
 
 
 #: Turva's logo, from the site's own favicon, with its rounded corners. It is
@@ -211,6 +246,10 @@ def document_html(job: dict, site: Path) -> str:
     scope = "".join(f"<li>{label} (docs/{path})</li>" for path, label in PDF_PAGES)
     team = job.get("team")
     team_scope = "<li>Named file team at this source version</li>" if team else ""
+    if job.get("sources"):
+        team_scope += (
+            "<li>Supplier source provenance: identifiers and checksums, no supplier text</li>"
+        )
     cover = (
         f'<section class="cover"><h1 class="cover-title">{name}</h1>'
         "<h2>DCB0160 clinical safety management file</h2>"

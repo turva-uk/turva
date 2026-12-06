@@ -80,15 +80,28 @@ class StorageOriginalStore:
         return data
 
     def check(self, sha256: str) -> bool:
+        # Any failure to read the original whole, including a permission
+        # error, means it cannot be shown: unavailable, never assumed present.
         try:
             self.get(sha256)
-        except FileNotFoundError, OriginalMismatchError:
+        except OSError, OriginalMismatchError:
             return False
         return True
 
 
 def original_store() -> StorageOriginalStore:
     return StorageOriginalStore(storages["supplier_originals"])
+
+
+def originals_available(sources: list[Source]) -> dict[str, bool]:
+    """Whether each source's original is in the store, whole.
+
+    After a restore, a safety file can come back without its originals. A
+    source whose original is missing or changed is reported as such, never
+    shown as present.
+    """
+    store = original_store()
+    return {source.id: store.check(source.original.sha256) for source in sources}
 
 
 @dataclass(frozen=True)
