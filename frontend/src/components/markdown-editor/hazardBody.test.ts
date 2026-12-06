@@ -7,7 +7,7 @@
  * kept, and each thing the editor writes differently.
  *
  * As of Tiptap 3.33.0 nothing is lost, the HTML comment included, and
- * the editor rewrites three things, each named in `EXPECTED` below.
+ * the editor rewrites one thing, named in `EXPECTED` below.
  */
 
 import { Editor } from "@tiptap/core";
@@ -44,41 +44,16 @@ const BODY = [
 ].join("\n");
 
 /**
- * What the editor writes back. Three rewrites, none of them a lost word:
+ * What the editor writes back. One rewrite, and no lost word:
  *
- * 1. **`*` lists become `-` lists.** The same list on the page.
- * 2. **The table gets a second blank line above and below.** The same
- *    table on the page.
- * 3. **The final newline goes.** Git notes it as "no newline at end of
- *    file"; the page is the same.
+ * - **The final newline goes.** Git notes it as "no newline at end of
+ *   file"; the page is the same.
+ *
+ * The `*` lists stay `*` lists, and the table keeps one blank line above
+ * and below: the editor writes each block in the one form both readers
+ * agree on, and keeps the bullet the source used.
  */
-const EXPECTED = [
-  "## Notes",
-  "",
-  "Identified during the pathway walkthrough with the ward team.",
-  "",
-  "<!-- The officer completes this section at approval. -->",
-  "",
-  "### Causes",
-  "",
-  "- The ward list sorts by bed, not by name.",
-  "- Two patients share a surname.",
-  "",
-  "### Steps to reproduce",
-  "",
-  "1. Open the ward list.",
-  "2. Select the second Smith.",
-  "",
-  "See the [supplier's release notes](https://example.org/notes) for the fix.",
-  "",
-  "",
-  "| Field | Before | After |",
-  "| ----- | ------ | ----- |",
-  "| Sort  | Bed    | Name  |",
-  "",
-  "",
-  "**Fictional test only.**",
-].join("\n");
+const EXPECTED = BODY.trimEnd();
 
 let editors: Editor[] = [];
 
