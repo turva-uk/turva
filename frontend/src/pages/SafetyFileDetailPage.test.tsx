@@ -9,7 +9,7 @@ import type { SafetyFileDetail } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { documentPath } from "../lib/safety";
-import { SAMPLE_FILE_DETAIL, SAMPLE_MITIGATIONS } from "../test/safetyFile";
+import { SAMPLE_FILE_DETAIL, SAMPLE_MITIGATIONS, SAMPLE_TEAM } from "../test/safetyFile";
 import { cssVariablesResolver, theme } from "../theme";
 import {
   SafetyFileAuditTrailPage,
@@ -263,6 +263,45 @@ describe("the safety file overview", () => {
     expect(team).not.toBeNull();
     expect(within(team as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
     expect(within(team as HTMLElement).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("offers the upload straight away on a team file with no supplier documents", async () => {
+    const { actor, router } = show({
+      ...SAMPLE_FILE_DETAIL,
+      team: SAMPLE_TEAM,
+      source_count: 0,
+    });
+
+    expect(await screen.findByText(/^No supplier documents yet/)).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Upload a supplier document" }));
+
+    expect(router.state.location.pathname).toBe(`/safety-files/${slug}/sources/new`);
+  });
+
+  it("opens the supplier documents once there are some, and counts them", async () => {
+    const { actor, router } = show({
+      ...SAMPLE_FILE_DETAIL,
+      team: SAMPLE_TEAM,
+      source_count: 2,
+    });
+
+    expect(await screen.findByText(/^2 supplier documents/)).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Open supplier documents" }));
+
+    expect(router.state.location.pathname).toBe(`/safety-files/${slug}/sources`);
+  });
+
+  it.each([
+    ["a file without a team, which would refuse an upload", { team: null, source_count: 0 }],
+    ["an unknown count", { team: SAMPLE_TEAM, source_count: null }],
+    ["somebody who may not edit", { team: SAMPLE_TEAM, source_count: 0, can_edit: false }],
+  ])("only opens the supplier documents for %s", async (_case, changes) => {
+    show({ ...SAMPLE_FILE_DETAIL, ...changes });
+
+    expect(
+      await screen.findByRole("button", { name: "Open supplier documents" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload a supplier document" })).toBeNull();
   });
 
   it.each([

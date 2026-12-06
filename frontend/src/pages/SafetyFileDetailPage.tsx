@@ -2,8 +2,8 @@
  * A safety file's pages: an overview, and a view for each of its parts.
  *
  * The overview shows the file's name and anything that needs attention,
- * then a card for each part: documents, team, hazards, mitigations and the
- * audit trail, and last the PDF download. Each card opens that part's own view,
+ * then a card for each part: documents, team, hazards, mitigations, supplier
+ * documents and the audit trail, and last the PDF download. Each card opens that part's own view,
  * at its own address, which the side bar names beneath the file. All of
  * them read the same `getFile` response, so a view shows exactly what the
  * overview counted.
@@ -27,6 +27,7 @@ import {
   IconShieldCheck,
   IconShieldPlus,
   IconTrianglePlus2,
+  IconUpload,
   IconUser,
 } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
@@ -293,6 +294,18 @@ export function SafetyFileDetailPage() {
   );
 }
 
+const SOURCES_PURPOSE = "the suppliers' DCB0129 safety cases this file relies on.";
+
+/** The Supplier documents card's text, with the count when the server knows it. */
+function sourcesSummary(sourceCount: number | null | undefined): string {
+  if (sourceCount === 0) return `No supplier documents yet: ${SOURCES_PURPOSE}`;
+  if (typeof sourceCount === "number") {
+    return `${count(sourceCount, "supplier document")}: ${SOURCES_PURPOSE}`;
+  }
+
+  return `Suppliers' DCB0129 safety cases this file relies on.`;
+}
+
 function Overview({ detail }: { detail: SafetyFileDetail }) {
   const navigate = useNavigate();
   const [pdfFailure, setPdfFailure] = useState<string | null>(null);
@@ -307,6 +320,10 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
   const teamSummary = team
     ? `Accountable CSO: ${team.accountable.name} (${team.accountable.email}). ${team.organisation_name}, ${count(team.collaborators.length, "named CSO collaborator")}. Appointments are not professional verification.`
     : `Owner-controlled file: ${file.owner_name}.`;
+  // With nothing to list, the team goes straight to the upload. Only on a
+  // file with a team, which the upload needs, and only when the count is
+  // known: an unreadable record leaves it null.
+  const uploadFirst = detail.can_edit && Boolean(team) && detail.source_count === 0;
   const teamButton = detail.can_manage_team
     ? team
       ? "Manage team"
@@ -393,6 +410,17 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
               subtitle={`${count(detail.mitigations?.length ?? 0, "mitigation")}, each linked to the hazards it controls.`}
               buttonLabel="Open mitigations"
               onClick={() => void navigate(`${path}/mitigations`)}
+            />
+            <ActionCard
+              icon={<IconUpload />}
+              title="Supplier documents"
+              subtitle={sourcesSummary(detail.source_count)}
+              buttonLabel={
+                uploadFirst ? "Upload a supplier document" : "Open supplier documents"
+              }
+              onClick={() =>
+                void navigate(uploadFirst ? `${path}/sources/new` : `${path}/sources`)
+              }
             />
             <ActionCard
               icon={<IconClock />}
