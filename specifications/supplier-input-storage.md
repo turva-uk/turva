@@ -2,31 +2,31 @@
 
 <!-- cspell:ignore openxmlformats officedocument wordprocessingml OOXML nosniff -->
 
-> **Status: Accepted by Mark Bailey on 4 December 2026** ([#223](https://github.com/turva-uk/turva/issues/223)). Nothing here is implemented yet: it changes no runtime code, schema, migration, upload route or clinical decision. The layout may still be revisited before go-live, while no deployment stores real supplier evidence in it; how documents are read can change at any time, since each extraction run is its own versioned record. Until [#121](https://github.com/turva-uk/turva/issues/121) implements it, [safety-file-layout.md](safety-file-layout.md) remains the contract in force and unrecognised provenance fields continue to be refused. It is the basis for supplier upload and extraction work ([#121](https://github.com/turva-uk/turva/issues/121), [#57](https://github.com/turva-uk/turva/issues/57), [#58](https://github.com/turva-uk/turva/issues/58)); it is not that work.
+> **Status: Accepted by Mark Bailey on 4 December 2026** ([#223](https://github.com/turva-uk/turva/issues/223)), and amended on 6 December 2026 by [ADR 0009](adr/0009-supplier-originals-outside-git.md) ([#233](https://github.com/turva-uk/turva/issues/233)): the supplier's original is never stored in Git. The layout, the hazard `source` field and validation rules 9 to 13 are implemented in the storage layer, as `schema_version: 3`; the original store, upload, extraction and review are not yet. The layout may still be revisited before go-live, while no deployment stores real supplier evidence in it; how documents are read can change at any time, since each extraction run is its own versioned record. [safety-file-layout.md](safety-file-layout.md) is the contract in force, and now includes this layout. It is the basis for supplier upload and extraction work ([#121](https://github.com/turva-uk/turva/issues/121), [#57](https://github.com/turva-uk/turva/issues/57), [#58](https://github.com/turva-uk/turva/issues/58)); it is not that work.
 
 This proposal defines how a supplier's DCB0129 safety case, the hazard candidates read from it, the content that could not be read, and the CSO's review decisions would be stored in a safety file's Git repository. It applies the existing invariants rather than adding new ones: Git is the system of record, risk is derived, writes are attributable and append-only, saves use the opened version, and the storage layer imports no web framework.
 
-The governing hazard is TH-010 in [SAFETY.md](../SAFETY.md): an extraction that silently drops or garbles a supplier hazard produces a deployment safety case that looks complete and is not. Every rule below exists so that a reviewer can trace each local hazard back to a byte-identical supplier original, and can see what was never turned into a hazard and why.
+The governing hazard is TH-010 in [SAFETY.md](../SAFETY.md): an extraction that silently drops or garbles a supplier hazard produces a deployment safety case that looks complete and is not. Every rule below exists so that a reviewer can trace each local hazard back to a supplier original proven byte-identical by its checksum, and can see what was never turned into a hazard and why.
 
 ## Principles
 
-1. **The original is evidence, and is immutable.** The uploaded bytes are committed unchanged, identified by SHA-256, and never modified, replaced or deleted by Turva.
+1. **The original is evidence, identified by its checksum, and is never stored in Git.** Turva records the SHA-256 of the uploaded bytes in Git and keeps the bytes, unchanged, in a private original store outside Git, filed under that checksum ([ADR 0009](adr/0009-supplier-originals-outside-git.md)). Suppliers' documents are usually confidential, and Git would keep one for good in a safety file that may later be published.
 2. **An extraction is a proposal, not a reading.** Candidates are recorded with their exact source location and verbatim cells, and stay candidates until a CSO decides.
 3. **Nothing is silently passed over.** Content that could not be read is recorded as unreadable, counted, and must be acknowledged by a decision before the source can be reported as reviewed.
 4. **Supplier assessment and local assessment are different records.** The supplier's stated severity and likelihood stay in the extraction record. Local `initial` and `residual` scores are entered by the CSO on the hazard and are never copied from the supplier.
-5. **Decisions are attributable.** Upload, extraction and each review decision are separate commits attributed to the acting user. Dates and actors come from Git, not client-supplied metadata.
+5. **The extracted rows are the supplier's own words, and are published with a public safety file.** They stay in Git as evidence, word for word with their locations. If a safety file is made public, its extracted rows are published with it; this is accepted, as a much smaller exposure than the whole document.
+6. **Decisions are attributable.** Upload, extraction and each review decision are separate commits attributed to the acting user. Dates and actors come from Git, not client-supplied metadata.
 
-## Proposed layout
+## Layout
 
-Sources live in a top-level `sources/` directory, **outside** `docs/`, so the Zensical site never publishes a supplier's document and the controlled PDF export cannot pick it up by accident ([ADR 0005](adr/0005-controlled-pdf-exports.md)).
+Sources live in a top-level `sources/` directory, **outside** `docs/`, so the Zensical site never publishes them and the controlled PDF export cannot pick them up by accident ([ADR 0005](adr/0005-controlled-pdf-exports.md)). A source directory holds only `source.yaml`, `extractions/` and `reviews/`; the storage layer refuses anything else in it, an original document above all.
 
 ```text
 <repository root>/
-├── .turva/manifest.yaml           # Declares the supplier-sources capability (see Schema version)
+├── .turva/manifest.yaml           # schema_version: 3 (see Schema version)
 ├── sources/
 │   └── SRC-001/
 │       ├── source.yaml            # Identity, checksum, supplier-stated metadata, status
-│       ├── original.docx          # The uploaded bytes, unchanged. Or original.pdf
 │       ├── extractions/
 │       │   └── EXT-001.yaml       # One extraction run: candidates and unreadable items
 │       └── reviews/
@@ -43,7 +43,7 @@ Sources live in a top-level `sources/` directory, **outside** `docs/`, so the Ze
 - `C-001` (candidate) and `U-001` (unreadable item): sequential within one extraction run.
 - A fully qualified reference is `SRC-001/EXT-001/C-003`. It is the only form used outside the source directory.
 
-The original's filename is fixed (`original.docx` or `original.pdf`); the uploaded filename is retained as information only, so a hostile or unwieldy name never becomes a path.
+The original store files the bytes under their SHA-256; the uploaded filename is retained as information only, so a hostile or unwieldy name never becomes a path.
 
 ## `source.yaml`
 
@@ -57,7 +57,6 @@ supplier_reference: EXR-CSCR-0042 # as stated by the document; not verified
 supplier_version: "3.1" # as stated by the document; not verified
 supplier_date: 2026-05-01 # as stated by the document; not verified
 original:
-  path: original.docx
   media_type: application/vnd.openxmlformats-officedocument.wordprocessingml.document
   size_bytes: 48213
   sha256: 9f2c0e1d7b4a6c8e5f3a2b1d0c9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e
@@ -68,9 +67,9 @@ reason: >
   supplier's clinical safety officer by email.
 ```
 
-- `sha256`, `size_bytes` and `media_type` are computed by Turva from the bytes, never accepted from the client. Readers recompute the checksum and refuse a source whose original no longer matches.
+- `sha256`, `size_bytes` and `media_type` are computed by Turva from the bytes, never accepted from the client. The recorded `original` never changes after the source's first commit. The original store recomputes the checksum when it serves or reads the bytes, and refuses an original that no longer matches.
 - `supplier_*` fields are what the document says about itself and are displayed as **not verified by Turva**, mirroring TH-009's handling of registrations.
-- `status` changes (`superseded`, `withdrawn`) are new commits with a non-empty `withdrawn_reason` or a `superseded_by` reference. The original stays in the repository and in history. Hazards promoted from a withdrawn or superseded source keep their reference and are flagged for review; nothing is unlinked automatically.
+- `status` changes (`superseded`, `withdrawn`) are new commits with a non-empty `withdrawn_reason` or a `superseded_by` reference. The source record stays in the repository and in history; the original stays in the original store unless it is removed as a mistaken upload (see Decisions). Hazards promoted from a withdrawn or superseded source keep their reference and are flagged for review; nothing is unlinked automatically.
 
 ## Extraction record
 
@@ -203,12 +202,12 @@ A list, because a local hazard may cover several supplier hazards. Every `ref` m
 | PDF without a text layer (a scan)         | Stored as evidence; its extraction records one `no_text_layer` unreadable item. OCR remains a stretch goal |
 | Legacy `.doc`, `.docm`, `.rtf`, `.odt`    | Refused before writing. Macro-enabled packages are never stored                                            |
 | Encrypted or password-protected document  | Refused before writing: Turva could not show it to the reviewer                                            |
-| Over the size limit                       | Refused before writing. The limit is a decision for review (see below)                                     |
+| Over the size limit                       | Refused before writing. 25 MB by default, set per installation                                             |
 | Malformed or truncated file               | Refused before writing, with the parser's reason. Not stored as a partial original                         |
 | Byte-identical to an existing source      | Refused, naming the existing `SRC`. A withdrawn duplicate is not silently reinstated                       |
 | Same supplier reference/version, new hash | Accepted only with explicit confirmation and a reason; both sources show the clash                         |
 
-Parsing treats the document as untrusted: bounded decompression, no external entity resolution, no fetching of linked or embedded remote content, and no execution of macros or PDF scripts. Originals are served for download only, as attachments with `X-Content-Type-Options: nosniff`, read from a snapshot at a named version; they are never rendered inline as HTML.
+Parsing treats the document as untrusted: bounded decompression, no external entity resolution, no fetching of linked or embedded remote content, and no execution of macros or PDF scripts. Originals are served for download only, from the original store, as attachments with `X-Content-Type-Options: nosniff`, after checking their checksum against the source recorded at a named version; they are never rendered inline as HTML.
 
 ## Rejected cases (fictional)
 
@@ -218,37 +217,34 @@ Each is a required negative test for the implementing issues, not a shipped beha
 2. **Malformed input.** A `.docx` truncated mid-transfer fails package parsing. Nothing is written; no `SRC` number is allocated.
 3. **Renamed legacy file.** `report.docx` is a `.doc` binary. Content detection refuses it despite the extension.
 4. **Access.** An organisation administrator with no current named-file authority ([ADR 0006](adr/0006-named-file-teams-and-live-appointments.md)) requests upload, extraction, a decision or the original's download. All are refused; administration is not evidence authority. A collaborator whose appointment has ended is refused the same way, even though their earlier decisions remain attributed to them.
-5. **Failed write.** The commit fails after the original is staged. The working tree is left dirty for inspection and blocks later saves, as for hazards today; it is not reset, and no index row points at an uncommitted source. Bytes are written to a temporary file outside the repository and checksummed before being moved in, so a half-written original is never staged.
+5. **Failed write.** The commit fails after `source.yaml` is staged. The working tree is left dirty for inspection and blocks later saves, as for hazards today; it is not reset, and no index row points at an uncommitted source. Bytes are written to a temporary file in the original store and checksummed before being filed under their checksum, so a half-written original is never filed.
 6. **Opened-version conflict.** Two CSOs open the same extraction. One promotes `C-001`; the other, holding the older version, tries to exclude it. The second save is rejected under the lock; their draft decision and reason are retained in the client for comparison. Turva does not merge or retry with a fresh HEAD.
-7. **Checksum drift.** A file under `sources/SRC-001/original.docx` is altered outside Turva. Readers refuse the source and every extraction that names it, rather than displaying candidates against different bytes.
+7. **Checksum drift.** An original in the original store is altered outside Turva, or a `source.yaml` is edited to record a different checksum. The original store refuses to serve or read bytes that do not match, and validation reports a recorded checksum that changed after its first commit, rather than displaying candidates against different bytes.
 8. **Silent omission.** An extractor returns two candidates for a three-row table and no unreadable item. The completeness invariant fails and the extraction is refused, not saved.
 9. **Supplier score copied.** A client submits a promotion whose local `initial` equals the supplier's values without the CSO entering them. The service accepts only scores from the CSO's form fields; a test asserts that promotion with no local scores is refused rather than defaulted.
 
 ## Schema version
 
-These additions change the on-disk contract, so they need an explicit manifest change and upgrade path. Versions 1 and 2 already mean "owner-only" and "file team"; adding sources as version 3 would force a file team on every file that wants supplier input. The proposal is therefore a decision point for review:
+These additions change the on-disk contract. `schema_version: 3` means a version-2 file-team file whose layout also allows supplier sources. It is reached by an explicit upgrade from version 2, made when a CSO first adds a supplier document, and never automatically. A version-1 file adopts a file team first. A file below version 3 refuses a stray `sources/` directory or hazard `source` field, and there is no automatic bulk upgrade. Saving a file team never lowers the version.
 
-- **Option A:** `schema_version: 3` implies version 2 plus sources, with explicit adoption like the version-2 team upgrade.
-- **Option B:** keep `schema_version` for structure and add an explicit `capabilities: [supplier-sources]` list to the manifest, refused by readers that do not understand it.
+## Decisions
 
-Either way, a file without the declaration must refuse a stray `sources/` directory or hazard `source` field, and there is no automatic bulk upgrade.
+Taken when the layout was accepted and amended, on 4 and 6 December 2026, and recorded in [the supplier ingestion plan](../plans/2026-12-04-supplier-ingestion-plan.md):
 
-## Decisions needed before acceptance
+1. **Schema:** `schema_version: 3`, as above. The alternative, a separate `capabilities` list in the manifest, was not taken.
+2. **Size and Git LFS:** uploads are limited to 25 MB by default, set per installation. Git LFS is not needed, since no original enters Git.
+3. **Mistaken uploads:** the CSO confirms before upload that the document holds no patient data. A mistaken upload is withdrawn by a CSO with a reason, and an administrator deletes the original from the original store, recorded as an incident. Git history is rewritten, through a documented procedure outside Turva, only if the extracted rows hold patient data. A two-person removal and tombstoning process is for later discussion.
+4. **Supplier scores** show only on the candidate comparison view, not beside the local score inputs. [#227](https://github.com/turva-uk/turva/issues/227) asks whether that should change.
+5. **PDF provenance appendix:** the PDF export gains an appendix of source identifiers, supplier-stated details and checksums, with no supplier text. Including supplier content in exports, federation or sharing is out of scope: supplier documents carry their own licence and confidentiality, which is not Turva's AGPL.
 
-1. Option A or B above.
-2. The original size limit (a starting proposal of 25 MB) and whether Git LFS is ruled out. This proposal assumes plain Git objects: LFS would put evidence outside the repository and break the self-contained clone.
-3. **Mistaken uploads.** Append-only history means an original uploaded in error, including one that unexpectedly contains personal data, cannot be removed by Turva. Proposed: an explicit pre-upload confirmation that the document contains no patient data, plus a documented out-of-band administrative procedure (outside Turva, recorded as an incident) for the rare history rewrite. This needs a governance decision, not an engineering default.
-4. Whether supplier scores may be shown beside the local score inputs, or only on the candidate view.
-5. Whether a generated provenance appendix (source identifiers, supplier-stated versions and checksums; no supplier text) belongs in the PDF export. Including supplier content in exports, federation or sharing is out of scope here: supplier documents carry their own licence and confidentiality, which is not Turva's AGPL.
+## Validation rules
 
-## Proposed amendment to safety-file-layout.md
+Added to [safety-file-layout.md](safety-file-layout.md) after the existing eight:
 
-On acceptance, add to [safety-file-layout.md](safety-file-layout.md): the `sources/` tree and identifiers above; the `source.yaml`, extraction and review shapes; the hazard `source` field; the manifest declaration chosen in "Schema version"; and these validation rules after the existing eight:
-
-- **Rule 9:** A source's original exists, has the recorded size and SHA-256, and has not changed since it was first committed
+- **Rule 9:** A source directory holds only its record, extractions and reviews, never an original, and a source's recorded checksum, size and media type never change after its first commit
 - **Rule 10:** Every extraction's `source_sha256` matches its source, and its counts and row indices satisfy the completeness invariant
 - **Rule 11:** Extraction records and earlier review entries are never modified; reviews change only by appending
-- **Rule 12:** Every hazard `source` reference resolves, and the decision it resolves to names that hazard, in both directions
+- **Rule 12:** Every hazard `source` reference resolves, and the standing decision it resolves to names that hazard, in both directions
 - **Rule 13:** `excluded`, `acknowledged`, `revoked`, `withdrawn` and `superseded` carry a non-empty reason or reference
 
 The service layer, not the file reader, additionally refuses a promotion whose local scores were not supplied by the acting CSO; Git cannot distinguish a copied score from an entered one after the fact.
