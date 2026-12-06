@@ -47,7 +47,7 @@ prepare_frontend_directory
 # first: Docker creates a missing bind-mount source as root, which the container
 # user (uid 1000) could then not write into, and the failure appears later as a
 # confusing permission error when creating a safety file rather than now.
-mkdir -p .turva-data/safety-files
+mkdir -p .turva-data/safety-files .turva-data/supplier-originals
 
 # Open this project's interface, or explain why not. Never fatal: failing to
 # open a browser is no reason to refuse to run the stack.

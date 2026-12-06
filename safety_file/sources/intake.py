@@ -35,18 +35,23 @@ def _refuse(reason: str, message: str) -> UnacceptableDocumentError:
     return UnacceptableDocumentError(reason, message + " Nothing was written.")
 
 
-def detect_media_type(data: bytes, *, max_bytes: int = DEFAULT_MAX_BYTES) -> str:
-    """The media type of an acceptable document, or a refusal naming why."""
+def check_size(size: int, *, max_bytes: int = DEFAULT_MAX_BYTES) -> None:
+    """Refuse a document by its size alone, so a caller can check before reading it."""
     if type(max_bytes) is not int or max_bytes <= 0:
         raise ValueError("The upload limit must be a positive whole number of bytes")
-    if not data:
+    if size <= 0:
         raise _refuse("empty", "The document is empty.")
-    if len(data) > max_bytes:
+    if size > max_bytes:
         raise _refuse(
             "too-large",
-            f"The document is {len(data):,} bytes, over this installation's limit of "
+            f"The document is {size:,} bytes, over this installation's limit of "
             f"{max_bytes:,} bytes.",
         )
+
+
+def detect_media_type(data: bytes, *, max_bytes: int = DEFAULT_MAX_BYTES) -> str:
+    """The media type of an acceptable document, or a refusal naming why."""
+    check_size(len(data), max_bytes=max_bytes)
 
     if data.startswith(b"%PDF-"):
         return _check_pdf(data)
