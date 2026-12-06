@@ -23,6 +23,7 @@ from app.safetyfiles.blocks import (
     Split,
     Written,
     new_invisible_characters,
+    place,
     splice,
     split_blocks,
     tiles,
@@ -551,6 +552,31 @@ def test_a_split_that_cuts_a_line_in_two_is_refused() -> None:
 
     with pytest.raises(DocumentIntegrityError, match="end of a line"):
         tiles(data, cut)
+
+
+def test_placing_a_save_says_where_each_entry_landed() -> None:
+    data = b"One.\n\n\nTwo.\n\nThree.\n"
+    split = split_blocks(data)
+
+    spliced = place(data, split, [Written("New."), Kept(0), Written("Changed."), Kept(2)])
+
+    assert spliced.data == b"New.\n\nOne.\n\n\nChanged.\n\nThree.\n"
+    assert spliced.kept == {0: 6, 2: 23}
+    assert [spliced.data[start:end] for start, end in spliced.written] == [b"New.", b"Changed."]
+    assert all(
+        spliced.data[offset:].startswith(
+            data[split.blocks[kept_id].start : split.blocks[kept_id].end]
+        )
+        for kept_id, offset in spliced.kept.items()
+    )
+
+
+def test_placing_a_save_gives_the_same_bytes_as_splicing_it() -> None:
+    data = PLAN.encode()
+    split = split_blocks(data)
+    entries = [Kept(0), Written("Rewritten."), Kept(3), Kept(5)]
+
+    assert place(data, split, entries).data == splice(data, split, entries)
 
 
 def forced(split: Split, position: int, **changes: int) -> Split:
