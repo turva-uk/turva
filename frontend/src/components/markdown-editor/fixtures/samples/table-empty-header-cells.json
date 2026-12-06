@@ -1,0 +1,53 @@
+[
+  {
+    "type": "table",
+    "align": [
+      null,
+      null
+    ],
+    "header": [
+      [],
+      []
+    ],
+    "rows": [
+      [
+        [
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "Clinical Safety Officer"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Dr A. Example"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "Organisation"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Riverbank Medical Practice"
+          }
+        ]
+      ]
+    ]
+  }
+]
