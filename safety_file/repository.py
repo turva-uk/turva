@@ -39,6 +39,7 @@ from .git import Author, Commit
 from .locking import RepositoryLock
 from .models import Hazard, Manifest, Mitigation
 from .render import render_hazard_log
+from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
 from .team import FileTeam
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
@@ -47,6 +48,13 @@ DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
 HAZARD_LOG_PATH = HAZARDS_DIR / "index.md"
+#: Supplier sources, outside docs/ so the site and the PDF never publish them.
+SOURCES_DIR = Path("sources")
+#: The only entries a source directory may hold. The original document is never stored.
+SOURCE_ENTRIES = {"source.yaml", "extractions", "reviews"}
+SOURCE_DIRECTORY_PATTERN = re.compile(r"^SRC-\d{3}$")
+#: The only name a file in `extractions/` or `reviews/` may have.
+RUN_FILE_PATTERN = re.compile(r"^EXT-\d{3}\.yaml$")
 
 _SLUG_STRIP = re.compile(r"[^a-z0-9]+")
 
@@ -270,7 +278,9 @@ class SafetyFileRepository:
                 if git.run(["check-ignore", "--", str(path)], cwd=self.root, check=False).strip():
                     raise ValidationError("Git ignores the team or manifest; nothing was written")
             manifest = yaml.safe_load((self.root / MANIFEST_PATH).read_text(encoding="utf-8"))
-            manifest["schema_version"] = 2
+            # Adoption moves a version-1 file to 2. A later version keeps its
+            # number: saving a team never downgrades a file's layout.
+            manifest["schema_version"] = max(manifest["schema_version"], 2)
             (self.root / MANIFEST_PATH).write_text(
                 yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8"
             )
@@ -280,6 +290,41 @@ class SafetyFileRepository:
             )
             return git.commit_all(
                 self.root, "feat(team): record named CSOs and accountability", author=author
+            )
+
+    @property
+    def supports_sources(self) -> bool:
+        """Whether this file's layout allows supplier sources (version 3)."""
+        return self.manifest.schema_version >= 3
+
+    def enable_supplier_sources(self, author: Author) -> str | None:
+        """The explicit, per-file upgrade from version 2 to 3. Never automatic.
+
+        A version-1 file must adopt a file team first: supplier input is
+        reviewed by named CSOs, so it needs a team to review it.
+        """
+        with self.edit():
+            version = self.manifest.schema_version
+            if version == 1:
+                raise ValidationError(
+                    "Adopt this safety file into an organisation with a file team before "
+                    "adding supplier documents to it."
+                )
+            if version >= 3:
+                raise ValidationError("This safety file can already hold supplier documents.")
+            if git.run(
+                ["check-ignore", "--", str(MANIFEST_PATH)], cwd=self.root, check=False
+            ).strip():
+                raise ValidationError("Git ignores the manifest; nothing was written")
+            manifest = yaml.safe_load((self.root / MANIFEST_PATH).read_text(encoding="utf-8"))
+            manifest["schema_version"] = 3
+            (self.root / MANIFEST_PATH).write_text(
+                yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8"
+            )
+            return git.commit_all(
+                self.root,
+                "feat(sources): allow supplier sources in this safety file",
+                author=author,
             )
 
     # ----------------------------------------------------------------- reading
@@ -297,8 +342,88 @@ class SafetyFileRepository:
             metadata, body = frontmatter.read(path)
             hazard = Hazard.from_frontmatter(metadata, body)
             self._check_id_matches_filename(hazard.id, path)
+            if hazard.source and not self.supports_sources:
+                raise ValidationError(
+                    f"{hazard.id} names a supplier source, but this safety file's layout "
+                    "does not allow supplier sources. Refusing to read it."
+                )
             hazards.append(hazard)
         return sorted(hazards, key=lambda hazard: hazard.id)
+
+    # ----------------------------------------------------------- supplier input
+
+    def _source_directories(self) -> list[Path]:
+        absolute = self.root / SOURCES_DIR
+        if not absolute.exists():
+            return []
+        if not self.supports_sources:
+            raise ValidationError(
+                "This safety file holds a sources/ directory, but its layout does not "
+                "allow supplier sources. Refusing to read it."
+            )
+        if not absolute.is_dir() or absolute.is_symlink():
+            raise ValidationError("sources/ must be a directory")
+        return sorted(
+            path
+            for path in absolute.iterdir()
+            if SOURCE_DIRECTORY_PATTERN.fullmatch(path.name)
+            and path.is_dir()
+            and not path.is_symlink()
+        )
+
+    def sources(self) -> list[Source]:
+        """Every supplier source, ordered by identifier."""
+        sources = []
+        for directory in self._source_directories():
+            sources.append(self._read_source(directory))
+        return sources
+
+    def source(self, source_id: str) -> Source:
+        directory = self.root / SOURCES_DIR / source_id
+        if source_id not in {path.name for path in self._source_directories()}:
+            raise ValidationError(f"There is no supplier source {source_id}")
+        return self._read_source(directory)
+
+    def _read_source(self, directory: Path) -> Source:
+        path = directory / "source.yaml"
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(f"{directory.name} has no source.yaml")
+        source = Source.from_dict(self._yaml(path))
+        if source.id != directory.name:
+            raise ValidationError(f"{directory.name}/source.yaml records the id {source.id}")
+        return source
+
+    def extractions(self, source_id: str) -> list[Extraction]:
+        """Every extraction run of one source, ordered by identifier."""
+        directory = self.root / SOURCES_DIR / source_id / "extractions"
+        self.source(source_id)
+        if not directory.is_dir():
+            return []
+        runs = []
+        for path in sorted(directory.glob("EXT-*.yaml")):
+            extraction = Extraction.from_dict(self._yaml(path))
+            if extraction.id != path.stem or extraction.source != source_id:
+                raise ValidationError(
+                    f"{source_id}/extractions/{path.name} records another identity"
+                )
+            runs.append(extraction)
+        return runs
+
+    def reviews(self, source_id: str, extraction_id: str) -> list[ReviewEntry]:
+        """The CSO's decisions about one extraction run, oldest first."""
+        path = self.root / SOURCES_DIR / source_id / "reviews" / f"{extraction_id}.yaml"
+        if not path.exists():
+            return []
+        return parse_reviews(self._yaml(path))
+
+    @staticmethod
+    def _yaml(path: Path) -> Any:
+        if path.is_symlink():
+            raise ValidationError(f"{path.name} must not be a symbolic link")
+        try:
+            return yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise ValidationError(f"{path.name} could not be read as YAML") from exc
 
     def mitigations(self) -> list[Mitigation]:
         """Every mitigation, ordered by identifier."""
@@ -599,6 +724,202 @@ class SafetyFileRepository:
                             f"does not list {mitigation.id}"
                         )
 
+        problems.extend(self._validate_sources(hazards))
+        return problems
+
+    def _validate_sources(self, hazards: list[Hazard]) -> list[str]:
+        """Layout rules 9 to 13, for supplier sources, extractions and decisions."""
+        problems: list[str] = []
+        if not self.supports_sources:
+            if (self.root / SOURCES_DIR).exists():
+                problems.append("sources/ exists, but this file's layout does not allow it")
+            return problems
+        try:
+            directories = self._source_directories()
+        except Exception as exc:  # noqa: BLE001 - reporting, not handling
+            return [f"could not read sources: {exc}"]
+        problems.extend(self._validate_nothing_removed())
+        if (self.root / SOURCES_DIR).is_dir():
+            problems.extend(self._validate_sources_root(directories))
+        source_ids = {directory.name for directory in directories}
+
+        # Every decision naming a hazard, keyed by its full reference.
+        named: dict[str, set[str]] = {}
+        items: set[str] = set()
+        for directory in directories:
+            try:
+                source = self._read_source(directory)
+            except Exception as exc:  # noqa: BLE001
+                problems.append(f"{directory.name}: {exc}")
+                continue
+            problems.extend(self._validate_source_entries(directory))
+            problems.extend(self._validate_checksum_unchanged(source))
+            for name in ("supersedes", "superseded_by"):
+                other = getattr(source, name)
+                if other is not None and other not in source_ids:
+                    problems.append(f"{source.id}.{name} names {other}, which does not exist")
+            try:
+                runs = self.extractions(source.id)
+            except Exception as exc:  # noqa: BLE001
+                problems.append(f"{source.id}: could not read extractions: {exc}")
+                continue
+            for run in runs:
+                prefix = f"{source.id}/{run.id}"
+                # Rule 10: an extraction is of these exact bytes.
+                if run.source_sha256 != source.original.sha256:
+                    problems.append(
+                        f"{prefix} was read from different bytes than {source.id} records"
+                    )
+                # Rule 11: an extraction is never modified, and reviews only append.
+                problems.extend(
+                    self._validate_unmodified(
+                        SOURCES_DIR / source.id / "extractions" / f"{run.id}.yaml"
+                    )
+                )
+                review_path = SOURCES_DIR / source.id / "reviews" / f"{run.id}.yaml"
+                problems.extend(self._validate_append_only(review_path))
+                try:
+                    entries = self.reviews(source.id, run.id)
+                except Exception as exc:  # noqa: BLE001
+                    problems.append(f"{prefix}: could not read reviews: {exc}")
+                    continue
+                for entry in entries:
+                    if run.item(entry.item) is None:
+                        problems.append(
+                            f"{prefix}: a decision names {entry.item}, which this run does not hold"
+                        )
+                for item_id in (item.id for item in run.items):
+                    items.add(f"{prefix}/{item_id}")
+                for item_id, entry in effective_decisions(entries).items():
+                    for hazard_id in entry.named_hazards:
+                        named.setdefault(f"{prefix}/{item_id}", set()).add(hazard_id)
+
+        # Rule 12: hazard source references resolve, in both directions.
+        listed: dict[str, set[str]] = {}
+        for hazard in hazards:
+            for reference in hazard.source:
+                listed.setdefault(reference.ref, set()).add(hazard.id)
+                if reference.ref not in items:
+                    problems.append(f"{hazard.id} references unknown {reference.ref}")
+                elif hazard.id not in named.get(reference.ref, set()):
+                    problems.append(
+                        f"{hazard.id} references {reference.ref}, but no standing decision "
+                        f"on {reference.ref} names {hazard.id}"
+                    )
+        for ref, hazard_ids in named.items():
+            for hazard_id in hazard_ids - listed.get(ref, set()):
+                problems.append(
+                    f"A decision on {ref} names {hazard_id}, but {hazard_id} does not reference it"
+                )
+        return problems
+
+    def _validate_sources_root(self, directories: list[Path]) -> list[str]:
+        # Rule 9: `sources/` holds source directories and nothing else, so an
+        # original cannot be kept beside them.
+        known = set(directories)
+        problems = []
+        for path in sorted((self.root / SOURCES_DIR).iterdir()):
+            if path in known:
+                continue
+            found = sorted(path.rglob("*")) if path.is_dir() and not path.is_symlink() else []
+            names = ", ".join(item.relative_to(self.root).as_posix() for item in found) or path.name
+            problems.append(f"sources/ holds {names}, outside any source directory")
+        return problems
+
+    def _validate_source_entries(self, directory: Path) -> list[str]:
+        # Rule 9 and ADR 0009: a source directory holds only its record, its
+        # extractions and its reviews. The supplier's document is never in Git.
+        problems = [
+            f"{directory.name} holds {path.name}, which a source must not contain"
+            for path in sorted(directory.iterdir())
+            if path.name not in SOURCE_ENTRIES
+        ]
+        runs: set[str] = set()
+        for folder in ("extractions", "reviews"):
+            path = directory / folder
+            if not path.exists():
+                continue
+            if not path.is_dir() or path.is_symlink():
+                problems.append(f"{directory.name}/{folder} must be a directory")
+                continue
+            for entry in sorted(path.iterdir()):
+                if not RUN_FILE_PATTERN.fullmatch(entry.name) or not entry.is_file():
+                    problems.append(
+                        f"{directory.name}/{folder} holds {entry.name}, which a source must not contain"
+                    )
+                elif folder == "extractions":
+                    runs.add(entry.name)
+                elif entry.name not in runs:
+                    problems.append(
+                        f"{directory.name}/reviews/{entry.name} records decisions about a run "
+                        "that does not exist"
+                    )
+        return problems
+
+    def _validate_nothing_removed(self) -> list[str]:
+        # Rules 9 and 11: supplier records are appended to, never deleted. A
+        # withdrawn source stays, with its reason.
+        added = git.run(
+            ["log", "--no-renames", "--diff-filter=A", "--format=", "--name-only", "--", "sources"],
+            cwd=self.root,
+        ).split()
+        return [
+            f"{path} has been removed; supplier records are never deleted"
+            for path in sorted(set(added))
+            if not (self.root / path).exists()
+        ]
+
+    def _committed_versions(self, file_path: Path) -> list[str]:
+        """Every committed version of a file at exactly this path, oldest first.
+
+        Not `history()`, which follows renames: a new extraction that resembles
+        an old one must not be read as the old one's later version.
+        """
+        path = file_path.as_posix()
+        shas = git.run(
+            ["log", "--no-renames", "--diff-filter=AM", "--format=%H", "--", path], cwd=self.root
+        ).split()
+        return [self.version_at(sha, path) for sha in reversed(shas)]
+
+    def _validate_checksum_unchanged(self, source: Source) -> list[str]:
+        # Rule 9: the recorded checksum is the identity; it never changes.
+        path = SOURCES_DIR / source.id / "source.yaml"
+        versions = self._committed_versions(path)
+        if not versions:
+            return []
+        try:
+            first = Source.from_dict(yaml.safe_load(versions[0]))
+        except Exception as exc:  # noqa: BLE001
+            return [f"{source.id}: its first committed record could not be read: {exc}"]
+        if first.original.to_dict() != source.original.to_dict():
+            return [f"{source.id}: its recorded original has changed since it was first committed"]
+        return []
+
+    def _validate_unmodified(self, file_path: Path) -> list[str]:
+        versions = self._committed_versions(file_path)
+        current = (self.root / file_path).read_text(encoding="utf-8")
+        if len(versions) > 1 or (versions and versions[-1] != current):
+            return [f"{file_path.as_posix()} has been modified; an extraction is never changed"]
+        return []
+
+    def _validate_append_only(self, file_path: Path) -> list[str]:
+        versions = self._committed_versions(file_path)
+        if (self.root / file_path).exists():
+            versions.append((self.root / file_path).read_text(encoding="utf-8"))
+        problems = []
+        previous: list[Any] = []
+        for text in versions:
+            try:
+                entries = yaml.safe_load(text) or []
+            except yaml.YAMLError:
+                problems.append(f"{file_path.as_posix()} could not be read as YAML")
+                break
+            if not isinstance(entries, list) or entries[: len(previous)] != previous:
+                problems.append(
+                    f"{file_path.as_posix()} changed an earlier decision; reviews only append"
+                )
+                break
+            previous = entries
         return problems
 
     # ------------------------------------------------------------- audit trail
