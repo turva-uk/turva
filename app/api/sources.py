@@ -26,6 +26,7 @@ from app.safetyfiles.access import can_edit, read_evidence, visible_to
 from app.safetyfiles.sources import (
     SourceDetails,
     add_supplier_source,
+    originals_available,
     read_original,
     withdraw_supplier_source,
 )
@@ -64,6 +65,11 @@ class SourceSerializer(serializers.Serializer):
     supersedes = serializers.CharField(read_only=True, allow_null=True)
     superseded_by = serializers.CharField(read_only=True, allow_null=True)
     withdrawn_reason = serializers.CharField(read_only=True)
+    original_available = serializers.SerializerMethodField()
+
+    def get_original_available(self, source) -> bool | None:
+        # Absent from the context, as after an upload, it is not claimed.
+        return self.context.get("available", {}).get(source.id)
 
 
 class SourceUploadSerializer(StrictWriteSerializer):
@@ -124,7 +130,9 @@ class SourceListView(SourceRouteView):
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": can_edit(safety_file, request.user, repository),
-                    "sources": SourceSerializer(sources, many=True).data,
+                    "sources": SourceSerializer(
+                        sources, many=True, context={"available": originals_available(sources)}
+                    ).data,
                     "head_sha": repository.head_sha,
                 }
             )
@@ -173,7 +181,9 @@ class SourceDetailView(SourceRouteView):
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": can_edit(safety_file, request.user, repository),
-                    "source": SourceSerializer(source).data,
+                    "source": SourceSerializer(
+                        source, context={"available": originals_available([source])}
+                    ).data,
                     "history": CommitSerializer(
                         repository.history(f"sources/{source_id}/source.yaml"), many=True
                     ).data,

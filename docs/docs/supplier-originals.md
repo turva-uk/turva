@@ -12,6 +12,17 @@ Turva files each original in a private folder, named by its checksum. The folder
 
 The largest document a CSO may upload is set by `SUPPLIER_UPLOAD_MAX_BYTES`. It is 25 MB by default.
 
+## Backing up and restoring
+
+The original store is part of every backup, beside the safety files and the database. A safety file's Git history records each original's checksum, so the two must come from the same backup.
+
+1. **Back up the safety files, the original store and the database together**, from the same moment.
+2. **Restore all three** from that one backup.
+3. **Run `./s/manage reindex_safety_files`.** It rebuilds the index and lists every supplier original that a safety file records but the store does not hold whole.
+4. **Restore each original it lists** from the same backup, then run it again until it lists none.
+
+Until an original is restored, Turva reports that source's original as unavailable, and refuses to download it. It never shows the source as if its original were present.
+
 ## Removing a mistaken upload
 
 A CSO may upload the wrong document, or one that turns out to hold personal data. Before every upload, the CSO confirms the document holds no patient data, but mistakes still happen. Removing an upload is done in this order:
