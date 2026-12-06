@@ -29,9 +29,11 @@ import yaml
 from . import frontmatter, git
 from .errors import (
     DirtyRepositoryError,
+    DuplicateSourceError,
     NotASafetyFileError,
     SchemaVersionError,
     StaleVersionError,
+    SupplierClashError,
     UnreadableSourceError,
     ValidationError,
 )
@@ -40,6 +42,9 @@ from .locking import RepositoryLock
 from .models import Hazard, Manifest, Mitigation
 from .render import render_hazard_log
 from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
+from .sources.intake import DEFAULT_MAX_BYTES, detect_media_type
+from .sources.models import Original
+from .sources.store import OriginalStore, sha256_of
 from .team import FileTeam
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
@@ -312,6 +317,7 @@ class SafetyFileRepository:
                 )
             if version >= 3:
                 raise ValidationError("This safety file can already hold supplier documents.")
+            self._refuse_invalid("enabling supplier documents")
             if git.run(
                 ["check-ignore", "--", str(MANIFEST_PATH)], cwd=self.root, check=False
             ).strip():
@@ -415,6 +421,151 @@ class SafetyFileRepository:
         if not path.exists():
             return []
         return parse_reviews(self._yaml(path))
+
+    # ------------------------------------------------------ adding supplier input
+
+    def next_source_id(self) -> str:
+        """The next `SRC` number, never one used before, even if since removed."""
+        pattern = re.compile(r"(?:^|/)SRC-(\d{3})(?:/|$)")
+        names = [path.name for path in (self.root / SOURCES_DIR).glob("SRC-*")]
+        names += git.run(
+            ["log", "--format=", "--name-only", "--", SOURCES_DIR.as_posix()], cwd=self.root
+        ).split()
+        numbers = {int(match.group(1)) for name in names if (match := pattern.search(name))}
+        return f"SRC-{max(numbers, default=0) + 1:03d}"
+
+    def add_source(
+        self,
+        data: bytes,
+        *,
+        store: OriginalStore,
+        author: Author,
+        title: str,
+        supplier: str,
+        supplier_reference: str,
+        supplier_version: str,
+        supplier_date: date | None,
+        supplied_filename: str,
+        reason: str,
+        supersedes: str | None = None,
+        confirm_clash: bool = False,
+        max_bytes: int = DEFAULT_MAX_BYTES,
+    ) -> Source:
+        """File a supplier document in the original store and record it in Git.
+
+        The bytes go to `store`, filed under their SHA-256; only `source.yaml`
+        is committed, in one attributable commit (ADR 0009). Everything that
+        can refuse an upload runs before anything is written, so a refused
+        upload leaves no file, no commit and no used `SRC` number.
+
+        Callers that opened an earlier version wrap this in
+        `edit(expected_head=...)`, as for hazards (ADR 0004).
+        """
+        media_type = detect_media_type(data, max_bytes=max_bytes)
+        checksum = sha256_of(data)
+
+        with self.edit():
+            if not self.supports_sources:
+                raise ValidationError(
+                    "This safety file cannot hold supplier documents yet. Enable supplier "
+                    "sources for it first."
+                )
+            self._refuse_invalid("adding a supplier document")
+            existing = self.sources()
+            for other in existing:
+                if other.original.sha256 == checksum:
+                    raise DuplicateSourceError(other.id)
+            clashes = [
+                other.id
+                for other in existing
+                if supplier_reference.strip()
+                and other.supplier_reference == supplier_reference
+                and other.supplier_version == supplier_version
+            ]
+            if clashes and not confirm_clash:
+                raise SupplierClashError(clashes)
+            previous = self.source(supersedes) if supersedes is not None else None
+            if previous is not None and previous.status != "active":
+                raise ValidationError(
+                    f"{previous.id} is {previous.status}; only an active source can be superseded"
+                )
+
+            source = Source(
+                id=self.next_source_id(),
+                kind="supplier-dcb0129",
+                status="active",
+                title=title,
+                supplier=supplier,
+                supplier_reference=supplier_reference,
+                supplier_version=supplier_version,
+                supplier_date=supplier_date,
+                original=Original(
+                    media_type=media_type,
+                    size_bytes=len(data),
+                    sha256=checksum,
+                    supplied_filename=supplied_filename,
+                ),
+                reason=reason,
+                supersedes=supersedes,
+            )
+            pending = [source]
+            if previous is not None:
+                pending.append(replace(previous, status="superseded", superseded_by=source.id))
+            for record in pending:
+                record.__post_init__()
+            self._refuse_ignored(SOURCES_DIR / source.id / "source.yaml")
+
+            # Filed before the commit, so a committed source always has its
+            # original. A failed commit leaves an unreferenced original, named
+            # by its checksum, which a retry files again without harm.
+            store.put(checksum, data)
+            for record in pending:
+                self._write_source(record)
+            git.commit_all(
+                self.root,
+                f"feat({source.id}): add supplier document {_one_line(title)}",
+                author=author,
+            )
+            return source
+
+    def withdraw_source(self, source_id: str, *, reason: str, author: Author) -> Source:
+        """Withdraw a source with a reason, as a new commit. Nothing is unlinked or deleted.
+
+        Hazards promoted from it keep their reference. Removing the original
+        from the store, for a mistaken upload, is an administrator's separate
+        act, recorded as an incident (ADR 0009).
+        """
+        with self.edit():
+            self._refuse_invalid("withdrawing a supplier document")
+            source = self.source(source_id)
+            if source.status == "withdrawn":
+                raise ValidationError(f"{source_id} is already withdrawn")
+            withdrawn = replace(source, status="withdrawn", withdrawn_reason=reason)
+            withdrawn.__post_init__()
+            self._write_source(withdrawn)
+            git.commit_all(
+                self.root, f"feat({source_id}): withdraw supplier document", author=author
+            )
+            return withdrawn
+
+    def _write_source(self, source: Source) -> None:
+        path = self.root / SOURCES_DIR / source.id / "source.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            yaml.safe_dump(source.to_dict(), sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
+
+    def _refuse_invalid(self, action: str) -> None:
+        """Every write refuses a file that does not validate, as hazard saves do."""
+        if problems := self.validate():
+            raise ValidationError(
+                f"This safety file does not validate. Ask an administrator to inspect it "
+                f"before {action}: " + "; ".join(problems)
+            )
+
+    def _refuse_ignored(self, path: Path) -> None:
+        if git.run(["check-ignore", "--", path.as_posix()], cwd=self.root, check=False).strip():
+            raise ValidationError(f"Git ignores {path.as_posix()}; nothing was written")
 
     @staticmethod
     def _yaml(path: Path) -> Any:
@@ -989,3 +1140,9 @@ class SafetyFileRepository:
     @property
     def is_clean(self) -> bool:
         return git.is_clean(self.root)
+
+
+def _one_line(text: str) -> str:
+    """Text for a commit subject: whitespace collapsed, kept short."""
+    words = " ".join(text.split())
+    return words if len(words) <= 60 else words[:57].rstrip() + "..."
