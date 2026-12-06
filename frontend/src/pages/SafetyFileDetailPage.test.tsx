@@ -431,3 +431,52 @@ describe("a safety file's part views", () => {
     expect(file).not.toHaveAttribute("aria-current");
   });
 });
+
+describe("evidence identity and validation (TH-001)", () => {
+  it.each(["", "/documents", "/hazards", "/mitigations", "/audit-trail"])(
+    "removes the previous file immediately while %s loads, and recovers after failure",
+    async (part) => {
+      const { router } = show(WITH_DOCUMENTS, `/safety-files/${slug}${part}`);
+      await screen.findByRole("link", { name });
+      let resolve!: (response: Response) => void;
+      vi.mocked(fetch).mockImplementationOnce(
+        () =>
+          new Promise<Response>((done) => {
+            resolve = done;
+          }),
+      );
+
+      await act(() => router.navigate(`/safety-files/next-file${part}`));
+      expect(screen.queryByText(name)).not.toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Record hazard|Download draft/ }),
+      ).not.toBeInTheDocument();
+      await act(async () =>
+        resolve(new Response(JSON.stringify({ detail: "Not found." }), { status: 404 })),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "That safety file does not exist",
+      );
+
+      await act(() => router.navigate(`/safety-files/${slug}${part}`));
+      expect(await screen.findByRole("link", { name })).toBeVisible();
+      expect(
+        screen.queryByText("That safety file does not exist, or you do not have access to it."),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(["/documents", "/hazards", "/mitigations", "/audit-trail"])(
+    "keeps validation problems visible on a direct %s visit",
+    async (part) => {
+      show(
+        { ...WITH_DOCUMENTS, problems: ["HAZ-009 refers to missing MIT-009."] },
+        `/safety-files/${slug}${part}`,
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "HAZ-009 refers to missing MIT-009.",
+      );
+    },
+  );
+});
