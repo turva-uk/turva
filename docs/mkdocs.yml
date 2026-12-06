@@ -24,6 +24,7 @@ nav:
   - Getting started: getting-started.md
   - Technical overview: technical-overview.md
   - GitHub settings: github-settings.md
+  - Supplier originals: supplier-originals.md
 
   - Code Reference:
       - Safety file storage layer: code/safety-file/index.md
