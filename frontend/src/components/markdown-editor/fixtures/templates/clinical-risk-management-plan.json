@@ -1,0 +1,727 @@
+[
+  {
+    "type": "heading",
+    "level": 1,
+    "id": "clinical-risk-management-plan",
+    "children": [
+      {
+        "type": "text",
+        "text": "Clinical Risk Management Plan"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "1-scope",
+    "children": [
+      {
+        "type": "text",
+        "text": "1. Scope"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "This plan applies to the deployment of "
+      },
+      {
+        "type": "strong",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ name }}"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": " by {{ organisation }}. It describes how clinical risk is identified, assessed, controlled, and reviewed for this deployment, in accordance with DCB0160."
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "2-clinical-safety-officer",
+    "children": [
+      {
+        "type": "text",
+        "text": "2. Clinical Safety Officer"
+      }
+    ]
+  },
+  {
+    "type": "table",
+    "align": [
+      null,
+      null
+    ],
+    "header": [
+      [],
+      []
+    ],
+    "rows": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "Name"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "{{ cso_name }}"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Professional registration"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "{{ cso_registration }}"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Contact"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "{{ cso_email }}"
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "The Clinical Safety Officer is accountable for the clinical safety of this deployment and has the authority to halt or delay it."
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "These details are as supplied by the person named above. They have not been verified against the regulator's public register by the system that produced this document. Anyone relying on this safety case should confirm the registration independently."
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "3-hazard-identification",
+    "children": [
+      {
+        "type": "text",
+        "text": "3. Hazard identification"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Hazards are identified through:"
+      }
+    ]
+  },
+  {
+    "type": "list",
+    "ordered": false,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Review of the supplier's DCB0129 safety case and its stated deployment assumptions"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Workshops with clinical and operational staff who will use the system"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Walkthrough of the intended care pathway, before and after deployment"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Review of incidents from comparable deployments elsewhere"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Hazard identification is repeated when the system, the pathway, or the user group changes."
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "4-risk-assessment",
+    "children": [
+      {
+        "type": "text",
+        "text": "4. Risk assessment"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Each hazard is assessed for severity of harm and likelihood of occurrence on the five-point scales below. "
+      },
+      {
+        "type": "strong",
+        "children": [
+          {
+            "type": "text",
+            "text": "Risk level is derived from the two and is never selected directly."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 3,
+    "id": "severity",
+    "children": [
+      {
+        "type": "text",
+        "text": "Severity"
+      }
+    ]
+  },
+  {
+    "type": "table",
+    "align": [
+      null,
+      null
+    ],
+    "header": [
+      [],
+      []
+    ],
+    "rows": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Minor - negligible consequence"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Significant - minor injury with long-term effects"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Considerable - severe injury with expected recovery"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Major - one death or life-changing incapacity"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "5"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Catastrophic - multiple deaths or severe injuries"
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 3,
+    "id": "likelihood",
+    "children": [
+      {
+        "type": "text",
+        "text": "Likelihood"
+      }
+    ]
+  },
+  {
+    "type": "table",
+    "align": [
+      null,
+      null
+    ],
+    "header": [
+      [],
+      []
+    ],
+    "rows": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Very low - nearly negligible possibility"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Low - could occur but usually will not"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Medium - may occur occasionally"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "High - expected to occur in the majority of cases"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "5"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Very high - certain or almost certain"
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 3,
+    "id": "resulting-risk-level",
+    "children": [
+      {
+        "type": "text",
+        "text": "Resulting risk level"
+      }
+    ]
+  },
+  {
+    "type": "table",
+    "align": [
+      null,
+      null
+    ],
+    "header": [
+      [],
+      []
+    ],
+    "rows": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Acceptable - no further action required"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Acceptable if the cost of reduction exceeds the benefit"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Undesirable - attempts should be made to eliminate"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Mandatory elimination - must be reduced before deployment"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "5"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Unacceptable - cannot proceed until reduced"
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Each hazard is assessed twice: an "
+      },
+      {
+        "type": "strong",
+        "children": [
+          {
+            "type": "text",
+            "text": "initial"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": " assessment before new controls, and a "
+      },
+      {
+        "type": "strong",
+        "children": [
+          {
+            "type": "text",
+            "text": "residual"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": " assessment after the controls in this file are in place."
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "5-risk-acceptability",
+    "children": [
+      {
+        "type": "text",
+        "text": "5. Risk acceptability"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "{{ risk_acceptability_criteria }}"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "No hazard with a residual risk level of 4 or 5 may remain open at go-live. Residual risk level 3 requires documented justification and the Clinical Safety Officer's explicit acceptance."
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "6-hierarchy-of-controls",
+    "children": [
+      {
+        "type": "text",
+        "text": "6. Hierarchy of controls"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Controls are preferred in this order, strongest first:"
+      }
+    ]
+  },
+  {
+    "type": "list",
+    "ordered": true,
+    "start": 1,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Eliminate the hazard through design or configuration"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Reduce risk through technical controls"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Warnings and alerts"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Training and procedures"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A safety argument resting mainly on training and procedure is weaker than one resting on design, and is treated as such in review."
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "7-governance",
+    "children": [
+      {
+        "type": "text",
+        "text": "7. Governance"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "{{ governance }}"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "8-review",
+    "children": [
+      {
+        "type": "text",
+        "text": "8. Review"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "This file is reviewed:"
+      }
+    ]
+  },
+  {
+    "type": "list",
+    "ordered": false,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Before go-live"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "On any change to the system, the care pathway, or the user group"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Following any clinical safety incident involving the system"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "At least annually"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A safety decision is valid only for the system state in which it was made. When that state changes, affected assessments are revisited rather than assumed to still hold."
+      }
+    ]
+  }
+]

@@ -7,10 +7,14 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # The editor's corpus is test data whose exact bytes are the point: a
+      # line break there is two trailing spaces. No hook may rewrite it, so
+      # the same folder is excluded from markdownlint below and listed in
+      # .prettierignore.
       - id: trailing-whitespace
-        exclude: \.(svg|cjs)$
+        exclude: \.(svg|cjs)$|^frontend/src/components/markdown-editor/fixtures/
       - id: end-of-file-fixer
-        exclude: \.(svg|cjs)$
+        exclude: \.(svg|cjs)$|^frontend/src/components/markdown-editor/fixtures/
       - id: check-yaml
       - id: check-json
         # TypeScript configs are JSONC: comments are part of the format
@@ -133,6 +137,8 @@ repos:
     hooks:
       - id: markdownlint
         args: ["--config", ".markdownlint.json"]
+        # Test data, kept byte for byte: see trailing-whitespace above.
+        exclude: ^frontend/src/components/markdown-editor/fixtures/
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6

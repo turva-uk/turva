@@ -86,9 +86,25 @@ def shell_script(path: str) -> bool:
 
 # Each exception below matches an `exclude:` in .pre-commit-config.yaml and
 # says why, so a new one has to be argued for here as well as there.
+#
+# The editor corpus holds Markdown samples beside the reading recorded for
+# each, and both are compared byte for byte. A sample's trailing spaces are
+# a line break, and its last line is part of the case, so no hook may tidy
+# one. cspell still reads them.
+EDITOR_CORPUS = r"^frontend/src/components/markdown-editor/fixtures/"
+UNTIDIED = rf"\.(svg|cjs)$|{EDITOR_CORPUS}"
+
 RULES = [
-    Rule("trailing-whitespace", "every text file but SVG and .cjs", text_file(r"\.(svg|cjs)$")),
-    Rule("end-of-file-fixer", "every text file but SVG and .cjs", text_file(r"\.(svg|cjs)$")),
+    Rule(
+        "trailing-whitespace",
+        "every text file but SVG, .cjs and the editor corpus",
+        text_file(UNTIDIED),
+    ),
+    Rule(
+        "end-of-file-fixer",
+        "every text file but SVG, .cjs and the editor corpus",
+        text_file(UNTIDIED),
+    ),
     Rule("check-merge-conflict", "every text file", text_file()),
     # The user story screenshots have a larger limit of their own.
     Rule(
@@ -131,7 +147,11 @@ RULES = [
     Rule("shellcheck", "every shell script and bats test", shell_script),
     Rule("actionlint", "every workflow", matches(r"^\.github/workflows/.*\.ya?ml$")),
     Rule("cspell", "every Markdown file", matches(r"\.(md|markdown)$")),
-    Rule("markdownlint", "every Markdown file", matches(r"\.(md|markdown)$")),
+    Rule(
+        "markdownlint",
+        "every Markdown file but the editor corpus",
+        matches(r"\.(md|markdown)$", EDITOR_CORPUS),
+    ),
     Rule(
         "prettier",
         "every Markdown, JSON, YAML and CSS file",

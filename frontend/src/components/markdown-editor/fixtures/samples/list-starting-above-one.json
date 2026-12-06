@@ -1,0 +1,33 @@
+[
+  {
+    "type": "list",
+    "ordered": true,
+    "start": 1,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "The third step"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "The fourth step"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "The fifth step"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,34 @@
+[
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Riverbank Medical Practice"
+      },
+      {
+        "type": "break"
+      },
+      {
+        "type": "text",
+        "text": "1 River Street"
+      },
+      {
+        "type": "break"
+      },
+      {
+        "type": "text",
+        "text": "Riverbank"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A line that ends the paragraph."
+      }
+    ]
+  }
+]
