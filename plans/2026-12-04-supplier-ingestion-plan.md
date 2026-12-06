@@ -95,10 +95,10 @@ Once deployed, this phase's code writes supplier evidence into safety files' Git
 
 ## Phase 7: Read a PDF hazard table
 
-- [ ] Add `pdfplumber` to `safety_file/requirements.in` and lock it with `s/lock`.
-- [ ] Add a PDF extractor with the same output and the same invariant as Phase 6. A PDF with no text layer gives one `no_text_layer` unreadable item, since OCR is out of scope.
-- [ ] Test against the fictional PDF fixtures, including a table split across two pages and the scan.
-- [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
+- [x] Add `pdfplumber` to `safety_file/requirements.in` and lock it with `s/lock`.
+- [x] Add a PDF extractor with the same output and the same invariant as Phase 6. A PDF with no text layer gives one `no_text_layer` unreadable item, since OCR is out of scope.
+- [x] Test against the fictional PDF fixtures, including a table split across two pages and the scan. The example PDF now wraps each cell's text onto lines, and has the Word copy's merged row, so the two readers are checked against each other; `split-table.pdf` is new. What both readers share, finding the hazard log and turning rows into candidates, moved into `safety_file/sources/reading.py`.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 6 December 2026, in [#245](https://github.com/turva-uk/turva/pull/245): a PDF or Word document that passed the upload checks but was damaged inside crashed its reader with the parsing library's own error. Both readers now refuse it with a clear reason, each fixed with a failing test first.
 
 ## Phase 8: Save and show what Turva read
 
