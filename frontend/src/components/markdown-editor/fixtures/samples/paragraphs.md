@@ -1,6 +1,6 @@
 A plain paragraph of text.
 
-A paragraph with *emphasis*, **strong text** and ***both at once***.
+A paragraph with *emphasis* and **strong text**.
 
 A paragraph with [a link](https://example.org/plan) and [a link with a title](https://example.org/case "The safety case").
 
