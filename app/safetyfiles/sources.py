@@ -25,8 +25,10 @@ from app.safetyfiles.access import can_edit, edit_evidence, read_evidence
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.services import author_for
 from safety_file.errors import GitError, OriginalMismatchError, ValidationError
-from safety_file.sources import Source
+from safety_file.sources import Extraction, Source
+from safety_file.sources.pdf import read_pdf
 from safety_file.sources.store import sha256_of
+from safety_file.sources.word import read_word
 
 if TYPE_CHECKING:
     from safety_file.repository import SafetyFileRepository
@@ -239,3 +241,72 @@ def read_original(safety_file: SafetyFile, actor: User, source_id: str, version:
         if source.id != source_id:
             raise ValidationError(f"{source_id} is not recorded at that version.")
         return Original(data=original_store().get(source.original.sha256), source=source)
+
+
+# ------------------------------------------------------------------ reading
+
+
+def _read(
+    source: Source, data: bytes, column_map: dict[str, int | None] | None, extraction_id: str
+) -> Extraction:
+    """Run the reader for the source's type over its original's bytes."""
+    reader = read_pdf if source.original.media_type == "application/pdf" else read_word
+    return reader(
+        data,
+        source_id=source.id,
+        source_sha256=source.original.sha256,
+        extraction_id=extraction_id,
+        column_map=column_map,
+        max_bytes=max(settings.SUPPLIER_UPLOAD_MAX_BYTES, source.original.size_bytes),
+    )
+
+
+def preview_extraction(
+    safety_file: SafetyFile,
+    actor: User,
+    source_id: str,
+    column_map: dict[str, int | None] | None = None,
+) -> tuple[Extraction, str]:
+    """What Turva would read, with its guessed map or the CSO's, saving nothing.
+
+    The CSO checks the column map here before any candidate is recorded.
+    Only a current team member may, since it reads the supplier's original.
+    """
+    if not SOURCE_ID.fullmatch(source_id):
+        raise ValidationError("That is not a supplier source identifier.")
+
+    with read_evidence(safety_file, actor) as repository:
+        if not can_edit(safety_file, actor, repository):
+            raise PermissionDenied(
+                "Only a current member of this file's team may read a supplier's original."
+            )
+        source = repository.source(source_id)
+        data = original_store().get(source.original.sha256)
+        run = _read(source, data, column_map, repository.next_extraction_id(source_id))
+        return run, repository.head_sha
+
+
+def record_extraction(
+    safety_file: SafetyFile,
+    actor: User,
+    source_id: str,
+    *,
+    column_map: dict[str, int | None],
+    expected_head: str,
+) -> tuple[Extraction, str]:
+    """Read the source again with the CSO's confirmed map, and record the run.
+
+    The reading is repeated here, under the lock, from the original's bytes:
+    what is recorded is never a copy the browser sent back.
+    """
+    if not SOURCE_ID.fullmatch(source_id):
+        raise ValidationError("That is not a supplier source identifier.")
+
+    with edit_evidence(safety_file, actor, expected_head) as repository:
+        source = repository.source(source_id)
+        data = original_store().get(source.original.sha256)
+        run = repository.add_extraction(
+            _read(source, data, column_map, repository.next_extraction_id(source_id)),
+            author=author_for(actor),
+        )
+        return run, repository.head_sha
