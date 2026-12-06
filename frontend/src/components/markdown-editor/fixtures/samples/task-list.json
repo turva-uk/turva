@@ -1,0 +1,24 @@
+[
+  {
+    "type": "list",
+    "ordered": false,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "[ ] Check the dose"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "[x] Record the reading"
+          }
+        ]
+      }
+    ]
+  }
+]

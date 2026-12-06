@@ -1,0 +1,38 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "A paragraph with ***strong text and emphasis at once***.",
+    "sha256": "dfe556b3f97a4c941ff81d66fd22da48b0d351c8e5fef04aa68c3ae55a9f6b2f",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph with "
+          },
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "emphasis",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "strong text and emphasis at once"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      }
+    ],
+    "editable": false
+  }
+]

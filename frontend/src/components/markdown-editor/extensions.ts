@@ -84,6 +84,21 @@ const numberedListConfig = { ...OrderedList.config };
 delete numberedListConfig.markdownTokenizer;
 const NumberedList = EditorNode.create(numberedListConfig);
 
+/**
+ * Whether a list is written, and so read, with its items spaced apart.
+ * Readers decide that for a whole run of items: a list is loose when its
+ * source was, or when an item holds more than one block of text, which
+ * cannot be written any other way.
+ */
+export function isLooseList(list: JSONContent): boolean {
+  return (
+    list.attrs?.["loose"] === true ||
+    (list.content ?? []).some(
+      (item) => (item.content ?? []).filter((block) => !isList(block)).length > 1,
+    )
+  );
+}
+
 function isList(node: JSONContent): boolean {
   return node.type === "bulletList" || node.type === "orderedList";
 }
@@ -111,7 +126,7 @@ function blockText(block: JSONContent, helpers: MarkdownRendererHelpers): string
 }
 
 /** The number a list starts from: the one it was given, or 1 when that is no number. */
-function startOf(list: JSONContent): number {
+export function startOf(list: JSONContent): number {
   const start = Number(list.attrs?.["start"] ?? 1);
 
   return Number.isInteger(start) && start >= 0 ? start : 1;
@@ -134,9 +149,7 @@ function writeList(
   const emptyItem = (context?.level ?? 0) > 0 ? EMPTY_NESTED_ITEM : "";
   const marker = String(node.attrs?.["marker"] ?? "-");
   const bullet = BULLETS.includes(marker) ? marker : "-";
-  const loose =
-    node.attrs?.["loose"] === true ||
-    items.some((item) => (item.content ?? []).filter((block) => !isList(block)).length > 1);
+  const loose = isLooseList(node);
 
   return items
     .map((item, index) => {

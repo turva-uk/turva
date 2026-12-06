@@ -1,0 +1,33 @@
+[
+  {
+    "id": 0,
+    "kind": "list",
+    "text": "- [ ] Check the dose\n- [x] Record the reading",
+    "sha256": "d4b36c73e4714764e3182c8dc9f939cfcc67d0a9375b63f3e155a365c822aac8",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "[ ] Check the dose"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "[x] Record the reading"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": false
+  }
+]

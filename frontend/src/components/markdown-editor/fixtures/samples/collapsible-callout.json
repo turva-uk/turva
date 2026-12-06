@@ -1,0 +1,43 @@
+[
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A paragraph before the callout."
+      }
+    ]
+  },
+  {
+    "type": "admonition",
+    "kind": "warning",
+    "collapsible": true,
+    "open": false,
+    "title": [
+      {
+        "type": "text",
+        "text": "Read this first"
+      }
+    ],
+    "children": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Hidden until it is opened."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A paragraph after the callout."
+      }
+    ]
+  }
+]

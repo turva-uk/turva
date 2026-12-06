@@ -445,3 +445,203 @@ function showsASpaceBeside(node: StructureNode): boolean {
 
   return INLINE_TYPES.has(node.type);
 }
+
+/** A run of text, or one other thing in a line of text, with the formatting on it. */
+type Run = StructureNode & { marks: string[] };
+
+/**
+ * Whether two readings show a person the same thing.
+ *
+ * Both are compared in one normal form, because a tree can differ where
+ * nothing a person sees does. Strong text holding emphasis looks the same
+ * as emphasis holding strong text, and a heading's identifier is worked
+ * out from its words. Everything a person can see still counts: the
+ * words, each space, what is bold or a link and where it goes, and the
+ * kind and order of every block.
+ */
+export function sameReading(left: StructureNode[], right: StructureNode[]): boolean {
+  return stable(normalised(left)) === stable(normalised(right));
+}
+
+/**
+ * A reading in its normal form: formatting inside a line of text becomes
+ * flat runs of text, each naming what is on it, with white space folded
+ * across them as a browser folds it. Blocks keep their kind and order.
+ */
+export function normalised(nodes: StructureNode[]): StructureNode[] {
+  const normal: StructureNode[] = [];
+  let runs: Run[] = [];
+
+  for (const node of nodes) {
+    if (INLINE_TYPES.has(node.type) || isInlineElement(node)) {
+      collect(node, [], runs);
+    } else {
+      // A block ends the line of text before it.
+      normal.push(...settled(runs), normalisedBlock(node));
+      runs = [];
+    }
+  }
+
+  return [...normal, ...settled(runs)];
+}
+
+function isInlineElement(node: StructureNode): boolean {
+  return node.type === "element" && !BLOCK_TAGS.has(String(node["tag"]));
+}
+
+function normalisedBlock(node: StructureNode): StructureNode {
+  const children = (field: string): StructureNode[] => normalised(nodesIn(node[field]));
+
+  switch (node.type) {
+    case "paragraph":
+    case "quote":
+      return { type: node.type, children: children("children") };
+    case "heading":
+      // The identifier is left out: it follows from the words.
+      return { type: "heading", level: node["level"], children: children("children") };
+    case "list":
+      return {
+        ...node,
+        items: nodesIn(node["items"]).map((item) => ({
+          children: normalised(nodesIn(item["children"])),
+        })),
+      };
+    case "table":
+      return {
+        ...node,
+        header: listsIn(node["header"]).map(normalised),
+        rows: (Array.isArray(node["rows"]) ? node["rows"] : []).map((row: unknown) =>
+          listsIn(row).map(normalised),
+        ),
+      };
+    case "admonition":
+      return { ...node, title: children("title"), children: children("children") };
+    case "element":
+      return { ...node, children: children("children") };
+    default:
+      return node;
+  }
+}
+
+/**
+ * Gather one inline node into runs, carrying the formatting it sits
+ * inside. A node already in normal form names its own formatting, which
+ * is kept, so the normal form of a normal form is itself.
+ */
+function collect(node: StructureNode, marks: string[], runs: Run[]): void {
+  const own = Array.isArray(node["marks"]) ? node["marks"].map(String) : [];
+  const carried = [...marks, ...own];
+  const inside = (mark: string): void => {
+    for (const child of nodesIn(node["children"])) collect(child, [...carried, mark], runs);
+  };
+
+  switch (node.type) {
+    case "break":
+      // A line break looks the same inside bold text as outside it.
+      runs.push({ ...node, marks: [] });
+      break;
+    case "emphasis":
+    case "strong":
+      inside(node.type);
+      break;
+    case "link":
+      inside(`link ${JSON.stringify([node["href"], node["title"] ?? null])}`);
+      break;
+    case "element":
+      runs.push({
+        ...node,
+        children: normalised(nodesIn(node["children"])),
+        marks: sorted(carried),
+      });
+      break;
+    default:
+      runs.push({ ...node, marks: sorted(carried) });
+  }
+}
+
+function sorted(marks: string[]): string[] {
+  return [...new Set(marks)].sort();
+}
+
+/**
+ * Fold white space across the runs of one line of text. A run of spaces
+ * counts once, in the first run that holds it. It counts as nothing at
+ * either end of the line and beside a line break.
+ */
+function settled(runs: Run[]): Run[] {
+  const line: Run[] = [];
+  let spaceWouldNotShow = true;
+
+  const trimEnd = (): void => {
+    for (let last = line.at(-1); last?.type === "text"; last = line.at(-1)) {
+      last["text"] = String(last["text"]).replace(/ +$/, "");
+      if (last["text"] !== "") return;
+      line.pop();
+    }
+  };
+
+  for (const run of runs) {
+    if (run.type === "break") {
+      trimEnd();
+      line.push(run);
+      spaceWouldNotShow = true;
+      continue;
+    }
+    if (run.type !== "text") {
+      line.push(run);
+      spaceWouldNotShow = false;
+      continue;
+    }
+
+    let text = String(run["text"]).replace(WHITE_SPACE, " ");
+    const last = line.at(-1);
+
+    if (spaceWouldNotShow) text = text.replace(/^ +/, "");
+    if (text === "") continue;
+
+    if (last?.type === "text" && stable(last.marks) === stable(run.marks)) {
+      last["text"] = `${String(last["text"])}${text}`;
+    } else {
+      line.push({ ...run, text });
+    }
+    spaceWouldNotShow = text.endsWith(" ");
+  }
+  trimEnd();
+
+  return line;
+}
+
+function nodesIn(value: unknown): StructureNode[] {
+  return Array.isArray(value) ? (value as StructureNode[]) : [];
+}
+
+function listsIn(value: unknown): StructureNode[][] {
+  return Array.isArray(value) ? value.map(nodesIn) : [];
+}
+
+/** JSON with every object's keys in order, so two equal values give equal text. */
+export function stable(value: unknown): string {
+  return JSON.stringify(value, (_key, inner: unknown) =>
+    inner !== null && typeof inner === "object" && !Array.isArray(inner)
+      ? Object.fromEntries(
+          Object.entries(inner).sort(([left], [right]) =>
+            left < right ? -1 : left > right ? 1 : 0,
+          ),
+        )
+      : inner,
+  );
+}
+
+/** Every node type a reading holds, at any depth. */
+export function typesIn(value: unknown, found = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) {
+    for (const inner of value) typesIn(inner, found);
+  } else if (value !== null && typeof value === "object") {
+    const type = (value as { type?: unknown }).type;
+
+    if (typeof type === "string") found.add(type);
+    for (const inner of Object.values(value)) typesIn(inner, found);
+  }
+
+  return found;
+}
