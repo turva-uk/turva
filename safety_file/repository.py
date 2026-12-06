@@ -34,6 +34,7 @@ from .errors import (
     SchemaVersionError,
     StaleVersionError,
     SupplierClashError,
+    UnknownSourceError,
     UnreadableSourceError,
     ValidationError,
 )
@@ -387,7 +388,7 @@ class SafetyFileRepository:
     def source(self, source_id: str) -> Source:
         directory = self.root / SOURCES_DIR / source_id
         if source_id not in {path.name for path in self._source_directories()}:
-            raise ValidationError(f"There is no supplier source {source_id}")
+            raise UnknownSourceError(f"There is no supplier source {source_id}")
         return self._read_source(directory)
 
     def _read_source(self, directory: Path) -> Source:
@@ -547,6 +548,57 @@ class SafetyFileRepository:
                 self.root, f"feat({source_id}): withdraw supplier document", author=author
             )
             return withdrawn
+
+    def next_extraction_id(self, source_id: str) -> str:
+        """The next `EXT` number for one source, never one used before."""
+        pattern = re.compile(r"(?:^|/)EXT-(\d{3})\.yaml$")
+        folder = SOURCES_DIR / source_id / "extractions"
+        names = [path.name for path in (self.root / folder).glob("EXT-*.yaml")]
+        names += git.run(
+            ["log", "--format=", "--name-only", "--", folder.as_posix()], cwd=self.root
+        ).split()
+        numbers = {int(match.group(1)) for name in names if (match := pattern.search(name))}
+        return f"EXT-{max(numbers, default=0) + 1:03d}"
+
+    def add_extraction(self, extraction: Extraction, *, author: Author) -> Extraction:
+        """Record one extraction run of a source, in its own attributable commit.
+
+        The run gets the source's next `EXT` number here, under the lock, so
+        two readings never share one. Re-reading a source adds a run; earlier
+        runs are kept unchanged (layout rule 11). The run must be of this
+        source's exact bytes (rule 10), and a withdrawn source is not read.
+
+        Callers that opened an earlier version wrap this in
+        `edit(expected_head=...)`, as for hazards (ADR 0004).
+        """
+        with self.edit():
+            self._refuse_invalid("saving an extraction")
+            source = self.source(extraction.source)
+            if source.status == "withdrawn":
+                raise ValidationError(
+                    f"{source.id} is withdrawn; nothing more is extracted from it"
+                )
+            if extraction.source_sha256 != source.original.sha256:
+                raise ValidationError(
+                    f"This extraction is of different bytes than {source.id} records. Nothing was written."
+                )
+
+            recorded = replace(extraction, id=self.next_extraction_id(source.id))
+            recorded.__post_init__()
+            path = SOURCES_DIR / source.id / "extractions" / f"{recorded.id}.yaml"
+            self._refuse_ignored(path)
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(
+                yaml.safe_dump(recorded.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            git.commit_all(
+                self.root,
+                f"feat({source.id}): record {recorded.id}, read by "
+                f"{recorded.extractor_name} version {recorded.extractor_version}",
+                author=author,
+            )
+            return recorded
 
     def _write_source(self, source: Source) -> None:
         path = self.root / SOURCES_DIR / source.id / "source.yaml"

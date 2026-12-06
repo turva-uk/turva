@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from ..errors import ValidationError
 from .models import EXTRACTION_FIELDS, Candidate, Extraction, Unreadable
 
 #: Headings that name each field, compared after `heading` tidies them.
@@ -141,6 +142,21 @@ def _field(cells: list[str], index: int | None) -> str:
     return cells[index] if index is not None and index < len(cells) else ""
 
 
+def _check_column_map(column_map: Mapping[str, int | None], width: int) -> None:
+    """A map the CSO corrected must name real columns, each feeding one field."""
+    unknown = set(column_map) - set(EXTRACTION_FIELDS)
+    if unknown:
+        raise ValidationError(f"The column map names unknown fields: {', '.join(sorted(unknown))}")
+    used = [index for index in column_map.values() if index is not None]
+    for index in used:
+        if type(index) is not int or not 0 <= index < width:
+            raise ValidationError(
+                f"The column map names column {index}, which the table does not have"
+            )
+    if len(used) != len(set(used)):
+        raise ValidationError("The column map uses one column for two fields")
+
+
 def extraction(
     rows: list[RowRead],
     *,
@@ -150,6 +166,7 @@ def extraction(
     run: RunIdentity,
 ) -> Extraction:
     """One run: every row as a candidate or an unreadable item, exactly once."""
+    _check_column_map(column_map, len(headers))
     candidates: list[Candidate] = []
     unreadable: list[Unreadable] = []
 
