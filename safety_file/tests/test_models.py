@@ -253,13 +253,33 @@ def test_malformed_or_duplicate_link_lists_are_not_coerced(
         Mitigation.from_frontmatter({**mitigation.to_frontmatter(), "hazards": reference})
 
 
-@pytest.mark.parametrize("field", ["source", "review", "future_content"])
+@pytest.mark.parametrize("field", ["review", "future_content"])
 def test_extended_v1_hazards_fail_instead_of_silently_losing_evidence(
     hazard: Hazard, field: str
 ) -> None:
     """TH-003/TH-010: Quill provenance requires an explicit schema upgrade."""
     with pytest.raises(ValidationError, match="unsupported fields"):
         Hazard.from_frontmatter({**hazard.to_frontmatter(), field: "unrecognised evidence"})
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "unrecognised evidence",
+        {"document": "Supplier safety case", "section": "4.2"},
+        [{"document": "Supplier safety case"}],
+        [{"ref": "SRC-001/EXT-001/C-001", "section": "4.2"}],
+        [{"ref": "SRC-001/C-001"}],
+    ],
+)
+def test_a_source_not_in_the_version_3_shape_is_refused(hazard: Hazard, value: object) -> None:
+    """TH-003/TH-010: `source` is now a list of supplier references, and only that.
+
+    Any other shape, including the extended version-1 provenance this field
+    used to stand for, is refused rather than read and silently re-saved.
+    """
+    with pytest.raises(ValidationError, match="source"):
+        Hazard.from_frontmatter({**hazard.to_frontmatter(), "source": value})
 
 
 def test_unknown_mitigation_and_assessment_fields_cannot_be_dropped(mitigation: Mitigation) -> None:

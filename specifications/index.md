@@ -16,7 +16,7 @@ Documentation for Turva's clinical safety management platform.
 
 - **[Core Specification](core-specification.md)** - domain model, the risk scales, and what Turva is and is not
 - **[Safety File Layout](safety-file-layout.md)** - the on-disk contract for a Clinical Safety Management File, and the rules the storage layer enforces
-- **[Supplier Input Storage](supplier-input-storage.md)** - _accepted 4 December 2026, not yet implemented_: how supplier DCB0129 originals, extraction candidates and review decisions will be stored
+- **[Supplier Input Storage](supplier-input-storage.md)** - _accepted 4 December 2026, amended by ADR 0009; layout and validation implemented_: how supplier DCB0129 sources, extraction candidates and review decisions are stored, with the original kept outside Git
 
 ## Direction
 
