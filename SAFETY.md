@@ -96,6 +96,8 @@ The React profile and creation screens use the existing validated save paths. Pr
 
 ### Hazard review interface evidence
 
+Recovered review regressions exercise same-file and cross-file hazard navigation, direct file-part route changes and recovery after failed reads (TH-001). A PostgreSQL API regression checks that a revoked colleague's current name is no longer resolved from a recorded responsibility address, including after reappointment without a renewed file grant (TH-005). The shared add button wraps long action labels rather than clipping them, with browser assertions at a narrow content width. Current keyed loaders, validation warnings and explicit history limits are retained. No storage, permission policy, risk derivation or attributable-save behaviour changes; the hazards remain open.
+
 The React hazard log, safety-file list and history use labelled stacked rows on narrow screens; both initial and residual assessments remain visible without horizontal scrolling. Risk labels and derived numbers come from the storage layer rather than a second client-side matrix (TH-008). Hazard detail exposes recorded cause, effect, harm, justification, mitigation evidence and per-hazard history as read-only data. Narrative is escaped text, not executable HTML. Broken repository reads produce an unavailable-evidence error rather than an empty log (TH-001). Single-file Git history now follows renames, with a regression test protecting earlier decisions (TH-004). This does not make a history immutable against an administrator rewriting Git, and the hazards remain open.
 
 ### Shared Markdown component assurance

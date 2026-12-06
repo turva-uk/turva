@@ -1,3 +1,13 @@
 .root {
   width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--button-height);
+  padding-block: 0.5rem;
+}
+
+.label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }

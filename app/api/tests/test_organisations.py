@@ -166,6 +166,31 @@ def test_adopted_files_say_when_their_history_last_changed(team_context):
     assert datetime.fromisoformat(files[0]["last_updated"]) == latest
 
 
+def test_responsible_name_requires_a_current_named_appointment(client, team_context):
+    """TH-005: a recorded address cannot expose a revoked account's current name."""
+    context = team_context
+    adopt(context)
+    file, owner, colleague = context["file"], context["owner"], context["colleague"]
+    save_hazard(
+        file,
+        owner,
+        {**HAZARD, "owner": colleague.email},
+        hazard_id="HAZ-001",
+        expected_head=file.repository().head_sha,
+    )
+    url = reverse("v1:hazard-detail", kwargs={"slug": file.slug, "hazard_id": "HAZ-001"})
+    client.force_login(owner)
+    assert client.get(url).json()["owner_name"] == colleague.get_full_name()
+
+    member = context["members"][1]
+    appoint(context["organisation"], context["admin"], member, is_cso=False)
+    assert client.get(url).json()["owner_name"] is None
+
+    # Reappointment alone does not renew the Git-recorded file grant.
+    appoint(context["organisation"], context["admin"], member)
+    assert client.get(url).json()["owner_name"] is None
+
+
 def test_adopted_files_come_newest_first_and_unreadable_ones_last(monkeypatch, team_context):
     organisation = team_context["organisation"]
     owner = team_context["owner"]

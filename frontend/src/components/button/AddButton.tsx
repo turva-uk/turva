@@ -45,7 +45,7 @@ export default function AddButton({ label, onClick, disabled = false }: AddButto
       size="md"
       color="primary"
       aria-disabled={disabled || undefined}
-      classNames={{ root: classes.root }}
+      classNames={{ root: classes.root, label: classes.label }}
       styles={{
         root: disabled ? { opacity: 0.6, cursor: "default" } : undefined,
       }}

@@ -1,6 +1,6 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { act, render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
@@ -56,15 +56,16 @@ function detail(overrides: Record<string, unknown> = {}) {
 }
 
 function show() {
+  const router = createMemoryRouter(
+    [{ path: "/safety-files/:slug/hazards/:hazardId", element: <HazardDetailPage /> }],
+    { initialEntries: ["/safety-files/demo/hazards/HAZ-001"] },
+  );
   render(
     <MantineProvider>
-      <MemoryRouter initialEntries={["/safety-files/demo/hazards/HAZ-001"]}>
-        <Routes>
-          <Route path="/safety-files/:slug/hazards/:hazardId" element={<HazardDetailPage />} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
+  return router;
 }
 
 it("shows cause, harm and linked evidence as text, never executable HTML", async () => {
@@ -95,6 +96,51 @@ it("reports unavailable evidence rather than an empty hazard", async () => {
       "The repository cannot be read.",
     );
     expect(screen.queryByText("No linked mitigations recorded.")).not.toBeInTheDocument();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it.each(["/safety-files/demo/hazards/HAZ-002", "/safety-files/another-file/hazards/HAZ-001"])(
+  "never shows previous evidence or edit actions at %s (TH-001)",
+  async (path) => {
+    let resolve!: (value: ReturnType<typeof detail>) => void;
+    const spy = vi.spyOn(api, "get").mockResolvedValue(detail({ can_edit: true }));
+    try {
+      const router = show();
+      await screen.findByRole("heading", { name: "HAZ-001: Delayed escalation" });
+      spy.mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      );
+      await act(() => router.navigate(path));
+      expect(screen.queryByText("Avoidable stroke")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Edit hazard" })).not.toBeInTheDocument();
+
+      // Navigate back while the abandoned request ignores its abort signal.
+      await act(() => router.navigate("/safety-files/demo/hazards/HAZ-001"));
+      await screen.findByText("Avoidable stroke");
+      await act(async () =>
+        resolve(detail({ hazard: { ...detail().hazard, title: "Abandoned evidence" } })),
+      );
+      expect(screen.queryByText(/Abandoned evidence/)).not.toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  },
+);
+
+it("does not carry a previous route's failure into a successfully loaded hazard", async () => {
+  const spy = vi.spyOn(api, "get").mockRejectedValue(new ApiError(404, "Not found."));
+  try {
+    const router = show();
+    await screen.findByRole("alert");
+    spy.mockResolvedValue(detail());
+    await act(() => router.navigate("/safety-files/another-file/hazards/HAZ-001"));
+    expect(await screen.findByText("Avoidable stroke")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   } finally {
     spy.mockRestore();
   }
