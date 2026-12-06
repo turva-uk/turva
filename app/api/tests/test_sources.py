@@ -330,3 +330,19 @@ class TestReviewFindings:
         assert response.status_code == 503
         assert "original" not in response.json()["detail"]
         assert "Do not assume" in response.json()["detail"]
+
+
+class TestOriginalAvailability:
+    def test_the_list_and_detail_say_whether_the_original_is_held(
+        self, adopted, owner_client, uploaded
+    ):
+        listing = owner_client.get(url("source-list", adopted)).json()
+        assert listing["sources"][0]["original_available"] is True
+
+        sha = uploaded["source"]["original"]["sha256"]
+        storages["supplier_originals"].delete(f"{sha[:2]}/{sha}")
+
+        listing = owner_client.get(url("source-list", adopted)).json()
+        assert listing["sources"][0]["original_available"] is False
+        detail = owner_client.get(url("source-detail", adopted, source_id="SRC-001")).json()
+        assert detail["source"]["original_available"] is False

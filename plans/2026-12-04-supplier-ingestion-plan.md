@@ -70,10 +70,10 @@ Once deployed, this phase's code writes supplier evidence into safety files' Git
 
 ## Phase 4: Provenance in the PDF, and originals in backups
 
-- [ ] Add the original store to the installation's backup and restore, beside the safety files and the database, in [#122](https://github.com/turva-uk/turva/issues/122) and [#142](https://github.com/turva-uk/turva/issues/142)'s instructions: a restored safety file whose originals are missing must say so, not show the source as present.
-- [ ] Add a provenance appendix to the PDF export: for each supplier source the file holds, its identifier, the supplier's stated reference, version and date, and its checksum, with none of the supplier's own text. It keeps ADR 0005's rules: built from committed sources only, and nothing fetched.
-- [ ] Test the appendix against the demo file's PDF, and a restore with an original missing from the original store.
-- [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
+- [x] Add the original store to the installation's backup and restore, beside the safety files and the database, in [#122](https://github.com/turva-uk/turva/issues/122) and [#142](https://github.com/turva-uk/turva/issues/142)'s instructions: a restored safety file whose originals are missing must say so, not show the source as present. Built as steps in `docs/docs/supplier-originals.md`, since #122 and #142 have no instructions yet; `reindex_safety_files` lists missing originals and the API's `original_available` reports each one.
+- [x] Add a provenance appendix to the PDF export: for each supplier source the file holds, its identifier, the supplier's stated reference, version and date, and its checksum, with none of the supplier's own text. It keeps ADR 0005's rules: built from committed sources only, and nothing fetched.
+- [x] Test the appendix against the demo file's PDF, and a restore with an original missing from the original store.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 6 December 2026, in [#241](https://github.com/turva-uk/turva/pull/241): a damaged source record made `reindex_safety_files` skip the whole safety file, and an original that could not be read crashed the availability check instead of counting as unavailable. Both were fixed with a failing test first, the second in both original stores.
 
 ## Phase 5: The supplier documents pages
 
