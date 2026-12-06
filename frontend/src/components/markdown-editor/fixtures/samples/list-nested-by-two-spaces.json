@@ -1,0 +1,32 @@
+[
+  {
+    "type": "list",
+    "ordered": false,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Parent"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Child"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Last"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,20 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "The R&D team & the ward.",
+    "sha256": "9854c838f8db0883b795d79e84d182178a39c14f177917dc288eb98d6d3c7ce7",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "The R&D team & the ward."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

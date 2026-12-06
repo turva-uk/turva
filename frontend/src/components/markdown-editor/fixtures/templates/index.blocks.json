@@ -1,0 +1,330 @@
+[
+  {
+    "id": 0,
+    "kind": "heading",
+    "text": "# {{ name }}",
+    "sha256": "16500412df5dca96b67af5b7330ae3a1049e0103815ef44d2e00b3b1bb446970",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 1,
+        "id": "name",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ name }}"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "paragraph",
+    "text": "Clinical Safety Management File for the deployment of **{{ name }}** by {{ organisation }}, maintained under [DCB0160](https://digital.nhs.uk/services/clinical-safety/clinical-risk-management-standards).",
+    "sha256": "84225f25113d3fcc042ef2421f6162960f52f00cfd64f55905a521bbb11b9246",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Clinical Safety Management File for the deployment of "
+          },
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "{{ name }}"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " by {{ organisation }}, maintained under "
+          },
+          {
+            "type": "link",
+            "href": "https://digital.nhs.uk/services/clinical-safety/clinical-risk-management-standards",
+            "children": [
+              {
+                "type": "text",
+                "text": "DCB0160"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "heading",
+    "text": "## Status",
+    "sha256": "8b1501efecf5aaab88f0940d5804c94111b5c227a27bc5fd9a3e96cca6744236",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "status",
+        "children": [
+          {
+            "type": "text",
+            "text": "Status"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 3,
+    "kind": "table",
+    "text": "|                         |                                                                             |\n| ----------------------- | --------------------------------------------------------------------------- |\n| Deploying organisation  | {{ organisation }}                                                          |\n| Clinical Safety Officer | {{ cso_name }}{% if cso_registration %} ({{ cso_registration }}){% endif %} |\n| Safety file status      | Draft - not yet approved                                                    |\n| Created                 | {{ created }}                                                               |",
+    "sha256": "d2601ea1b94c39f2eacf4c45ec2ce56127ed0068e5ff259ee0caef4c083edbda",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [],
+          []
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "Deploying organisation"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "{{ organisation }}"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Clinical Safety Officer"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "{{ cso_name }}{% if cso_registration %} ({{ cso_registration }}){% endif %}"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Safety file status"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Draft - not yet approved"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Created"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "{{ created }}"
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 4,
+    "kind": "heading",
+    "text": "## Intended use",
+    "sha256": "4583107bde9c504d7d4e608a432f4cda81dfd2ac2e04a5321421eade72a714ee",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "intended-use",
+        "children": [
+          {
+            "type": "text",
+            "text": "Intended use"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 5,
+    "kind": "paragraph",
+    "text": "{{ intended_use }}",
+    "sha256": "caf469912682db734b06398d629d274f089cfee066e0481c25361ebb9a3d22ef",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ intended_use }}"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 6,
+    "kind": "heading",
+    "text": "## Scope of this file",
+    "sha256": "1e1210d393b11e74e650b9c72c6b15b7c4c1bf64114223b179f931ddf01315de",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "scope-of-this-file",
+        "children": [
+          {
+            "type": "text",
+            "text": "Scope of this file"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 7,
+    "kind": "paragraph",
+    "text": "This file covers the deployment and local configuration of the system named above within {{ organisation }}. Hazards arising from the manufacture of the system are the responsibility of the supplier and are recorded in their DCB0129 safety case, referenced where relied upon.",
+    "sha256": "99e967dd52bb7c29946a2c5392362e0439f3a7e8114cd16c2dd563b124cc38bb",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "This file covers the deployment and local configuration of the system named above within {{ organisation }}. Hazards arising from the manufacture of the system are the responsibility of the supplier and are recorded in their DCB0129 safety case, referenced where relied upon."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 8,
+    "kind": "heading",
+    "text": "## Contents",
+    "sha256": "624e5c6774ba967b017d18ec4ffe2e77c1cffa258162a6f11b4625cd3708f9ec",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "contents",
+        "children": [
+          {
+            "type": "text",
+            "text": "Contents"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 9,
+    "kind": "list",
+    "text": "- [Clinical risk management plan](clinical-risk-management-plan.md) - how safety is managed for this deployment\n- [Hazard log](hazards/index.md) - identified hazards, assessments, and mitigations\n- [Clinical safety case report](clinical-safety-case-report.md) - the safety argument and conclusion",
+    "sha256": "fead8260f98d0b8b2a1c19780dec24faedc74b0aa7b4c06e2dce1c2252c6645a",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "link",
+                "href": "clinical-risk-management-plan.md",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Clinical risk management plan"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " - how safety is managed for this deployment"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "link",
+                "href": "hazards/index.md",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Hazard log"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " - identified hazards, assessments, and mitigations"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "link",
+                "href": "clinical-safety-case-report.md",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Clinical safety case report"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " - the safety argument and conclusion"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

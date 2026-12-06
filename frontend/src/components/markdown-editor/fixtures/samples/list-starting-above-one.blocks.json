@@ -1,0 +1,42 @@
+[
+  {
+    "id": 0,
+    "kind": "list",
+    "text": "3. The third step\n4. The fourth step\n5. The fifth step",
+    "sha256": "c67e2ccb7a4cc08690d8a83f7955021394e7312377444bf04d17234501d4b87d",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": true,
+        "start": 1,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "The third step"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "The fourth step"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "The fifth step"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

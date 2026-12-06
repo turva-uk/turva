@@ -1,0 +1,56 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "A claim that needs a source.[^1]",
+    "sha256": "a24391a8323725f40467c24df862e43e3e470eb5a7a1a895fe8d2270a7090828",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A claim that needs a source.[^1]"
+          }
+        ]
+      }
+    ],
+    "editable": false
+  },
+  {
+    "id": 1,
+    "kind": "definition",
+    "text": "[^1]: The source of the claim.",
+    "sha256": "e4f311ae39a3500b05cba31526d56b6dca8a76546cf522eee0a946b8fbeb623a",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "[^1]: The source of the claim."
+          }
+        ]
+      }
+    ],
+    "editable": false
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "A paragraph after the footnote.",
+    "sha256": "24c9e032b6b621a25c7a7a8937fc17b19108cbdf681f4f47832eeaf8c727c392",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph after the footnote."
+          }
+        ]
+      }
+    ],
+    "editable": false
+  }
+]

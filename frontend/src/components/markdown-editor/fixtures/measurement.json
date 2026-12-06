@@ -1,0 +1,234 @@
+{
+  "documents": {
+    "templates/clinical-risk-management-plan": {
+      "blocks": 33,
+      "editable": 33,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 12,
+          "locked": 0
+        },
+        "list": {
+          "editable": 3,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 14,
+          "locked": 0
+        },
+        "table": {
+          "editable": 4,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
+    },
+    "templates/clinical-safety-case-report": {
+      "blocks": 17,
+      "editable": 17,
+      "locked": 0,
+      "kinds": {
+        "comment": {
+          "editable": 1,
+          "locked": 0
+        },
+        "heading": {
+          "editable": 7,
+          "locked": 0
+        },
+        "list": {
+          "editable": 1,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 7,
+          "locked": 0
+        },
+        "table": {
+          "editable": 1,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
+    },
+    "templates/index": {
+      "blocks": 10,
+      "editable": 10,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 5,
+          "locked": 0
+        },
+        "list": {
+          "editable": 1,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 3,
+          "locked": 0
+        },
+        "table": {
+          "editable": 1,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
+    },
+    "demo/clinical-risk-management-plan": {
+      "blocks": 33,
+      "editable": 32,
+      "locked": 1,
+      "kinds": {
+        "heading": {
+          "editable": 12,
+          "locked": 0
+        },
+        "list": {
+          "editable": 3,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 14,
+          "locked": 0
+        },
+        "table": {
+          "editable": 3,
+          "locked": 1
+        }
+      },
+      "lockedBecause": {
+        "the server locked it": 1
+      },
+      "lockedBlocks": [
+        {
+          "id": 4,
+          "kind": "table",
+          "reason": "the server locked it"
+        }
+      ]
+    },
+    "demo/clinical-safety-case-report": {
+      "blocks": 17,
+      "editable": 17,
+      "locked": 0,
+      "kinds": {
+        "comment": {
+          "editable": 1,
+          "locked": 0
+        },
+        "heading": {
+          "editable": 7,
+          "locked": 0
+        },
+        "list": {
+          "editable": 1,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 7,
+          "locked": 0
+        },
+        "table": {
+          "editable": 1,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
+    },
+    "demo/index": {
+      "blocks": 10,
+      "editable": 10,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 5,
+          "locked": 0
+        },
+        "list": {
+          "editable": 1,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 3,
+          "locked": 0
+        },
+        "table": {
+          "editable": 1,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
+    }
+  },
+  "narratives": {
+    "HAZ-001": {
+      "editable": true,
+      "reason": null
+    },
+    "HAZ-002": {
+      "editable": true,
+      "reason": null
+    },
+    "HAZ-003": {
+      "editable": true,
+      "reason": null
+    },
+    "HAZ-004": {
+      "editable": true,
+      "reason": null
+    },
+    "HAZ-005": {
+      "editable": true,
+      "reason": null
+    },
+    "HAZ-006": {
+      "editable": true,
+      "reason": null
+    },
+    "MIT-001": {
+      "editable": true,
+      "reason": null
+    },
+    "MIT-002": {
+      "editable": true,
+      "reason": null
+    },
+    "MIT-003": {
+      "editable": true,
+      "reason": null
+    },
+    "MIT-004": {
+      "editable": true,
+      "reason": null
+    },
+    "MIT-005": {
+      "editable": true,
+      "reason": null
+    },
+    "MIT-006": {
+      "editable": true,
+      "reason": null
+    },
+    "MIT-007": {
+      "editable": true,
+      "reason": null
+    }
+  },
+  "totals": {
+    "documents": {
+      "editable": 119,
+      "locked": 1
+    },
+    "narratives": {
+      "editable": 13,
+      "locked": 0
+    }
+  }
+}

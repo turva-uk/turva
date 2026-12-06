@@ -1,0 +1,58 @@
+[
+  {
+    "id": 0,
+    "kind": "heading",
+    "text": "## Scope { #scope }",
+    "sha256": "28b2d84a0d010da205fc355fb8099a79fe14022a17e8d3ea8dbd97eb730f07a6",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "scope-scope",
+        "children": [
+          {
+            "type": "text",
+            "text": "Scope { #scope }"
+          }
+        ]
+      }
+    ],
+    "editable": false
+  },
+  {
+    "id": 1,
+    "kind": "paragraph",
+    "text": "A paragraph with a class.\n{: .wide }",
+    "sha256": "7441fc7ded39f16a92a046b8594be9a3e587a06d2eb13464f8d6385eefdfbbc1",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph with a class. {: .wide }"
+          }
+        ]
+      }
+    ],
+    "editable": false
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "A plain paragraph.",
+    "sha256": "61cf22f2152859e74d4df1f73acc4503e61ed31544d7f647ae6d61c00c50dd56",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A plain paragraph."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

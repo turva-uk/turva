@@ -1,0 +1,54 @@
+[
+  {
+    "id": "HAZ-001",
+    "body": "## How this was identified\n\nRaised during the pathway walkthrough on 2026-02-11, when the clinical\ngroup compared the proposed weekly review cycle against the 24-hour\nrequirement in the existing hypertension pathway. The supplier's DCB0129\nsafety case assumes \"timely clinical review\" without defining it, so the\ndeployment carries this hazard.\n\n## Discussion\n\nThe group considered restricting the service to patients with well\ncontrolled hypertension, which would have reduced the likelihood of a\nsevere reading. This was rejected because it would have excluded the\npatients most likely to benefit from closer monitoring.\n"
+  },
+  {
+    "id": "HAZ-002",
+    "body": "## How this was identified\n\nIdentified from a published incident at another federation, where a couple\nshared a single monitor and account for eleven months.\n"
+  },
+  {
+    "id": "HAZ-003",
+    "body": "## How this was identified\n\nRaised by the Federation pharmacist on review of the device procurement\nspecification, which originally permitted patients to use their own\nmonitors.\n"
+  },
+  {
+    "id": "HAZ-004",
+    "body": "## How this was identified\n\nRaised by the patient participation group rather than by the clinical or\ntechnical teams, which is itself worth recording: the hazard is created by\nthe deployment's success rather than its failure, and was not visible from\na review of the supplier's documentation.\n\n## Equity note\n\nThis hazard is the reason the deployment is not described as replacing\nin-practice checks entirely.\n\n## Weakness of the control\n\nMIT-005 is a procedural control and is the only mitigation for this\nhazard. That is a recognised weakness of this part of the safety argument.\nNo technical control was identified: the system cannot detect a patient who\nnever enrolled, and automating the register would not change the fact that\nit depends on practice staff acting on it. The alternative considered was to\nrequire every eligible patient to be either enrolled or explicitly recorded\nas declining before the practice could go live, which was rejected as\nunworkable across twelve practices within the deployment timescale. It\nshould be revisited at the first annual review.\n"
+  },
+  {
+    "id": "HAZ-005",
+    "body": "## How this was identified\n\nIdentified during integration testing, when a deliberately malformed\nreading was accepted by the portal and silently dropped before reaching the\nrecord.\n"
+  },
+  {
+    "id": "HAZ-006",
+    "body": "## How this was identified\n\nRaised by the Clinical Safety Officer on considering what patients would\nreasonably infer from the service name and the enrolment conversation,\nrather than from what the documentation says.\n\n## Why this hazard is retained as open with Major severity\n\nIt would be possible to present this as closed on the grounds that the\ninformation is clear. That would be a misrepresentation: the control is a\nwarning, warnings are weak, and the potential harm is severe. Recording it\nas an accepted residual risk with a named justification is the honest\nposition and the one a reviewer can challenge.\n"
+  },
+  {
+    "id": "MIT-001",
+    "body": "## Description\n\nAny systolic reading of 180 mmHg or above, or diastolic of 120 mmHg or\nabove, raises a high-priority task in the patient's own practice workflow\non the day the reading is submitted. The task cannot be closed without\nrecording an outcome.\n\n## Implementation\n\nConfigured in the supplier portal at Federation level so that individual\npractices cannot weaken the threshold. Thresholds follow the NICE\nhypertension guideline values used in the Federation's existing pathway.\n\n## Limitations\n\nDepends on the patient submitting the reading. It does not detect a patient\nwho takes a dangerously high reading and does not submit it, which is\ncovered separately by MIT-007.\n"
+  },
+  {
+    "id": "MIT-002",
+    "body": "## Description\n\nEach practice's duty clinician reviews a daily report of readings flagged\nin the previous 24 hours and of patients with readings submitted but not\nyet filed to the record.\n\n## Why a procedural control is needed here\n\nThis is a weaker control than automation and is deliberately a backstop\nrather than the primary defence. It exists because MIT-001 depends on the\nsupplier's integration continuing to work, and a silent integration failure\nwould otherwise be invisible until a patient came to harm.\n"
+  },
+  {
+    "id": "MIT-003",
+    "body": "## Description\n\nAccounts are created by practice staff from the GP record rather than\nself-registered, and each monitor is issued against a single account.\n\n## Residual concern\n\nTwo members of the same household may still physically share a monitor and\nsubmit readings through the wrong account. The patient information\naddresses this explicitly, and a reading that is clinically inconsistent\nwith the patient's history is flagged for review at the next routine\nappointment rather than silently accepted.\n"
+  },
+  {
+    "id": "MIT-004",
+    "body": "## Description\n\nThe Federation issues a single validated upper-arm monitor model. Patients\nare shown how to use it at enrolment, including cuff positioning and\nresting before measurement.\n\n## Why patient-owned devices are excluded\n\nAllowing patients to use their own monitors would remove any assurance of\naccuracy, and wrist and finger devices in particular are unreliable. The\nrestriction is a design decision that eliminates a class of hazard rather\nthan mitigating it.\n"
+  },
+  {
+    "id": "MIT-005",
+    "body": "## Description\n\nPatients who decline, withdraw, or are unable to use BP@Home are recorded\nand remain on the practice's standard hypertension recall, with in-practice\nblood pressure checks.\n\n## Rationale\n\nThe hazard this addresses is created by the deployment itself: offering a\ndigital route risks the assumption that everyone is using it. Monitoring\nwho is *not* using it is what prevents those patients becoming invisible.\n"
+  },
+  {
+    "id": "MIT-006",
+    "body": "## Description\n\nReadings reach the GP record automatically as coded entries, so a clinician\nreviewing the record sees the same data as the portal.\n\n## Why reconciliation matters\n\nA one-way integration that fails quietly is worse than no integration,\nbecause clinicians come to rely on it. The reconciliation report makes\nfailure visible the next day rather than at the next audit.\n"
+  },
+  {
+    "id": "MIT-007",
+    "body": "## Description\n\nPatients are told, at enrolment and on every portal screen where a reading\nis submitted, that BP@Home is for routine monitoring, that readings are not\nwatched in real time, and that they should seek urgent help in the normal\nway if they feel unwell.\n\n## Why this is only a warning\n\nWarnings are near the bottom of the hierarchy of controls because they\ndepend on the patient reading, understanding and remembering them. It is\nrecorded as a warning rather than dressed up as something stronger. The\npatient participation group's view was that the wording mattered more than\nits placement, which is why the leaflet was rewritten.\n"
+  }
+]

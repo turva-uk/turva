@@ -27,6 +27,14 @@ const READ_DIFFERENTLY: Record<string, string> = {
     "The editor numbers the list from 3. The file's readers number every list from 1.",
   "samples/strong-and-emphasis-together":
     "The editor reads *** as emphasis holding strong text. The file's readers read strong text holding emphasis.",
+  "samples/callout":
+    "The editor reads a callout as a paragraph. The file's readers show a callout.",
+  "samples/collapsible-callout":
+    "The editor reads a collapsible callout as a paragraph. The file's readers show one.",
+  "samples/list-nested-by-two-spaces":
+    "The editor nests a list on two spaces. The file's readers need four, and show it flat.",
+  "samples/task-list":
+    "The editor reads [ ] as a tick box. Turva's reader shows the brackets as text.",
   "demo/clinical-risk-management-plan":
     "The editor reads a bare email address as a link. Turva's reader shows it as text.",
 };

@@ -25,6 +25,7 @@ from app.safetyfiles import blocks
 from app.safetyfiles.blocks import (
     BlockKind,
     Kept,
+    OpenBlock,
     Split,
     Written,
     open_blocks,
@@ -35,6 +36,7 @@ from app.safetyfiles.blocks import (
 from app.safetyfiles.documents import SITE_EXTENSIONS, site_structure_of, structure_of
 from app.safetyfiles.tests.test_blocks import stored_files
 from demo.build import build
+from safety_file import SafetyFileRepository
 from safety_file.errors import DocumentIntegrityError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -48,7 +50,15 @@ EDITED_DOCUMENTS = (
     "clinical-safety-case-report.md",
 )
 
-SAMPLES = sorted(CORPUS.glob("*/*.md"))
+SAMPLES = sorted(
+    path for folder in ("samples", "templates", "demo") for path in (CORPUS / folder).glob("*.md")
+)
+
+#: Every example from the CommonMark specification, and from the extension
+#: sections of GitHub's. Test data only, under their own licence: see
+#: `LICENCE.md` beside them.
+DIALECT = CORPUS / "dialect"
+DIALECT_SETS = ("commonmark", "gfm")
 
 
 def sample_id(path: Path) -> str:
@@ -60,12 +70,69 @@ def text(nodes: list[dict]) -> str:
     return json.dumps(nodes, ensure_ascii=False)
 
 
-@pytest.fixture(scope="module")
-def demo_documents(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The demo safety file's documents folder, built once for this module."""
-    repository = build(tmp_path_factory.mktemp("demo") / "safety-file", force=True)
+def as_recorded(block: OpenBlock) -> dict:
+    """A block as the corpus records it, and as a browser is given it.
 
-    return repository.root / "docs"
+    It leaves out the byte offsets, which no browser needs or sends back,
+    and the site's reading, which the server has already compared.
+    """
+    return {
+        "id": block.id,
+        "kind": str(block.kind),
+        "text": block.text,
+        "sha256": block.sha256,
+        "structure": block.structure,
+        "editable": block.editable,
+    }
+
+
+def dialect_reading(markdown: str) -> dict:
+    """What the server makes of one dialect example: its reading, and its blocks.
+
+    Either is None where the server refuses, which is an answer worth
+    recording too.
+    """
+    try:
+        structure = structure_of(markdown)
+    except DocumentIntegrityError:
+        structure = None
+    try:
+        opened = [as_recorded(block) for block in open_blocks(markdown.encode("utf-8"))]
+    except DocumentIntegrityError:
+        opened = None
+
+    return {"structure": structure, "blocks": opened}
+
+
+def site_reading(markdown: str) -> list[dict] | None:
+    """What the file's own site makes of one dialect example, or None where it refuses.
+
+    A hazard or mitigation narrative is shown by that site, and not by
+    Turva's own reader, so this is the reading a narrative is held to.
+    """
+    try:
+        return site_structure_of(markdown)
+    except DocumentIntegrityError:
+        return None
+
+
+def demo_narratives(repository: SafetyFileRepository) -> list[dict]:
+    """Each hazard's and mitigation's narrative in the demo, as it is stored."""
+    records = [*repository.hazards(), *repository.mitigations()]
+
+    return [{"id": record.id, "body": record.body} for record in records]
+
+
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory: pytest.TempPathFactory) -> SafetyFileRepository:
+    """The demo safety file, built once for this module."""
+    return build(tmp_path_factory.mktemp("demo") / "safety-file", force=True)
+
+
+@pytest.fixture(scope="module")
+def demo_documents(demo: SafetyFileRepository) -> Path:
+    """The demo safety file's documents folder."""
+    return demo.root / "docs"
 
 
 def test_the_corpus_holds_every_kind_of_document() -> None:
@@ -80,6 +147,59 @@ def test_the_site_reads_each_sample_as_recorded(sample: Path) -> None:
     recorded = json.loads(sample.with_suffix(".json").read_text(encoding="utf-8"))
 
     assert structure_of(sample.read_bytes().decode("utf-8")) == recorded
+
+
+@pytest.mark.parametrize("sample", SAMPLES, ids=sample_id)
+def test_each_sample_opens_as_the_blocks_recorded(sample: Path) -> None:
+    # The browser's tests classify and save these recorded blocks, so they
+    # must be the blocks the server really gives.
+    recorded = json.loads(sample.with_suffix(".blocks.json").read_text(encoding="utf-8"))
+
+    assert [as_recorded(block) for block in open_blocks(sample.read_bytes())] == recorded
+
+
+def test_the_demo_narratives_are_the_ones_the_demo_builds(demo: SafetyFileRepository) -> None:
+    recorded = json.loads((CORPUS / "demo" / "narratives.json").read_text(encoding="utf-8"))
+
+    assert demo_narratives(demo) == recorded
+    assert len(recorded) >= 10
+
+
+@pytest.mark.parametrize("name", DIALECT_SETS)
+def test_the_server_reads_each_dialect_example_as_recorded(name: str) -> None:
+    examples = json.loads((DIALECT / f"{name}.json").read_text(encoding="utf-8"))
+    recorded = json.loads((DIALECT / f"{name}.server.json").read_text(encoding="utf-8"))
+
+    assert [record["example"] for record in recorded] == [each["example"] for each in examples]
+
+    for example, record in zip(examples, recorded, strict=True):
+        reading = {"example": example["example"], **dialect_reading(example["markdown"])}
+
+        assert reading == record, f"{name} example {example['example']}"
+
+
+@pytest.mark.parametrize("name", DIALECT_SETS)
+def test_the_site_reads_each_dialect_example_as_recorded(name: str) -> None:
+    examples = json.loads((DIALECT / f"{name}.json").read_text(encoding="utf-8"))
+    recorded = json.loads((DIALECT / f"{name}.site.json").read_text(encoding="utf-8"))
+
+    assert [record["example"] for record in recorded] == [each["example"] for each in examples]
+
+    for example, record in zip(examples, recorded, strict=True):
+        reading = {"example": example["example"], "structure": site_reading(example["markdown"])}
+
+        assert reading == record, f"{name} example {example['example']}"
+
+
+def test_the_dialect_corpus_is_whole() -> None:
+    # A truncated download would still pass every other test here.
+    counts = {
+        name: len(json.loads((DIALECT / f"{name}.json").read_text(encoding="utf-8")))
+        for name in DIALECT_SETS
+    }
+
+    assert counts == {"commonmark": 652, "gfm": 24}
+    assert "Attribution-ShareAlike 4.0" in (DIALECT / "LICENCE.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("name", EDITED_DOCUMENTS)
