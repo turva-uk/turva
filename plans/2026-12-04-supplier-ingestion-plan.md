@@ -85,13 +85,13 @@ Once deployed, this phase's code writes supplier evidence into safety files' Git
 
 ## Phase 6: Read a Word hazard table
 
-- [ ] Add `python-docx` to `safety_file/requirements.in` and lock it with `s/lock`.
-- [ ] Add a Word extractor in `safety_file/sources/`: find the hazard table by its headers, guess the column map, and turn each row into a candidate with its location and verbatim cells, or an unreadable item with a reason (`merged_cells`, `unsupported_construct`, `outside_table`).
-- [ ] Parse untrusted input safely: bounded decompression, no external entities, no fetching, and no macros.
-- [ ] Hold the completeness invariant: `rows_seen` equals candidates plus unreadable items, every row exactly once. A document with no hazard table is a run with one unreadable item saying why, never an empty success (rejected case 8).
-- [ ] Keep a supplier score only when the cell is exactly an integer from 1 to 5; anything else is `null` with a named problem. Never derive a risk level from supplier scores.
-- [ ] Test against the fictional Word fixtures, including merged cells, a missing score, a word score such as "Moderate", and a table with an extra column.
-- [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
+- [x] Add `python-docx` to `safety_file/requirements.in` and lock it with `s/lock`.
+- [x] Add a Word extractor in `safety_file/sources/`: find the hazard table by its headers, guess the column map, and turn each row into a candidate with its location and verbatim cells, or an unreadable item with a reason (`merged_cells`, `unsupported_construct`, `outside_table`).
+- [x] Parse untrusted input safely: bounded decompression, no external entities, no fetching, and no macros.
+- [x] Hold the completeness invariant: `rows_seen` equals candidates plus unreadable items, every row exactly once. A document with no hazard table is a run with one unreadable item saying why, never an empty success (rejected case 8).
+- [x] Keep a supplier score only when the cell is exactly an integer from 1 to 5; anything else is `null` with a named problem. Never derive a risk level from supplier scores.
+- [x] Test against the fictional Word fixtures, including merged cells, a missing score, a word score such as "Moderate", and a table with an extra column. Two fixtures were added for this: `extra-column.docx`, a second log with other headings, an extra Owner column, a missing severity and a cell holding a table, and `no-hazard-table.docx`, whose only table is a revision history. The extractor is `safety_file/sources/word.py`; a hazard table with headings but no rows is also one unreadable item. The mypy hook gains `python-docx`, `lxml` and `typing-extensions` at their locked versions, and the host `.venv` needs `python-docx` to run the storage tests.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 6 December 2026, in [#244](https://github.com/turva-uk/turva/pull/244): a row that did not line up with the heading row's grid columns was mapped anyway, putting values under the wrong headings; line breaks and tabs inside a cell were dropped; and a log continued in a second table lost those rows. Each was fixed with a failing test first, using two new fixtures. Rows are now numbered on through every piece of a continued log, which Phase 7 needs for a table split across pages. A second hazard table with different headings is still not read, and is a question on the pull request.
 
 ## Phase 7: Read a PDF hazard table
 
