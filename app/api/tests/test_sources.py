@@ -388,3 +388,131 @@ class TestOriginalAvailability:
         assert listing["sources"][0]["original_available"] is False
         detail = owner_client.get(url("source-detail", adopted, source_id="SRC-001")).json()
         assert detail["source"]["original_available"] is False
+
+
+class TestReading:
+    """Phase 8: Turva proposes a column map, the CSO confirms it, and the run is recorded."""
+
+    def preview(self, client, context, **body):
+        return client.post(
+            url("extraction-preview", context, source_id="SRC-001"),
+            body,
+            content_type="application/json",
+        )
+
+    def record(self, client, context, column_map, **body):
+        return client.post(
+            url("extraction-list", context, source_id="SRC-001"),
+            {"expected_head": head(context), "column_map": column_map, **body},
+            content_type="application/json",
+        )
+
+    def test_a_preview_proposes_a_map_and_saves_nothing(self, adopted, owner_client, uploaded):
+        before = head(adopted)
+        response = self.preview(owner_client, adopted)
+
+        assert response.status_code == 200, response.content
+        run = response.json()["extraction"]
+        assert run["column_map"]["title"] == 1
+        assert run["counts"] == {"rows_seen": 3, "candidates": 2, "unreadable": 1}
+        assert head(adopted) == before
+
+    def test_the_cso_s_map_is_recorded_from_a_fresh_reading(self, adopted, owner_client, uploaded):
+        proposed = self.preview(owner_client, adopted).json()["extraction"]["column_map"]
+        corrected = {**proposed, "cause": 3, "effect": 2}
+
+        response = self.record(owner_client, adopted, corrected)
+
+        assert response.status_code == 201, response.content
+        run = response.json()["extraction"]
+        assert run["id"] == "EXT-001"
+        assert run["column_map"] == corrected
+        repository = adopted["file"].repository()
+        assert repository.history()[0].author_email == adopted["owner"].email
+        assert [r.id for r in repository.extractions("SRC-001")] == ["EXT-001"]
+
+    def test_the_browser_cannot_send_the_rows(self, adopted, owner_client, uploaded):
+        # Only the map: the rows are read again from the original, never taken from the client.
+        proposed = self.preview(owner_client, adopted).json()["extraction"]
+        response = self.record(owner_client, adopted, proposed["column_map"], candidates=[])
+        assert response.status_code == 400
+
+    def test_a_map_naming_a_missing_column_is_refused(self, adopted, owner_client, uploaded):
+        response = self.record(owner_client, adopted, {"title": 40})
+        assert response.status_code == 400
+        assert "does not have" in str(response.json())
+
+    def test_runs_are_listed_and_read_back_whole(self, adopted, owner_client, uploaded):
+        proposed = self.preview(owner_client, adopted).json()["extraction"]["column_map"]
+        self.record(owner_client, adopted, proposed)
+
+        listing = owner_client.get(url("extraction-list", adopted, source_id="SRC-001")).json()
+        assert [run["id"] for run in listing["extractions"]] == ["EXT-001"]
+        assert "candidates" not in listing["extractions"][0]
+
+        detail = owner_client.get(
+            url("extraction-detail", adopted, source_id="SRC-001", extraction_id="EXT-001")
+        ).json()
+        assert [item["id"] for item in detail["extraction"]["unreadable"]] == ["U-001"]
+        assert detail["extraction"]["candidates"][0]["cells"][0] == "H-01"
+
+    def test_a_stale_recording_is_refused(self, adopted, owner_client, uploaded):
+        proposed = self.preview(owner_client, adopted).json()["extraction"]["column_map"]
+        response = self.record(owner_client, adopted, proposed, expected_head="a" * 40)
+        assert response.status_code == 409
+
+    def test_a_missing_original_cannot_be_read(self, adopted, owner_client, uploaded):
+        sha = uploaded["source"]["original"]["sha256"]
+        storages["supplier_originals"].delete(f"{sha[:2]}/{sha}")
+        response = self.preview(owner_client, adopted)
+        assert response.status_code == 503
+        assert "restore" in response.json()["detail"]
+
+    @pytest.mark.parametrize("who", ["admin", "unnamed"])
+    def test_rejected_case_4_others_cannot_read_or_record(self, adopted, uploaded, who):
+        client = Client()
+        client.force_login(adopted[who])
+        assert self.preview(client, adopted).status_code in {403, 404}
+        assert self.record(client, adopted, {"title": 1}).status_code in {403, 404}
+
+    def test_a_public_file_s_reader_sees_runs_but_cannot_read_the_original(
+        self, adopted, owner_client, uploaded
+    ):
+        proposed = self.preview(owner_client, adopted).json()["extraction"]["column_map"]
+        self.record(owner_client, adopted, proposed)
+        adopted["file"].visibility = Visibility.PUBLIC
+        adopted["file"].save(update_fields=["visibility"])
+        reader = Client()
+        reader.force_login(adopted["unnamed"])
+
+        detail = reader.get(
+            url("extraction-detail", adopted, source_id="SRC-001", extraction_id="EXT-001")
+        )
+        assert detail.status_code == 200
+        assert detail.json()["can_edit"] is False
+        assert self.preview(reader, adopted).status_code == 403
+
+
+class TestPhase8ReviewFindings:
+    """A source that does not exist is not found, on every route, as other records are."""
+
+    @pytest.mark.parametrize(
+        ("name", "body"),
+        [
+            ("extraction-list", None),
+            ("extraction-preview", {}),
+            ("extraction-list", {"column_map": {"title": 1}, "expected_head": "head"}),
+            ("source-withdraw", {"reason": "Not there.", "expected_head": "head"}),
+        ],
+    )
+    def test_an_unknown_source_is_not_found(self, adopted, owner_client, uploaded, name, body):
+        path = url(name, adopted, source_id="SRC-009")
+
+        if body is None:
+            response = owner_client.get(path)
+        else:
+            if body.get("expected_head") == "head":
+                body = {**body, "expected_head": head(adopted)}
+            response = owner_client.post(path, body, content_type="application/json")
+
+        assert response.status_code == 404, response.content

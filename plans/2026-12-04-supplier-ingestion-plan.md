@@ -80,7 +80,7 @@ Once deployed, this phase's code writes supplier evidence into safety files' Git
 - [x] Add "Supplier documents" beneath a safety file in the side bar, a list page, an upload form and a document page, following user story 9's mock-ups and built only from shared components. Each page names its trail with `usePageSublink`. Built as `frontend/src/pages/SupplierSourcePages.tsx`, with a card on the file's overview. The file field is the shared `MediaDropzone`, brought across from the catalogue Turva's components came from, as Mark Bailey chose on 6 December 2026 when asked whether a new atomic component could be added; it adds `@mantine/dropzone` 9.8.0, MIT. Two new safety components, `SupplierSourceForm` and `SupplierSourceDetail`, hold the form and the record.
 - [x] Show the supplier-stated details as not verified by Turva, the checksum, who uploaded it and when, and a download button.
 - [x] Show refusals in the shared form status, directly below the title: a scan is accepted but warned about, and a refused file says why. The server cannot tell a scan until Phase 7 reads it, so the form warns about scans beside the file field, and Phase 7's unreadable item reports one. The API now names a refusal's code `refused_because`, not `reason`, which is also an upload field, and sends a version clash as a `confirm_clash` error so the form can offer the confirmation.
-- [x] Test the pages, their stories and their accessibility in light and dark. Retaking story 9's screenshots from the real pages, and changing its steps from mock-ups to real pages, moved to Phase 10: the user stories live in #214, which is not under this stack now that #226 is based on `main`.
+- [x] Test the pages, their stories and their accessibility in light and dark. Retaking story 9's screenshots from the real pages, and changing its steps from mock-ups to real pages, moved to Phase 11: the user stories live in #214, which is not under this stack now that #226 is based on `main`.
 - [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 6 December 2026, in [#243](https://github.com/turva-uk/turva/pull/243): the upload page showed its form to someone who may only read the file, unlike the hazard and mitigation forms, and a long filename inside the drop zone, which cannot wrap, would push it off a phone's screen. Both were fixed with a failing test first. A double submit was checked and is already guarded.
 
 ## Phase 6: Read a Word hazard table
@@ -100,18 +100,25 @@ Once deployed, this phase's code writes supplier evidence into safety files' Git
 - [x] Test against the fictional PDF fixtures, including a table split across two pages and the scan. The example PDF now wraps each cell's text onto lines, and has the Word copy's merged row, so the two readers are checked against each other; `split-table.pdf` is new. What both readers share, finding the hazard log and turning rows into candidates, moved into `safety_file/sources/reading.py`.
 - [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 6 December 2026, in [#245](https://github.com/turva-uk/turva/pull/245): a PDF or Word document that passed the upload checks but was damaged inside crashed its reader with the parsing library's own error. Both readers now refuse it with a clear reason, each fixed with a failing test first.
 
-## Phase 8: Save and show what Turva read
+## Phase 8: Save what Turva read
+
+Split from the original Phase 8 on 6 December 2026, during the `/f` run: saving and showing what Turva read were each the size of a whole phase. This half stores runs and serves them; Phase 9 shows them.
 
 Once deployed, this phase's code writes extraction records into safety files' Git history, which cannot be undone. Building it touches only throwaway test repositories, so `/f` does not stop; the pull request names the write path under `## Decisions to check` for review.
 
-- [ ] Add `SafetyFileRepository.add_extraction()`: write `extractions/EXT-00N.yaml` with the extractor's name and version, the confirmed column map and the counts, in one attributed commit. Re-reading creates a new run, and the old one is kept.
-- [ ] Add API routes to run an extraction with Turva's proposed column map, let the CSO confirm or correct the map before any candidate is saved, and read a run's candidates and unreadable items, with the same authorisation as Phase 3.
+- [x] Add `SafetyFileRepository.add_extraction()`: write `extractions/EXT-00N.yaml` with the extractor's name and version, the confirmed column map and the counts, in one attributed commit. Re-reading creates a new run, and the old one is kept.
+- [x] Add API routes to run an extraction with Turva's proposed column map, let the CSO confirm or correct the map before any candidate is saved, and read a run's candidates and unreadable items, with the same authorisation as Phase 3. Built as `extractions/preview/`, which reads with the guessed or corrected map and saves nothing, `extractions/`, which records a run from a fresh reading with the CSO's confirmed map, and `extractions/{id}/`. The browser sends only the map, never rows, and a corrected map must name real columns, one field each.
+- [x] Test the routes. Update TH-010 for reading, drafted for Mark Bailey to approve in review, flagged under `## Decisions to check`.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 6 December 2026, in [#247](https://github.com/turva-uk/turva/pull/247): a source that does not exist was answered with 400 on the runs, preview, recording and withdraw routes, where every other record is answered with 404. A new `UnknownSourceError` fixes it for all four, with a failing test first.
+
+## Phase 9: Show what Turva read
+
 - [ ] Add the "What Turva found" page and the comparison of each row beside its source, following user story 10's mock-ups, using `ExtractionReview` and the shared components. Unreadable items are listed with the rest, never hidden.
 - [ ] Bring `frontend/src/lib/safety/types.ts`'s `Extraction` and `ExtractionRow` into line with the stored shape, and take `aheadOfTheApi` off the components that now have an API.
-- [ ] Test the routes, the page, its stories and accessibility. Update TH-010 for reading, drafted for Mark Bailey to approve in review, flagged under `## Decisions to check`.
+- [ ] Test the page, its stories and accessibility.
 - [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
 
-## Phase 9: Record the CSO's decisions
+## Phase 10: Record the CSO's decisions
 
 Once deployed, this phase's code writes review decisions, and hazards promoted from candidates, into safety files' Git history, which cannot be undone. Building it touches only throwaway test repositories, so `/f` does not stop; the pull request names the write path under `## Decisions to check` for review.
 
@@ -123,13 +130,13 @@ Once deployed, this phase's code writes review decisions, and hazards promoted f
 - [ ] Test every decision, the reciprocity of hazard `source` references, append-only enforcement and the refusals.
 - [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
 
-## Phase 10: The review pages
+## Phase 11: The review pages
 
 - [ ] Add the decision controls to the comparison page, following user story 10: add it to the hazard log in the CSO's words, link it to a hazard already in the log, or leave it out with a reason; and acknowledge an unreadable row with a note.
 - [ ] The add form does not show the supplier's scores, and never fills them in; they stay on the comparison page ([#227](https://github.com/turva-uk/turva/issues/227) asks whether that should change). Risk levels come from the server.
 - [ ] Show each source's review status, and list promoted hazards with their source in the hazard log.
 - [ ] Test the pages, their stories and their accessibility. Retake story 10's screenshots from the real pages, and change its steps from mock-ups to real pages. Update TH-010 for the review controls and their residual risk, drafted for Mark Bailey to approve in review, flagged under `## Decisions to check`.
-- [ ] Once #214 has merged, retake story 9's screenshots from the real supplier documents pages, and change its steps from mock-ups to real pages. Moved here from Phase 5.
+- [ ] Retake story 9's screenshots from the real supplier documents pages, and change its steps from mock-ups to real pages. Moved here from Phase 5, while #214 was not under this stack; #214 merged on 6 December 2026.
 - [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
 
 ## Decisions

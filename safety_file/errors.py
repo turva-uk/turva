@@ -103,3 +103,7 @@ class SupplierClashError(SafetyFileError):
 
 class OriginalMismatchError(SafetyFileError):
     """An original's bytes no longer match the checksum it is filed under."""
+
+
+class UnknownSourceError(ValidationError):
+    """No supplier source has that identifier in this safety file."""
