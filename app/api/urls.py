@@ -112,6 +112,21 @@ urlpatterns = [
         name="source-withdraw",
     ),
     path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/extractions/",
+        sources.ExtractionListView.as_view(),
+        name="extraction-list",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/extractions/preview/",
+        sources.ExtractionPreviewView.as_view(),
+        name="extraction-preview",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/extractions/<str:extraction_id>/",
+        sources.ExtractionDetailView.as_view(),
+        name="extraction-detail",
+    ),
+    path(
         "safety-files/<slug:slug>/sources/<str:source_id>/original/",
         sources.SourceOriginalView.as_view(),
         name="source-original",

@@ -27,7 +27,9 @@ from app.safetyfiles.sources import (
     SourceDetails,
     add_supplier_source,
     originals_available,
+    preview_extraction,
     read_original,
+    record_extraction,
     withdraw_supplier_source,
 )
 from safety_file.errors import (
@@ -35,12 +37,14 @@ from safety_file.errors import (
     OriginalMismatchError,
     SupplierClashError,
     UnacceptableDocumentError,
+    UnknownSourceError,
     ValidationError,
 )
 from safety_file.sources.intake import check_size
 
 HEAD = r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
 SOURCE_ID = re.compile(r"^SRC-[0-9]{3}$")
+EXTRACTION_ID = re.compile(r"^EXT-[0-9]{3}$")
 
 
 class OriginalSerializer(serializers.Serializer):
@@ -91,6 +95,22 @@ class SourceWithdrawSerializer(StrictWriteSerializer):
     reason = serializers.CharField(max_length=2000)
 
 
+class ColumnMapField(serializers.DictField):
+    """Which column feeds each field: a column number from 0, or null for none."""
+
+    def __init__(self, **kwargs):
+        super().__init__(child=serializers.IntegerField(min_value=0, allow_null=True), **kwargs)
+
+
+class ExtractionPreviewSerializer(StrictWriteSerializer):
+    column_map = ColumnMapField(required=False)
+
+
+class ExtractionRecordSerializer(StrictWriteSerializer):
+    expected_head = serializers.RegexField(HEAD)
+    column_map = ColumnMapField()
+
+
 class OriginalRequestSerializer(StrictWriteSerializer):
     version = serializers.RegexField(HEAD)
 
@@ -118,6 +138,9 @@ class SourceRouteView(RepositoryView):
                 {"confirm_clash": [str(exc)], "existing": exc.existing},
                 status=409,
             )
+        if isinstance(exc, UnknownSourceError):
+            # Not found, as for any other record, not a refused request.
+            return Response({"detail": str(exc)}, status=404)
         if isinstance(exc, ValidationError):
             return Response({"non_field_errors": [str(exc)]}, status=400)
         return super().handle_exception(exc)
@@ -212,12 +235,12 @@ class SourceWithdrawView(SourceRouteView):
         return Response({"source": SourceSerializer(source).data, "head_sha": head})
 
 
-class SourceOriginalView(SourceRouteView):
-    """The supplier's document, as an attachment, never shown inline."""
+class ReadsTheOriginal(SourceRouteView):
+    """A route that reads the supplier's original from the original store."""
 
     def handle_exception(self, exc):
-        # Only here does a missing or changed file mean the original: on any
-        # other route the generic storage answer is the honest one.
+        # Only on a route that reads the original does a missing or changed
+        # file mean the original: elsewhere the generic answer is the honest one.
         if isinstance(exc, OriginalMismatchError | FileNotFoundError):
             return Response(
                 {
@@ -229,6 +252,10 @@ class SourceOriginalView(SourceRouteView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         return super().handle_exception(exc)
+
+
+class SourceOriginalView(ReadsTheOriginal):
+    """The supplier's document, as an attachment, never shown inline."""
 
     def get(self, request: Request, slug: str, source_id: str) -> HttpResponse:
         safety_file = get_object_or_404(visible_to(request.user), slug=slug)
@@ -248,3 +275,82 @@ class SourceOriginalView(SourceRouteView):
         response["Content-Security-Policy"] = "default-src 'none'; sandbox"
         response["X-Turva-Original-SHA256"] = original.source.original.sha256
         return response
+
+
+def _summary(run) -> dict:
+    """A run as listed: who read it how, and its counts, without its rows."""
+    data = run.to_dict()
+    return {key: data[key] for key in ("id", "extractor", "column_map", "counts")}
+
+
+class ExtractionListView(ReadsTheOriginal):
+    """A source's extraction runs, and recording a new one."""
+
+    def get(self, request: Request, slug: str, source_id: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        with read_evidence(safety_file, request.user) as repository:
+            if not repository.supports_sources:
+                raise Http404
+            runs = repository.extractions(source_id)
+            return Response(
+                {
+                    "can_edit": can_edit(safety_file, request.user, repository),
+                    "extractions": [_summary(run) for run in runs],
+                    "head_sha": repository.head_sha,
+                }
+            )
+
+    def post(self, request: Request, slug: str, source_id: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        serializer = ExtractionRecordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        run, head = record_extraction(
+            safety_file,
+            request.user,
+            source_id,
+            column_map=serializer.validated_data["column_map"],
+            expected_head=serializer.validated_data["expected_head"],
+        )
+        return Response({"extraction": run.to_dict(), "head_sha": head}, status=201)
+
+
+class ExtractionPreviewView(ReadsTheOriginal):
+    """What Turva would read, with its guessed map or the CSO's. Saves nothing."""
+
+    def post(self, request: Request, slug: str, source_id: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        serializer = ExtractionPreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        run, head = preview_extraction(
+            safety_file, request.user, source_id, serializer.validated_data.get("column_map")
+        )
+        return Response({"extraction": run.to_dict(), "head_sha": head})
+
+
+class ExtractionDetailView(SourceRouteView):
+    """One recorded run: every candidate and every unreadable item."""
+
+    def get(self, request: Request, slug: str, source_id: str, extraction_id: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        if not EXTRACTION_ID.fullmatch(extraction_id):
+            raise Http404
+        with read_evidence(safety_file, request.user) as repository:
+            if not repository.supports_sources:
+                raise Http404
+            run = next(
+                (run for run in repository.extractions(source_id) if run.id == extraction_id), None
+            )
+            if run is None:
+                raise Http404
+            return Response(
+                {
+                    "can_edit": can_edit(safety_file, request.user, repository),
+                    "source": SourceSerializer(repository.source(source_id)).data,
+                    "extraction": run.to_dict(),
+                    "head_sha": repository.head_sha,
+                }
+            )
