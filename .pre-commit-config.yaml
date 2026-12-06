@@ -64,6 +64,8 @@ repos:
           - jinja2==3.1.6
           - lxml==6.2.1
           - markupsafe==3.0.4
+          - pdfminer-six==20260107
+          - pdfplumber==0.11.11
           - pyyaml==6.0.4
           - pytest==9.2.0
           - python-docx==1.2.0

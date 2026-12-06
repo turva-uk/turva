@@ -11,3 +11,8 @@ jinja2
 # parses XML with entity resolution off, and the upload checks bound the
 # package's size before it is opened.
 python-docx
+
+# Reads the hazard table in a supplier's text-layer PDF DCB0129 (pdfplumber,
+# MIT, on pdfminer.six). It reads text and ruling lines only: no scripts are
+# run, nothing is fetched, and OCR is out of scope.
+pdfplumber

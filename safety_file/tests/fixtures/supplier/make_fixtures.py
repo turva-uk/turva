@@ -292,43 +292,106 @@ def _pdf_text(text: str) -> str:
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def text_pdf() -> bytes:
-    """A landscape page with the hazard table drawn as ruled cells of real text."""
-    widths = [40, 120, 110, 100, 90, 110, 50, 60, 40]
-    left, top, height = 20, 520, 36
-    rows = [HEADERS, *ROWS]
-    commands = [
-        "BT /F1 14 Tf 20 560 Td ("
-        + _pdf_text("ExampleRecord clinical safety case report (fictional)")
-        + ") Tj ET"
+#: Column widths of the PDF hazard table, in points, summing to 802.
+PDF_WIDTHS = [40, 120, 110, 100, 90, 110, 50, 60, 40]
+#: Characters on one line of a cell at 6pt, so a cell's text wraps.
+PDF_LINE = 26
+
+
+def _lines(text: str, width: int) -> list[str]:
+    """A cell's words, wrapped onto lines no wider than the cell holds."""
+    lines: list[str] = []
+    for word in text.split():
+        if lines and len(lines[-1]) + 1 + len(word) <= width:
+            lines[-1] += f" {word}"
+        else:
+            lines.append(word)
+    return lines or [""]
+
+
+def _pdf_row(cells: list[tuple[str, int]], y: int, height: int = 36) -> list[str]:
+    """One table row: each cell's text and how many columns it spans."""
+    commands = []
+    x, column = 20, 0
+    for text, span in cells:
+        width = sum(PDF_WIDTHS[column : column + span])
+        commands.append(f"{x} {y - height} {width} {height} re S")
+        for number, line in enumerate(_lines(text, PDF_LINE * width // PDF_WIDTHS[1] or 6)):
+            commands.append(
+                f"BT /F1 6 Tf {x + 2} {y - 9 - 7 * number} Td ({_pdf_text(line)}) Tj ET"
+            )
+        x += width
+        column += span
+    return commands
+
+
+def _plain(row: list[str]) -> list[tuple[str, int]]:
+    return [(text, 1) for text in row]
+
+
+def _page(commands: list[str], *, logo: bool) -> tuple[bytes, bool]:
+    if logo:
+        # The supplier's logo, a small black and white image in the corner.
+        # Real PDFs carry binary images like this, which is also what makes
+        # Git and the hooks treat the file as binary.
+        commands = [*commands, "q 40 0 0 40 780 545 cm /Logo Do Q"]
+    return "\n".join(commands).encode(), logo
+
+
+def _text_pdf(pages: list[list[str]]) -> bytes:
+    """A landscape PDF of ruled hazard tables, one list of commands a page."""
+    count = len(pages)
+    # Objects: 1 catalog, 2 pages, 3 font, 4 logo, then a page and its
+    # content for each page.
+    kids = " ".join(f"{5 + 2 * n} 0 R" for n in range(count))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {count} >>".encode(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        _stream(
+            bytes([0, 255] * 32),
+            " /Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8",
+        ),
     ]
-    commands.append("BT /F1 11 Tf 20 540 Td (Hazard log) Tj ET")
-    for r, row in enumerate(rows):
-        y = top - r * height
-        x = left
-        for c, text in enumerate(row):
-            commands.append(f"{x} {y - height} {widths[c]} {height} re S")
-            commands.append(f"BT /F1 6 Tf {x + 2} {y - 12} Td ({_pdf_text(text[:30])}) Tj ET")
-            x += widths[c]
-    # The supplier's logo, a small black and white image in the corner. Real
-    # PDFs carry binary images like this, which is also what makes Git and
-    # the hooks treat the file as binary.
-    commands.append("q 40 0 0 40 780 545 cm /Logo Do Q")
-    content = "\n".join(commands).encode()
-    logo = bytes([0, 255] * 32)
-    return _pdf(
-        [
-            b"<< /Type /Catalog /Pages 2 0 R >>",
-            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents 4 0 R >>",
-            _stream(content),
-            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-            _stream(
-                logo,
-                " /Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8",
-            ),
-        ]
-    )
+    for number, commands in enumerate(pages):
+        content, _ = _page(commands, logo=number == 0)
+        objects.append(
+            (
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] "
+                "/Resources << /Font << /F1 3 0 R >> /XObject << /Logo 4 0 R >> >> "
+                f"/Contents {6 + 2 * number} 0 R >>"
+            ).encode()
+        )
+        objects.append(_stream(content))
+    return _pdf(objects)
+
+
+def _title(text: str, heading: str) -> list[str]:
+    return [
+        f"BT /F1 14 Tf 20 560 Td ({_pdf_text(text)}) Tj ET",
+        f"BT /F1 11 Tf 20 540 Td ({_pdf_text(heading)}) Tj ET",
+    ]
+
+
+def text_pdf() -> bytes:
+    """The example log as a PDF: the same rows as the Word copy, merged row too."""
+    commands = _title("ExampleRecord clinical safety case report (fictional)", "Hazard log")
+    rows = [_plain(HEADERS), *(_plain(row) for row in ROWS)]
+    rows.append([("H-03 / H-04 (see appendix)", 2), *_plain(MERGED_ROW[1:])])
+    for number, row in enumerate(rows):
+        commands += _pdf_row(row, 520 - number * 36)
+    return _text_pdf([commands])
+
+
+def split_pdf() -> bytes:
+    """The example log split across two pages, its headings repeated on the second."""
+    first = _title("ExampleRecord clinical safety case report (fictional)", "Hazard log")
+    for number, row in enumerate([HEADERS, ROWS[0]]):
+        first += _pdf_row(_plain(row), 520 - number * 36)
+    second = ["BT /F1 11 Tf 20 560 Td (Hazard log, continued) Tj ET"]
+    for number, row in enumerate([HEADERS, ROWS[1]]):
+        second += _pdf_row(_plain(row), 540 - number * 36)
+    return _text_pdf([first, second])
 
 
 def scanned_pdf() -> bytes:
@@ -366,6 +429,7 @@ def build() -> dict[str, bytes]:
     return {
         "example-dcb0129.docx": word,
         "example-dcb0129.pdf": text_pdf(),
+        "split-table.pdf": split_pdf(),
         "scanned-dcb0129.pdf": scanned_pdf(),
         # A legacy Word file renamed to look like a .docx.
         "renamed-legacy.docx": compound_file(encrypted=False),
