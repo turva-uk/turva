@@ -10,8 +10,13 @@ This document is the contract between the storage layer, the document pipeline, 
 <repository root>/
 ├── .turva/
 │   ├── manifest.yaml              # Schema version, identity, template provenance
-│   └── team.yaml                  # Required in version 2; absent in owner-only version 1
+│   └── team.yaml                  # Required from version 2; absent in owner-only version 1
 ├── mkdocs.yml                     # Zensical site configuration
+├── sources/                       # Version 3 only: supplier input, never published
+│   └── SRC-001/
+│       ├── source.yaml            # Checksum and supplier-stated details; no original
+│       ├── extractions/EXT-001.yaml
+│       └── reviews/EXT-001.yaml   # Append-only CSO decisions
 └── docs/
     ├── index.md                   # Front page: system, scope, status
     ├── clinical-risk-management-plan.md
@@ -105,7 +110,15 @@ Saving either artefact updates any changed reverse references and the generated 
 
 Unrecognised hazard, mitigation and assessment frontmatter fields are refused rather than silently dropped on re-save. In particular, Quill's extended version-1 `source` and `review` fields require the explicit provenance/schema work described in [the port decisions](quill-port.md); this stricter reader does not migrate or discard those fields.
 
-> **Accepted, not yet implemented:** [supplier-input-storage.md](supplier-input-storage.md), accepted on 4 December 2026 ([#223](https://github.com/turva-uk/turva/issues/223)), adds a `sources/` tree, extraction and review records, a hazard `source` field and validation rules 9-13 for supplier DCB0129 input. Until [#121](https://github.com/turva-uk/turva/issues/121) implements it, this document is unchanged and those fields remain refused.
+A version-3 hazard may also carry a `source` list, linking it to the supplier items it came from:
+
+```yaml
+source:
+  - ref: SRC-001/EXT-001/C-001
+    supplier_id: H-01
+```
+
+Each `ref` is a fully qualified `SRC-nnn/EXT-nnn/C-nnn` or `U-nnn` reference. A hazard below version 3 with a `source` field is refused.
 
 ## `.turva/manifest.yaml`
 
@@ -131,6 +144,14 @@ The team YAML contains exactly `organisation_id`, `organisation_name`, `accounta
 
 This record preserves named accountability but cannot prove current authority. Current private-file access also requires the exact recorded membership/appointment and a still-valid profile declaration in this deployment. Reindex restores the managed marker and organisation binding, never operational roles or appointments. A fallback owner cannot edit a managed file. Reappointment creates a new identity and needs an explicit file-team save before old access can return. See [ADR 0006](adr/0006-named-file-teams-and-live-appointments.md).
 
+### Version 3: supplier sources
+
+Version 3 is a version-2 file-team file whose layout also allows supplier sources: the `sources/` tree and the hazard `source` field. A CSO's first supplier document makes the explicit upgrade from version 2, in its own attributable commit; it is never automatic. A version-1 file adopts a team first. Below version 3, a `sources/` directory or a hazard `source` field is refused. Saving a file team keeps the version a file already has.
+
+The supplier's document itself is never in the repository ([ADR 0009](adr/0009-supplier-originals-outside-git.md)). `sources/SRC-nnn/` holds only `source.yaml`, with the original's checksum, size, media type and the supplier's stated details; `extractions/`, one immutable record per extraction run; and `reviews/`, the CSO's decisions, appended one per commit. The extracted rows are the supplier's own words and are published with a public safety file. The shapes of each record are set out in [supplier-input-storage.md](supplier-input-storage.md).
+
+Identifiers are `SRC-001` per source and `EXT-001` per run within a source, with `C-001` for a candidate and `U-001` for an unreadable item within a run. None is reused.
+
 ## Placeholders
 
 Project-level values for template rendering live in `.turva/values.yaml` where a template needs them. Rendering happens at project creation; the result is committed as ordinary Markdown.
@@ -155,5 +176,12 @@ The storage layer enforces these on read and on write, and refuses to write an i
 6. `residual` severity and likelihood are each no greater than `initial` - a mitigation that increases risk is a modelling error, and if risk genuinely rose, that is a new assessment, not an edit
 7. A hazard with `status: closed` has a non-empty `justification`
 8. `schema_version` in the manifest is one this version of Turva understands
+9. A source directory holds only its record, extractions and reviews, never an original, and a source's recorded checksum, size and media type never change after its first commit
+10. Every extraction's `source_sha256` matches its source, and its counts and row indices satisfy the completeness invariant: every row of the table is a candidate or an unreadable item, exactly once
+11. Extraction records and earlier review entries are never modified; reviews change only by appending
+12. Every hazard `source` reference resolves, and the standing decision it resolves to names that hazard, in both directions
+13. An exclusion, acknowledgement, revocation, withdrawal or supersession carries a non-empty reason or reference
+
+Rules 9 to 13 apply to version 3 only.
 
 Rule 6 is the one most likely to be argued with. It is deliberate: it catches transposed values, which is a realistic data-entry error with a safety consequence.
