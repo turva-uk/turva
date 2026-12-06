@@ -13,3 +13,7 @@ time-machine
 
 # Verify the real PDF's page/text/metadata output in the integration suite.
 pypdf
+
+# Generates documents for the splitter and save tests, to try far more cases
+# than anyone would write by hand.
+hypothesis
