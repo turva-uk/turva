@@ -83,6 +83,142 @@ def _row(cells: list[str], *, merged_first: bool = False) -> str:
     return "<w:tr>" + "".join(_cell(c) for c in cells) + "</w:tr>"
 
 
+def _table(headers: list[str], rows: list[str]) -> str:
+    """A table: a heading row, then rows already drawn by `_row`."""
+    return (
+        "<w:tbl><w:tblGrid>"
+        + "<w:gridCol/>" * len(headers)
+        + "</w:tblGrid>"
+        + _row(headers)
+        + "".join(rows)
+        + "</w:tbl>"
+    )
+
+
+def _nested_cell() -> str:
+    """A cell holding a table of its own, which a reader cannot flatten."""
+    inner = "<w:tbl><w:tblGrid><w:gridCol/></w:tblGrid>" + _row(["Nested note"]) + "</w:tbl>"
+    return f"<w:tc>{inner}{_paragraph('')}</w:tc>"
+
+
+def _wrap(body: str) -> str:
+    return f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="{W}"><w:body>{body}</w:body></w:document>'
+
+
+#: A second fictional supplier's log: different headings, an extra Owner
+#: column, a missing severity, and a cell holding a table.
+EXTRA_HEADERS = [
+    "Hazard ID",
+    "Hazard",
+    "Owner",
+    "Causes",
+    "Effects",
+    "Potential harm",
+    "Existing controls",
+    "Severity",
+    "Likelihood",
+]
+
+
+def extra_column_xml() -> str:
+    rows = [
+        _row(
+            [
+                "RS-1",
+                "Result filed against the wrong request",
+                "Integration team",
+                "Order number reused",
+                "A result is shown under another request",
+                "A missed abnormal result",
+                "Order numbers are unique per site",
+                "4",
+                "1",
+            ]
+        ),
+        _row(
+            [
+                "RS-2",
+                "Result delayed overnight",
+                "Service desk",
+                "Queue stalls",
+                "A result arrives late",
+                "Delayed treatment",
+                "Queue monitored",
+                "",
+                "2",
+            ]
+        ),
+        "<w:tr>"
+        + _cell("RS-3")
+        + _cell("Interface message truncated")
+        + _nested_cell()
+        + "".join(_cell(text) for text in ["", "", "", "", "3", "2"])
+        + "</w:tr>",
+    ]
+    return _wrap(
+        _paragraph("Fictional Results Systems safety case (fictional)", "Title")
+        + _paragraph("Hazard register", "Heading1")
+        + _table(EXTRA_HEADERS, rows)
+    )
+
+
+def continued_xml() -> str:
+    """The example log split in two, repeating its headings, with a line break in a cell."""
+    first = _table(HEADERS, [_row(ROWS[0])])
+    broken = list(ROWS[1])
+    second = _table(
+        HEADERS,
+        [
+            "<w:tr>"
+            + _cell(broken[0])
+            + '<w:tc><w:p><w:r><w:t xml:space="preserve">Reminder</w:t><w:br/>'
+            + '<w:t xml:space="preserve">not sent</w:t><w:tab/>'
+            + '<w:t xml:space="preserve">(overnight)</w:t></w:r></w:p></w:tc>'
+            + "".join(_cell(text) for text in broken[2:])
+            + "</w:tr>"
+        ],
+    )
+    return _wrap(
+        _paragraph("ExampleRecord clinical safety case report (fictional)", "Title")
+        + _paragraph("Hazard log", "Heading1")
+        + first
+        + _paragraph("Hazard log, continued", "Heading2")
+        + second
+    )
+
+
+def misaligned_xml() -> str:
+    """A log whose heading row spans two grid columns with one cell, so no row lines up with it."""
+    heading = (
+        "<w:tr>" + _cell("Ref", span=2) + "".join(_cell(text) for text in HEADERS[1:]) + "</w:tr>"
+    )
+    return _wrap(
+        _paragraph("Hazard log", "Heading1")
+        + "<w:tbl><w:tblGrid>"
+        + "<w:gridCol/>" * (len(HEADERS) + 1)
+        + "</w:tblGrid>"
+        + heading
+        + _row(ROWS[0])
+        + '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>'
+        + "".join(_cell(text) for text in ROWS[1][1:])
+        + "</w:tr></w:tbl>"
+    )
+
+
+def no_hazard_table_xml() -> str:
+    """A document whose only table is its revision history."""
+    history = _table(
+        ["Version", "Date", "Author"],
+        [_row(["3.0", "1 April 2026", "Fictional author"])],
+    )
+    return _wrap(
+        _paragraph("ExampleRecord safety summary (fictional)", "Title")
+        + _paragraph("Revision history", "Heading1")
+        + history
+        + _paragraph("The hazards are listed in an appendix supplied separately.")
+    )
+
+
 def document_xml() -> str:
     table = (
         "<w:tbl><w:tblGrid>"
@@ -114,12 +250,17 @@ def _zip(parts: dict[str, str | bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def word_document(*, main: str = DOCX_MAIN, extra: dict[str, str | bytes] | None = None) -> bytes:
+def word_document(
+    *,
+    main: str = DOCX_MAIN,
+    extra: dict[str, str | bytes] | None = None,
+    body: str | None = None,
+) -> bytes:
     return _zip(
         {
             "[Content_Types].xml": CONTENT_TYPES.format(main=main),
             "_rels/.rels": RELS,
-            "word/document.xml": document_xml(),
+            "word/document.xml": body or document_xml(),
             **(extra or {}),
         }
     )
@@ -230,6 +371,10 @@ def build() -> dict[str, bytes]:
         "renamed-legacy.docx": compound_file(encrypted=False),
         "truncated.docx": word[: len(word) // 2],
         "password-protected.docx": compound_file(encrypted=True),
+        "extra-column.docx": word_document(body=extra_column_xml()),
+        "no-hazard-table.docx": word_document(body=no_hazard_table_xml()),
+        "continued-table.docx": word_document(body=continued_xml()),
+        "misaligned-headings.docx": word_document(body=misaligned_xml()),
         "macro-enabled.docx": word_document(
             main=DOCM_MAIN, extra={"word/vbaProject.bin": b"fictional"}
         ),

@@ -6,3 +6,8 @@
 
 pyyaml
 jinja2
+
+# Reads the hazard table in a supplier's Word DCB0129 (python-docx, MIT). It
+# parses XML with entity resolution off, and the upload checks bound the
+# package's size before it is opened.
+python-docx
