@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING
 
 import yaml
 from django.conf import settings
@@ -26,6 +27,9 @@ from app.safetyfiles.services import author_for
 from safety_file.errors import GitError, OriginalMismatchError, ValidationError
 from safety_file.sources import Source
 from safety_file.sources.store import sha256_of
+
+if TYPE_CHECKING:
+    from safety_file.repository import SafetyFileRepository
 
 FULL_COMMIT = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 SOURCE_ID = re.compile(r"^SRC-[0-9]{3}$")
@@ -102,6 +106,31 @@ def originals_available(sources: list[Source]) -> dict[str, bool]:
     """
     store = original_store()
     return {source.id: store.check(source.original.sha256) for source in sources}
+
+
+def takes_uploads(repository: SafetyFileRepository) -> bool:
+    """Whether the file can be given a supplier document.
+
+    A version-1 file has no team to review supplier input, so
+    `enable_supplier_sources` refuses it until it is adopted. The same rule,
+    asked before the upload rather than refused after it.
+    """
+    return repository.manifest.schema_version >= 2
+
+
+def count_sources(repository: SafetyFileRepository) -> int | None:
+    """How many supplier documents the file holds, or None when one is unreadable.
+
+    None, never 0: an unreadable record is still a document, and 0 would
+    offer an upload as though the file had none.
+    """
+    if not repository.supports_sources:
+        return 0
+
+    try:
+        return len(repository.sources())
+    except ValidationError:
+        return None
 
 
 @dataclass(frozen=True)

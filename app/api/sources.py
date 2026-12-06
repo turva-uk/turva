@@ -28,6 +28,7 @@ from app.safetyfiles.sources import (
     add_supplier_source,
     originals_available,
     read_original,
+    takes_uploads,
     withdraw_supplier_source,
 )
 from safety_file.errors import (
@@ -106,12 +107,16 @@ class SourceRouteView(RepositoryView):
 
     def handle_exception(self, exc):
         if isinstance(exc, UnacceptableDocumentError):
-            return Response({"file": [str(exc)], "reason": exc.reason}, status=400)
+            # `refused_because`, not `reason`: the upload form has a `reason`
+            # field of its own, and a page shows each key beside its field.
+            return Response({"file": [str(exc)], "refused_because": exc.reason}, status=400)
         if isinstance(exc, DuplicateSourceError):
             return Response({"detail": str(exc), "existing": [exc.existing]}, status=409)
         if isinstance(exc, SupplierClashError):
+            # As an error on `confirm_clash`, not a bare `detail`, so a page
+            # can offer the confirmation rather than report a conflict.
             return Response(
-                {"detail": str(exc), "existing": exc.existing, "needs": "confirm_clash"},
+                {"confirm_clash": [str(exc)], "existing": exc.existing},
                 status=409,
             )
         if isinstance(exc, ValidationError):
@@ -126,10 +131,15 @@ class SourceListView(SourceRouteView):
         safety_file = get_object_or_404(visible_to(request.user), slug=slug)
         with read_evidence(safety_file, request.user) as repository:
             sources = repository.sources() if repository.supports_sources else []
+            editable = can_edit(safety_file, request.user, repository)
+
             return Response(
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
-                    "can_edit": can_edit(safety_file, request.user, repository),
+                    "can_edit": editable,
+                    # Whether the upload would be accepted, so a page offers
+                    # it only then: a file without a team refuses it.
+                    "can_upload": editable and takes_uploads(repository),
                     "sources": SourceSerializer(
                         sources, many=True, context={"available": originals_available(sources)}
                     ).data,

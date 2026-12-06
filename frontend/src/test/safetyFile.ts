@@ -30,7 +30,9 @@ import type {
   SafetyFile,
   SafetyFileDetail,
   SafetyProcess,
+  SupplierSource,
 } from "@/lib/safety";
+import type { FileTeam } from "@/api/types";
 
 /**
  * Turva's risk matrix, copied for sample data only: rows are likelihood
@@ -177,6 +179,21 @@ export const SAMPLE_FILE_DETAIL: SafetyFileDetail = {
   history: SAMPLE_HISTORY,
   problems: [],
   head_sha: SAMPLE_HEAD,
+};
+
+/** The file team a file adopted into an organisation records. */
+export const SAMPLE_TEAM: FileTeam = {
+  organisation_id: "riverbank",
+  organisation_name: "Riverbank Health Federation",
+  accountable: {
+    user_id: "1",
+    membership_id: "11",
+    appointment_id: "111",
+    name: "Dr Anita Patel",
+    email: "a.patel@riverbank.example.nhs.uk",
+  },
+  collaborators: [],
+  reason: "Adopted so the federation's CSOs can review it.",
 };
 
 /** Two files, as `GET safety-files/` lists them. */
@@ -550,3 +567,53 @@ export const SAMPLE_DOCUMENT_WITH_GAPS: SafetyDocumentContent = {
     },
   ],
 };
+
+/** A supplier's DCB0129 recorded in the sample file, its original held whole. */
+export const SAMPLE_SOURCE: SupplierSource = {
+  id: "SRC-001",
+  status: "active",
+  title: "ExampleRecord clinical safety case report",
+  supplier: "Example Supplier Ltd (fictional)",
+  supplier_reference: "EXR-CSCR-0042",
+  supplier_version: "3.1",
+  supplier_date: "2026-05-01",
+  original: {
+    media_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    size_bytes: 48213,
+    sha256: "9f2c0e1d7b4a6c8e5f3a2b1d0c9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e",
+    supplied_filename: "EXR CSCR v3.1 FINAL.docx",
+  },
+  reason: "Supplier's DCB0129 for the release being deployed, received by email.",
+  supersedes: null,
+  superseded_by: null,
+  withdrawn_reason: "",
+  original_available: true,
+};
+
+/** An earlier version, superseded by SRC-001's successor and withdrawn. */
+export const WITHDRAWN_SOURCE: SupplierSource = {
+  ...SAMPLE_SOURCE,
+  id: "SRC-002",
+  status: "withdrawn",
+  supplier_version: "3.0",
+  supplier_date: null,
+  original: {
+    ...SAMPLE_SOURCE.original,
+    media_type: "application/pdf",
+    sha256: "0".repeat(64),
+    supplied_filename: "EXR CSCR v3.0.pdf",
+  },
+  withdrawn_reason: "Uploaded in error: the wrong release.",
+  original_available: false,
+};
+
+/** SRC-001's history, newest first: the upload is the last entry. */
+export const SAMPLE_SOURCE_HISTORY: Commit[] = [
+  {
+    short_sha: "bbbbbbbb",
+    subject: "feat(SRC-001): add supplier document ExampleRecord clinical safety case report",
+    author_name: "Dr Anita Patel",
+    author_email: "a.patel@riverbank.example.nhs.uk",
+    committed_at: "2026-05-04T10:30:00Z",
+  },
+];

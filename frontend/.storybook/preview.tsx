@@ -4,6 +4,7 @@ import "@fontsource-variable/cormorant-garamond/wght-italic.css";
 import "@fontsource-variable/finlandica";
 import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
+import "@mantine/dropzone/styles.css";
 import "@mantine/tiptap/styles.css";
 import "../src/styles/typography.css";
 import "../src/styles/dark-overrides.css";

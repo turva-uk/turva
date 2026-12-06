@@ -1,0 +1,89 @@
+/*
+ * A pill rather than a panel.
+ *
+ * Mantine's Dropzone defaults to a large bordered block, which reads as
+ * the main event on a page. Here it sits in a form or a table row, so it
+ * is sized as a badge: inline, rounded, and no heavier than the text
+ * beside it.
+ */
+.dropzone {
+  display: inline-flex;
+  align-items: center;
+
+  /* Only as wide as its label, wherever it is placed. In a flex column,
+     such as a Mantine Stack, it was otherwise stretched to full width. */
+  align-self: flex-start;
+
+  /* And never wider than what it sits in, whatever the label. */
+  max-width: 100%;
+
+  /* In the middle of the line it sits on, not on the text baseline. It
+     is an inline box, so in a table cell it otherwise sat on the cell's
+     baseline, with the room kept for letters such as "g" beneath it, and
+     showed about 2px above the middle of the row. */
+  vertical-align: middle;
+  border: none;
+  border-radius: 999px;
+
+  /* As tall as an md button, the size used beside it across the app:
+     Mantine's 42px, and 48px on a phone as `touch-targets.css` draws
+     the button there. Written out rather than read from the button's
+     variable, which Mantine sets on the button alone. */
+  height: calc(2.625rem * var(--mantine-scale));
+
+  /* A light fill at rest, so the box is visible as something to drop
+     on before the pointer finds it. Transparent, it read as plain text
+     and was easy to miss.
+
+     In dark mode, primary-7 (#5f5a8a): lighter than the body (#1e1b34),
+     the card (#2f2b4c) and a table's striped row (primary-9), so it
+     shows on all of them, and dark enough for white text at about
+     6.3:1, above the 4.5:1 WCAG AA needs. */
+  background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-primary-7));
+  transition: background-color 150ms ease;
+}
+
+/* White label and icon on the dark mode fill. */
+[data-mantine-color-scheme="dark"] .dropzone {
+  color: var(--mantine-color-white);
+}
+
+/* The hidden file input, taken out of the row. Mantine draws it zero
+   wide, but Safari still counts a file input's natural width, some
+   330px, when it works out how wide the pill wants to be. The pill then
+   came out 522px wide on a phone and pushed the whole page off the
+   screen with it. Out of the flow, it counts for nothing. */
+.dropzone input[type="file"] {
+  position: absolute;
+}
+
+/* Never squeezed. On a very narrow screen the label cannot wrap in its
+   row, and without this the browser shrank the icon to make room. */
+.icon {
+  flex-shrink: 0;
+}
+
+@media (width <= 40em) {
+  .dropzone {
+    height: calc(3rem * var(--mantine-scale));
+  }
+}
+
+/*
+ * Darker than the resting fill on hover in both themes, so the
+ * affordance is the same gesture either way. In dark mode, primary-8
+ * (#54507c), with white text at about 7.9:1.
+ */
+.dropzone:hover:not([data-disabled]) {
+  background: light-dark(var(--mantine-color-gray-3), var(--mantine-color-primary-8));
+}
+
+/* While a file is over it, the accept state should be unmistakable. */
+.dropzone[data-accept] {
+  background: light-dark(var(--mantine-color-primary-1), var(--mantine-color-primary-9));
+}
+
+/* A file it will refuse: an error outline, in the design system's colour. */
+.dropzone[data-reject] {
+  outline: 0.125rem solid var(--error-color);
+}

@@ -31,7 +31,31 @@ export type {
   SafetyDocumentSummary,
   SafetyFile,
   SafetyFileDetail,
+  SupplierOriginal,
+  SupplierSource,
+  SupplierSourceDetail,
+  SupplierSourceList,
+  SupplierSourceWrite,
 } from "@/api/types";
+
+/** What the CSO enters about a supplier document. Turva computes the rest from the file. */
+export interface SupplierSourceInput {
+  title: string;
+  supplier: string;
+  supplier_reference: string;
+  supplier_version: string;
+  /** An ISO date, or empty when the document gives none. */
+  supplier_date: string;
+  reason: string;
+  /** The CSO confirms the document holds no patient data. Nothing uploads without it. */
+  no_patient_data: boolean;
+}
+
+/** The file types a supplier document may be: a Word document or a PDF. */
+export const SUPPLIER_DOCUMENT_TYPES = [
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/pdf",
+] as const;
 
 /* ------------------------------------------------------------------ */
 /*  The values Turva's API accepts                                     */
