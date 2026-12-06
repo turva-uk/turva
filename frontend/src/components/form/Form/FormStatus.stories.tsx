@@ -40,8 +40,8 @@ export const AllVariants: Story = {
         <StoryNote>error</StoryNote>
         <FormStatus
           variant="error"
-          title="Failed to save"
-          description="The server returned an error. Please try again."
+          title="Outcome not confirmed"
+          description="Turva could not confirm the outcome. Your entries are still here. Check whether the change took effect before trying again."
         />
       </Stack>
       <Stack gap="xs">
@@ -57,7 +57,7 @@ export const AllVariants: Story = {
         <FormStatus
           variant="timeout"
           title="Request timed out"
-          description="The server did not respond in time. Your changes may not have been saved."
+          description="Turva has not confirmed the outcome. Your entries are still here. The request may have saved; wait for it to finish and check the recorded version before retrying."
         />
       </Stack>
       <Stack gap="xs">

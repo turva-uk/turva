@@ -328,7 +328,8 @@ export default function Form<T extends FieldValues>({
         setFormState("error");
         setStatusMessage({
           title: "Something went wrong",
-          description: "An unexpected error occurred. Please try again.",
+          description:
+            "Turva could not confirm the outcome. Your entries are still here. Check whether the change took effect before trying again.",
         });
       } finally {
         clearTimeout(timeoutId);

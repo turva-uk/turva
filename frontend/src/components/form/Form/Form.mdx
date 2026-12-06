@@ -93,6 +93,8 @@ After `timeoutMs` (30 seconds by default), the form says the outcome is unknown.
 
 Abort signals belong on reads, such as loading a page's data, where cancelling is safe.
 
+An unexpected exception, lost response or caller-thrown abort also leaves the submitted operation's outcome uncertain. The shared fallback keeps the entries and asks the person to check whether the change took effect before retrying; it must not claim that nothing was saved or invite a blind retry. Keep specific field validation and known server-refusal messages separate. A local validation failure before submission has sent no request and can offer another validation attempt.
+
 For evidence writes, capture `expected_head` when the form opens and keep it through failures and retries. Never fetch a newer HEAD to make a stale judgement save. Retain the draft on conflict and offer comparison separately. The backend's service, repository lock and attributed Git commit remain authoritative. The wrapper provides neither request idempotency nor clinical sign-off.
 
 ### Partial success
