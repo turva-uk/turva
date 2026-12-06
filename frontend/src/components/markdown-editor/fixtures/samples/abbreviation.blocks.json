@@ -1,0 +1,56 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "The CSO signs the report off.",
+    "sha256": "d35b14dd08c9deb2b35848ffde754dcb102bb0de395f03111966bad56b647aea",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "The CSO signs the report off."
+          }
+        ]
+      }
+    ],
+    "editable": false
+  },
+  {
+    "id": 1,
+    "kind": "definition",
+    "text": "*[CSO]: Clinical Safety Officer",
+    "sha256": "972779ca002fff6e978a12ba30299d9e754cfda7802da5e1a32db48ab5629888",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "*[CSO]: Clinical Safety Officer"
+          }
+        ]
+      }
+    ],
+    "editable": false
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "A paragraph after the abbreviation.",
+    "sha256": "c2d7608b142c44d7fe09975a6f34eceb5f72fb59e7e362ca804f147824009638",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph after the abbreviation."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

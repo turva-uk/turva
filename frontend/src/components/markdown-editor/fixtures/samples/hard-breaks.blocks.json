@@ -1,0 +1,52 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "Riverbank Medical Practice  \n1 River Street  \nRiverbank",
+    "sha256": "1c8b9a875769fd1cb89414781ce439a734fecfc17dac2d4f6fe7d4b8a6576040",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Riverbank Medical Practice"
+          },
+          {
+            "type": "break"
+          },
+          {
+            "type": "text",
+            "text": "1 River Street"
+          },
+          {
+            "type": "break"
+          },
+          {
+            "type": "text",
+            "text": "Riverbank"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "paragraph",
+    "text": "A line that ends the paragraph.",
+    "sha256": "0d8db28a5aaadf2c7d7a8d31a33b0c5fab5c05554f789e100393bfd8edfb87ed",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A line that ends the paragraph."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

@@ -1,0 +1,65 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "A paragraph before the tabs.",
+    "sha256": "d99f739b732e5157aaa17b5e6d76bd4e2f32a8719514011a345488ac7ee43e8c",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph before the tabs."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "tabs",
+    "text": "=== \"Clinic\"\n    Text for the clinic.\n\n=== \"Ward\"\n    Text for the ward.",
+    "sha256": "e7502be35f73032277159f37078ca9076279098a0cb5c50c093b11455a0fc057",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "=== \"Clinic\" Text for the clinic."
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "=== \"Ward\" Text for the ward."
+          }
+        ]
+      }
+    ],
+    "editable": false
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "A paragraph after the tabs.",
+    "sha256": "24c5c8b6ecd4991e56eca7986d20f63d9a882997343c8698dbc321bfee71a94f",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph after the tabs."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

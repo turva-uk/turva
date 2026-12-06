@@ -1,0 +1,62 @@
+[
+  {
+    "id": 0,
+    "kind": "table",
+    "text": "|                           |                        |\n| ------------------------- | ---------------------- |\n| **Clinical Safety Officer** | Dr A. Example |\n| **Organisation** | Riverbank Medical Practice |",
+    "sha256": "2483b234bed84fd3c2f331743b48676b3d293b41dd38ab46ea5ade33fe7df56a",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [],
+          []
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "strong",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Clinical Safety Officer"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Dr A. Example"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "strong",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Organisation"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Riverbank Medical Practice"
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

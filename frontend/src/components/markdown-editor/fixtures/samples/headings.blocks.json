@@ -1,0 +1,199 @@
+[
+  {
+    "id": 0,
+    "kind": "heading",
+    "text": "# Clinical risk management plan",
+    "sha256": "dea944f18bb2e38cf2fa3f87c729581b7243609a4ec7021fda32044e8a5867b6",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 1,
+        "id": "clinical-risk-management-plan",
+        "children": [
+          {
+            "type": "text",
+            "text": "Clinical risk management plan"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "heading",
+    "text": "## 1. Scope",
+    "sha256": "4023e36cfbae8b903c6a526e4d05f0309d588f71f7690cb85f087624545239b9",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "1-scope",
+        "children": [
+          {
+            "type": "text",
+            "text": "1. Scope"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "heading",
+    "text": "### Who is responsible",
+    "sha256": "75ee104ddbad24a86b7ce11b311c0b5fd791ecf76a29ff6b3860f1e85919384f",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 3,
+        "id": "who-is-responsible",
+        "children": [
+          {
+            "type": "text",
+            "text": "Who is responsible"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 3,
+    "kind": "heading",
+    "text": "#### A fourth level",
+    "sha256": "12a2b0f1b736b4a06c6a8bce81f03b73364c3681e9d04013fbbc3a3c9b45af13",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 4,
+        "id": "a-fourth-level",
+        "children": [
+          {
+            "type": "text",
+            "text": "A fourth level"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 4,
+    "kind": "heading",
+    "text": "##### A fifth level",
+    "sha256": "01c6ffb19f4765a88381fc102c4d3965cc498c5315a308b56ce8f603d0928b2e",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 5,
+        "id": "a-fifth-level",
+        "children": [
+          {
+            "type": "text",
+            "text": "A fifth level"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 5,
+    "kind": "heading",
+    "text": "###### A sixth level",
+    "sha256": "fdd3ebef5157c40b97399f236fb910fb90cb66edd3b06478abf4ffb05f2e63a8",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 6,
+        "id": "a-sixth-level",
+        "children": [
+          {
+            "type": "text",
+            "text": "A sixth level"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 6,
+    "kind": "heading",
+    "text": "## A heading with *emphasis* and `code`",
+    "sha256": "307052a7fa4c7bdaafe1d9fc6c2f36bde0f78f216d18776eab4e44cdeaf17ee5",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "a-heading-with-emphasis-and-code",
+        "children": [
+          {
+            "type": "text",
+            "text": "A heading with "
+          },
+          {
+            "type": "emphasis",
+            "children": [
+              {
+                "type": "text",
+                "text": "emphasis"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " and "
+          },
+          {
+            "type": "inline_code",
+            "text": "code"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 7,
+    "kind": "heading",
+    "text": "## Review",
+    "sha256": "fb10aa9db2db8777222ffdbd43fde6590d0cbc4c05c03ccdf4ba938c7ca8c1e5",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "review",
+        "children": [
+          {
+            "type": "text",
+            "text": "Review"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 8,
+    "kind": "heading",
+    "text": "## Review",
+    "sha256": "fb10aa9db2db8777222ffdbd43fde6590d0cbc4c05c03ccdf4ba938c7ca8c1e5",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "review_1",
+        "children": [
+          {
+            "type": "text",
+            "text": "Review"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

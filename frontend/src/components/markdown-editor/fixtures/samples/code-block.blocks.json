@@ -1,0 +1,66 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "Run the check:",
+    "sha256": "11135f4d8f441b533f66e3179fb65288bd2a13f201795c6ac1448769e685b1fa",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Run the check:"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "code",
+    "text": "```sh\n./s/test safety_file\n\n./s/lint\n```",
+    "sha256": "a33012cd281f2e2b26ce2783d9a3235b55defd8345479b33e88ad97302165821",
+    "structure": [
+      {
+        "type": "code",
+        "language": "sh",
+        "text": "./s/test safety_file\n\n./s/lint"
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "A block with no language:",
+    "sha256": "7590e2b279d0d0751d2a175c1c09b3b7250d4c746ed760c5401d3f0b612b6040",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A block with no language:"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 3,
+    "kind": "code",
+    "text": "```\nplain text,  with two spaces\n    and an indented line\n```",
+    "sha256": "9036c1bcc8b38ce5d72761212429595b3c9a29bd09dce8bd6c0d8fe2deb00f6b",
+    "structure": [
+      {
+        "type": "code",
+        "language": null,
+        "text": "plain text,  with two spaces\n    and an indented line"
+      }
+    ],
+    "editable": true
+  }
+]
