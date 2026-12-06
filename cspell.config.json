@@ -52,6 +52,7 @@
     "conftest",
     "contrib",
     "createsuperuser",
+    "crpd",
     "csrftoken",
     "dataclass",
     "dataclasses",

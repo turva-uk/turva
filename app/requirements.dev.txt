@@ -41,6 +41,8 @@ fonttools==4.68.0
     # via weasyprint
 gunicorn==26.2.0
     # via -r app/requirements.in
+hypothesis==6.170.29
+    # via -r app/requirements.dev.in
 iniconfig==2.3.1
     # via pytest
 jinja2==3.1.6
@@ -98,6 +100,8 @@ pyyaml==6.0.4
     #   -r app/../safety_file/requirements.in
     #   pymdown-extensions
     #   zensical
+sortedcontainers==2.4.0
+    # via hypothesis
 soupsieve==4.1
     # via beautifulsoup4
 sqlparse==0.6.0

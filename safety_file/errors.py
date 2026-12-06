@@ -55,6 +55,19 @@ class DirtyRepositoryError(SafetyFileError):
     """Uncommitted changes need inspection before any new attributable save."""
 
 
+class DocumentIntegrityError(SafetyFileError):
+    """A document cannot be opened or saved with proof that nothing else changes.
+
+    Raised when the pieces of a document do not add up to the stored file,
+    when a save would alter something the person did not change, or when
+    what was committed is not what was meant to be written. The caller
+    refuses, loudly, and never saves or shows a guess.
+
+    The name carries "Document" so it is not taken for a database error of
+    nearly the same name.
+    """
+
+
 class UnreadableSourceError(SafetyFileError):
     """A committed source cannot be read as bounded text; never show part of it.
 
