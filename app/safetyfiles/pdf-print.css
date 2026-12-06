@@ -6,6 +6,12 @@
   @bottom-left {
     content: element(made-with);
   }
+  @bottom-center {
+    content: "DRAFT - not approval to deploy";
+    font-size: 8pt;
+    font-weight: bold;
+    color: #1a1a2e;
+  }
   @bottom-right {
     content: "Page " counter(page) " of " counter(pages);
     font-size: 8pt;

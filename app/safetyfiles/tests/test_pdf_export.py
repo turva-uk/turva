@@ -25,6 +25,15 @@ from safety_file import Author, git
 from safety_file.team import FileTeam, TeamPerson
 
 
+def assert_every_page_has_a_draft_footer(reader):
+    """ADR 0005: a detached page must retain its draft status (TH-001/007)."""
+    for number, page in enumerate(reader.pages, 1):
+        footer = " ".join(page.extract_text().strip().splitlines()[-3:])
+        assert "DRAFT - not approval to deploy" in footer, (
+            f"Page {number} has no explicit draft footer: {footer!r}"
+        )
+
+
 def test_real_demo_build_preserves_all_hazards_mitigation_evidence_and_source_version(settings):
     """TH-001/007: exercise the shipped Zensical -> WeasyPrint pipeline."""
     repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
@@ -43,7 +52,7 @@ def test_real_demo_build_preserves_all_hazards_mitigation_evidence_and_source_ve
     text = "\n".join(page.extract_text() for page in reader.pages)
     assert len(reader.pages) >= 7
     assert head in text.replace("\n", "")
-    assert "DRAFT" in text
+    assert_every_page_has_a_draft_footer(reader)
     assert "Controlled contents" in text
     for hazard in repository.hazards():
         assert hazard.id in text
@@ -61,7 +70,8 @@ def test_real_demo_build_preserves_all_hazards_mitigation_evidence_and_source_ve
 def test_the_cover_leads_with_the_system_and_every_footer_names_turva_quietly(settings):
     """The export reads as the deploying organisation's document: its cover
     leads with the system's name, and Turva's logo and wordmark sit small in
-    every page's footer, the wordmark in Finlandica, installed in the image."""
+    every page's footer, the wordmark in Finlandica, installed in the image.
+    The quiet branding must not replace the per-page draft warning."""
     repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
 
     result = safety_file_pdf(repository, expected_head=repository.head_sha)
@@ -75,7 +85,7 @@ def test_the_cover_leads_with_the_system_and_every_footer_names_turva_quietly(se
     for page in reader.pages:
         footer = page.extract_text().strip().splitlines()
         assert any(line.strip().startswith("Turva") for line in footer[-3:]), footer[-3:]
-    assert "draft safety evidence" not in "".join(page.extract_text() for page in reader.pages)
+    assert_every_page_has_a_draft_footer(reader)
 
 
 def test_the_footer_logo_is_the_sites_own_rounded_favicon():
@@ -109,6 +119,7 @@ def test_real_managed_file_pdf_includes_the_committed_team_not_live_roles(settin
     result = safety_file_pdf(repository, expected_head=head)
     reader = PdfReader(BytesIO(result.path.read_bytes()))
     text = "\n".join(page.extract_text() for page in reader.pages)
+    assert_every_page_has_a_draft_footer(reader)
     assert "Named file team at this source version" in text
     assert "Fictional replacement CSO" in text
     assert "replacement@riverbank.example.nhs.uk" in text

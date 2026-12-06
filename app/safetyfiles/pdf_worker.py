@@ -202,7 +202,7 @@ def logo_svg() -> str:
 
 #: Every page's footer: a small logo and wordmark, saying which tool made the
 #: export without competing with the deploying organisation's own title. The
-#: cover says the export is a draft, so the footer need not.
+#: print stylesheet separately marks every page as draft, as ADR 0005 requires.
 MADE_WITH = f'<div class="made-with">{logo_svg()}<span class="wordmark">Turva</span></div>'
 
 
