@@ -1,8 +1,8 @@
-# Supplier Input and Provenance Storage (Proposal)
+# Supplier Input and Provenance Storage
 
 <!-- cspell:ignore openxmlformats officedocument wordprocessingml OOXML nosniff -->
 
-> **Status: Proposed - awaiting human acceptance.** Nothing here is implemented or accepted. It changes no runtime code, schema, migration, upload route or clinical decision. Until a maintainer accepts it, [safety-file-layout.md](safety-file-layout.md) remains the contract and unrecognised provenance fields continue to be refused. Accepting it is a prerequisite for supplier upload and extraction work ([#57](https://github.com/turva-uk/turva/issues/57), [#58](https://github.com/turva-uk/turva/issues/58)); it is not that work.
+> **Status: Accepted by Mark Bailey on 4 December 2026** ([#223](https://github.com/turva-uk/turva/issues/223)). Nothing here is implemented yet: it changes no runtime code, schema, migration, upload route or clinical decision. The layout may still be revisited before go-live, while no deployment stores real supplier evidence in it; how documents are read can change at any time, since each extraction run is its own versioned record. Until [#121](https://github.com/turva-uk/turva/issues/121) implements it, [safety-file-layout.md](safety-file-layout.md) remains the contract in force and unrecognised provenance fields continue to be refused. It is the basis for supplier upload and extraction work ([#121](https://github.com/turva-uk/turva/issues/121), [#57](https://github.com/turva-uk/turva/issues/57), [#58](https://github.com/turva-uk/turva/issues/58)); it is not that work.
 
 This proposal defines how a supplier's DCB0129 safety case, the hazard candidates read from it, the content that could not be read, and the CSO's review decisions would be stored in a safety file's Git repository. It applies the existing invariants rather than adding new ones: Git is the system of record, risk is derived, writes are attributable and append-only, saves use the opened version, and the storage layer imports no web framework.
 
