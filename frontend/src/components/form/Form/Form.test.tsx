@@ -168,7 +168,9 @@ describe("Form", () => {
       });
       expect(screen.getByText("Something went wrong")).toBeInTheDocument();
       expect(
-        screen.getByText("An unexpected error occurred. Please try again."),
+        screen.getByText(
+          "Turva could not confirm the outcome. Your entries are still here. Check whether the change took effect before trying again.",
+        ),
       ).toBeInTheDocument();
     });
   });

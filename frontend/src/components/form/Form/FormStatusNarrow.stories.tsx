@@ -43,7 +43,7 @@ export const AllExamples: Story = {
         </Stack>
         <Stack gap="xs">
           <StoryNote>Timeout</StoryNote>
-          <FormStatusNarrow message="Request timed out. Please try again." />
+          <FormStatusNarrow message="Turva has not confirmed the outcome. Keep your entries and check the recorded version before retrying." />
         </Stack>
         <Stack gap="xs">
           <StoryNote>Long message</StoryNote>
