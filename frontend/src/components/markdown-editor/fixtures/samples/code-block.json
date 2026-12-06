@@ -1,0 +1,30 @@
+[
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Run the check:"
+      }
+    ]
+  },
+  {
+    "type": "code",
+    "language": "sh",
+    "text": "./s/test safety_file\n\n./s/lint"
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A block with no language:"
+      }
+    ]
+  },
+  {
+    "type": "code",
+    "language": null,
+    "text": "plain text,  with two spaces\n    and an indented line"
+  }
+]

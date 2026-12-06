@@ -1,0 +1,70 @@
+[
+  {
+    "type": "list",
+    "ordered": true,
+    "start": 1,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "First step"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Second step"
+          },
+          {
+            "type": "list",
+            "ordered": true,
+            "start": 1,
+            "items": [
+              {
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Nested step"
+                  }
+                ]
+              },
+              {
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Another nested step"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Third step"
+          },
+          {
+            "type": "list",
+            "ordered": false,
+            "items": [
+              {
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "A bullet inside a numbered step"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

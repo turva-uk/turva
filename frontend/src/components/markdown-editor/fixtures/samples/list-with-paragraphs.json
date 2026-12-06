@@ -1,0 +1,56 @@
+[
+  {
+    "type": "list",
+    "ordered": false,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "An item with one paragraph."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "An item with two paragraphs."
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "The second paragraph of the item."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "The last item."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

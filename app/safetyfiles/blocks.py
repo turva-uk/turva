@@ -30,13 +30,15 @@ This module imports no web framework.
 
 from __future__ import annotations
 
+import hashlib
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 import yaml
 
+from app.safetyfiles.documents import MAX_SOURCE_BYTES, site_structure_of, structure_of
 from safety_file.errors import DocumentIntegrityError
 
 BYTE_ORDER_MARK = b"\xef\xbb\xbf"
@@ -175,6 +177,56 @@ Entry = Kept | Written
 
 
 @dataclass(frozen=True)
+class Spliced:
+    """A document built from a save, and where each of the save's entries landed.
+
+    Attributes:
+        data: The new bytes of the document.
+        kept: For each kept block, by its id in the stored document, the
+            offset its first byte has in `data`.
+        written: The byte range of each written block in `data`, in the
+            order the save gave them.
+    """
+
+    data: bytes
+    kept: Mapping[int, int]
+    written: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True)
+class OpenBlock:
+    """One block of a document as an editor is given it.
+
+    Attributes:
+        id: The block's position in the document, from zero.
+        kind: What the block is, judged from how its source starts.
+        start: The offset of its first byte in the stored document.
+        end: The offset one past its last byte.
+        text: Its source.
+        sha256: The SHA-256 hash of its bytes, in hexadecimal.
+        structure: Its share of the reading of the whole document: the
+            top-level nodes `structure_of()` gives that come from this block.
+        site_structure: Its share of the reading the file's own site gives,
+            from `site_structure_of()`. None when that reading cannot be
+            divided among the blocks, as when the document holds footnotes,
+            which the site gathers at the end of the page.
+        editable: Whether the server can prove an editor may change it. A
+            browser may lock a block the server calls editable, never the
+            other way round.
+    """
+
+    id: int
+    kind: BlockKind
+    start: int
+    end: int
+    text: str
+    sha256: str
+    structure: list[dict]
+    site_structure: list[dict] | None
+    editable: bool
+
+
+@dataclass(frozen=True)
 class _Line:
     """One line of the file: its text, and where its line ending stops."""
 
@@ -294,7 +346,7 @@ def tiles(data: bytes, split: Split) -> None:
         raise DocumentIntegrityError("The document's blocks do not add up to the stored file.")
 
 
-def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
+def place(data: bytes, split: Split, entries: Sequence[Entry]) -> Spliced:
     """Build a document's new bytes from its stored bytes and a save's entries.
 
     A kept block and its separator are copied from `data`. A written block
@@ -314,7 +366,7 @@ def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
         entries: The save, in document order.
 
     Returns:
-        The new bytes of the document.
+        The new bytes of the document, and where each entry landed in them.
 
     Raises:
         DocumentIntegrityError: The split does not tile the file, a kept id
@@ -328,14 +380,16 @@ def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
     kept_ids = [entry.id for entry in entries if isinstance(entry, Kept)]
     _require_ascending(kept_ids, len(split.blocks))
 
-    pieces: list[tuple[bytes, bytes]] = []
+    pieces: list[tuple[bytes, bytes, int | None]] = []
     cursor = 0
     kept_seen = 0
 
     for entry in entries:
         if isinstance(entry, Kept):
             block = split.blocks[entry.id]
-            pieces.append((data[block.start : block.end], data[block.end : block.separator_end]))
+            pieces.append(
+                (data[block.start : block.end], data[block.end : block.separator_end], entry.id)
+            )
             cursor = entry.id + 1
             kept_seen += 1
             continue
@@ -344,10 +398,10 @@ def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
         next_kept = kept_ids[kept_seen] if kept_seen < len(kept_ids) else len(split.blocks)
         if cursor < next_kept:
             replaced = split.blocks[cursor]
-            pieces.append((text, data[replaced.end : replaced.separator_end]))
+            pieces.append((text, data[replaced.end : replaced.separator_end], None))
             cursor += 1
         else:
-            pieces.append((text, b""))
+            pieces.append((text, b"", None))
 
     preamble = data[: split.preamble_end]
     tail = data[split.tail_start :]
@@ -357,16 +411,307 @@ def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
         preamble = data + (line_ending if _stops_inside_a_line(data) else b"")
         tail = line_ending
 
-    result = [preamble]
+    result = bytearray(preamble)
+    kept: dict[int, int] = {}
+    written: list[tuple[int, int]] = []
 
-    for position, (content, separator) in enumerate(pieces):
-        result.append(content)
+    for position, (content, separator, kept_id) in enumerate(pieces):
+        if kept_id is None:
+            written.append((len(result), len(result) + len(content)))
+        else:
+            kept[kept_id] = len(result)
+
+        result += content
         if position < len(pieces) - 1:
-            result.append(separator or blank_line)
+            result += separator or blank_line
 
-    result.append(tail)
+    result += tail
 
-    return b"".join(result)
+    return Spliced(data=bytes(result), kept=kept, written=tuple(written))
+
+
+def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
+    """Build a document's new bytes from its stored bytes and a save's entries.
+
+    The bytes `place()` builds, for a caller with no use for where each
+    entry landed. See `place()` for the rules and the errors.
+    """
+    return place(data, split, entries).data
+
+
+#: Kinds the editor has no formatted form for. A block of one is always locked.
+LOCKED_KINDS = frozenset(
+    {
+        BlockKind.HTML,
+        BlockKind.DEFINITION,
+        BlockKind.TABS,
+        BlockKind.ADMONITION,
+        BlockKind.DETAILS,
+    }
+)
+
+#: Node types the editor has a formatted form for. A block whose reading
+#: holds any other type, at any depth, is locked.
+EDITOR_TYPES = frozenset(
+    {
+        "paragraph",
+        "heading",
+        "list",
+        "table",
+        "quote",
+        "code",
+        "rule",
+        "text",
+        "emphasis",
+        "strong",
+        "link",
+        "inline_code",
+        "break",
+        "comment",
+    }
+)
+
+#: The most blocks a document may hold and still open for editing. Each block
+#: is read on its own, twice, so the time to open grows with the count: this
+#: many take a few seconds. The templates hold about thirty.
+MAX_BLOCKS = 2_000
+
+#: An attribute list, such as `{: .wide }` or `{#anchor}`. The site may read
+#: one as an instruction where another reader shows it as text.
+_ATTRIBUTE_LIST = re.compile(rb"\{\s*[:.#][^{}\r\n]*\}")
+#: A backslash and the character after it, which every reader shows as that
+#: character alone.
+_ESCAPE = re.compile(rb"\\.")
+#: Code within a line: a run of backticks, then the same run again.
+_CODE_SPAN = re.compile(rb"(?<!`)(`+)(?!`)[^\r\n]*?(?<!`)\1(?!`)")
+
+
+def _holds_attribute_list(kind: BlockKind, source: bytes) -> bool:
+    """Whether a block's source holds an attribute list the site could act on.
+
+    A bracket after a backslash is escaped, and code is shown as typed, so
+    neither is an attribute list to any reader. The editor writes each `{`
+    typed as words as `\\{`. In a code sample only the opening fence is
+    looked at, since the site can read an attribute list in it.
+
+    Args:
+        kind: What the block is.
+        source: The block's stored bytes.
+
+    Returns:
+        True when an unescaped attribute list stands outside code.
+    """
+    if kind is BlockKind.CODE:
+        source = source.split(b"\n", 1)[0]
+    plain = _CODE_SPAN.sub(b" ", _ESCAPE.sub(b"  ", source))
+
+    return _ATTRIBUTE_LIST.search(plain) is not None
+
+
+def open_blocks(data: bytes) -> tuple[OpenBlock, ...]:
+    """Read a stored document into the blocks an editor is given.
+
+    The document is split and the split proven with `tiles()`. It is then
+    read whole, once, the way Turva's reader and the PDF download read it,
+    and each block is handed its share of that reading, by position. The
+    split is checked against the reading: every block, read alone, must give
+    the same number and kinds of top-level elements as its share. Where it
+    does not, the splitter and the reader disagree about where a block ends,
+    and the document does not open for editing.
+
+    The file's own site reads more syntax, so the document is read that way
+    too, and divided the same way where it can be.
+
+    A block is locked unless it is proven safe. It is `editable` only when
+    all of these hold:
+
+    - its kind is one the editor has a formatted form for;
+    - it reads as exactly one top-level element;
+    - it reads the same alone as inside the document, heading identifiers
+      aside, because an editor only ever sees it alone;
+    - the file's own site reads it exactly as Turva's reader does;
+    - every part of its reading is of a type the editor can write;
+    - its source holds no attribute list outside code, unescaped.
+
+    Args:
+        data: The stored bytes of the document.
+
+    Returns:
+        The blocks, in document order.
+
+    Raises:
+        DocumentIntegrityError: The document is too large, cannot be split,
+            the split does not tile the file, the document is too complex to
+            read, or the split disagrees with the reading.
+    """
+    if len(data) > MAX_SOURCE_BYTES:
+        raise DocumentIntegrityError("The document is too large to open for editing.")
+
+    split = split_blocks(data)
+    tiles(data, split)
+    if len(split.blocks) > MAX_BLOCKS:
+        raise DocumentIntegrityError("The document has too many parts to open for editing.")
+
+    sources = [data[block.start : block.end].decode("utf-8") for block in split.blocks]
+    body = data[split.preamble_end :].decode("utf-8")
+    alone = [structure_of(source) for source in sources]
+    shares = _shares(structure_of(body), alone)
+    if shares is None:
+        raise DocumentIntegrityError(
+            "Turva's reading of this document does not divide into its parts, "
+            "so it cannot be opened for editing."
+        )
+
+    site_shares = _shares(
+        site_structure_of(body), [site_structure_of(source) for source in sources]
+    )
+
+    return tuple(
+        OpenBlock(
+            id=block.id,
+            kind=block.kind,
+            start=block.start,
+            end=block.end,
+            text=source,
+            sha256=hashlib.sha256(data[block.start : block.end]).hexdigest(),
+            structure=shares[block.id],
+            site_structure=None if site_shares is None else site_shares[block.id],
+            editable=_is_editable(
+                block.kind,
+                data[block.start : block.end],
+                alone[block.id],
+                shares[block.id],
+                None if site_shares is None else site_shares[block.id],
+            ),
+        )
+        for block, source in zip(split.blocks, sources, strict=True)
+    )
+
+
+def _shares(whole: list[dict], alone: Sequence[list[dict]]) -> list[list[dict]] | None:
+    """Divide a reading of a whole document among its blocks, by position.
+
+    Each block takes as many top-level elements as it gives when read alone.
+    The division holds only when every block's share has the same kinds of
+    element as the block read alone, and nothing is left over. Otherwise the
+    reader and the splitter disagree about where a block ends, and there is
+    no division: None.
+    """
+    shares: list[list[dict]] = []
+    cursor = 0
+
+    for nodes in alone:
+        share = whole[cursor : cursor + len(nodes)]
+        if _top_level(share) != _top_level(nodes):
+            return None
+        shares.append(share)
+        cursor += len(nodes)
+
+    return shares if cursor == len(whole) else None
+
+
+def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[int]:
+    """Name each kept block that reads differently in a spliced result.
+
+    A kept block can keep every byte and still read differently, because of
+    a change somewhere else: a link definition set above an older one takes
+    over its links, a renamed heading renumbers the identifiers of later
+    ones, a new list joins the list beside it, and a line with no blank
+    line before it is drawn into the paragraph above. A check on one block
+    alone sees none of these. This reads both documents whole and compares
+    each kept block's share, heading identifiers included, and exactly
+    inside code. It does so twice: as Turva's reader reads them, and as the
+    file's own site does, where that reading divides into blocks.
+
+    Args:
+        base: The stored bytes the save was made against.
+        result: The bytes the save would store.
+        kept: For each kept block, by its id in `base`, the offset its
+            first byte has in `result`, as `place()` reports it.
+
+    Returns:
+        The ids of the kept blocks whose reading differs, in order. Empty
+        when every kept block reads as it did.
+
+    Raises:
+        DocumentIntegrityError: `base` cannot be opened, or a kept id is
+            not a block of it.
+    """
+    before = open_blocks(base)
+    if any(not 0 <= kept_id < len(before) for kept_id in kept):
+        raise DocumentIntegrityError("A save names a part of the document that does not exist.")
+
+    try:
+        after = {block.start: block for block in open_blocks(result)}
+    except DocumentIntegrityError:
+        # The result cannot be divided into blocks the site agrees with, so
+        # no kept block can be shown to read as it did.
+        return sorted(kept)
+
+    differing: list[int] = []
+
+    for kept_id in sorted(kept):
+        was = before[kept_id]
+        now = after.get(kept[kept_id])
+        if (
+            now is None
+            or now.sha256 != was.sha256
+            or now.structure != was.structure
+            or now.site_structure != was.site_structure
+        ):
+            differing.append(kept_id)
+
+    return differing
+
+
+def _top_level(nodes: Sequence[dict]) -> list[tuple[str, str | None]]:
+    return [(node["type"], node.get("tag")) for node in nodes]
+
+
+def _is_editable(
+    kind: BlockKind,
+    source: bytes,
+    alone: list[dict],
+    share: list[dict],
+    site_share: list[dict] | None,
+) -> bool:
+    if kind in LOCKED_KINDS or len(share) != 1 or _holds_attribute_list(kind, source):
+        return False
+    if _without_identifiers(alone) != _without_identifiers(share):
+        return False
+    if site_share is None or _without_identifiers(site_share) != _without_identifiers(share):
+        return False
+
+    return _types(share) <= EDITOR_TYPES
+
+
+def _without_identifiers(nodes: object) -> object:
+    """A reading with every heading's identifier taken out.
+
+    An identifier depends on the headings above it, so a block read alone
+    and the same block read inside its document can differ in nothing else.
+    """
+    if isinstance(nodes, list):
+        return [_without_identifiers(node) for node in nodes]
+    if isinstance(nodes, dict):
+        return {
+            key: _without_identifiers(value)
+            for key, value in nodes.items()
+            if not (key == "id" and nodes.get("type") == "heading")
+        }
+
+    return nodes
+
+
+def _types(nodes: object) -> set[str]:
+    """Every node type in a reading, at any depth."""
+    if isinstance(nodes, list):
+        return set().union(*(_types(node) for node in nodes))
+    if isinstance(nodes, dict):
+        found = {str(nodes["type"])} if "type" in nodes else set()
+        return found.union(*(_types(value) for value in nodes.values()))
+
+    return set()
 
 
 def new_invisible_characters(before: str, after: str) -> list[str]:
