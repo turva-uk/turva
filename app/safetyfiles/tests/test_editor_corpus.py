@@ -631,6 +631,24 @@ def test_a_deleted_definition_a_kept_link_needs_is_reported() -> None:
     assert changed(source, [Kept(0)]) == [0]
 
 
+def test_an_unchanged_document_the_site_reads_whole_reads_the_same() -> None:
+    # Nothing can be proven about one block of such a reading, but the same
+    # bytes are read the same way, so nothing is reported.
+    data = b"[^1]: note\n\nText.\n"
+
+    assert same_reading(data, data, {block.id: block.start for block in open_blocks(data)}) == []
+
+
+def test_every_kept_block_is_reported_where_the_site_reading_cannot_be_divided() -> None:
+    # Nothing can be proven about one block of a reading that cannot be
+    # divided, so a missing reading is never taken as the same reading.
+    # Here an abbreviation would mark the claim on the site, and only there.
+    source = "A claim.[^1]\n\n[^1]: The source.\n\nOld.\n"
+    entries = [Kept(0), Kept(1), Kept(2), Written("*[claim]: A word.")]
+
+    assert changed(source, entries) == [0, 1, 2]
+
+
 def test_a_renamed_heading_that_takes_a_kept_headings_identifier_is_reported() -> None:
     # Links to "#risks" used to reach the kept heading. Now they reach the
     # renamed one, and the kept heading has become "risks_1".

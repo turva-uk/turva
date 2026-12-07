@@ -186,11 +186,14 @@ class Spliced:
             offset its first byte has in `data`.
         written: The byte range of each written block in `data`, in the
             order the save gave them.
+        replaced: For each written block, in the same order, the id of the
+            stored block it took the place of, or None for a new block.
     """
 
     data: bytes
     kept: Mapping[int, int]
     written: tuple[tuple[int, int], ...]
+    replaced: tuple[int | None, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -381,6 +384,7 @@ def place(data: bytes, split: Split, entries: Sequence[Entry]) -> Spliced:
     _require_ascending(kept_ids, len(split.blocks))
 
     pieces: list[tuple[bytes, bytes, int | None]] = []
+    replaced: list[int | None] = []
     cursor = 0
     kept_seen = 0
 
@@ -397,11 +401,13 @@ def place(data: bytes, split: Split, entries: Sequence[Entry]) -> Spliced:
         text = _encode(entry.text, line_ending)
         next_kept = kept_ids[kept_seen] if kept_seen < len(kept_ids) else len(split.blocks)
         if cursor < next_kept:
-            replaced = split.blocks[cursor]
-            pieces.append((text, data[replaced.end : replaced.separator_end], None))
+            stored = split.blocks[cursor]
+            pieces.append((text, data[stored.end : stored.separator_end], None))
+            replaced.append(cursor)
             cursor += 1
         else:
             pieces.append((text, b"", None))
+            replaced.append(None)
 
     preamble = data[: split.preamble_end]
     tail = data[split.tail_start :]
@@ -427,7 +433,7 @@ def place(data: bytes, split: Split, entries: Sequence[Entry]) -> Spliced:
 
     result += tail
 
-    return Spliced(data=bytes(result), kept=kept, written=tuple(written))
+    return Spliced(data=bytes(result), kept=kept, written=tuple(written), replaced=tuple(replaced))
 
 
 def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
@@ -583,7 +589,14 @@ def _shares(whole: list[dict], alone: Sequence[list[dict]]) -> list[list[dict]] 
     return shares if cursor == len(whole) else None
 
 
-def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[int]:
+def same_reading(
+    base: bytes,
+    result: bytes,
+    kept: Mapping[int, int],
+    *,
+    before: Sequence[OpenBlock] | None = None,
+    after: Sequence[OpenBlock] | None = None,
+) -> list[int]:
     """Name each kept block that reads differently in a spliced result.
 
     A kept block can keep every byte and still read differently, because of
@@ -601,6 +614,9 @@ def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[in
         result: The bytes the save would store.
         kept: For each kept block, by its id in `base`, the offset its
             first byte has in `result`, as `place()` reports it.
+        before: `open_blocks(base)`, where the caller has already read it,
+            so a large document is not read twice under the save's lock.
+        after: `open_blocks(result)`, likewise.
 
     Returns:
         The ids of the kept blocks whose reading differs, in order. Empty
@@ -610,12 +626,17 @@ def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[in
         DocumentIntegrityError: `base` cannot be opened, or a kept id is
             not a block of it.
     """
-    before = open_blocks(base)
+    if before is None:
+        before = open_blocks(base)
     if any(not 0 <= kept_id < len(before) for kept_id in kept):
         raise DocumentIntegrityError("A save names a part of the document that does not exist.")
+    if result == base:
+        # The same bytes are read the same way, even where the site's
+        # reading cannot be divided into blocks.
+        return []
 
     try:
-        after = {block.start: block for block in open_blocks(result)}
+        by_start = {block.start: block for block in after or open_blocks(result)}
     except DocumentIntegrityError:
         # The result cannot be divided into blocks the site agrees with, so
         # no kept block can be shown to read as it did.
@@ -625,12 +646,15 @@ def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[in
 
     for kept_id in sorted(kept):
         was = before[kept_id]
-        now = after.get(kept[kept_id])
+        now = by_start.get(kept[kept_id])
         if (
             now is None
             or now.sha256 != was.sha256
             or now.structure != was.structure
             or now.site_structure != was.site_structure
+            # A reading the site cannot divide proves nothing about one block.
+            or now.site_structure is None
+            or was.site_structure is None
         ):
             differing.append(kept_id)
 

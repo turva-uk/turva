@@ -17,6 +17,7 @@ which own the ordering, the failure behaviour and the identifier rules.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from django.contrib.auth import authenticate
@@ -24,6 +25,9 @@ from rest_framework import serializers
 
 from app.accounts.forms import ProfileForm, RegistrationForm
 from app.accounts.models import Regulator, User
+from app.safetyfiles.blocks import MAX_BLOCKS
+from app.safetyfiles.document_saves import KeptPart, Part, WrittenPart
+from app.safetyfiles.documents import MAX_DEPTH, MAX_NODES, MAX_SOURCE_BYTES
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
 from safety_file.models import CONTROL_TYPES, HAZARD_STATUSES, MITIGATION_STATUSES
 from safety_file.risk import risk_level_label
@@ -318,6 +322,107 @@ class HazardWriteSerializer(StrictWriteSerializer):
 
 class PDFRequestSerializer(StrictWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+
+
+class DocumentPartField(serializers.Field):
+    """One part of a document save: kept by its id and hash, or written out.
+
+    The three shapes are exact. A part with any other set of keys is an
+    error, never read as the nearest shape, because a part read wrongly
+    could keep what the person changed or change what they kept.
+    """
+
+    default_error_messages = {
+        "shape": (
+            "Each part is either kept, with its id and hash, or written, with its text and "
+            "either what it shows or that it was written as Markdown."
+        ),
+        "id": "A kept part's id is a whole number from zero.",
+        "hash": "A kept part's hash is a SHA-256 hash in lower-case hexadecimal.",
+        "text": "A written part's text is a string.",
+        "structure": "What a part shows is a list of nodes, no deeper or larger than Turva reads.",
+        "markdown": "A part written as Markdown says so with true.",
+    }
+
+    def to_internal_value(self, data: object) -> Part:
+        if not isinstance(data, dict):
+            self.fail("shape")
+
+        keys = set(data)
+
+        if keys in ({"kept", "hash"}, {"kept", "hash", "structure"}):
+            identifier, sha256 = data["kept"], data["hash"]
+            if type(identifier) is not int or identifier < 0:
+                self.fail("id")
+            if not isinstance(sha256, str) or not _SHA256.fullmatch(sha256):
+                self.fail("hash")
+
+            return KeptPart(identifier, sha256, self._structure(data.get("structure")))
+
+        if keys == {"text", "structure"}:
+            structure = self._structure(data["structure"])
+            if structure is None:
+                self.fail("structure")
+
+            return WrittenPart(self._text(data["text"]), structure)
+
+        if keys == {"text", "markdown"}:
+            if data["markdown"] is not True:
+                self.fail("markdown")
+
+            return WrittenPart(self._text(data["text"]), markdown=True)
+
+        self.fail("shape")
+
+    def to_representation(self, value: Part) -> dict:
+        raise NotImplementedError("A document part is only ever read from a request.")
+
+    def _text(self, value: object) -> str:
+        if not isinstance(value, str) or len(value) > MAX_SOURCE_BYTES:
+            self.fail("text")
+
+        return value
+
+    def _structure(self, value: object) -> list | None:
+        if value is None:
+            return None
+        if not isinstance(value, list) or not _within_bounds(value):
+            self.fail("structure")
+
+        return value
+
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def _within_bounds(value: list) -> bool:
+    """Whether a structure is no deeper or larger than Turva's own readings.
+
+    Walked without recursion, so a deep structure cannot exhaust the stack.
+    """
+    stack: list[tuple[object, int]] = [(value, 0)]
+    seen = 0
+
+    while stack:
+        item, depth = stack.pop()
+        seen += 1
+        if seen > MAX_NODES * 4 or depth > MAX_DEPTH * 4:
+            return False
+        if isinstance(item, list):
+            stack += [(inner, depth + 1) for inner in item]
+        elif isinstance(item, dict):
+            stack += [(inner, depth + 1) for inner in item.values()]
+
+    return True
+
+
+class SafetyDocumentWriteSerializer(StrictWriteSerializer):
+    """A save of one safety document: the parts, and the version it was opened at."""
+
+    expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+    entries = serializers.ListField(
+        child=DocumentPartField(), allow_empty=True, max_length=MAX_BLOCKS * 2
+    )
 
 
 class MitigationWriteSerializer(StrictWriteSerializer):

@@ -51,6 +51,6 @@ The rules that follow from it:
 
 ## Evidence and review triggers
 
-The splitter and its byte policy are in `app/safetyfiles/blocks.py`, with tests in `app/safetyfiles/tests/test_blocks.py`. Later phases of the plan add the reading checks, the save and the editor, and record their controls in [SAFETY.md](../../SAFETY.md).
+The splitter and its byte policy are in `app/safetyfiles/blocks.py`, with tests in `app/safetyfiles/tests/test_blocks.py`. The checks every save passes before it is written are in `app/safetyfiles/document_saves.py`, and the save itself is `save_document()` in `app/safetyfiles/services.py`, which the document API's `PUT` calls. Later phases of the plan add the reading checks, the save and the editor, and record their controls in [SAFETY.md](../../SAFETY.md).
 
 Review this decision if the editor library gains a mode that preserves source text, if the safety file's site moves to a different Markdown reader, or if the measurement shows that too much ordinary content is locked for the editor to be usable.
