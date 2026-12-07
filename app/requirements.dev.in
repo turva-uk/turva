@@ -17,3 +17,7 @@ pypdf
 # Generates documents for the splitter and save tests, to try far more cases
 # than anyone would write by hand.
 hypothesis
+
+# Mutation testing, run by hand over the document save checks and not in CI:
+# a check no test notices breaking is a check that may never fire.
+mutmut

@@ -14,6 +14,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from app.safetyfiles import blocks as blocks_module
 from app.safetyfiles.blocks import (
     BYTE_ORDER_MARK,
     Block,
@@ -23,12 +24,14 @@ from app.safetyfiles.blocks import (
     Split,
     Written,
     new_invisible_characters,
+    open_blocks,
     place,
+    same_reading,
     splice,
     split_blocks,
     tiles,
 )
-from safety_file.errors import DocumentIntegrityError
+from safety_file.errors import DocumentIntegrityError, DocumentTooLargeError
 
 PLAN = """# Clinical risk management plan
 
@@ -465,6 +468,43 @@ def test_two_blocks_written_where_one_stood_take_its_separator_once() -> None:
     assert result == b"First.\n\n\nSecond.\n\nTwo.\n"
 
 
+def test_each_written_block_takes_the_place_and_separator_of_the_block_it_replaces() -> None:
+    """Every separator differs, so a block placed one slot out shows in the bytes.
+
+    `replaced` names the stored block each written block took the place of,
+    which the save's invisible character check compares against.
+    """
+    data = b"One.\n\n\nTwo.\n\n\n\nThree.\n\nFour.\n"
+    split = split_blocks(data)
+
+    spliced = place(data, split, [Kept(0), Written("Zwei."), Kept(2), Written("Vier.")])
+
+    assert spliced.data == b"One.\n\n\nZwei.\n\n\n\nThree.\n\nVier.\n"
+    assert spliced.replaced == (1, 3)
+
+
+def test_a_written_block_between_two_kept_ones_with_none_removed_is_new() -> None:
+    data = b"One.\n\n\nTwo.\n\n\n\nThree.\n"
+    split = split_blocks(data)
+
+    spliced = place(data, split, [Kept(0), Kept(1), Written("New."), Kept(2)])
+
+    assert spliced.data == b"One.\n\n\nTwo.\n\n\n\nNew.\n\nThree.\n"
+    assert spliced.replaced == (None,)
+
+
+def test_written_blocks_after_several_kept_ones_replace_in_order() -> None:
+    data = b"A.\n\nB.\n\n\nC.\n\n\n\nD.\n\n\n\n\nE.\n"
+    split = split_blocks(data)
+
+    spliced = place(
+        data, split, [Kept(0), Kept(1), Written("c."), Written("d."), Kept(4), Written("f.")]
+    )
+
+    assert spliced.data == b"A.\n\nB.\n\n\nc.\n\n\n\nd.\n\n\n\n\nE.\n\nf.\n"
+    assert spliced.replaced == (2, 3, None)
+
+
 def test_a_written_block_uses_the_documents_own_line_ending() -> None:
     data = b"One.\r\n\r\nTwo.\r\n"
     split = split_blocks(data)
@@ -743,3 +783,139 @@ def test_any_single_change_touches_only_its_own_block(data: bytes, choice: st.Da
     result = splice(data, split, entries)
 
     assert result == data[: block.start] + b"Rewritten." + data[block.end :]
+
+
+# Found by mutation testing in Phase 6: each test below catches a change to
+# the code that every test before it let through.
+
+
+def test_a_written_block_keeps_its_lines_whatever_line_endings_it_arrives_with() -> None:
+    data = b"One.\n\nTwo.\n"
+    split = split_blocks(data)
+
+    for text in ("First line\r\nsecond line", "First line\rsecond line"):
+        result = splice(data, split, [Written(text), Kept(1)])
+        assert result == b"First line\nsecond line\n\nTwo.\n", repr(text)
+
+
+def test_a_line_ending_in_the_letter_x_keeps_its_last_letter() -> None:
+    data = b"Box X\n\nTwo X\n"
+
+    assert block_texts(data) == ["Box X", "Two X"]
+
+
+def test_a_block_written_after_front_matter_with_no_final_line_ending_starts_a_line() -> None:
+    data = b"---\ntitle: T\n---"
+    split = split_blocks(data)
+
+    assert splice(data, split, [Written("New.")]) == b"---\ntitle: T\n---\nNew.\n"
+
+
+def test_front_matter_may_close_with_three_dots() -> None:
+    data = b"---\ntitle: T\n...\nText.\n"
+    split = split_blocks(data)
+
+    assert data[: split.preamble_end] == b"---\ntitle: T\n...\n"
+    assert block_texts(data) == ["Text."]
+
+
+def test_an_indented_rule_at_the_top_is_not_front_matter() -> None:
+    data = b" ---\ntitle: T\n---\n\nText.\n"
+
+    assert split_blocks(data).preamble_end == 0
+
+
+def test_an_indented_closing_rule_does_not_close_front_matter() -> None:
+    data = b"---\ntitle: T\n ---\n\nText.\n"
+
+    assert split_blocks(data).preamble_end == 0
+
+
+def test_a_line_break_element_does_not_hold_the_next_blank_line_open() -> None:
+    data = b"<br>\n\nText.\n"
+
+    assert block_texts(data) == ["<br>", "Text."]
+
+
+def test_a_second_comment_is_a_comment_too() -> None:
+    data = b"<!-- one -->\n\n<!-- two -->\n"
+
+    assert [block.kind for block in split_blocks(data).blocks] == [
+        BlockKind.COMMENT,
+        BlockKind.COMMENT,
+    ]
+
+
+def test_a_split_with_an_empty_block_is_refused() -> None:
+    """Every other range here adds up, so only the empty block can be refused."""
+    data = b"\nOne.\n"
+    split = Split(
+        preamble_end=0,
+        blocks=(
+            Block(id=0, kind=BlockKind.PARAGRAPH, start=0, end=0, separator_end=1),
+            Block(id=1, kind=BlockKind.PARAGRAPH, start=1, end=5, separator_end=5),
+        ),
+        tail_start=5,
+    )
+
+    with pytest.raises(DocumentIntegrityError, match="empty"):
+        tiles(data, split)
+
+
+@pytest.mark.parametrize("character", [b"\x0c", b"\x0b"])
+@pytest.mark.parametrize("where", ["separator", "tail"])
+def test_a_form_feed_or_vertical_tab_between_blocks_or_after_them_is_refused(
+    character: bytes, where: str
+) -> None:
+    """Neither is white space to the splitter, so neither may sit between blocks."""
+    # Both cases are the same length, so only the one character differs.
+    between = b"\n" + character + b"\n" if where == "separator" else b"\n\n\n"
+    after = b"\n" + character if where == "tail" else b"\n"
+    data = b"One." + between + b"Two." + after
+    split = Split(
+        preamble_end=0,
+        blocks=(
+            Block(id=0, kind=BlockKind.PARAGRAPH, start=0, end=4, separator_end=7),
+            Block(id=1, kind=BlockKind.PARAGRAPH, start=7, end=11, separator_end=11),
+        ),
+        tail_start=11,
+    )
+
+    with pytest.raises(DocumentIntegrityError, match="holds text"):
+        tiles(data, split)
+
+
+def test_a_kept_id_one_past_the_end_is_refused_by_place_and_same_reading() -> None:
+    data = b"One.\n\nTwo.\n"
+    split = split_blocks(data)
+
+    with pytest.raises(DocumentIntegrityError, match="does not exist"):
+        place(data, split, [Kept(2)])
+    with pytest.raises(DocumentIntegrityError, match="does not exist"):
+        same_reading(data, data, {2: 0})
+
+
+def test_a_heading_that_reads_differently_alone_is_locked() -> None:
+    """Its link resolves only inside the document, which an editor never sees."""
+    data = b"## See [the plan][plan]\n\n[plan]: https://example.org/plan\n"
+
+    heading, _definition = open_blocks(data)
+
+    assert not heading.editable
+
+
+def test_a_document_exactly_at_each_limit_opens(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = b"One.\n\nTwo.\n"
+    monkeypatch.setattr(blocks_module, "MAX_SOURCE_BYTES", len(data))
+    monkeypatch.setattr(blocks_module, "MAX_BLOCKS", 2)
+
+    assert len(open_blocks(data)) == 2
+
+    monkeypatch.setattr(blocks_module, "MAX_BLOCKS", 1)
+    with pytest.raises(DocumentTooLargeError, match="too many parts"):
+        open_blocks(data)
+
+    monkeypatch.setattr(blocks_module, "MAX_BLOCKS", 2)
+    monkeypatch.setattr(blocks_module, "MAX_SOURCE_BYTES", len(data) - 1)
+    with pytest.raises(DocumentTooLargeError, match="too large"):
+        open_blocks(data)

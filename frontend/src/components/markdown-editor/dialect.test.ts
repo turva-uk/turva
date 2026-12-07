@@ -18,7 +18,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { classifyBlocks, classifyField, type OpenedBlock } from "./blocks";
-import { sameReading, structureOf, type StructureNode } from "./structure";
+import { normalised, sameReading, structureOf, type StructureNode } from "./structure";
 
 const DIALECT = path.resolve(__dirname, "fixtures", "dialect");
 const SETS = ["commonmark", "gfm"];
@@ -57,8 +57,13 @@ function browserReading(example: Example): BrowserRecord {
   }
 }
 
+/** A reading in normal form, or null where there is none. */
+function nullable(structure: StructureNode[] | null | undefined): StructureNode[] | null {
+  return structure ? normalised(structure) : null;
+}
+
 /** One record a line, as the server's are written, so a change shows as one line. */
-function recordFile(records: BrowserRecord[]): string {
+function recordFile(records: object[]): string {
   return `[\n${records.map((record) => JSON.stringify(record)).join(",\n")}\n]\n`;
 }
 
@@ -74,6 +79,23 @@ describe.each(SETS)("the %s examples", (name) => {
     if (process.env["UPDATE_RECORDS"] === "1") writeFileSync(file, recordFile(readings));
 
     expect(recordFile(readings)).toBe(readFileSync(file, "utf8"));
+  });
+
+  it("are put in normal form as recorded, for the server's port to match", () => {
+    // `app/safetyfiles/normal_form.py` is a port of `normalised()`. A save's
+    // structures arrive in this form, so the server must write it exactly
+    // as the browser does. Its tests read this record and compare.
+    const browser = read<BrowserRecord>(`${name}.browser.json`);
+    const records = server.map((record, index) => ({
+      example: record.example,
+      browser: nullable(browser[index]?.structure),
+      server: nullable(record.structure),
+    }));
+    const file = path.join(DIALECT, `${name}.normal.json`);
+
+    if (process.env["UPDATE_RECORDS"] === "1") writeFileSync(file, recordFile(records));
+
+    expect(recordFile(records)).toBe(readFileSync(file, "utf8"));
   });
 
   it("have a record from each of the file's readers, in the same order", () => {

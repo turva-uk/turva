@@ -21,11 +21,12 @@ from posixpath import normpath
 from urllib.parse import unquote, urlsplit
 
 import markdown
+import yaml
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 from markdown.extensions import Extension
 from markdown.treeprocessors import Treeprocessor
 
-from app.safetyfiles.pdf_contract import PDF_PAGES
+from app.safetyfiles.pdf_contract import PDF_PAGES, STRICT_EXTENSIONS
 from safety_file import SafetyFileRepository
 from safety_file.errors import DocumentIntegrityError, UnreadableSourceError
 from safety_file.render import render_hazard_log
@@ -497,6 +498,117 @@ SITE_EXTENSION_CONFIGS = {
 
 READER_EXTENSION_CONFIGS = {"pymdownx.highlight": {"use_pygments": False}}
 
+#: The most of a safety file's `mkdocs.yml` that is read, for its extensions.
+MAX_SETTINGS_BYTES = 64 * 1024
+
+#: The two extensions Zensical adds to any list a site's settings name.
+ALWAYS_ADDED = ("toc", "tables")
+
+
+@dataclass(frozen=True, eq=True)
+class SiteReading:
+    """How a safety file's own site reads Markdown, from its `mkdocs.yml`.
+
+    Attributes:
+        extensions: The Python-Markdown extensions the site is built with.
+        configs: Their settings, as Zensical gives them.
+    """
+
+    extensions: tuple[str, ...]
+    configs: dict[str, dict]
+
+    __hash__ = None  # type: ignore[assignment] - holds a dict
+
+
+#: A site whose settings name no extensions: Zensical's defaults. Older
+#: safety files are built this way.
+DEFAULT_SITE = SiteReading(tuple(SITE_EXTENSIONS), SITE_EXTENSION_CONFIGS)
+
+#: A site whose settings name `STRICT_EXTENSIONS`, as a new safety file's
+#: do. It reads as the PDF download does. Syntax colouring is left out, as
+#: in `SITE_EXTENSION_CONFIGS`: it decorates a code sample without changing
+#: what it says.
+STRICT_SITE = SiteReading(
+    (
+        *ALWAYS_ADDED,
+        *(name for name in STRICT_EXTENSIONS if name not in ALWAYS_ADDED),
+        "pymdownx.highlight",
+    ),
+    {"pymdownx.highlight": {"use_pygments": False}},
+)
+
+
+class _SettingsLoader(yaml.SafeLoader):
+    """Reads `mkdocs.yml`, building nothing a tag in it names.
+
+    A site's settings may hold tags such as `!!python/name:` and `!ENV`.
+    Each is read as nothing: Turva only wants the list of extensions, and
+    never runs a repository's configuration.
+    """
+
+
+def _ignore_tag(loader: yaml.SafeLoader, suffix: str, node: yaml.Node) -> None:
+    return None
+
+
+_SettingsLoader.add_multi_constructor("!", _ignore_tag)
+_SettingsLoader.add_multi_constructor("tag:yaml.org,2002:python/", _ignore_tag)
+
+
+def site_reading_of(settings: str | None) -> SiteReading | None:
+    """How a site with these `mkdocs.yml` settings reads Markdown.
+
+    Only two kinds are known: settings that name no extensions, read with
+    Zensical's defaults, and settings that name exactly `STRICT_EXTENSIONS`,
+    in any order. Anything else, such as one more extension or an option, is
+    a reading Turva cannot check, and no extension it names is ever loaded.
+
+    Args:
+        settings: The text of `mkdocs.yml`, or None when the file has none.
+
+    Returns:
+        The site's reading, or None when Turva cannot tell what it is.
+    """
+    if settings is None:
+        return DEFAULT_SITE
+
+    try:
+        data = yaml.load(settings, Loader=_SettingsLoader)  # noqa: S506  # nosec B506 - a safe loader that builds nothing from tags
+    except yaml.YAMLError:
+        return None
+
+    if not isinstance(data, dict):
+        return None
+    if "markdown_extensions" not in data:
+        return DEFAULT_SITE
+
+    named = data["markdown_extensions"]
+    if not isinstance(named, list) or not all(isinstance(name, str) for name in named):
+        return None
+    if set(named) | set(ALWAYS_ADDED) != set(STRICT_EXTENSIONS) | set(ALWAYS_ADDED):
+        return None
+
+    return STRICT_SITE
+
+
+def site_reading_at(repository: SafetyFileRepository, commit: str) -> SiteReading | None:
+    """How the safety file's own site read Markdown at *commit*.
+
+    Args:
+        repository: The safety file's repository.
+        commit: The version whose settings count, the one the person opened.
+
+    Returns:
+        The site's reading, or None when its settings cannot be read or
+        name a reading Turva cannot check.
+    """
+    try:
+        settings = repository.committed_text(commit, "mkdocs.yml", max_bytes=MAX_SETTINGS_BYTES)
+    except UnreadableSourceError as error:
+        return DEFAULT_SITE if error.reason == "missing" else None
+
+    return site_reading_of(settings)
+
 
 def _parsed(
     source: str,
@@ -849,7 +961,7 @@ def structure_of(source: str) -> list[dict]:
     return _structure(source, MARKDOWN_EXTENSIONS, READER_EXTENSION_CONFIGS)
 
 
-def site_structure_of(source: str) -> list[dict]:
+def site_structure_of(source: str, site: SiteReading = DEFAULT_SITE) -> list[dict]:
     """The plain tree of what a reader of the safety file's own site sees.
 
     A safety file is also a site anyone can build from its repository. That
@@ -857,10 +969,13 @@ def site_structure_of(source: str) -> list[dict]:
     text, footnotes, abbreviations, task lists, bare web addresses as links,
     and symbols such as "1st" and "(c)". The same source can therefore mean
     one thing in Turva and another on the site. A block is safe to edit only
-    where `structure_of()` and this agree on it.
+    where `structure_of()` and this agree on it. A new safety file's site
+    names `STRICT_EXTENSIONS`, and then reads as Turva does.
 
     Args:
         source: The Markdown source of a document, or of one block of it.
+        site: How the site reads Markdown, from `site_reading_at()`. The
+            default, Zensical's own, is the widest reading.
 
     Returns:
         The top-level nodes, in order, in the form `structure_of()` gives.
@@ -869,7 +984,7 @@ def site_structure_of(source: str) -> list[dict]:
         DocumentIntegrityError: The source is too large or too deeply nested
             to read safely.
     """
-    return _structure(source, SITE_EXTENSIONS, SITE_EXTENSION_CONFIGS)
+    return _structure(source, list(site.extensions), site.configs)
 
 
 def _structure(source: str, extensions: list[str], configs: dict[str, dict]) -> list[dict]:

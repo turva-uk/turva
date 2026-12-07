@@ -246,14 +246,20 @@ def test_published_documents_are_readable_but_not_editable(client, owner, file):
     }
 
 
-def test_documents_are_read_only_for_every_method(client, owner, file):
+def test_a_document_is_written_only_by_a_checked_save(client, owner, file):
+    """No method but PUT writes, and PUT writes only a complete, checked save.
+
+    The save itself is tested in `test_safety_document_saves.py`.
+    """
     client.force_login(owner)
     head = file.repository().head_sha
-    for method in ("post", "put", "patch", "delete"):
+    for method in ("post", "patch", "delete"):
         response = getattr(client, method)(
             url(file, "overview"), {}, content_type="application/json"
         )
         assert response.status_code == 405
+    response = client.put(url(file, "overview"), {}, content_type="application/json")
+    assert response.status_code == 400
     assert file.repository().head_sha == head
 
 
