@@ -340,6 +340,24 @@ describe("documents", () => {
     expect(() => getDocument("ward-list", "../members")).toThrow(/identifier/i);
   });
 
+  it("asks who changed what since the version an editor opened", async () => {
+    const since = "a".repeat(40);
+
+    respond(200, {});
+    await getDocument("ward-list", "safety-case", undefined, since);
+
+    expect(sent()).toMatchObject({
+      url: `/api/v1/safety-files/ward-list/documents/safety-case/?since=${since}`,
+      method: "GET",
+    });
+  });
+
+  it("refuses a since that is not a full commit reference, before any request", () => {
+    expect(() => getDocument("ward-list", "safety-case", undefined, "abc&x=1")).toThrow(
+      /full commit reference/,
+    );
+  });
+
   it("saves the parts with PUT, against the version that was opened, with the CSRF token", async () => {
     document.cookie = "csrftoken=fictional-token";
     respond(200, {});

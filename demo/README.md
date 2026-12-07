@@ -171,7 +171,7 @@ Use a disposable fictional safety file for these steps, since each save adds a c
 1. Open the **Overview** and choose **Edit document**. The document opens under the title as formatted text, with no Markdown. Parts Turva cannot edit safely show as locked, with "This part is locked".
 2. Change a sentence and choose **Save**. The editor closes, the page shows "Saved" and the document as the PDF will show it, and **Updated by** names you, with the version one higher.
 3. Open the same document in a second tab, and choose **Edit document** in both. Change a sentence in each. Save in the first tab, then in the second.
-4. The second tab says "Nothing was saved: this document changed". Your draft is still there, read-only, and the newer text has not been put into it. **Open the latest version** opens the saved document in a new tab. There is no way to copy or download the draft: it stays on screen until you leave the page.
+4. The second tab says "Someone saved a newer version while you were editing" and "Nothing has been saved yet". It reopens on the newer version. Your change is marked "Your change, carried over", and the first tab's change is labelled with who made it. If you both changed the same sentence, it is marked "You both changed this: decide before saving", opening on **Changes**. Decide each marked part with **Keep**, **Drop** or **Edit**, or **Use newer**, **Use mine** or **Edit**, then choose **Save**. **Save** says how many parts still need a decision until each is decided. There is no way to copy or download the draft.
 5. The hazard log has no **Edit document**: Turva writes it from the hazards, and says so.
 
 ## Download a draft safety file

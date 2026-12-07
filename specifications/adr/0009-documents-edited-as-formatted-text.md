@@ -40,6 +40,7 @@ The rules that follow from it:
 - **Every save is checked before it is written, in the dialect the site reads.** Each changed block must read the way the person saw it, and no kept block may read differently because of a change elsewhere. After writing, the commit is read back and compared.
 - **A changed block is written out again whole**, in the one form both dialects read the same way. Editing one cell rewrites that table's source; editing one item rewrites that list's.
 - **Saves stay explicit and whole-document, against the opened version**, as [ADR 0004](0004-serialised-safety-file-saves.md) requires. Nothing merges, refreshes to a newer version or resets the repository.
+  - **Note, 7 December 2026:** after a conflict, the person now settles it part by part in the editor. Turva reopens the editor on the newer version, carries the person's changes over and marks them, labels other people's, and shows each part both changed as a clash. The person decides each one, and the save is checked against the newer version. This keeps ADR 0004: Turva still merges nothing on its own, and every judgement is made against the newer version, which the person can see.
 
 ## Consequences and limits
 

@@ -279,8 +279,12 @@ export function expectDirectlyBelowTitle(element: HTMLElement): void {
       title.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING &&
       element.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_PRECEDING;
 
-    // Mantine puts some of its styles in the body, which nobody reads.
-    if (isBetween && !text.parentElement?.closest("style") && text.textContent?.trim()) {
+    // Mantine puts some of its styles in the body, which nobody reads. The
+    // title's own action, such as an Edit button, sits beside it in the
+    // same row, so it is part of the title, not something below it.
+    const ignored = text.parentElement?.closest("style, [data-page-header-action]");
+
+    if (isBetween && !ignored && text.textContent?.trim()) {
       between.push(text.textContent);
     }
   }

@@ -5,10 +5,11 @@ import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
-import type { DocumentNode, SafetyDocumentDetail } from "../api/types";
+import type { Commit, DocumentNode, SafetyDocumentDetail } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
-import type { SaveEntry } from "../components/markdown-editor/blocks";
+import type { OpenedBlock, SaveEntry } from "../components/markdown-editor/blocks";
+import { structureOf } from "../components/markdown-editor/structure";
 import {
   SAMPLE_DOCUMENT_BLOCKS,
   SAMPLE_HTML_PART,
@@ -702,7 +703,6 @@ it("saves against the version that was opened, then shows what Git now holds", a
 });
 
 it.each([
-  [409, "This safety file changed after you opened it."],
   [403, "You no longer have editing rights for this safety file."],
   [422, "Nothing was saved. A part would read differently on the site."],
   [503, "Turva could not complete the save."],
@@ -714,6 +714,10 @@ it.each([
     vi.spyOn(api, "put").mockRejectedValue(new ApiError(status, message));
     show();
     await editAndChange();
+
+    // Loading the page, then Edit asking for the latest version.
+    const before = get.mock.calls.length;
+
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
@@ -721,7 +725,8 @@ it.each([
     expect(
       document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
     ).toBeNull();
-    expect(get).toHaveBeenCalledOnce();
+    expect(before).toBe(2);
+    expect(get).toHaveBeenCalledTimes(before);
   },
 );
 
@@ -786,5 +791,486 @@ describe("review: what the page says after a save", () => {
 
     expect(status).toHaveTextContent("Turva saved the Overview");
     expect(status).not.toHaveTextContent("Unavailable");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  A conflict reopens the editor on the newer version                 */
+/* ------------------------------------------------------------------ */
+
+const NEWER_HEAD = "b".repeat(40);
+const NEWEST_HEAD = "c".repeat(40);
+
+const OKAFOR: Commit = {
+  short_sha: "bbbbbbbb",
+  subject: "docs: retitle the conclusion",
+  author_name: "Joseph Okafor",
+  author_email: "j.okafor@example.org",
+  committed_at: "2026-12-07T14:20:00Z",
+};
+
+/** The sample document with its heading changed, as a newer version would hold it. */
+function newerVersion(head: string, heading: string, author: Commit): SafetyDocumentDetail {
+  const [first, ...rest] = SAMPLE_DOCUMENT_BLOCKS;
+
+  if (!first) throw new Error("No first block");
+
+  const changed: OpenedBlock = {
+    ...first,
+    text: heading,
+    sha256: `fictional hash of ${heading}`,
+    structure: structureOf(heading),
+  };
+
+  return editable({
+    head_sha: head,
+    document: { ...editable().document, source_commit: head },
+    blocks: [changed, ...rest],
+    changed_since: {
+      commits: [author],
+      blocks: [0, null, null, null, null],
+      deleted: [{ id: 0, commit: 0 }],
+      unavailable: null,
+    },
+  });
+}
+
+/** Answer a plain read with the opened version, and a read `?since=` from `answers`. */
+function versions(answers: Record<string, SafetyDocumentDetail | Error>) {
+  return vi.spyOn(api, "get").mockImplementation((path: string) => {
+    const since = /[?]since=([a-f0-9]{40})$/.exec(path)?.[1];
+
+    if (since === undefined) return Promise.resolve(editable());
+
+    const answer = answers[since];
+
+    if (answer instanceof Error) return Promise.reject(answer);
+    if (!answer) return Promise.reject(new ApiError(400, "Unknown version."));
+
+    return Promise.resolve(answer);
+  });
+}
+
+/** The carried-over change, once its view has drawn. */
+async function carriedChange(): Promise<HTMLElement> {
+  return waitFor(() => {
+    const part = document.querySelector<HTMLElement>('[data-carried-change="0"]');
+
+    if (!part || within(part).queryAllByRole("button").length === 0) {
+      throw new Error("No carried-over change");
+    }
+
+    return part;
+  });
+}
+
+function keptOf(body: unknown): (number | string)[] {
+  return (body as { entries: SaveEntry[] }).entries.map((entry) =>
+    "kept" in entry ? entry.kept : "written",
+  );
+}
+
+describe("a conflict reopens the editor on the newer version", () => {
+  it("asks for the newer version since the one opened, and reopens with the change marked", async () => {
+    const get = versions({
+      [OPENED_HEAD]: newerVersion(NEWER_HEAD, "## 6. Conclusion", OKAFOR),
+    });
+
+    vi.spyOn(api, "put").mockRejectedValueOnce(new ApiError(409, "Changed."));
+    show();
+    await editAndChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const message = await screen.findByRole("alert");
+
+    expect(message).toHaveTextContent("Someone saved a newer version while you were editing");
+    expect(message).toHaveTextContent(
+      "Nothing has been saved yet. Decide each marked part, then save.",
+    );
+    expectDirectlyBelowTitle(message);
+    expect(get).toHaveBeenLastCalledWith(
+      `/safety-files/demo/documents/overview/?since=${OPENED_HEAD}`,
+      undefined,
+    );
+
+    const change = await carriedChange();
+
+    expect(within(change).getByText("You deleted this part.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: /^Changed by Joseph Okafor, / }),
+    ).toHaveTextContent("6. Conclusion");
+  });
+
+  it("saves nothing while a part is undecided", async () => {
+    versions({ [OPENED_HEAD]: newerVersion(NEWER_HEAD, "## 6. Conclusion", OKAFOR) });
+
+    const put = vi.spyOn(api, "put").mockRejectedValueOnce(new ApiError(409, "Changed."));
+
+    show();
+    await editAndChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await carriedChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    // Said in the summary, and beside Save, which it is about.
+    await waitFor(() =>
+      expect(screen.getAllByText("1 part still needs your decision.")).toHaveLength(2),
+    );
+    expect(put).toHaveBeenCalledOnce();
+  });
+
+  it("checks the next save against the newer version, with its ids", async () => {
+    versions({ [OPENED_HEAD]: newerVersion(NEWER_HEAD, "## 6. Conclusion", OKAFOR) });
+
+    const put = vi
+      .spyOn(api, "put")
+      .mockRejectedValueOnce(new ApiError(409, "Changed."))
+      .mockResolvedValueOnce(newerVersion(NEWEST_HEAD, "## 6. Conclusion", OKAFOR));
+
+    show();
+    await editAndChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(within(await carriedChange()).getByRole("button", { name: "Keep" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+
+    const [, body] = put.mock.calls[1] ?? [];
+
+    expect(body).toMatchObject({ expected_head: NEWER_HEAD });
+    expect(keptOf(body)).toEqual([0, 1, 2, 4]);
+    expect((body as { entries: SaveEntry[] }).entries[0]).toMatchObject({
+      hash: "fictional hash of ## 6. Conclusion",
+    });
+  });
+
+  it("compares again when yet another person saves meanwhile", async () => {
+    const patel = { ...OKAFOR, author_name: "Dr Anita Patel", short_sha: "cccccccc" };
+    const get = versions({
+      [OPENED_HEAD]: newerVersion(NEWER_HEAD, "## 6. Conclusion", OKAFOR),
+      [NEWER_HEAD]: newerVersion(NEWEST_HEAD, "## 6. Conclusion and review", patel),
+    });
+
+    vi.spyOn(api, "put").mockRejectedValue(new ApiError(409, "Changed."));
+    show();
+    await editAndChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(within(await carriedChange()).getByRole("button", { name: "Keep" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(
+        `/safety-files/demo/documents/overview/?since=${NEWER_HEAD}`,
+        undefined,
+      ),
+    );
+    expect(
+      await screen.findByRole("group", { name: /^Changed by Dr Anita Patel, / }),
+    ).toHaveTextContent("6. Conclusion and review");
+    expect(
+      within(await carriedChange()).getByText("You deleted this part."),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      "the newer version cannot be fetched",
+      new ApiError(503, "Turva is busy."),
+      "Turva could not fetch the newer version: Turva is busy.",
+    ],
+    [
+      "since is refused",
+      new ApiError(400, "That is not an earlier version of this file."),
+      "Turva could not fetch the newer version: That is not an earlier version of this file.",
+    ],
+    [
+      "the newer version cannot be opened for editing",
+      { ...newerVersion(NEWER_HEAD, "## 6. Conclusion", OKAFOR), can_edit: false },
+      "Turva cannot open the newer version for editing.",
+    ],
+    [
+      "no newer version is found",
+      editable({ changed_since: { commits: [], blocks: [], deleted: [], unavailable: null } }),
+      "Turva found no newer version than the one you opened.",
+    ],
+    [
+      "Turva cannot say what changed",
+      { ...newerVersion(NEWER_HEAD, "## 6. Conclusion", OKAFOR), changed_since: null },
+      "Turva could not say what changed since you opened the document.",
+    ],
+    [
+      "the comparison cannot be made",
+      {
+        ...newerVersion(NEWER_HEAD, "## 6. Conclusion", OKAFOR),
+        // Two parts with one id: no comparison can match them.
+        blocks: [...SAMPLE_DOCUMENT_BLOCKS, ...SAMPLE_DOCUMENT_BLOCKS],
+      },
+      "Turva could not compare your changes with the newer version",
+    ],
+  ])("falls back to the read-only screen when %s, saying why", async (_, answer, reason) => {
+    versions({ [OPENED_HEAD]: answer });
+    vi.spyOn(api, "put").mockRejectedValueOnce(new ApiError(409, "Changed."));
+    show();
+    await editAndChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveTextContent("Nothing was saved: this document changed");
+    expect(alert).toHaveTextContent(reason);
+    expect(within(alert).getByRole("link", { name: /Open the latest version/ })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Overview" })).toHaveAttribute(
+      "contenteditable",
+      "false",
+    );
+    // The draft is still on screen: the deleted part stays deleted.
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  Edit opens the latest version, and an open editor hears of newer   */
+/* ------------------------------------------------------------------ */
+
+/** A newer version, with the save that made it as the document's last change. */
+function savedBy(head: string, heading: string, author: Commit): SafetyDocumentDetail {
+  return { ...newerVersion(head, heading, author), last_changed: author, changed_since: null };
+}
+
+/** Answer the page's reads in turn, then the last answer for every read after. */
+function reads(...answers: (SafetyDocumentDetail | Error)[]) {
+  let next = 0;
+
+  return vi.spyOn(api, "get").mockImplementation(() => {
+    const answer = answers[Math.min(next, answers.length - 1)];
+
+    next += 1;
+    if (answer instanceof Error) return Promise.reject(answer);
+    if (!answer) return Promise.reject(new Error("No answer"));
+
+    return Promise.resolve(answer);
+  });
+}
+
+describe("Edit opens the latest version", () => {
+  it("opens on a version saved since the page loaded, and says who saved it", async () => {
+    reads(editable(), savedBy(NEWER_HEAD, "## 6. Conclusion", OKAFOR));
+
+    const put = vi.spyOn(api, "put").mockResolvedValue(editable());
+
+    show();
+    await editAndChange();
+
+    const notice = screen.getByRole("status");
+
+    expect(notice).toHaveTextContent("This document changed since you opened this page");
+    expect(notice).toHaveTextContent(
+      "You are editing the latest version, saved by Joseph Okafor",
+    );
+    expect(screen.getByRole("textbox", { name: "Overview" })).toHaveTextContent(
+      "6. Conclusion",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(put.mock.calls[0]?.[1]).toMatchObject({ expected_head: NEWER_HEAD });
+  });
+
+  it("opens quietly on the file's newer version when only another part of the file changed", async () => {
+    const put = vi.spyOn(api, "put").mockResolvedValue(editable());
+
+    reads(
+      editable(),
+      editable({
+        head_sha: NEWER_HEAD,
+        document: { ...editable().document, source_commit: NEWER_HEAD },
+      }),
+    );
+    show();
+    await editAndChange();
+
+    expect(screen.queryByText("This document changed since you opened this page")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(put.mock.calls[0]?.[1]).toMatchObject({ expected_head: NEWER_HEAD });
+  });
+
+  it("opens nothing when it cannot check, and says so directly below the title", async () => {
+    reads(editable(), new ApiError(503, "Turva is busy."));
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveTextContent("The editor did not open");
+    expect(alert).toHaveTextContent(
+      "Turva could not check for a newer version, so the editor did not open: Turva is busy. Try again.",
+    );
+    expectDirectlyBelowTitle(alert);
+    expect(screen.queryByRole("textbox", { name: "Overview" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit document" })).toBeInTheDocument();
+  });
+
+  it("opens nothing when editing rights went since the page loaded", async () => {
+    reads(editable(), editable({ can_edit: false, blocks: null }));
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You can no longer edit this document.",
+    );
+    expect(screen.queryByRole("textbox", { name: "Overview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit document" })).toBeNull();
+  });
+
+  it("asks once when Edit is pressed twice", async () => {
+    let answer: (value: SafetyDocumentDetail) => void = () => undefined;
+    const get = vi
+      .spyOn(api, "get")
+      .mockResolvedValueOnce(editable())
+      .mockImplementationOnce(
+        () => new Promise<SafetyDocumentDetail>((resolve) => (answer = resolve)),
+      );
+
+    show();
+
+    const edit = await screen.findByRole("button", { name: "Edit document" });
+
+    edit.click();
+    edit.click();
+    answer(editable());
+
+    expect(await screen.findByRole("textbox", { name: "Overview" })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("an open editor hears of a newer version", () => {
+  it("says so when the person comes back to the tab, and leaves the draft alone", async () => {
+    const get = reads(editable(), editable());
+    const put = vi.spyOn(api, "put").mockResolvedValue(editable());
+
+    show();
+    await editAndChange();
+    get.mockResolvedValue(savedBy(NEWER_HEAD, "## Only in the newer version", OKAFOR));
+    window.dispatchEvent(new Event("focus"));
+
+    const notice = await screen.findByRole("status");
+
+    expect(notice).toHaveTextContent("Somebody saved a newer version while you are editing");
+    expect(notice).toHaveTextContent("Joseph Okafor saved the Overview on");
+    expect(notice).toHaveTextContent("none of theirs have been put into them");
+    expect(
+      within(notice).getByRole("link", { name: /Open the latest version/ }),
+    ).toHaveAttribute("href", "/safety-files/demo/documents/overview");
+    expect(
+      screen.getByText(
+        "A newer version has been saved. When you save, Turva shows you each difference to decide.",
+      ),
+    ).toBeVisible();
+
+    // The draft is as the person left it, and still checked against the version opened.
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Overview" })).not.toHaveTextContent(
+      "Only in the newer version",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(put.mock.calls[0]?.[1]).toMatchObject({ expected_head: OPENED_HEAD });
+  });
+
+  it("asks again every minute while the editor is open", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const get = reads(editable(), editable());
+
+      show();
+      await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+      await screen.findByRole("textbox", { name: "Overview" });
+      get.mockResolvedValue(savedBy(NEWER_HEAD, "## 6. Conclusion", OKAFOR));
+
+      vi.advanceTimersByTime(59_000);
+      expect(get).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1_000);
+      expect(get).toHaveBeenCalledTimes(3);
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Somebody saved a newer version while you are editing",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stays dismissed for the same save, keeps the line beside Save, and speaks again for the next save", async () => {
+    const get = reads(editable(), editable());
+
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+    await screen.findByRole("textbox", { name: "Overview" });
+    get.mockResolvedValue(savedBy(NEWER_HEAD, "## Only in the newer version", OKAFOR));
+    window.dispatchEvent(new Event("focus"));
+
+    const notice = await screen.findByRole("status");
+
+    await userEvent.click(within(notice).getByRole("button", { name: "Dismiss" }));
+    expect(
+      screen.queryByText("Somebody saved a newer version while you are editing"),
+    ).toBeNull();
+
+    // The next check finds the same save: the notice stays gone, the line stays.
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(4));
+    expect(
+      screen.queryByText("Somebody saved a newer version while you are editing"),
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        "A newer version has been saved. When you save, Turva shows you each difference to decide.",
+      ),
+    ).toBeVisible();
+
+    // Another save after that one is news again.
+    get.mockResolvedValue(
+      savedBy(NEWEST_HEAD, "## Newer still", {
+        ...OKAFOR,
+        short_sha: "cccccccc",
+        committed_at: "2026-12-07T15:05:00Z",
+      }),
+    );
+    window.dispatchEvent(new Event("focus"));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Somebody saved a newer version while you are editing",
+    );
+  });
+
+  it("says nothing when only another part of the file changed", async () => {
+    const get = reads(editable(), editable());
+
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+    await screen.findByRole("textbox", { name: "Overview" });
+    get.mockResolvedValue(editable({ head_sha: NEWER_HEAD }));
+    window.dispatchEvent(new Event("focus"));
+
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    expect(
+      screen.queryByText("Somebody saved a newer version while you are editing"),
+    ).toBeNull();
+  });
+
+  it("stops asking once the editor closes", async () => {
+    const get = reads(editable(), editable());
+
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await screen.findByText("Fictional overview.");
+    window.dispatchEvent(new Event("focus"));
+
+    expect(get).toHaveBeenCalledTimes(2);
   });
 });

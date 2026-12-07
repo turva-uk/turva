@@ -27,7 +27,7 @@ This plan splits each document into blocks, on the server, where the stored byte
 - [x] **Is each phase reviewed for edge cases before the next starts?** - Yes. After every `/crpd draft`, `/f` reviews that phase's branch as `/r fix` does, as an earlier plan did. Each phase ends with that step, and the Decisions say how. Asked by Mark during `/g`, 6 December 2026.
 - [x] **How does a person who does not know Markdown change a locked part?** - By unlocking it, through one set process, built in Phase 8. The part shows as locked, with Turva's warning note. "Unlock to edit" opens Turva's confirmation pop-up, which warns that the part's formatting is fragile and must be checked before saving. While the person edits, the part as it was sits above, read-only, and the new version below, in the formatted editor. On save, each unlocked part has a tick box, "I have checked this part", and nothing is saved until every one is ticked. The tick box replaces a second warning on save, so there is one deliberate act rather than a pop-up people learn to click through. Most Clinical Safety Officers will not know Markdown, so offering it as the way out would cause worry and poor edits. Answered by Mark, 7 December 2026, after the Phase 4 measurement. He proposed four steps; the save warning and the unlock warning were merged at his agreement.
 - [x] **Is unlocking offered when the conversion would lose words?** - Yes. The warning names the words that would go, and they are highlighted in the old version above, so the loss is seen before the person ticks and saves. Answered by Mark, 7 December 2026.
-- [x] **Does "Edit Markdown" stay?** - Yes, tucked away: only in a small "More" menu on a locked part, worded for technical users. It is the one way to fix a part without losing words that unlocking would lose. Phase 9 builds it. Answered by Mark, 7 December 2026.
+- [x] **Does "Edit Markdown" stay?** - Yes, tucked away: only in a small "More" menu on a locked part, worded for technical users. It is the one way to fix a part without losing words that unlocking would lose. Phase 9 builds it. Answered by Mark, 7 December 2026. Changed by Mark on 9 December 2026: removed. Turva offers no Markdown editing for now; a locked part is unlocked or deleted. It may return after the MBPCC build, as #284 proposes.
 - [x] **How do the two copies of an unlocked part look?** - The original is in a box with no border and a light grey background, headed "Original text". The edited copy below it is in a box with a light border and no background, headed "Edited text". Each heading sits at the top right of its box. They are new Storybook components, an atomic one and two built on it, and Mark gave the go-ahead to build them, which Turva's component rule otherwise keeps for a person to decide. Answered by Mark, 7 December 2026.
 - [x] **Is the editor phase split now that it holds unlocking?** - Yes, into two. Phase 7 builds the pieces that are safe alone: the text panels, the integrity alert, paste cleaning and the link writer. Phase 8 then swaps source mode for locked parts and unlocking together, so no merge leaves a hazard narrative locked with no way to change it. The phases after it moved up one number, to twelve in all; answers written before 7 December 2026 use the old numbers where they say so. Answered in `/g`, 7 December 2026.
 - [x] **Can a person undo an unlock?** - Yes. "Put back the original", beside the tick box, throws away that part's edits and returns it to its stored bytes, locked again, so it is sent as kept. The conversion alone can change a part, so without it the only way back was to cancel every edit in the document. Answered in `/g`, 7 December 2026.
@@ -43,6 +43,8 @@ This plan splits each document into blocks, on the server, where the stored byte
 - [x] **When several people saved in between, how are their changes labelled?** - Each part names the last person who changed it, and when, as "Changed by Dr Okafor at 14:20". The server compares each version in between to find them, so that work is a phase of its own, Phase 13, and the browser's comparison is Phase 14. Answered in `/g`, 7 December 2026. The recommendation as first written: a part changed by one commit names its author and time, "Changed by Dr Okafor at 14:20". Where more than one commit came between, the summary names everyone, and each part says "Changed since you opened it". Naming the last author of each part would need the server to compare every version in between, which can come later if people ask for it.
 - [x] **Is the editor's conflict work split?** - Yes, into two: the marks, labels, summary and "Next decision" in one phase, and the clash part and its decisions in the next. With the server's per-part authors also split from the browser's comparison, there are five new phases, 13 to 17. Answered in `/g`, 7 December 2026.
 - [x] **A Clinical Safety Officer decides: does settling a conflict in Turva need a hazard of its own in `SAFETY.md`?** - No. Mark, as a Clinical Safety Officer, decided that no new hazard is added, and the controls are recorded under TH-003 (safety evidence is lost or corrupted), the closer hazard than TH-004 named below: every part decided one by one, no bulk action, the colleague's name and version shown in place, the save checked against the version settled on, and the colleague's text kept in Git history under their name. Phase 17 writes it. Answered in `/g`, 7 December 2026. The question as first written: As for the other questions of this kind, each phase writes plain controls under the existing hazards, and the officer decides the hazard. The failure to weigh is a person choosing "Use mine" over a colleague's correction without reading it (TH-004). The controls are: no "accept all", every clash decided one by one, the colleague's version and name shown in place, and the save still checked against the version it was settled on.
+- [x] **Does pasting `1) Check` or `- Check` start a list, as typing it does?** - No, not in this work. A paste stays as words, stored escaped so every reader shows it as typed. Word and Google Docs do the same, while Notion and Outline convert pasted lists. Converting pasted lists, with a notice and a one-step undo, is proposed in issue #285 for the public release. Decided by Mark, 9 December 2026.
+- [x] **Is a non-breaking space at the start of a line kept, or treated as an ordinary space?** - Treated as an ordinary space: the save is refused by name, as for a line that starts with spaces or a tab, and the person deletes it. Turva and the PDF drop one there, as they drop an ordinary space, so keeping it as `&#160;` would make it the one space that indents. Decided by Mark, 9 December 2026, over storing it as `&#160;`, which was built first and is taken out.
 
 ## Phase 1: The decision, and blocks on the server
 
@@ -151,7 +153,7 @@ Frontend only, and safe on its own: the editor keeps its source mode for one mor
 Frontend, with one small change to what the server calls editable.
 
 - [x] Show admonitions and details as callout boxes with a type and a title, in `callout.ts`, which the person can edit like any other text. The browser's dialect reads their four-space bodies as code, so `callout.ts` claims them before the parser does, and `open_blocks()` stops marking those kinds as not editable. They still pass the same proof as any block before they open as formatted text. Add both kinds to the corpus, with Phase 2's Python check. Built on 7 December 2026, with two departures. `readCallout()` in `callout.ts` serves both readers: the editor's Markdown reader, and the comparison parser, which writes the HTML Python-Markdown writes so `structureOf()` reads a callout as the server does. It claims only a one-word type, a body indented four spaces, and a title of words and everyday punctuation: a title holding formatting would have to show its marks, so that callout is not claimed, reads differently, and stays locked. A narrative holding a callout stays locked too, since a narrative has no server reading to prove one against. A changed callout's body passes the same checks on the site's reading as any changed block. The Python check is the corpus tests: `test_a_callout_opens_for_editing_as_formatted_text`, and the two callout samples' records now say editable.
-- [x] Add "Edit Markdown", in `MarkdownBlockEditor.tsx` beside `MarkdownEditor.tsx`, in a small "More" menu on a locked part and nowhere else, worded for technical users: "Edit Markdown (for people who know Markdown)". Mark kept it on 7 December 2026, tucked away, as the one way to fix a part without losing the words unlocking would lose. It was first planned as a button on every locked part, and moved here when unlocking became the main way, so no Clinical Safety Officer meets Markdown unless they go looking for it. It opens that one block's exact text in a text box, under a warning: "You are editing the Markdown this part is stored as. Turva checks it when you save, but cannot show it formatted until then." "Done" puts it back as a locked part marked as edited, since only the server can say how the site will read the new text, with the same "I have checked this part" tick box as unlocking. "Cancel" restores the text it opened with. `buildSave()` sends such a block as `{ text, markdown: true }`. After a save, the page shows the server's own rendering, so the person sees what was stored. Built on 7 December 2026, with three additions. The edited part shows the new Markdown in a read-only text box beside the original, with "Edit Markdown again" and "Put back the original". A save is refused while a Markdown text box is still open, naming it and moving to it, so typed text is never silently left out. Markdown just as it was stored is sent as kept, and empty Markdown is refused rather than read as a deletion. Showing the server's rendering after a save belongs to the page that saves, in Phase 11: no page saves a document yet.
+- [x] Add "Edit Markdown", in `MarkdownBlockEditor.tsx` beside `MarkdownEditor.tsx`, in a small "More" menu on a locked part and nowhere else, worded for technical users: "Edit Markdown (for people who know Markdown)". Mark kept it on 7 December 2026, tucked away, as the one way to fix a part without losing the words unlocking would lose. It was first planned as a button on every locked part, and moved here when unlocking became the main way, so no Clinical Safety Officer meets Markdown unless they go looking for it. It opens that one block's exact text in a text box, under a warning: "You are editing the Markdown this part is stored as. Turva checks it when you save, but cannot show it formatted until then." "Done" puts it back as a locked part marked as edited, since only the server can say how the site will read the new text, with the same "I have checked this part" tick box as unlocking. "Cancel" restores the text it opened with. `buildSave()` sends such a block as `{ text, markdown: true }`. After a save, the page shows the server's own rendering, so the person sees what was stored. Built on 7 December 2026, with three additions. The edited part shows the new Markdown in a read-only text box beside the original, with "Edit Markdown again" and "Put back the original". A save is refused while a Markdown text box is still open, naming it and moving to it, so typed text is never silently left out. Markdown just as it was stored is sent as kept, and empty Markdown is refused rather than read as a deletion. Showing the server's rendering after a save belongs to the page that saves, in Phase 11: no page saves a document yet. Removed on 9 December 2026, as Mark decided: the "More" menu, `MarkdownBlockEditor.tsx` and the editor's Markdown state are gone, and a locked part is unlocked or deleted. The save request keeps `{ text, markdown: true }` only for a locked part's own stored text, which a clash can send unchanged.
 - [x] Stories: a callout of each type; a locked part's "More" menu and the Markdown text box; in light and dark. Tests: an admonition and a details block open as callouts and save with the same structure; a callout the editor cannot prove stays locked; "Edit Markdown" is only in the "More" menu of a locked part; it changes only its own block, "Cancel" there restores the exact text, a save with its box unticked saves nothing, and the block is sent with `markdown: true`. Done: `Callouts`, `MoreMenu` and `EditMarkdown` in the document stories, `WithMoreMenu` for `ProtectedPart`, and the new component's own stories, each in light and dark. The tests named are in `blocks.test.ts`, `MarkdownEditor.blocks.test.tsx`, `ProtectedPart.test.tsx`, `MarkdownBlockEditor.test.tsx` and `structure.test.ts`.
 - [x] Check: from `frontend/`, `npx vitest run --project=unit src/components/markdown-editor` and `npx vitest run --project='storybook-*' src/components/markdown-editor`. Then `./s/test -k "blocks or editor_corpus"`. `SAFETY.md`: in the editor paragraph, say that callouts are edited as formatted text, and that "Edit Markdown" is offered only from a locked part's "More" menu, with the same tick box before saving (TH-001, TH-003). Done. `npx vitest run --project=unit src` passed 2,546, the editor's stories 112, and `./s/test -k "blocks or editor_corpus or document_save or normal_form or safety_document"` 1,006. `SAFETY.md` is updated as written.
 - [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Done on 7 December 2026. It found three faults, each fixed with a test that failed first. An empty line typed inside a callout refused the whole save, with no reason given, and so did one inside a quote, which was already so before this phase: an empty paragraph inside either is now spacing, stored as nothing, as between blocks, and a box or quote left empty is refused with a message saying what to do. A text box hands back every line ending as "\n", so a part from a document with Windows line endings was marked edited after any typing, and asked to be ticked, though nothing had changed: `sameLines()` now compares them folded, and the server writes the document's own. And a Markdown text box closed when editing rights went, losing what was typed: it now stays open, frozen, until the rights return. Every frontend unit test then passed, 2,552 before the last fix and the editor's 529 after it, and the editor's stories 116.
@@ -230,12 +232,12 @@ A Storybook component, tested, and not yet on any page.
 
 ## Phase 17: A conflict reopens the editor on the newer version
 
-- [ ] In `SafetyDocumentEditor` and `SafetyDocumentPage`, a 409 now fetches the newer version with `since` set to the opened version, runs `compareVersions()` on the entries that were sent, and reopens the editor on the newer version with the comparison, keyed on the new head. A message directly below the title replaces the conflict error: "Someone saved a newer version while you were editing. Nothing has been saved yet. Decide each marked part, then save." Every save from then on is checked against the newer version, which the person has now seen, as ADR 0004 asks. If yet another person saves meanwhile, the same happens again, from the draft as it then stands.
-- [ ] Fall back loudly to the conflict screen Phase 11 leaves, read-only with the draft on screen and "Open the latest version", whenever Turva cannot do better: the newer version cannot be fetched or opened for editing, `since` is refused, or the comparison throws. The message says why. A 403 and a save that may not have happened keep their behaviour.
-- [ ] Tests in `SafetyDocumentEditor.test.tsx` and `SafetyDocumentPage.test.tsx`: a 409 asks for the newer version with `since` set to the opened version; the editor reopens on the new head with the person's changes in place and marked; the next save sends the new head and kept ids from the newer version; each fallback shows the read-only screen with its reason; a second conflict compares again; nothing is saved while a part is undecided.
-- [ ] Update the words that describe conflicts. `SAFETY.md`: rewrite the 7 December 2026 paragraph's conflict sentence, and record its controls under TH-003, as Mark decided as a Clinical Safety Officer in `/g`. A conflict says nothing was saved yet and reopens the editor on the newer version, with the person's changes put back and marked and the other person's changes shown with their author, never combined without being seen. Every carried-over change and every clash must be decided one by one, with no bulk action, and the save is checked against the version settled on. The colleague's text stays in Git history under their name. No hazard is added. `specifications/adr/0009-documents-edited-as-formatted-text.md`: add a dated note under "Nothing merges" saying the person now settles a conflict part by part in the editor, which keeps ADR 0004, since every judgement is made against the newer version. `demo/README.md`: rewrite step 4 of "Edit a safety document" for the new screen. Amend the conflict sentence in #259's and #261's descriptions only where it would now mislead.
-- [ ] Check: from `frontend/`, `npx vitest run --project=unit src/pages/SafetyDocumentPage src/components/safety src/components/markdown-editor`, and `./s/test -k safety_document`. Start the stack and run a two-tab conflict on a disposable fictional file, never the seeded demo: a clash, a carried-over change and the other person's change, by keyboard alone and at phone, tablet and desktop widths. Use `127.0.0.1` for this worktree's stack where another worktree's stack is on `localhost`, since the two share a sign-in cookie name. Screenshot the conflict screen, light only, for the pull request.
-- [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
+- [x] In `SafetyDocumentEditor` and `SafetyDocumentPage`, a 409 now fetches the newer version with `since` set to the opened version, runs `compareVersions()` on the entries that were sent, and reopens the editor on the newer version with the comparison, keyed on the new head. A message directly below the title replaces the conflict error: "Someone saved a newer version while you were editing. Nothing has been saved yet. Decide each marked part, then save." Every save from then on is checked against the newer version, which the person has now seen, as ADR 0004 asks. If yet another person saves meanwhile, the same happens again, from the draft as it then stands. Built on 7 December 2026. `SafetyDocumentEditor` hands a 409 to the page's `onConflict` with what it sent. The page fetches the newer version with `getDocument(..., since)`, compares, and opens the comparison once with `conflictOpening()` before reopening, so a comparison the editor cannot show falls back with the draft still on screen. The message is a `FormStatus` error, so it takes focus and is heard.
+- [x] Fall back loudly to the conflict screen Phase 11 leaves, read-only with the draft on screen and "Open the latest version", whenever Turva cannot do better: the newer version cannot be fetched or opened for editing, `since` is refused, or the comparison throws. The message says why. A 403 and a save that may not have happened keep their behaviour. Built on 7 December 2026. Each reason is put before the conflict screen's own words: the newer version could not be fetched, with the server's reason, which covers a refused `since`; it cannot be opened for editing; Turva could not say what changed; or the comparison could not be made.
+- [x] Tests in `SafetyDocumentEditor.test.tsx` and `SafetyDocumentPage.test.tsx`: a 409 asks for the newer version with `since` set to the opened version; the editor reopens on the new head with the person's changes in place and marked; the next save sends the new head and kept ids from the newer version; each fallback shows the read-only screen with its reason; a second conflict compares again; nothing is saved while a part is undecided. Done on 7 December 2026.
+- [x] Update the words that describe conflicts. `SAFETY.md`: rewrite the 7 December 2026 paragraph's conflict sentence, and record its controls under TH-003, as Mark decided as a Clinical Safety Officer in `/g`. A conflict says nothing was saved yet and reopens the editor on the newer version, with the person's changes put back and marked and the other person's changes shown with their author, never combined without being seen. Every carried-over change and every clash must be decided one by one, with no bulk action, and the save is checked against the version settled on. The colleague's text stays in Git history under their name. No hazard is added. `specifications/adr/0009-documents-edited-as-formatted-text.md`: add a dated note under "Nothing merges" saying the person now settles a conflict part by part in the editor, which keeps ADR 0004, since every judgement is made against the newer version. `demo/README.md`: rewrite step 4 of "Edit a safety document" for the new screen. Amend the conflict sentence in #259's and #261's descriptions only where it would now mislead. Done on 7 December 2026. The `SAFETY.md` paragraph does not name the Clinical Safety Officer, since its safety owner is still to be named. #259's and #261's descriptions now point to #273 where they would otherwise mislead.
+- [x] Check: from `frontend/`, `npx vitest run --project=unit src/pages/SafetyDocumentPage src/components/safety src/components/markdown-editor`, and `./s/test -k safety_document`. Start the stack and run a two-tab conflict on a disposable fictional file, never the seeded demo: a clash, a carried-over change and the other person's change, by keyboard alone and at phone, tablet and desktop widths. Use `127.0.0.1` for this worktree's stack where another worktree's stack is on `localhost`, since the two share a sign-in cookie name. Screenshot the conflict screen, light only, for the pull request. Done on 7 December 2026: the unit tests passed, and `./s/test -k safety_document` passed 169. The Chrome extension was not connected, so the two-tab conflict ran in headless Chromium against this worktree's stack on `127.0.0.1:5193`, on a new disposable fictional file and account made through `create_safety_file`, never the demo. Both tabs were the same fictional person, so the labels name them. It reopened with a clash, a carried-over change and the other tab's change, nothing ran off the side at 390, 768 and 1280 pixels, each part was decided by keyboard alone, and the save kept both people's changes as decided.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Done on 7 December 2026, on #273. It found two faults. A fetch for the newer version that never answered held Save and Cancel for ever; the reopen now has the same 30-second wait as a save, and past it the read-only screen says Turva took too long. And a newer version at the very version opened would not have reopened the editor, which is keyed on the version; it now falls back, saying no newer version was found. Each was seen to fail before its fix.
 
 ## Decisions
 
@@ -278,3 +280,263 @@ A Storybook component, tested, and not yet on any page.
 [Tiptap Markdown changelog]: https://tiptap.dev/docs/resources/changelog/markdown
 [list re-spacing report]: https://github.com/typora/typora-issues/issues/5228
 [WCAG use of colour]: https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html
+
+## Every output of the stored text
+
+A safety document is stored as Markdown and YAML in Git. Everything below shows that text to someone, so each is an output to control. Two families of Markdown reader are involved: the GitHub way (marked) and Python-Markdown. The save checks compare the two, which is why some text is refused.
+
+| #   | Output                                                                  | What reads the Markdown                                           |
+| --- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 1   | The files themselves, Markdown and YAML in Git                          | Nothing: the stored text                                          |
+| 2   | The editor (rich text)                                                  | marked, the GitHub way, in the browser no                         |
+| 3   | The document page in the app, when reading                              | Python-Markdown on the server, sent as safe typed parts           |
+| 4   | Hazard and mitigation pages, which show narrative fields from YAML      | marked, the GitHub way, in the browser                            |
+| 5   | The comparison views: changes since opening, newer versions and clashes | The editor's reading, part by part                                |
+| 6   | The PDF export                                                          | Zensical with Turva's strict settings, then WeasyPrint            |
+| 7   | The Zensical website, which anyone can build from the repository        | Zensical with the file's own `mkdocs.yml`                         |
+| 8   | The generated hazard log, `docs/hazards/index.md`                       | Written by Turva from the hazard YAML files, then read by 6 and 7 |
+| 9   | A Git host's web view, if the repository is pushed to GitHub or GitLab  | The GitHub way                                                    |
+| 10  | The database index: titles, names and lists in the app                  | Plain text, no Markdown                                           |
+
+Number 9, a Git host's view such as GitHub's, is not checked. GitHub shows the files with its own rules, on a page Turva does not make, so it is not evidence Turva produces. The words still show there, but a callout box, for example, may show as plain text.
+
+## Bad text to try
+
+Strings for a person testing the editor by hand, on a disposable fictional safety file, never the demo. Paste each on a new line with no space in front, unless the test says otherwise, then choose **Save**. Anything that saves but reads differently in the PDF is a bug.
+
+Tick a box once a person has tried the string, and write what happened under **Result**, with the fix if one was needed. These boxes are for the people testing, not steps for `/f` to build. Every string here is also checked in CI: `frontend/src/components/markdown-editor/badText.test.ts` reads this section, saves each string through the editor's checks and records what is stored in `fixtures/bad-text.json`, and `app/safetyfiles/tests/test_bad_text.py` checks the server reads each stored text the same.
+
+On 9 December 2026 every box was unticked for a second round, on a fresh fictional safety file made from the template with the new website settings. Each earlier result stays under its string.
+
+- [x] **A script tag and a comment, with a space in front.** Typed with a space before it.
+
+  ```text
+   <script>alert("hi")</script> & <!-- hidden -->
+  ```
+
+  **Result:** Refused with no clear reason. Fixed: a line that starts with spaces or a tab is now refused by name, saying to use a list, a quote, a callout box or a table to indent.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **Styling in curly brackets.** A safety file's website with the older settings can read `{: .hidden }` as styling and hide text.
+
+  ```text
+  Approved by the board {: .hidden }
+  ```
+
+  **Result:** Refused, but the message did not say which line or why. Fixed: it now quotes the line, names `{: .hidden }`, and says to remove the curly brackets or the text inside them.
+
+  Then, on 9 December 2026, Mark asked for curly brackets to be allowed, since people write placeholders such as `{{ name }}`, and write about styling. Changed: the editor stores each `{` typed as `\{`, which every reader shows as the bracket alone, and code is left as typed. This line now saves, on older safety files too. Mark tried it on 9 December 2026: it saved, showed with its curly brackets, and reopened for editing, not locked.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **A folder path ending in a backslash.**
+
+  ```text
+  Saved in C:\Shared\Safety\
+  ```
+
+  **Result:** Refused, saying the line ended with a backslash. Fixed: the editor stores each backslash typed as two, so only an odd number at the end of a line is refused now, and this line saves as typed.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **A number and a bracket.**
+
+  ```text
+  1) Check the NHS number
+  ```
+
+  **Result:** Refused with the general message. Fixed: words at the start of a line that a reader would take for a list, a heading or a rule are stored with a protecting backslash, so they show as typed. Typing `1)` then a space now starts a numbered list, as `1.` does, saved as `1.`.
+
+  Then, on 9 December 2026, Mark found that pasting the same line does not start a list: it stays a line of words, stored as `1\) Check the NHS number`. The list comes from a typing shortcut, and a paste never runs one, so a pasted `1.` or `-` stays words too. Nothing is lost, as every reader shows the line as typed.
+
+  Research into what people expect, on 9 December 2026:
+  - **Word and Google Docs leave a paste as typed.** Typing `1.` and a space starts a list in both, but a paste is not reformatted. Google Docs has a separate "Paste from Markdown" command, off by default.
+  - **Markdown-minded editors convert it.** Notion turns pasted lists into list blocks, and Outline reads pasted plain text as Markdown when it looks like Markdown. Workflowy and Linear do the same.
+  - **Unwanted conversion causes complaints.** Confluence and Canvas users report pasted numbers becoming lists they did not want, so a conversion needs an obvious way back: a notice, and one Ctrl+Z to undo it.
+  - **Tiptap has nothing built in.** Its paste rules cover marks and single nodes, not wrapping lines into a list.
+
+  Mark decided not to change paste in this work. A paste stays as words. The proposal, converting pasted numbered and bulleted lines only, with a notice and a one-step undo, is issue #285, on the public release board.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **A hash and a space.** Typed.
+
+  ```text
+  # hello
+  ```
+
+  **Result:** Became a heading as it was typed: the editor's shortcut, kept by decision. Backspace straight after undoes it.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **Bullet and line shortcuts.** Typed, each at the start of a line.
+
+  ```text
+  - one
+  + two
+  * three
+  ---
+  ```
+
+  **Result:** `-`, `+` or `*` then a space start a bullet list, and `---` makes a dividing line. Kept by decision.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **Symbols some readers replace.** Check the PDF shows them as typed, or the save is refused.
+
+  ```text
+  (c) 2026 Turva --> see page 3, dose +/- 1 mg
+  ```
+
+  **Result:** Refused with the general message, which did not say why: the safety file's website and the PDF turned `(c)` into © and `1/2` into ½. Fixed: the PDF and a new safety file's website now read with Turva's strict settings, which change nothing typed. It saves as typed, with only `>` stored as `&gt;`, which every reader shows as `>`.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **Highlight and other marks.** Formatting to some readers and words to others. Check the PDF matches the editor.
+
+  ```text
+  ==important== and ^^inserted^^ and ~small~ and ++Ctrl++
+  ```
+
+  **Result:** Refused with the general message. The editor wrote each tilde as `\~`, and Turva's reader has no escape for a tilde, so it showed the backslash. Fixed: a tilde typed as words is stored as `&#126;`. The other marks are words to every reader with the strict settings, so the line saves and shows as typed.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **Template tags.** Must stay as words, never filled in or run.
+
+  ```text
+  Dear {{ patient_name }}, {% if urgent %}call now{% endif %}
+  ```
+
+  **Result:** Saves and shows as typed, never filled in. Each curly bracket is stored as `\{`, so `{{ patient_name }}` and `{% if urgent %}` stay as words even on a safety file with the older website settings.
+
+  **Second round, 9 December 2026:** tried by Mark on the fresh fictional file, and passed.
+
+- [x] **A hidden character.** A zero-width space sits between "Dose" and "five". Turva should take it out or show it, never save it unseen.
+
+  ```text
+  Dose​five mg
+  ```
+
+  **Result:** The editor took out the zero-width space as it was pasted, and saved "Dose" and "five" with nothing between them. The notice, "Some characters that cannot be seen were removed", surprised Mark, since it did not say which. Fixed: the notice now names each character, as in "A zero-width space, which cannot be seen, was taken out of what you pasted. Nothing you can see has changed." It shows in a pale yellow field notice above the editor.
+
+- [x] **A collapsible box.** Expect it to save and show as typed, not as a box. The editor stores the first question mark as `&#63;`, since Python-Markdown has no escape for one. Mark chose this on 10 December 2026, over refusing it, since a worried person may well type `???`.
+
+  ```text
+  ??? note "Details"
+  ```
+
+  **Result:** Saves and shows as typed, stored as `&#63;?? note "Details"`. Before 10 December 2026 it was refused, naming the `???`, as this item first expected.
+
+- [x] **Question marks around a worry.** Expect it to save and show as typed.
+
+  ```text
+  ??? I have no idea what to do here ???
+  ```
+
+  **Result:** Saves and shows as typed, stored as `&#63;?? I have no idea what to do here ???`.
+
+- [x] **A box that is not a box.** Expect it to save and show as typed. The editor stores the first exclamation mark as `&#33;`.
+
+  ```text
+  !!! Stop and check the dose
+  ```
+
+  **Result:** Saves and shows as typed, stored as `&#33;!! Stop and check the dose`.
+
+- [x] **A heading by underline.** Type `Title`, press Shift+Enter, then paste this. Expect it to save and show as typed, as two lines, not as a heading. Python-Markdown has no escape for an equals sign, so the editor stores the first one as `&#61;`. Mark chose this on 10 December 2026, over the general refusal this item first expected.
+
+  ```text
+  ===
+  ```
+
+  **Result:** Saves and shows as typed, as two lines, stored as `Title` then `&#61;==`. Tried by Mark on 10 December 2026.
+
+- [x] **A `javascript:` link.** Paste as a link's address with the link button. The document page and the PDF must never make it a working link.
+
+  ```text
+  javascript:alert(1)
+  ```
+
+  **Result:** Saves, with no link: the editor will not take a `javascript:` address, so only the link's words are stored, and nothing on the page or in the PDF can run it. Tried by Mark on 10 December 2026.
+
+- [x] **One very long word.** The editor, the document page and the PDF should wrap it or scroll, never run off the side.
+
+  ```text
+  Pneumonoultramicroscopicsilicovolcanoconiosis-and-then-some-more-text-with-no-spaces-at-all-that-keeps-going-and-going-and-going-until-it-is-far-wider-than-the-page
+  ```
+
+  **Result:** Tried by Mark on 10 December 2026, and passed.
+
+- [x] **A hash with no space.** Expect it to save as words.
+
+  ```text
+  #1 priority is the alert
+  ```
+
+  **Result:** Saves as words, stored as `\#1 priority is the alert`, never as a heading. Tried by Mark on 10 December 2026.
+
+- [x] **Angle brackets.** Expect it to save and show as typed.
+
+  ```text
+  Enter <patient name> in the box
+  ```
+
+  **Result:** Saves and shows as typed, stored as `Enter &lt;patient name&gt; in the box`, never read as an HTML tag. Tried by Mark on 10 December 2026.
+
+- [x] **A space you cannot see.** Starts with a non-breaking space. Expect it to be refused by name, as a line starting with an ordinary space is.
+
+  ```text
+   Starts with a non-breaking space
+  ```
+
+  **Result:** Refused by name, as expected. Mark saw on 10 December 2026: "Nothing was saved. The line “Starts with a non-breaking space” starts with spaces or a tab.", with the advice to use a list, a quote, a callout box or a table, and the entries kept. The CI test found, on 9 December 2026, that the editor kept the space while Turva and the PDF dropped it, so the server refused the save with its general message. Fixed: a non-breaking space opening a line counts as a space, and the save is refused by name, as Mark decided under the open questions.
+
+- [x] **A non-breaking space opening a heading.** Type it as shown, so the hashes make a heading. Expect it to be refused by name, as an ordinary space would be.
+
+  ```text
+  ##  Scope
+  ```
+
+  **Result:** Refused by name, as expected. Tried by Mark on 10 December 2026: he typed two hashes and a space to make the heading, then pasted the hidden space and `Scope` from the plan's source, since the space bar cannot type a non-breaking space.
+
+- [x] **A non-breaking space opening a bullet.** Type it as shown, so the dash makes a bullet. Expect it to be refused by name.
+
+  ```text
+  -  Check the dose
+  ```
+
+  **Result:** Refused by name, as expected: "Nothing was saved. The line “Check the dose” starts with spaces or a tab." Tried by hand by Mark on 10 December 2026 in a mitigation's narrative, which uses the same editor, so the editor is also checked by a person there. The CI test types it and records this refusal.
+
+- [x] **A non-breaking space inside a line.** Between the number and the unit, as Word often puts one. Expect it to save, keeping the space, since every reader keeps one there.
+
+  ```text
+  Take 10 mg twice a day
+  ```
+
+  **Result:** Saves, keeping the non-breaking space. Tried by Mark on 10 December 2026: the stored line holds a non-breaking space between 10 and mg, not an ordinary one, so the dose cannot split across two lines.
+
+- [x] **A bar in a table cell.** Paste into one cell of a table. The table must never gain a column.
+
+  ```text
+  yes | no
+  ```
+
+  **Result:** Saves, and the table keeps two columns. Tried by Mark on 10 December 2026 in the Status table: the cell is stored as `Fictional Health Board yes \| no`, so the bar stays text. The save lines up the whole table's columns again, so every row shows as changed, though only that cell's words differ.
+
+- [x] **Square brackets and a colon.** Expect it to save and show as typed.
+
+  ```text
+  [Note]: see appendix B
+  ```
+
+  **Result:** Saves and shows as typed. Tried by Mark on 10 December 2026: stored as `\[Note\]: see appendix B`, so the brackets stay words and never become a hidden link definition that vanishes from the page.
+
+- [x] **A code sample ending in a backslash.** Paste into a code sample the document already holds, since the editor no longer makes new ones. Expect it to save and show as typed.
+
+  ```text
+  C:\folder\
+  ```
+
+  **Result:** Refused by name, the known false alarm. Tried by Mark on 10 December 2026: "Nothing was saved. The line “C:\folder\” ends with a backslash, which Turva cannot store safely at the end of a line.", with the entries kept. Three backticks and a space, or Ctrl+Alt+C, make the code block: three backticks and Enter make an ordinary line. Pasted into an ordinary paragraph instead, the same text saves and shows as typed, stored as `C:\\folder\\`. Fixed the same day, as Mark decided: the editor no longer makes a code sample, so neither shortcut turns a paragraph into one by accident, and one a document already holds still opens and saves unchanged. The backslash check skips lines inside code, where every reader shows a backslash as typed, so this line saves as typed. The CI test now records it saving, stored as a code sample holding `C:\folder\`, and counts a code sample's words as words.
