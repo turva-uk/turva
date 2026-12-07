@@ -70,3 +70,30 @@ export const SAMPLE_CALLOUT_BLOCKS: readonly OpenedBlock[] = [
     kind: "details",
   }),
 ];
+
+/**
+ * What Word on the desktop puts on the clipboard for a short fictional
+ * passage: a section wrapper, styles, classes, its own markup, and its
+ * lists written as styled paragraphs.
+ */
+export const SAMPLE_WORD_CLIPBOARD = `<html xmlns:o="urn:schemas-microsoft-com:office:office">
+<head><meta charset="utf-8"><style>p.MsoNormal { margin: 0cm; }</style></head>
+<body lang=EN-GB>
+<!--StartFragment-->
+<div class=WordSection1>
+<h2 style='margin-top:12pt'><span lang=EN-GB>Hazard review</span></h2>
+<p class=MsoNormal>The fictional ward uses <b>two</b> checks and <i>one</i>
+reminder.<o:p></o:p></p>
+<p class=MsoListParagraphCxSpFirst style='text-indent:-18pt;mso-list:l0 level1 lfo1'><!--[if !supportLists]--><span style='font-family:Symbol'><span style='mso-list:Ignore'>·<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span></span><!--[endif]-->First check</p>
+<p class=MsoListParagraphCxSpMiddle style='text-indent:-18pt;mso-list:l0 level2 lfo1'><!--[if !supportLists]--><span style='font-family:"Courier New"'><span style='mso-list:Ignore'>o<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span></span><!--[endif]-->A detail</p>
+<p class=MsoListParagraphCxSpLast style='text-indent:-18pt;mso-list:l0 level1 lfo1'><!--[if !supportLists]--><span style='font-family:Symbol'><span style='mso-list:Ignore'>·<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span></span><!--[endif]-->Second check</p>
+<p class=MsoListParagraph style='text-indent:-18pt;mso-list:l1 level1 lfo2'><!--[if !supportLists]--><span style='mso-list:Ignore'>1.<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span><!--[endif]-->Numbered step</p>
+<table class=MsoTableGrid border=1>
+ <tr><td><p class=MsoNormal><b>Hazard</b></p></td><td><p class=MsoNormal><b>Owner</b></p></td></tr>
+ <tr><td><p class=MsoNormal>Wrong dose</p></td><td><p class=MsoNormal>Fictional pharmacist</p></td></tr>
+</table>
+<p class=MsoNormal>See <a href="https://example.org/fictional-guide">the guide</a>.</p>
+<p class=MsoNormal><o:p>&nbsp;</o:p></p>
+</div>
+<!--EndFragment-->
+</body></html>`;

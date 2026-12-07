@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Button, Stack } from "@mantine/core";
 import { StoryNote } from "@/stories/variants";
 import MarkdownEditor from "./MarkdownEditor";
+import { SAMPLE_WORD_CLIPBOARD } from "./sampleDocument";
 import type { NarrativeEditorProps } from "./MarkdownEditor";
 
 const TEXT = `## 5. Residual risk
@@ -197,6 +198,16 @@ function focusAtEnd(input: HTMLElement) {
   selection?.addRange(range);
 }
 
+/**
+ * Put the cursor at the end, then wait for the editor to read it: the
+ * browser tells the editor about a moved cursor a moment later, and a
+ * paste sent at once would land where the cursor was before.
+ */
+async function cursorAtEnd(input: HTMLElement) {
+  focusAtEnd(input);
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
 export const RetainedDraftAndRevocation: Story = {
   args: { label: "Evidence draft", value: "Opened narrative." },
   render: (args) => <RevocationDemo {...args} />,
@@ -229,23 +240,56 @@ export const RetainedDraftAndRevocation: Story = {
   },
 };
 
+/**
+ * A paste of formatted content, through the allowlist: the bold text kept,
+ * the image left out and named, and nothing loaded from the clipboard.
+ */
 export const SafeFormattedPaste: Story = {
   args: { label: "Evidence draft", value: "Draft. " },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByRole("textbox", { name: "Evidence draft" });
-    focusAtEnd(input);
+    await cursorAtEnd(input);
     const data = new DataTransfer();
-    data.setData("text/plain", "Review >= 5 mg. <img src=unapproved>");
-    data.setData("text/html", '<img src="https://blocked.example.test/scan.png"><b>Review</b>');
+    data.setData("text/plain", "Review the dose.");
+    data.setData(
+      "text/html",
+      '<img src="https://blocked.example.test/scan.png"><b>Review</b> the dose.',
+    );
     data.setData("vscode-editor-data", "untrusted metadata is not JSON");
     input.dispatchEvent(
       new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
     );
-    await expect(input).toHaveTextContent("Review >= 5 mg. <img src=unapproved>");
+    await waitFor(() => expect(input.querySelector("strong")).toHaveTextContent("Review"));
     await expect(canvasElement.querySelector("img,iframe")).toBeNull();
-    await expect(canvas.getByRole("status")).toHaveTextContent("Pasted as plain text");
-    await expect(args.onChange).toHaveBeenLastCalledWith(expect.stringContaining("5 mg"));
+    await expect(canvas.getByRole("status")).toHaveTextContent("Left out: images");
+    await expect(args.onChange).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^Draft\. \*\*Review\*\* the dose\.\s*$/),
+    );
+  },
+};
+
+/**
+ * A passage pasted from Word: its heading, bold and italic text, lists,
+ * table and link kept, and the notice naming what was left out.
+ */
+export const WordPaste: Story = {
+  args: { label: "Evidence draft", value: "Draft." },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByRole("textbox", { name: "Evidence draft" });
+    await cursorAtEnd(input);
+    const data = new DataTransfer();
+    data.setData("text/plain", "Hazard review");
+    data.setData("text/html", SAMPLE_WORD_CLIPBOARD);
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+    await waitFor(() => expect(input.querySelector("table")).not.toBeNull());
+    await expect(input.firstElementChild).toHaveTextContent(/^Draft\.$/);
+    await expect(input.querySelector("h2")).toHaveTextContent("Hazard review");
+    await expect(input.querySelectorAll("li")).toHaveLength(4);
+    await expect(canvas.getByRole("status")).toHaveTextContent("Left out: styles and fonts.");
   },
 };
 
@@ -278,3 +322,5 @@ export const ParagraphWrittenOverTwoLines: Story = {
     await expect(paragraph.textContent).toBe("One line\nand the next.");
   },
 };
+
+export const WordPasteDarkMode: Story = { ...WordPaste, globals: { colorScheme: "dark" } };

@@ -5,11 +5,13 @@
  * is ticked as checked.
  */
 
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { NodeSelection } from "@tiptap/pm/state";
+import { EditorView } from "@tiptap/pm/view";
 import userEvent from "@testing-library/user-event";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { renderWithMantine } from "@/test/test-utils";
 import {
@@ -583,5 +585,47 @@ describe("editing a locked part's Markdown", () => {
     expect(
       within(part(1)).getByRole("textbox", { name: "Markdown for this part" }),
     ).toHaveValue("<div>Kept as it is.</div> Typed.");
+  });
+});
+
+describe("review: pasting over a locked part", () => {
+  it("says nothing was pasted, and keeps the part, when a locked part is selected", async () => {
+    const views = vi.spyOn(EditorView.prototype, "updateState");
+
+    try {
+      open();
+
+      const part = await lockedPart(1);
+      const view = views.mock.contexts.at(-1);
+
+      if (!(view instanceof EditorView)) throw new Error("No editor view");
+
+      let at = -1;
+
+      view.state.doc.forEach((node, offset) => {
+        if (node.type.name === "protectedBlock" && node.attrs["blockId"] === 1) at = offset;
+      });
+      act(() => {
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)));
+      });
+      fireEvent.paste(view.dom, {
+        clipboardData: {
+          getData: (type: string) =>
+            type === "text/html"
+              ? "<p><b>Over</b> it.</p>"
+              : type === "text/plain"
+                ? "Over it."
+                : "",
+        },
+      });
+
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Nothing was pasted. A locked part cannot be pasted over: put the cursor in the text, then paste again.",
+      );
+      expect(part).toBeInTheDocument();
+      expect(view.dom).not.toHaveTextContent("Over it.");
+    } finally {
+      views.mockRestore();
+    }
   });
 });
