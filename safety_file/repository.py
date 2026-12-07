@@ -56,6 +56,13 @@ HAZARD_LOG_PATH = HAZARDS_DIR / "index.md"
 _NOT_DOCUMENTS = (HAZARDS_DIR, MITIGATIONS_DIR)
 
 _SLUG_STRIP = re.compile(r"[^a-z0-9]+")
+_FULL_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+def _require_full_sha(revision: str) -> None:
+    """Refuse anything but a full, lower-case commit reference."""
+    if not isinstance(revision, str) or not _FULL_SHA.fullmatch(revision):
+        raise ValueError("A version must be a full commit reference, of 40 or 64 characters.")
 
 
 def slugify(text: str, *, max_length: int = 50) -> str:
@@ -758,6 +765,36 @@ class SafetyFileRepository:
         Newest first, and complete when `limit` is None.
         """
         return git.history(self.root, file_path=file_path, limit=limit)
+
+    def history_between(self, file_path: str, since: str, until: str) -> list[Commit]:
+        """The commits after `since`, up to `until`, that changed one artefact.
+
+        Oldest first. Both versions must be full commit references, so
+        nothing a caller passes can reach Git as an option.
+
+        Raises:
+            ValueError: A version is not a full commit reference.
+        """
+        _require_full_sha(since)
+        _require_full_sha(until)
+
+        return git.history_between(self.root, since, until, file_path)
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        """Whether `ancestor` is a commit Git knows, and `descendant` or one before it.
+
+        A version that is not in the repository is not an ancestor of
+        anything, so the answer is False rather than an error.
+
+        Raises:
+            ValueError: A version is not a full commit reference.
+        """
+        _require_full_sha(ancestor)
+        _require_full_sha(descendant)
+        if not (git.is_commit(self.root, ancestor) and git.is_commit(self.root, descendant)):
+            return False
+
+        return git.is_ancestor(self.root, ancestor, descendant)
 
     def hazard_history(self, hazard_id: str, limit: int | None = 50) -> list[Commit]:
         """Every recorded decision about one hazard."""

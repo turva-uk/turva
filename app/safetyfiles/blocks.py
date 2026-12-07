@@ -770,6 +770,107 @@ def new_invisible_characters(before: str, after: str) -> list[str]:
     ]
 
 
+def block_hashes(data: bytes) -> list[str]:
+    """The SHA-256 hash of each block's bytes, as `open_blocks()` gives it.
+
+    Only the split, proven with `tiles()`, and no reading: enough to tell
+    which blocks two versions share, and cheap enough to do for every
+    version in a document's history.
+
+    Raises:
+        DocumentIntegrityError: The document is too large, or cannot be split.
+    """
+    if len(data) > MAX_SOURCE_BYTES:
+        raise DocumentIntegrityError("The document is too large to compare.")
+
+    split = split_blocks(data)
+    tiles(data, split)
+
+    return [hashlib.sha256(data[block.start : block.end]).hexdigest() for block in split.blocks]
+
+
+#: The most comparisons `align_blocks()` makes once the shared start and end
+#: are set aside: two documents of a thousand changed blocks each.
+MAX_ALIGNMENT = 1_000_000
+
+
+def align_blocks(before: Sequence[str], after: Sequence[str]) -> list[tuple[int, int]]:
+    """Pair the blocks two versions share, by their hashes, in order.
+
+    A block's position is its id, so a part added at the top renumbers
+    every part below it: blocks are matched by what they hold, never by
+    their number. The pairs are a longest common run of equal hashes, so as
+    many blocks as possible count as unchanged, and none is paired out of
+    order.
+
+    The browser's comparison, in `conflict.ts`, follows the same steps, so
+    the two never disagree about which part is which. First, blocks equal
+    at the start, then at the end, are paired. Between them, where more than
+    one longest run exists, the walk from the start takes a match when it is
+    part of a longest run, and otherwise skips a block of `before` before
+    one of `after`.
+
+    Args:
+        before: The block hashes of the earlier version, in order.
+        after: The block hashes of the later version, in order.
+
+    Returns:
+        `(index in before, index in after)` for each shared block, in order.
+
+    Raises:
+        DocumentIntegrityError: Too much changed between the two to compare.
+    """
+    head = 0
+    while head < len(before) and head < len(after) and before[head] == after[head]:
+        head += 1
+
+    tail = 0
+    while (
+        tail < len(before) - head
+        and tail < len(after) - head
+        and before[-1 - tail] == after[-1 - tail]
+    ):
+        tail += 1
+
+    middle_before = before[head : len(before) - tail]
+    middle_after = after[head : len(after) - tail]
+    if len(middle_before) * len(middle_after) > MAX_ALIGNMENT:
+        raise DocumentIntegrityError("Too much of the document changed to compare its parts.")
+
+    pairs = [(index, index) for index in range(head)]
+    pairs += [(i + head, j + head) for i, j in _longest_run(middle_before, middle_after)]
+    pairs += [(len(before) - tail + k, len(after) - tail + k) for k in range(tail)]
+
+    return pairs
+
+
+def _longest_run(before: Sequence[str], after: Sequence[str]) -> list[tuple[int, int]]:
+    """A longest common run of two lists, chosen as `align_blocks()` says."""
+    rows, columns = len(before), len(after)
+    # longest[i][j]: the length of a longest common run of before[i:] and after[j:].
+    longest = [[0] * (columns + 1) for _ in range(rows + 1)]
+    for i in range(rows - 1, -1, -1):
+        for j in range(columns - 1, -1, -1):
+            if before[i] == after[j]:
+                longest[i][j] = longest[i + 1][j + 1] + 1
+            else:
+                longest[i][j] = max(longest[i + 1][j], longest[i][j + 1])
+
+    pairs: list[tuple[int, int]] = []
+    i = j = 0
+    while i < rows and j < columns:
+        if before[i] == after[j] and longest[i][j] == longest[i + 1][j + 1] + 1:
+            pairs.append((i, j))
+            i += 1
+            j += 1
+        elif longest[i + 1][j] >= longest[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+
+    return pairs
+
+
 def _lines(data: bytes) -> list[_Line]:
     """The file's lines. A byte-order mark is skipped, so it stays in the preamble."""
     lines: list[_Line] = []

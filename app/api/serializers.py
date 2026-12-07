@@ -425,6 +425,16 @@ class SafetyDocumentWriteSerializer(StrictWriteSerializer):
     )
 
 
+class SafetyDocumentSinceSerializer(serializers.Serializer):
+    """`?since=` on a document: the version an editor opened, to say what changed after it."""
+
+    since = serializers.RegexField(
+        r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+        required=False,
+        error_messages={"invalid": "Give the full reference of the version you opened."},
+    )
+
+
 class MitigationWriteSerializer(StrictWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
     title = EvidenceText(max_length=200)
