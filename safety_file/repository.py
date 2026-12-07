@@ -21,7 +21,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Self
 
 import yaml
@@ -29,6 +29,8 @@ import yaml
 from . import frontmatter, git
 from .errors import (
     DirtyRepositoryError,
+    DocumentIntegrityError,
+    DocumentReadBackError,
     NotASafetyFileError,
     SchemaVersionError,
     StaleVersionError,
@@ -48,6 +50,11 @@ HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
 HAZARD_LOG_PATH = HAZARDS_DIR / "index.md"
 
+#: Folders whose files are saved only through their own validated paths:
+#: hazards and mitigations by `save_hazard` and `save_mitigation`, and the
+#: generated hazard log by neither, since it is rebuilt on every hazard save.
+_NOT_DOCUMENTS = (HAZARDS_DIR, MITIGATIONS_DIR)
+
 _SLUG_STRIP = re.compile(r"[^a-z0-9]+")
 
 
@@ -64,6 +71,65 @@ def slugify(text: str, *, max_length: int = 50) -> str:
     if len(slug) > max_length:
         slug = slug[:max_length].rstrip("-")
     return slug or "untitled"
+
+
+def document_path(path: str) -> str:
+    """Check that `path` may name a document page, and give it back unchanged.
+
+    A document is a Markdown page under `docs/` that people write: the
+    overview, the risk management plan and the safety case report. Hazards,
+    mitigations and the generated hazard log are refused, because each has its
+    own validated way of being saved. The path must already be in its plain
+    form, so `docs//x.md` or `docs/./x.md` cannot name the same file twice.
+    """
+    refused = ValidationError(f"{path!r} is not a document Turva saves. Nothing was written.")
+
+    if type(path) is not str or not path or "\\" in path:
+        raise refused
+    pure = PurePosixPath(path)
+    if (
+        str(pure) != path
+        or pure.is_absolute()
+        or any(part in {"", ".", ".."} for part in pure.parts)
+        or pure.parts[0] != str(DOCS_DIR)
+        or len(pure.parts) < 2
+        or pure.suffix != ".md"
+        or any(pure.is_relative_to(PurePosixPath(folder)) for folder in _NOT_DOCUMENTS)
+    ):
+        raise refused
+
+    return path
+
+
+def _commit_message(message: str) -> str:
+    """Give back `message` if Git can commit with it, or refuse before anything is written.
+
+    Git refuses an empty message and cannot take a NUL in one. Found at the
+    commit, the files are already written and the tree is left dirty.
+    """
+    if type(message) is not str or not message.strip() or "\0" in message:
+        raise ValidationError("A save needs a commit message Git can use. Nothing was written.")
+
+    return message
+
+
+def _document_bytes(text: str) -> bytes:
+    """The exact bytes a document's text is stored as, or a refusal.
+
+    Checked before anything is written. A NUL could not be read back as text,
+    and a lone surrogate cannot be written as UTF-8 at all, so either would
+    otherwise fail halfway through a save.
+    """
+    if type(text) is not str:
+        raise ValidationError("A document's text must be text. Nothing was written.")
+    if "\0" in text:
+        raise ValidationError("A document cannot hold a NUL character. Nothing was written.")
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValidationError(
+            "A document's text holds a character that cannot be stored. Nothing was written."
+        ) from None
 
 
 @dataclass(frozen=True)
@@ -436,6 +502,7 @@ class SafetyFileRepository:
         # A link is one decision, not two independent saves. Prepare both sides
         # before touching disk, then publish them and the generated log in one
         # attributable commit under the outer edit lock (TH-003/TH-004).
+        message = _commit_message(message)
         if problems := self.validate():
             raise ValidationError(
                 "This safety file does not validate. Ask an administrator to inspect it "
@@ -512,6 +579,88 @@ class SafetyFileRepository:
                 author,
                 message=f"feat({hazard.id}): close hazard",
             )
+
+    def save_document(
+        self,
+        path: str,
+        text: str,
+        author: Author,
+        *,
+        message: str,
+    ) -> str | None:
+        """Write one document page exactly as given, commit it, and prove Git holds it.
+
+        `path` must name a page that is already committed at HEAD, as a regular
+        file: this saves documents, it never creates or moves one. The text is
+        written byte for byte, line endings and all, and committed alone under
+        `author`. Then the committed blob is read back from Git and compared
+        with `text`. Git can change what it stores, through a line-ending rule
+        or a filter in `.gitattributes`, so the comparison is the proof that
+        the commit holds what was meant.
+
+        Returns the commit SHA, or None, with no commit, when nothing changed.
+        A mismatch raises `DocumentReadBackError`, naming the commit. It is
+        left in place for an administrator: never reset, and never followed by
+        a second commit that would bury it.
+        """
+        relative = document_path(path)
+        data = _document_bytes(text)
+        message = _commit_message(message)
+
+        with self.edit():
+            try:
+                self._committed_file_entry("HEAD", relative)
+            except UnreadableSourceError:
+                raise ValidationError(
+                    f"{relative} is not a document already saved in this safety file. "
+                    "Nothing was written."
+                ) from None
+            target = self.root / relative
+            if target.is_symlink() or not target.resolve().is_relative_to(self.root.resolve()):
+                raise ValidationError(
+                    f"{relative} is a link, which is not saved. Nothing was written."
+                )
+            if git.run(["check-ignore", "--", relative], cwd=self.root, check=False).strip():
+                raise ValidationError(
+                    "Git ignores this document's path. Ask an administrator to inspect the "
+                    "ignore rules before saving; nothing was written."
+                )
+            if problems := self.validate():
+                raise ValidationError(
+                    "This safety file does not validate. Ask an administrator to inspect it "
+                    "before saving: " + "; ".join(problems)
+                )
+
+            target.write_bytes(data)
+            sha = git.commit_all(self.root, message, author=author, paths=[relative])
+
+            # Read back even when nothing was committed: Git may have stored
+            # the text as unchanged only because a rule rewrote it.
+            if self._stored_text(sha or "HEAD", relative, size=len(data)) == text:
+                return sha
+            if sha is None:
+                raise DocumentIntegrityError(
+                    f"Nothing was committed: Git would store {relative} differently from what "
+                    "was saved, because of a rule in the safety file's .gitattributes. Ask an "
+                    "administrator to inspect it before anything else is saved."
+                )
+            raise DocumentReadBackError(
+                f"{relative} was committed as {sha}, but Git holds different text from what "
+                "was saved. The commit has not been undone. Ask an administrator to inspect "
+                "it, and the safety file's .gitattributes, before anything else is saved.",
+                commit=sha,
+            )
+
+    def _stored_text(self, revision: str, relative: str, *, size: int) -> str | None:
+        """What Git holds for `relative` at `revision`, or None if it cannot be read as text.
+
+        Read with a limit of the size that was written, so a blob that grew is
+        unreadable, and so different.
+        """
+        try:
+            return self.committed_text(revision, relative, max_bytes=max(size, 1))
+        except UnreadableSourceError:
+            return None
 
     def _write_hazard_log(self) -> None:
         (self.root / HAZARD_LOG_PATH).write_text(
@@ -632,17 +781,7 @@ class SafetyFileRepository:
         """
         if type(max_bytes) is not int or max_bytes <= 0:
             raise ValueError("The committed text reading limit must be a positive integer.")
-        entry = git.tree_entry(self.root, revision, file_path)
-        if entry is None:
-            raise UnreadableSourceError(
-                "missing", f"{file_path} is not present in the committed version {revision}."
-            )
-        mode, kind, obj, size = entry
-        if kind != "blob" or mode not in {"100644", "100755"}:
-            raise UnreadableSourceError(
-                "not-a-file",
-                f"{file_path} is committed as a link or other non-file entry, which is not read.",
-            )
+        obj, size = self._committed_file_entry(revision, file_path)
         if size is None or size > max_bytes:
             raise UnreadableSourceError(
                 "too-large", f"{file_path} is larger than the {max_bytes}-byte reading limit."
@@ -660,6 +799,25 @@ class SafetyFileRepository:
             raise UnreadableSourceError(
                 "not-text", f"{file_path} is not valid UTF-8 text."
             ) from None
+
+    def _committed_file_entry(self, revision: str, file_path: str) -> tuple[str, int | None]:
+        """The object and size of `file_path` at `revision`, if it is a regular file.
+
+        Symlinks, submodules and directories are refused rather than followed.
+        """
+        entry = git.tree_entry(self.root, revision, file_path)
+        if entry is None:
+            raise UnreadableSourceError(
+                "missing", f"{file_path} is not present in the committed version {revision}."
+            )
+        mode, kind, obj, size = entry
+        if kind != "blob" or mode not in {"100644", "100755"}:
+            raise UnreadableSourceError(
+                "not-a-file",
+                f"{file_path} is committed as a link or other non-file entry, which is not read.",
+            )
+
+        return obj, size
 
     @property
     def head_sha(self) -> str:

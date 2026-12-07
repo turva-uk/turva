@@ -10,7 +10,7 @@ This plan applies to the deployment of **{{ name }}** by {{ organisation }}. It 
 | ------------------------- | ---------------------- |
 | Name                      | {{ cso_name }}         |
 | Professional registration | {{ cso_registration }} |
-| Contact                   | {{ cso_email }}        |
+| Contact                   | <{{ cso_email }}>      |
 
 The Clinical Safety Officer is accountable for the clinical safety of this deployment and has the authority to halt or delay it.
 

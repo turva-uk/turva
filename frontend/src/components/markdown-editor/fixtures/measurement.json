@@ -81,8 +81,8 @@
     },
     "demo/clinical-risk-management-plan": {
       "blocks": 33,
-      "editable": 32,
-      "locked": 1,
+      "editable": 33,
+      "locked": 0,
       "kinds": {
         "heading": {
           "editable": 12,
@@ -97,20 +97,12 @@
           "locked": 0
         },
         "table": {
-          "editable": 3,
-          "locked": 1
+          "editable": 4,
+          "locked": 0
         }
       },
-      "lockedBecause": {
-        "the server locked it": 1
-      },
-      "lockedBlocks": [
-        {
-          "id": 4,
-          "kind": "table",
-          "reason": "the server locked it"
-        }
-      ]
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "demo/clinical-safety-case-report": {
       "blocks": 17,
@@ -223,8 +215,8 @@
   },
   "totals": {
     "documents": {
-      "editable": 119,
-      "locked": 1
+      "editable": 120,
+      "locked": 0
     },
     "narratives": {
       "editable": 13,

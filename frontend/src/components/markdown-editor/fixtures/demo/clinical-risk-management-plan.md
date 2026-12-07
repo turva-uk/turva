@@ -10,7 +10,7 @@ This plan applies to the deployment of **BP@Home remote blood pressure monitorin
 | ------------------------- | ---------------------- |
 | Name                      | Dr Anita Patel         |
 | Professional registration | GMC 7654321 |
-| Contact                   | a.patel@riverbank.example.nhs.uk        |
+| Contact                   | <a.patel@riverbank.example.nhs.uk>      |
 
 The Clinical Safety Officer is accountable for the clinical safety of this deployment and has the authority to halt or delay it.
 

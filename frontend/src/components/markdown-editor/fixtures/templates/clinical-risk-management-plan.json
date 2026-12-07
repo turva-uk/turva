@@ -103,7 +103,7 @@
         [
           {
             "type": "text",
-            "text": "{{ cso_email }}"
+            "text": "<{{ cso_email }}>"
           }
         ]
       ]
