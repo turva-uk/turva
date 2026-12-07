@@ -93,8 +93,8 @@
   {
     "id": 4,
     "kind": "table",
-    "text": "|                           |                        |\n| ------------------------- | ---------------------- |\n| Name                      | {{ cso_name }}         |\n| Professional registration | {{ cso_registration }} |\n| Contact                   | {{ cso_email }}        |",
-    "sha256": "0ca7b4400ab6d5ebb97438fd9343dfacbf318d7a6f55ceda545fdf7b708c790b",
+    "text": "|                           |                        |\n| ------------------------- | ---------------------- |\n| Name                      | {{ cso_name }}         |\n| Professional registration | {{ cso_registration }} |\n| Contact                   | <{{ cso_email }}>      |",
+    "sha256": "225cce769cb9c70a017164f99b6164003e869cbc5c4d10ad2b810842e4c522de",
     "structure": [
       {
         "type": "table",
@@ -145,7 +145,7 @@
             [
               {
                 "type": "text",
-                "text": "{{ cso_email }}"
+                "text": "<{{ cso_email }}>"
               }
             ]
           ]

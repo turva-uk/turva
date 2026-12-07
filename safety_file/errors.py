@@ -68,6 +68,20 @@ class DocumentIntegrityError(SafetyFileError):
     """
 
 
+class DocumentReadBackError(DocumentIntegrityError):
+    """A document was committed, but Git holds different text from what was meant.
+
+    Unlike every other `DocumentIntegrityError`, something *was* saved: the
+    commit exists and is left in place for an administrator, never reset. So a
+    caller must not tell the person that nothing was saved. `commit` is the
+    full SHA of the commit to inspect.
+    """
+
+    def __init__(self, message: str, *, commit: str) -> None:
+        self.commit = commit
+        super().__init__(message)
+
+
 class UnreadableSourceError(SafetyFileError):
     """A committed source cannot be read as bounded text; never show part of it.
 

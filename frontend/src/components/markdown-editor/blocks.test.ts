@@ -621,6 +621,31 @@ describe("buildSave", () => {
       ).toContain("would not be shown on the published site as you see it");
     });
 
+    it("when a changed cell sits beside the Clinical Safety Officer's address, until Phase 7", () => {
+      // The template writes the address in angle brackets, which every reader
+      // shows as a link, so the table opens. But the editor writes a link whose
+      // words are its own address bare, so a changed table is refused until
+      // Phase 7 writes such a link in full. This records the gap; Phase 7
+      // turns it into a save.
+      const blocks = opened("demo/clinical-risk-management-plan");
+      const table = blocks.find((each) =>
+        each.block.text.includes("Professional registration"),
+      );
+
+      if (!table?.content) throw new Error("The demo's officer table does not open");
+
+      const parts = untouched(blocks).map((part) =>
+        "id" in part && part.id === table.block.id
+          ? { id: part.id, content: withText(table.content!, "GMC 7654321", "GMC 1234567") }
+          : part,
+      );
+
+      expect(table.editable).toBe(true);
+      expect(refusal(() => buildSave(blocks, { parts })).message).toContain(
+        "would not be shown on the published site as you see it",
+      );
+    });
+
     it("but not when a changed block holds a bold link", () => {
       const blocks = opened("samples/paragraphs");
       const link: JSONContent = {

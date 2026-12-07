@@ -35,8 +35,6 @@ const READ_DIFFERENTLY: Record<string, string> = {
     "The editor nests a list on two spaces. The file's readers need four, and show it flat.",
   "samples/task-list":
     "The editor reads [ ] as a tick box. Turva's reader shows the brackets as text.",
-  "demo/clinical-risk-management-plan":
-    "The editor reads a bare email address as a link. Turva's reader shows it as text.",
 };
 
 function samples(): string[] {

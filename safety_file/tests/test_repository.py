@@ -187,6 +187,19 @@ class TestSavingHazards:
             hazard.__post_init__()
         assert repo.hazards() == []
 
+    def test_a_commit_message_holding_a_nul_is_refused_before_writing(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        # Git cannot take a NUL in a message. Found too late, the hazard and
+        # the log are already written, and the tree is left dirty.
+        head = repo.head_sha
+
+        with pytest.raises(ValidationError):
+            repo.save_hazard(hazard, author, message="feat(HAZ-001): a\0b")
+
+        assert repo.head_sha == head
+        assert repo.is_clean
+
 
 class TestIdentifierAllocation:
     def test_identifiers_are_sequential(
