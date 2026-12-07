@@ -49,8 +49,12 @@ The rules that follow from it:
 - **The risk moves to two small pieces of Turva's own code**: the splitter that draws the boundaries and the comparison that decides two readings are the same. They carry the heaviest testing, including generated documents and a test that the tests notice a broken check.
 - **This is not a claim of compliance with any standard.** It is Turva's own requirement, stricter than the nearest rules, and tested.
 
+### Amended on 9 December 2026: one way of reading
+
+A new safety file's `mkdocs.yml` now names only the Markdown extensions the PDF is built with, so its site, its PDF and Turva's reader read a document the same way. Zensical's defaults turned "1/2" into a fraction, "(c)" into a symbol and "1st" into a superscript, so ordinary clinical text was refused, and the site did not show what was written. Mark Bailey, the Clinical Safety Officer, decided that nothing typed may be changed by any output. Older safety files keep their settings until someone changes them, and Turva checks each file against the settings it names.
+
 ## Evidence and review triggers
 
-The splitter and its byte policy are in `app/safetyfiles/blocks.py`, with tests in `app/safetyfiles/tests/test_blocks.py`. Later phases of the plan add the reading checks, the save and the editor, and record their controls in [SAFETY.md](../../SAFETY.md).
+The splitter and its byte policy are in `app/safetyfiles/blocks.py`, with tests in `app/safetyfiles/tests/test_blocks.py`. The checks every save passes before it is written are in `app/safetyfiles/document_saves.py`, and the save itself is `save_document()` in `app/safetyfiles/services.py`, which the document API's `PUT` calls. Later phases of the plan add the reading checks, the save and the editor, and record their controls in [SAFETY.md](../../SAFETY.md).
 
 Review this decision if the editor library gains a mode that preserves source text, if the safety file's site moves to a different Markdown reader, or if the measurement shows that too much ordinary content is locked for the editor to be usable.

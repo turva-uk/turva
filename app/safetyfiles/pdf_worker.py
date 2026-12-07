@@ -19,7 +19,7 @@ import yaml
 from bs4 import BeautifulSoup
 from weasyprint import CSS, HTML
 
-from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
+from app.safetyfiles.pdf_contract import PDF_PAGES, STRICT_EXTENSIONS, PDFExportError
 
 # This proof deliberately supports textual safety evidence. External/local
 # resource loading is denied, not silently replaced by a missing image.
@@ -265,7 +265,7 @@ def build(job: dict, directory: Path, output: Path) -> None:
         "theme": {"variant": "classic", "font": False},
         "plugins": [],
         "nav": [{label: path} for path, label in PDF_PAGES],
-        "markdown_extensions": ["admonition", "pymdownx.details", "pymdownx.superfences", "tables"],
+        "markdown_extensions": list(STRICT_EXTENSIONS),
     }
     config_path = directory / "mkdocs.yml"
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")

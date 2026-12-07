@@ -68,6 +68,14 @@ class DocumentIntegrityError(SafetyFileError):
     """
 
 
+class DocumentTooLargeError(DocumentIntegrityError):
+    """A document is too large, or has too many parts, to open for editing.
+
+    Kept apart from other integrity failures so the person can be told the
+    real reason, rather than that Turva cannot divide the document.
+    """
+
+
 class DocumentReadBackError(DocumentIntegrityError):
     """A document was committed, but Git holds different text from what was meant.
 

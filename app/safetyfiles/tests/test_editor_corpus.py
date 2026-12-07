@@ -1,4 +1,4 @@
-"""Tests for what the published site reads, and for the corpus that pins it.
+"""Tests for what the safety file's website reads, and for the corpus that pins it.
 
 `structure_of()` reduces a document to the plain tree of what a reader of the
 safety file's site sees. The corpus in the frontend's fixtures folder holds one
@@ -39,7 +39,7 @@ from app.safetyfiles.services import SafetyFileDetails, template_values
 from app.safetyfiles.tests.test_blocks import stored_files
 from demo.build import build
 from safety_file import SafetyFileRepository
-from safety_file.errors import DocumentIntegrityError
+from safety_file.errors import DocumentIntegrityError, DocumentTooLargeError
 from safety_file.git import SYSTEM_AUTHOR
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -597,9 +597,9 @@ def test_a_document_too_large_to_read_in_good_time_does_not_open() -> None:
     too_many_blocks = b"A.\n\n" * (blocks.MAX_BLOCKS + 1)
     too_many_bytes = b"A long line of text. " * 30_000
 
-    with pytest.raises(DocumentIntegrityError, match="too many parts"):
+    with pytest.raises(DocumentTooLargeError, match="too many parts"):
         open_blocks(too_many_blocks)
-    with pytest.raises(DocumentIntegrityError, match="too large"):
+    with pytest.raises(DocumentTooLargeError, match="too large"):
         open_blocks(too_many_bytes)
 
 
@@ -659,6 +659,24 @@ def test_a_deleted_definition_a_kept_link_needs_is_reported() -> None:
     source = "See [the plan][plan].\n\n[plan]: https://example.org/plan\n"
 
     assert changed(source, [Kept(0)]) == [0]
+
+
+def test_an_unchanged_document_the_site_reads_whole_reads_the_same() -> None:
+    # Nothing can be proven about one block of such a reading, but the same
+    # bytes are read the same way, so nothing is reported.
+    data = b"[^1]: note\n\nText.\n"
+
+    assert same_reading(data, data, {block.id: block.start for block in open_blocks(data)}) == []
+
+
+def test_every_kept_block_is_reported_where_the_site_reading_cannot_be_divided() -> None:
+    # Nothing can be proven about one block of a reading that cannot be
+    # divided, so a missing reading is never taken as the same reading.
+    # Here an abbreviation would mark the claim on the site, and only there.
+    source = "A claim.[^1]\n\n[^1]: The source.\n\nOld.\n"
+    entries = [Kept(0), Kept(1), Kept(2), Written("*[claim]: A word.")]
+
+    assert changed(source, entries) == [0, 1, 2]
 
 
 def test_a_renamed_heading_that_takes_a_kept_headings_identifier_is_reported() -> None:

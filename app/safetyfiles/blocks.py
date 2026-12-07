@@ -38,8 +38,14 @@ from enum import StrEnum
 
 import yaml
 
-from app.safetyfiles.documents import MAX_SOURCE_BYTES, site_structure_of, structure_of
-from safety_file.errors import DocumentIntegrityError
+from app.safetyfiles.documents import (
+    DEFAULT_SITE,
+    MAX_SOURCE_BYTES,
+    SiteReading,
+    site_structure_of,
+    structure_of,
+)
+from safety_file.errors import DocumentIntegrityError, DocumentTooLargeError
 
 BYTE_ORDER_MARK = b"\xef\xbb\xbf"
 
@@ -186,11 +192,14 @@ class Spliced:
             offset its first byte has in `data`.
         written: The byte range of each written block in `data`, in the
             order the save gave them.
+        replaced: For each written block, in the same order, the id of the
+            stored block it took the place of, or None for a new block.
     """
 
     data: bytes
     kept: Mapping[int, int]
     written: tuple[tuple[int, int], ...]
+    replaced: tuple[int | None, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -381,6 +390,7 @@ def place(data: bytes, split: Split, entries: Sequence[Entry]) -> Spliced:
     _require_ascending(kept_ids, len(split.blocks))
 
     pieces: list[tuple[bytes, bytes, int | None]] = []
+    replaced: list[int | None] = []
     cursor = 0
     kept_seen = 0
 
@@ -397,11 +407,13 @@ def place(data: bytes, split: Split, entries: Sequence[Entry]) -> Spliced:
         text = _encode(entry.text, line_ending)
         next_kept = kept_ids[kept_seen] if kept_seen < len(kept_ids) else len(split.blocks)
         if cursor < next_kept:
-            replaced = split.blocks[cursor]
-            pieces.append((text, data[replaced.end : replaced.separator_end], None))
+            stored = split.blocks[cursor]
+            pieces.append((text, data[stored.end : stored.separator_end], None))
+            replaced.append(cursor)
             cursor += 1
         else:
             pieces.append((text, b"", None))
+            replaced.append(None)
 
     preamble = data[: split.preamble_end]
     tail = data[split.tail_start :]
@@ -427,7 +439,7 @@ def place(data: bytes, split: Split, entries: Sequence[Entry]) -> Spliced:
 
     result += tail
 
-    return Spliced(data=bytes(result), kept=kept, written=tuple(written))
+    return Spliced(data=bytes(result), kept=kept, written=tuple(written), replaced=tuple(replaced))
 
 
 def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
@@ -508,7 +520,7 @@ def _holds_attribute_list(kind: BlockKind, source: bytes) -> bool:
     return _ATTRIBUTE_LIST.search(plain) is not None
 
 
-def open_blocks(data: bytes) -> tuple[OpenBlock, ...]:
+def open_blocks(data: bytes, *, site: SiteReading = DEFAULT_SITE) -> tuple[OpenBlock, ...]:
     """Read a stored document into the blocks an editor is given.
 
     The document is split and the split proven with `tiles()`. It is then
@@ -535,22 +547,26 @@ def open_blocks(data: bytes) -> tuple[OpenBlock, ...]:
 
     Args:
         data: The stored bytes of the document.
+        site: How the file's own site reads Markdown, from
+            `site_reading_at()`. The default is the widest reading.
 
     Returns:
         The blocks, in document order.
 
     Raises:
-        DocumentIntegrityError: The document is too large, cannot be split,
-            the split does not tile the file, the document is too complex to
-            read, or the split disagrees with the reading.
+        DocumentTooLargeError: The document is too large, or has too many
+            parts, to open for editing.
+        DocumentIntegrityError: The document cannot be split, the split does
+            not tile the file, the document is too complex to read, or the
+            split disagrees with the reading.
     """
     if len(data) > MAX_SOURCE_BYTES:
-        raise DocumentIntegrityError("The document is too large to open for editing.")
+        raise DocumentTooLargeError("The document is too large to open for editing.")
 
     split = split_blocks(data)
     tiles(data, split)
     if len(split.blocks) > MAX_BLOCKS:
-        raise DocumentIntegrityError("The document has too many parts to open for editing.")
+        raise DocumentTooLargeError("The document has too many parts to open for editing.")
 
     sources = [data[block.start : block.end].decode("utf-8") for block in split.blocks]
     body = data[split.preamble_end :].decode("utf-8")
@@ -563,7 +579,7 @@ def open_blocks(data: bytes) -> tuple[OpenBlock, ...]:
         )
 
     site_shares = _shares(
-        site_structure_of(body), [site_structure_of(source) for source in sources]
+        site_structure_of(body, site), [site_structure_of(source, site) for source in sources]
     )
 
     return tuple(
@@ -610,7 +626,14 @@ def _shares(whole: list[dict], alone: Sequence[list[dict]]) -> list[list[dict]] 
     return shares if cursor == len(whole) else None
 
 
-def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[int]:
+def same_reading(
+    base: bytes,
+    result: bytes,
+    kept: Mapping[int, int],
+    *,
+    before: Sequence[OpenBlock] | None = None,
+    after: Sequence[OpenBlock] | None = None,
+) -> list[int]:
     """Name each kept block that reads differently in a spliced result.
 
     A kept block can keep every byte and still read differently, because of
@@ -628,6 +651,9 @@ def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[in
         result: The bytes the save would store.
         kept: For each kept block, by its id in `base`, the offset its
             first byte has in `result`, as `place()` reports it.
+        before: `open_blocks(base)`, where the caller has already read it,
+            so a large document is not read twice under the save's lock.
+        after: `open_blocks(result)`, likewise.
 
     Returns:
         The ids of the kept blocks whose reading differs, in order. Empty
@@ -637,12 +663,17 @@ def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[in
         DocumentIntegrityError: `base` cannot be opened, or a kept id is
             not a block of it.
     """
-    before = open_blocks(base)
+    if before is None:
+        before = open_blocks(base)
     if any(not 0 <= kept_id < len(before) for kept_id in kept):
         raise DocumentIntegrityError("A save names a part of the document that does not exist.")
+    if result == base:
+        # The same bytes are read the same way, even where the site's
+        # reading cannot be divided into blocks.
+        return []
 
     try:
-        after = {block.start: block for block in open_blocks(result)}
+        by_start = {block.start: block for block in after or open_blocks(result)}
     except DocumentIntegrityError:
         # The result cannot be divided into blocks the site agrees with, so
         # no kept block can be shown to read as it did.
@@ -652,12 +683,15 @@ def same_reading(base: bytes, result: bytes, kept: Mapping[int, int]) -> list[in
 
     for kept_id in sorted(kept):
         was = before[kept_id]
-        now = after.get(kept[kept_id])
+        now = by_start.get(kept[kept_id])
         if (
             now is None
             or now.sha256 != was.sha256
             or now.structure != was.structure
             or now.site_structure != was.site_structure
+            # A reading the site cannot divide proves nothing about one block.
+            or now.site_structure is None
+            or was.site_structure is None
         ):
             differing.append(kept_id)
 
@@ -751,7 +785,7 @@ def _lines(data: bytes) -> list[_Line]:
 def _preamble_lines(data: bytes, lines: Sequence[_Line]) -> int:
     """Return the index of the first line after any front matter.
 
-    Front matter is what the published site reads as a page's settings: a
+    Front matter is what the PDF build reads as a page's settings: a
     first line of three hyphens, a closing line, and between them YAML that
     is a mapping. Anything else that starts with a rule is ordinary text,
     and stays where a person can see and edit it.

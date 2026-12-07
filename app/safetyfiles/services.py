@@ -10,6 +10,7 @@ allow a row describing a safety file that was never written.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from django.conf import settings
@@ -19,9 +20,16 @@ from django.utils.text import slugify
 
 from app.accounts.models import User
 from app.safetyfiles.access import edit_evidence, visible_to  # noqa: F401 - shared public import
+from app.safetyfiles.document_saves import (
+    SITE_SETTINGS_UNKNOWN,
+    Part,
+    SaveRefused,
+    checked_save,
+)
+from app.safetyfiles.documents import BY_KEY, MAX_SOURCE_BYTES, site_reading_at
 from app.safetyfiles.models import SafetyFile
 from safety_file import Author, SafetyFileRepository
-from safety_file.errors import ValidationError
+from safety_file.errors import UnreadableSourceError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
 
 logger = logging.getLogger(__name__)
@@ -261,6 +269,84 @@ def save_mitigation(
             message=f"feat({mitigation.id}): {'record' if mitigation_id is None else 'update'} mitigation - {mitigation.title}",
         )
         return repository.mitigation(mitigation.id), repository.head_sha
+
+
+#: Documents Turva writes itself, which no one edits as text.
+GENERATED_DOCUMENTS = frozenset({"hazard-log"})
+
+
+def save_document(
+    safety_file: SafetyFile,
+    actor: User,
+    key: str,
+    parts: Sequence[Part],
+    *,
+    expected_head: str,
+) -> str | None:
+    """Save a person's edit to one controlled safety document, part by part.
+
+    The document is chosen by its fixed key, never by a path. Inside one
+    opened-version edit, which takes the shared locks and checks again that
+    the actor may edit, the server reads the document as stored at the
+    version the person opened, builds the new text itself from that copy
+    and the parts sent, and proves it with `checked_save()`. Only then is
+    it committed, under the acting person. A kept part always comes from
+    Git, never from the browser. See ADR 0009.
+
+    Args:
+        safety_file: The file the document belongs to.
+        actor: The person saving.
+        key: The document's key, such as "risk-management-plan".
+        parts: The save, in document order.
+        expected_head: The version the person opened.
+
+    Returns:
+        The new commit, or None when the save changed nothing.
+
+    Raises:
+        ValidationError: The key names no document, or one Turva generates.
+        PermissionDenied: The actor may not edit this file.
+        StaleVersionError: The file changed after the person opened it.
+        SaveRefused: The save could not be proven to keep the document as
+            written. Nothing was saved.
+        DocumentReadBackError: Git holds different text from what was meant.
+            A commit exists, and is left for an administrator.
+    """
+    document = BY_KEY.get(key)
+    if document is None:
+        raise ValidationError("There is no such document in a safety file.")
+    if document.key in GENERATED_DOCUMENTS:
+        raise ValidationError(
+            "The hazard log is written by Turva from the hazards themselves, so it cannot be "
+            "edited. Change a hazard instead."
+        )
+
+    path = f"docs/{document.path}"
+
+    with edit_evidence(safety_file, actor, expected_head) as repository:
+        try:
+            stored = repository.committed_text(expected_head, path, max_bytes=MAX_SOURCE_BYTES)
+        except UnreadableSourceError as error:
+            raise SaveRefused(
+                "Nothing was saved. Turva cannot read this document as it is stored, so it "
+                "cannot be changed here."
+            ) from error
+
+        site = site_reading_at(repository, expected_head)
+        if site is None:
+            raise SaveRefused(
+                f"Nothing was saved. {SITE_SETTINGS_UNKNOWN}, so this document cannot be "
+                "changed here."
+            )
+
+        result = checked_save(stored.encode("utf-8"), parts, source_path=document.path, site=site)
+
+        return repository.save_document(
+            path,
+            result.decode("utf-8"),
+            author_for(actor),
+            message=f"docs({document.key}): update {document.title}",
+        )
 
 
 def _template_for(standard: str) -> str:
