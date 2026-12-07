@@ -38,6 +38,7 @@ export default function ConflictSummary({
   return (
     <Stack gap={4} data-conflict-summary="">
       <BodyTextBold>{whoSaved(commits)}</BodyTextBold>
+      <BodyText>Coloured notes are from Turva. They are not part of the document.</BodyText>
       <Group gap="sm" justify="space-between">
         <div role="status">
           <BodyText>

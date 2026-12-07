@@ -86,4 +86,16 @@ describe("CarriedChangePart", () => {
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
+
+  it("keeps what to do and the buttons in the strip, apart from the person's text", () => {
+    draw();
+
+    const strip = document.querySelector("[data-change-strip]");
+
+    expect(strip).toHaveTextContent(
+      "Keep your change, drop it to keep the newer version's text, or edit it.",
+    );
+    expect(strip).toContainElement(screen.getByRole("button", { name: "Keep" }));
+    expect(strip).not.toHaveTextContent("My fictional paragraph.");
+  });
 });
