@@ -19,6 +19,12 @@ import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 
 import type { EditedPart } from "./blocks";
+import {
+  CarriedChangeView,
+  CarriedEditView,
+  TheirChangeView,
+  TheirDeletionView,
+} from "./ConflictPartViews";
 import LockedPartView from "./LockedPartView";
 import UnlockedPartView from "./UnlockedPartView";
 
@@ -118,6 +124,120 @@ export const UnlockedBlock = Node.create({
   },
 });
 
+function changeIdAttribute() {
+  return { changeId: { default: null, rendered: false } };
+}
+
+/**
+ * One of the person's own changes, carried over from a save that met a
+ * newer version: undecided, kept or dropped. Drawn whole by its view, and
+ * saved from the entries already sent, so the editor never writes it.
+ */
+export const CarriedChangeNode = Node.create({
+  name: "carriedChange",
+  group: "block",
+  atom: true,
+  selectable: true,
+  draggable: false,
+
+  addAttributes: changeIdAttribute,
+
+  parseHTML() {
+    return [];
+  },
+
+  renderHTML() {
+    return ["div", { "data-carried-change-node": "" }];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(CarriedChangeView);
+  },
+});
+
+/** A carried-over change the person chose to edit: its parts, in the editor. */
+export const CarriedEditNode = Node.create({
+  name: "carriedEdit",
+  group: "block",
+  content: "block+",
+  isolating: true,
+  defining: true,
+  draggable: false,
+  selectable: false,
+
+  addAttributes: changeIdAttribute,
+
+  parseHTML() {
+    return [];
+  },
+
+  renderHTML() {
+    return ["div", { "data-carried-edit-node": "" }, 0];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(CarriedEditView);
+  },
+});
+
+/** Somebody else's change: the newer version's parts, labelled, and edited as usual. */
+export const TheirChangeNode = Node.create({
+  name: "theirChange",
+  group: "block",
+  content: "block+",
+  draggable: false,
+  selectable: false,
+
+  addAttributes: changeIdAttribute,
+
+  parseHTML() {
+    return [];
+  },
+
+  renderHTML() {
+    return ["div", { "data-their-change-node": "" }, 0];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(TheirChangeView);
+  },
+});
+
+/** Where somebody else deleted parts: a label with nothing to edit. */
+export const TheirDeletionNode = Node.create({
+  name: "theirDeletion",
+  group: "block",
+  atom: true,
+  selectable: false,
+  draggable: false,
+
+  addAttributes: changeIdAttribute,
+
+  parseHTML() {
+    return [];
+  },
+
+  renderHTML() {
+    return ["div", { "data-their-deletion-node": "" }];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(TheirDeletionView);
+  },
+});
+
+/** The node types that hold a carried-over change. */
+const CARRIED_TYPES = new Set(["carriedChange", "carriedEdit"]);
+
+/** Whether a node is a part only a deliberate change may add or remove. */
+function isGuardedPart(node: DocumentNode): boolean {
+  return (
+    node.type.name === "protectedBlock" ||
+    node.type.name === "unlockedBlock" ||
+    CARRIED_TYPES.has(node.type.name)
+  );
+}
+
 /**
  * Refuse any change that would remove, copy or add a locked or unlocked
  * part, except one made on purpose from its note or its tick box. A
@@ -154,9 +274,7 @@ export function selectionCoversLockedPart(state: EditorState): boolean {
   let covered = false;
 
   state.doc.nodesBetween(from, to, (node, pos) => {
-    const isPart = node.type.name === "protectedBlock" || node.type.name === "unlockedBlock";
-
-    if (isPart && pos >= from && pos + node.nodeSize <= to) covered = true;
+    if (isGuardedPart(node) && pos >= from && pos + node.nodeSize <= to) covered = true;
 
     return !covered;
   });
@@ -169,7 +287,9 @@ function lockedPartsIn(doc: DocumentNode): string {
   const parts: string[] = [];
 
   doc.descendants((node) => {
-    if (node.type.name === "protectedBlock" || node.type.name === "unlockedBlock") {
+    if (CARRIED_TYPES.has(node.type.name)) {
+      parts.push(`carried:${String(node.attrs["changeId"])}`);
+    } else if (isGuardedPart(node)) {
       parts.push(`${node.type.name}:${String(node.attrs["blockId"])}`);
     }
 
@@ -192,13 +312,47 @@ export function replaceLockedPart(
 ): number | null {
   const matches: { pos: number; size: number }[] = [];
 
-  editor.state.doc.forEach((node, offset) => {
+  // Anywhere in the document: a locked part may sit inside somebody
+  // else's change after a conflict.
+  editor.state.doc.descendants((node, offset) => {
     const isPart = node.type.name === "protectedBlock" || node.type.name === "unlockedBlock";
 
     if (isPart && node.attrs["blockId"] === id)
       matches.push({ pos: offset, size: node.nodeSize });
+
+    return !isPart;
   });
 
+  return replaceAt(editor, matches, replacement);
+}
+
+/**
+ * Put `replacement` where the carried-over change `changeId` is: its
+ * decision made, or undone. Out of the undo history, as for a locked part.
+ * Returns where the change was, or null when the document does not hold
+ * it exactly once.
+ */
+export function replaceCarriedChange(
+  editor: Editor,
+  changeId: number,
+  replacement: JSONContent,
+): number | null {
+  const matches: { pos: number; size: number }[] = [];
+
+  editor.state.doc.forEach((node, offset) => {
+    if (CARRIED_TYPES.has(node.type.name) && node.attrs["changeId"] === changeId) {
+      matches.push({ pos: offset, size: node.nodeSize });
+    }
+  });
+
+  return replaceAt(editor, matches, replacement);
+}
+
+function replaceAt(
+  editor: Editor,
+  matches: readonly { pos: number; size: number }[],
+  replacement: JSONContent | null,
+): number | null {
   const [at] = matches;
 
   if (at === undefined || matches.length > 1) return null;
@@ -233,25 +387,42 @@ export function openingDocument(
 /**
  * What the editor holds, as the parts a save is built from. `checked` is
  * the set of unlocked parts whose box is ticked.
+ *
+ * After a conflict, somebody else's change and a carried-over change the
+ * person is editing give their parts as if they stood alone, and
+ * `carried` gives the parts each other carried-over change saves as.
  */
-export function editedParts(doc: JSONContent, checked: ReadonlySet<number>): EditedPart[] {
-  return (doc.content ?? []).map((node): EditedPart => {
+export function editedParts(
+  doc: JSONContent,
+  checked: ReadonlySet<number>,
+  carried: (changeId: number) => EditedPart[] = () => {
+    throw new Error("A carried-over change is in a document that met no conflict");
+  },
+): EditedPart[] {
+  return (doc.content ?? []).flatMap((node): EditedPart[] => {
     const id = node.attrs?.["blockId"];
 
-    if (node.type === "protectedBlock") return { id: Number(id) };
+    if (node.type === "theirChange" || node.type === "carriedEdit") {
+      return editedParts({ content: node.content ?? [] }, checked, carried);
+    }
+    if (node.type === "theirDeletion") return [];
+    if (node.type === "carriedChange") return carried(Number(node.attrs?.["changeId"]));
+    if (node.type === "protectedBlock") return [{ id: Number(id) }];
     if (node.type === "unlockedBlock") {
-      return {
-        id: Number(id),
-        unlocked: {
-          content: (node.content ?? []).map(withoutBlockIds),
-          checked: checked.has(Number(id)),
+      return [
+        {
+          id: Number(id),
+          unlocked: {
+            content: (node.content ?? []).map(withoutBlockIds),
+            checked: checked.has(Number(id)),
+          },
         },
-      };
+      ];
     }
 
     const content = withoutBlockIds(node);
 
-    return typeof id === "number" ? { id, content } : { content };
+    return [typeof id === "number" ? { id, content } : { content }];
   });
 }
 

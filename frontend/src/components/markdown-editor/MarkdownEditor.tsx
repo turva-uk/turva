@@ -33,7 +33,7 @@
  * ```
  */
 
-import { Alert, Stack } from "@mantine/core";
+import { Box, Stack } from "@mantine/core";
 import { RichTextEditor } from "@mantine/tiptap";
 import type { Content, Extensions, JSONContent } from "@tiptap/core";
 import { Fragment, type Node as PmNode, Slice } from "@tiptap/pm/model";
@@ -47,6 +47,7 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import Icon from "@/components/icons/Icon";
 import {
@@ -61,6 +62,7 @@ import {
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
 import { BodyTextBold } from "@/components/typography";
 import { TextComparison } from "@/components/text-panel";
+import type { Commit } from "@/api/types";
 import {
   buildSave,
   classifyBlocks,
@@ -72,21 +74,38 @@ import {
   UncheckedPartsError,
   unlockedContent,
   unlockedMarkdown,
+  type ClassifiedBlock,
+  type EditedPart,
   type OpenedBlock,
   type SaveEntry,
 } from "./blocks";
+import {
+  conflictOpening,
+  editableContent,
+  UndecidedChangesError,
+  type ConflictOpening,
+  type Decision,
+  type DocumentConflict,
+} from "./conflictEditing";
+import { ConflictPartsContext, type ConflictParts } from "./conflictParts";
+import ConflictSummary from "./ConflictSummary";
 import EditorIntegrityAlert from "./EditorIntegrityAlert";
 import { markdownEditorExtensions } from "./extensions";
 import { LockedPartsContext, type LockedParts } from "./lockedParts";
 import classes from "./MarkdownEditor.module.css";
 import {
   BlockIds,
+  CarriedChangeNode,
+  CarriedEditNode,
   editedParts,
   LockedPartGuard,
   openingDocument,
   ProtectedBlock,
+  replaceCarriedChange,
   replaceLockedPart,
   selectionCoversLockedPart,
+  TheirChangeNode,
+  TheirDeletionNode,
   UnlockedBlock,
 } from "./protectedBlock";
 import ProtectedPart from "./ProtectedPart";
@@ -223,12 +242,16 @@ export interface NarrativeEditorProps extends CommonProps {
 
 /** What a document editor hands back after each change. */
 export interface DocumentDraft {
-  /** Whether anything has changed since the document opened */
+  /** Whether anything has changed since the document opened. Always true after a conflict. */
   changed: boolean;
+  /** How many carried-over changes still need a decision: 0 outside a conflict */
+  undecided: number;
   /**
    * The entries a save sends. Throws `UncheckedPartsError`, after showing
-   * an error beside each unticked box and moving to the first, or
-   * `DocumentIntegrityError` when the save cannot be proven right.
+   * an error beside each unticked box and moving to the first;
+   * `UndecidedChangesError`, after moving to the first carried-over change
+   * still to decide; or `DocumentIntegrityError` when the save cannot be
+   * proven right.
    */
   prepareSave: () => SaveEntry[];
 }
@@ -241,6 +264,18 @@ export interface DocumentEditorProps extends CommonProps {
   onDraftChange: (draft: DocumentDraft) => void;
   /** Take focus as it opens: the Edit button that opened it has gone */
   autofocus?: boolean;
+  /**
+   * Leave out the label above the editor, where the page's title already
+   * names the document. A screen reader still hears the label.
+   */
+  hideLabel?: boolean;
+  /**
+   * After a save met a newer version: `blocks` are the newer version's,
+   * and this compares them with the person's draft. The editor opens the
+   * newer version whole, with the person's changes carried over for them
+   * to decide. Read once, as the editor opens.
+   */
+  conflict?: DocumentConflict;
 }
 
 export type MarkdownEditorProps = NarrativeEditorProps | DocumentEditorProps;
@@ -338,7 +373,52 @@ function NarrativeEditor(props: NarrativeEditorProps) {
 function DocumentEditor({ blocks, ...props }: DocumentEditorProps) {
   if (blocks === null) return <EditorIntegrityAlert failure={{ kind: "cannot-open" }} />;
 
-  return <OpenedDocumentEditor blocks={blocks} {...props} />;
+  return <OpenedDocument blocks={blocks} {...props} />;
+}
+
+/** The document as it opens, or why a conflict cannot be shown. */
+type Opened = { classified: ClassifiedBlock[]; opening: ConflictOpening } | { failure: string };
+
+function openDocument(blocks: readonly OpenedBlock[], conflict?: DocumentConflict): Opened {
+  // Proven once, as the document opens. Classifying changes no byte.
+  const classified = classifyBlocks(blocks);
+
+  if (!conflict) {
+    return {
+      classified,
+      opening: { doc: openingDocument(classified), carried: [], theirs: [] },
+    };
+  }
+  try {
+    return { classified, opening: conflictOpening(classified, conflict) };
+  } catch (error) {
+    if (error instanceof DocumentIntegrityError) return { failure: error.message };
+    throw error;
+  }
+}
+
+function OpenedDocument({
+  blocks,
+  conflict,
+  ...props
+}: DocumentEditorProps & { blocks: readonly OpenedBlock[] }) {
+  const [opened] = useState(() => openDocument(blocks, conflict));
+
+  if ("failure" in opened) {
+    return (
+      <EditorIntegrityAlert failure={{ kind: "cannot-compare", detail: opened.failure }} />
+    );
+  }
+
+  return (
+    <OpenedDocumentEditor
+      {...props}
+      classified={opened.classified}
+      opening={opened.opening}
+      // A conflict stays one even when Turva could not say who saved.
+      commits={conflict ? (conflict.changes?.commits ?? []) : null}
+    />
+  );
 }
 
 const DOCUMENT_EXTENSIONS: Extensions = [
@@ -346,22 +426,41 @@ const DOCUMENT_EXTENSIONS: Extensions = [
   ProtectedBlock,
   UnlockedBlock,
   LockedPartGuard,
+  CarriedChangeNode,
+  CarriedEditNode,
+  TheirChangeNode,
+  TheirDeletionNode,
 ];
+
+interface OpenedDocumentEditorProps extends Omit<DocumentEditorProps, "blocks" | "conflict"> {
+  classified: readonly ClassifiedBlock[];
+  opening: ConflictOpening;
+  /** After a conflict, the saves made since the person opened the document; otherwise null */
+  commits: readonly Commit[] | null;
+}
 
 function OpenedDocumentEditor({
   label,
-  blocks,
+  classified,
+  opening,
+  commits,
   onDraftChange,
   readOnly = false,
   autofocus = false,
-}: DocumentEditorProps & { blocks: readonly OpenedBlock[] }) {
-  // Proven once, as the document opens. Classifying changes no byte.
-  const [classified] = useState(() => classifyBlocks(blocks));
-  const [opening] = useState(() => openingDocument(classified));
+  hideLabel = false,
+}: OpenedDocumentEditorProps) {
+  const inConflict = commits !== null;
   const byId = useMemo(
     () => new Map(classified.map((each) => [each.block.id, each])),
     [classified],
   );
+  const [decisions, setDecisions] = useState<ReadonlyMap<number, Decision>>(new Map());
+  const decisionsRef = useRef(decisions);
+  const pendingFocus = useRef(new Set<number>());
+  // The carried-over change "Next decision" last moved to: pressing it
+  // takes focus to the button, so where focus is cannot say.
+  const lastVisited = useRef<number | null>(null);
+  const [focusVersion, setFocusVersion] = useState(0);
   const [checked, setCheckedParts] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState<ReadonlySet<number>>(new Set());
   const checkedRef = useRef(checked);
@@ -382,9 +481,19 @@ function OpenedDocumentEditor({
     onDraftChangeRef.current = onDraftChange;
   }, [onDraftChange]);
 
+  const undecided = useCallback(
+    () =>
+      opening.carried.filter(
+        (change) => (decisionsRef.current.get(change.id) ?? "undecided") === "undecided",
+      ).length,
+    [opening],
+  );
+
   const report = useCallback(() => {
     onDraftChangeRef.current({
-      changed: textChanged.current,
+      // After a conflict, the newer version is not what the person sent.
+      changed: inConflict || textChanged.current,
+      undecided: undecided(),
       prepareSave: () => {
         const editor = editorRef.current;
 
@@ -392,10 +501,27 @@ function OpenedDocumentEditor({
           throw new DocumentIntegrityError("Nothing was saved. The editor has not opened.");
         }
 
+        const left = undecided();
+
+        // Every carried-over change is decided, one by one, before a save.
+        if (left > 0) {
+          lastVisited.current = focusNextUndecided(editor, null);
+          throw new UndecidedChangesError(left);
+        }
+
+        // The newer version's locked parts an edited change replaced were
+        // deleted by the person's draft, on purpose.
+        const replaced = opening.carried
+          .filter((change) => decisionsRef.current.get(change.id) === "edited")
+          .flatMap((change) => change.covers.filter((each) => !each.editable))
+          .map((each) => each.block.id);
+
         try {
           return buildSave(classified, {
-            parts: editedParts(editor.getJSON(), checkedRef.current),
-            deleted: [...deleted.current],
+            parts: editedParts(editor.getJSON(), checkedRef.current, (changeId) =>
+              carriedParts(opening, changeId, decisionsRef.current),
+            ),
+            deleted: [...deleted.current, ...replaced],
           });
         } catch (error) {
           if (error instanceof UncheckedPartsError) {
@@ -406,12 +532,12 @@ function OpenedDocumentEditor({
         }
       },
     });
-  }, [classified]);
+  }, [classified, opening, inConflict, undecided]);
 
   const editor = useMarkdownEditor({
     label,
     readOnly,
-    content: opening,
+    content: opening.doc,
     contentType: "json",
     extensions: DOCUMENT_EXTENSIONS,
     onUpdate: (current) => {
@@ -495,11 +621,168 @@ function OpenedDocumentEditor({
     [readOnly, byId, checked, errors, editor.editor, setChecked],
   );
 
+  const decide = useCallback(
+    (id: number, decision: Decision) => {
+      const updated = new Map(decisionsRef.current);
+
+      updated.set(id, decision);
+      decisionsRef.current = updated;
+      setDecisions(updated);
+      report();
+    },
+    [report],
+  );
+
+  const askFocus = useCallback((id: number) => {
+    pendingFocus.current.add(id);
+    setFocusVersion((version) => version + 1);
+  }, []);
+
+  const conflictParts = useMemo<ConflictParts>(
+    () => ({
+      readOnly,
+      carried: (id) => opening.carried[id],
+      theirs: (id) => opening.theirs[id],
+      decision: (id) => decisions.get(id) ?? "undecided",
+      commit: (index) => (index === null ? null : (commits?.[index] ?? null)),
+      focusVersion,
+      takeFocus: (id) => pendingFocus.current.delete(id),
+      keep: (id) => {
+        if (readOnly) return;
+        decide(id, "kept");
+        // The button pressed has gone: on to "Change decision".
+        askFocus(id);
+      },
+      drop: (id) => {
+        if (readOnly) return;
+        decide(id, "dropped");
+        askFocus(id);
+      },
+      edit: (id) => {
+        const change = opening.carried[id];
+
+        if (readOnly || !editor.editor || !change?.editable) return;
+
+        const at = replaceCarriedChange(editor.editor, id, {
+          type: "carriedEdit",
+          attrs: { changeId: id },
+          content: editableContent(change, unlockedContent),
+        });
+
+        decide(id, "edited");
+        // Into the change's first part: the button pressed has gone.
+        if (at !== null) editor.editor.commands.focus(at + 2, { scrollIntoView: false });
+      },
+      changeDecision: (id) => {
+        if (readOnly || !editor.editor) return;
+        if (decisionsRef.current.get(id) === "edited") {
+          // Back to the change as it was carried over: the edits go.
+          replaceCarriedChange(editor.editor, id, {
+            type: "carriedChange",
+            attrs: { changeId: id },
+          });
+        }
+        decide(id, "undecided");
+        askFocus(id);
+      },
+    }),
+    [readOnly, opening, decisions, commits, focusVersion, decide, askFocus, editor.editor],
+  );
+
+  const summary =
+    commits === null ? undefined : (
+      <ConflictSummary
+        commits={commits}
+        undecided={
+          opening.carried.filter(
+            (change) => (decisions.get(change.id) ?? "undecided") === "undecided",
+          ).length
+        }
+        onNextDecision={() => {
+          if (editor.editor) {
+            lastVisited.current = focusNextUndecided(
+              editor.editor,
+              changeHolding(document.activeElement) ?? lastVisited.current,
+            );
+          }
+        }}
+      />
+    );
+
   return (
     <LockedPartsContext.Provider value={parts}>
-      <EditorFrame label={label} readOnly={readOnly} {...editor} />
+      <ConflictPartsContext.Provider value={conflictParts}>
+        <EditorFrame
+          label={label}
+          readOnly={readOnly}
+          hideLabel={hideLabel}
+          summary={summary}
+          {...editor}
+        />
+      </ConflictPartsContext.Provider>
     </LockedPartsContext.Provider>
   );
+}
+
+/**
+ * The parts a carried-over change saves as: what the person sent, when
+ * kept, or the newer version's parts, when dropped. An undecided one has
+ * none, and the save was refused before this is asked.
+ */
+function carriedParts(
+  opening: ConflictOpening,
+  changeId: number,
+  decisions: ReadonlyMap<number, Decision>,
+): EditedPart[] {
+  const change = opening.carried[changeId];
+  const decision = decisions.get(changeId) ?? "undecided";
+
+  if (change && decision === "kept") {
+    return [
+      {
+        carried: {
+          entries: change.entries,
+          covers: change.covers.map((each) => each.block.id),
+        },
+      },
+    ];
+  }
+  if (change && decision === "dropped") {
+    return change.covers.map(({ block, content }) =>
+      content === null ? { id: block.id } : { id: block.id, content },
+    );
+  }
+
+  throw new DocumentIntegrityError(
+    "Nothing was saved. A change carried over from your draft has no decision.",
+  );
+}
+
+/**
+ * Move onto the first button of the next carried-over change still to
+ * decide after the change `after`, or the first such change. Changes are
+ * numbered in document order. Returns the change moved to, or null.
+ */
+function focusNextUndecided(editor: Editor, after: number | null): number | null {
+  const waiting = [
+    ...editor.view.dom.querySelectorAll<HTMLElement>(
+      '[data-carried-change][data-decision="undecided"]',
+    ),
+  ];
+  const next =
+    waiting.find((each) => after === null || Number(each.dataset["carriedChange"]) > after) ??
+    waiting[0];
+
+  next?.querySelector("button")?.focus();
+
+  return next ? Number(next.dataset["carriedChange"]) : null;
+}
+
+/** The carried-over change an element sits in, or null. */
+function changeHolding(element: Element | null): number | null {
+  const change = element?.closest<HTMLElement>("[data-carried-change]");
+
+  return change ? Number(change.dataset["carriedChange"]) : null;
 }
 
 /** Move to the first unticked box, as a form moves to its first error. */
@@ -755,6 +1038,8 @@ interface EditorFrameProps {
   label: string;
   readOnly: boolean;
   hideLabel?: boolean;
+  /** Kept in view at the top, with the toolbar, such as a conflict's summary */
+  summary?: ReactNode;
   editor: Editor | null;
   clipboardNotice: ClipboardNotice | null;
 }
@@ -766,10 +1051,13 @@ function EditorFrame({
   hideLabel = false,
   editor,
   clipboardNotice,
+  summary,
 }: EditorFrameProps) {
   return (
     <Stack gap="xs">
       {!hideLabel && <BodyTextBold>{label}</BodyTextBold>}
+      {/* With no toolbar to keep it in view, it sits above the document. */}
+      {readOnly && summary}
       {clipboardNotice && (
         <Alert role="status" color="yellow">
           {clipboardNotice}
@@ -782,6 +1070,7 @@ function EditorFrame({
           // sticks to the very top of the page's scrolling area, which is
           // below the ribbon, and goes with the editor once scrolled past.
           <RichTextEditor.Toolbar sticky stickyOffset={LAYOUT_STICKY_TOP}>
+            {summary && <Box w="100%">{summary}</Box>}
             <RichTextEditor.ControlsGroup>
               <RichTextEditor.Bold />
               <RichTextEditor.Italic />

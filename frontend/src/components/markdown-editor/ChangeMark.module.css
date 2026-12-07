@@ -1,0 +1,26 @@
+/*
+ * ChangeMark styles
+ *
+ * A bar down the left edge in the colour of whose change it is. The label
+ * above carries the meaning in words; the bar only helps the eye find it.
+ */
+
+.mark {
+  --change-mark-colour: var(--info-color);
+
+  margin: 0.75rem 0;
+  padding-left: 0.75rem;
+  border-left: 0.25rem solid var(--change-mark-colour);
+}
+
+.mark[data-tone="mine"] {
+  --change-mark-colour: var(--accent-color);
+}
+
+.mark[data-tone="decided"] {
+  --change-mark-colour: var(--success-color);
+}
+
+.label {
+  user-select: none;
+}
