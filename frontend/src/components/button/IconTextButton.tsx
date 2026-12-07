@@ -13,6 +13,7 @@
 
 import { Button } from "@mantine/core";
 import type { MantineColor } from "@mantine/core";
+import type { Ref } from "react";
 import Icon from "@/components/icons";
 import iconTextButtonIcons from "./iconTextButtonIcons";
 import classes from "./IconTextButton.module.css";
@@ -43,6 +44,8 @@ interface IconTextButtonProps {
    * can say what they see: "Remove file als.pdf", never "Remove als.pdf".
    */
   "aria-label"?: string;
+  /** The button itself, to move focus back to it, such as when an editor it opened closes */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /**
@@ -62,9 +65,11 @@ export default function IconTextButton({
   variant = "filled",
   fullWidth = false,
   "aria-label": ariaLabel,
+  ref,
 }: IconTextButtonProps) {
   return (
     <Button
+      ref={ref}
       leftSection={<Icon icon={iconTextButtonIcons[icon]} size="sm" fixed />}
       onClick={disabled ? (e: React.MouseEvent) => e.preventDefault() : onClick}
       size="md"

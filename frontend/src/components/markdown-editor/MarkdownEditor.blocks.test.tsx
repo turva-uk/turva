@@ -6,7 +6,7 @@
  */
 
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { EditorView } from "@tiptap/pm/view";
 import userEvent from "@testing-library/user-event";
 import { readdirSync, readFileSync } from "node:fs";
@@ -448,5 +448,90 @@ describe("review: pasting over a locked part", () => {
     } finally {
       views.mockRestore();
     }
+  });
+});
+
+describe("live check: what counts as a change", () => {
+  /** A document ending in a list, as a safety file's overview does, with its contents. */
+  const ENDS_IN_A_LIST: OpenedBlock[] = [
+    block(0, "## Contents", { kind: "heading" }),
+    block(1, "- The plan\n- The report", { kind: "list" }),
+  ];
+
+  /** Open a document, and the editor's view, to move the cursor as a click would. */
+  async function openWithView(blocks: readonly OpenedBlock[]) {
+    const views = vi.spyOn(EditorView.prototype, "updateState");
+    const editor = open(blocks);
+
+    await waitFor(() => expect(views.mock.contexts.at(-1)).toBeInstanceOf(EditorView));
+
+    const view = views.mock.contexts.at(-1);
+
+    views.mockRestore();
+    if (!(view instanceof EditorView)) throw new Error("No editor view");
+
+    return { editor, view };
+  }
+
+  it("is unchanged when the cursor moves in a document ending in a list", async () => {
+    const { editor, view } = await openWithView(ENDS_IN_A_LIST);
+
+    // The editor adds an empty line after a closing list for the cursor,
+    // which saves as nothing.
+    act(() => {
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)));
+    });
+
+    expect(editor.changed()).toBe(false);
+    expect(editor.save().map((entry) => ("kept" in entry ? entry.kept : "written"))).toEqual([
+      0, 1,
+    ]);
+  });
+
+  it("is unchanged again once typed text is deleted", async () => {
+    const { editor, view } = await openWithView(ENDS_IN_A_LIST);
+
+    act(() => {
+      view.dispatch(view.state.tr.insertText("X", 3));
+    });
+    expect(editor.changed()).toBe(true);
+
+    act(() => {
+      view.dispatch(view.state.tr.delete(3, 4));
+    });
+    expect(editor.changed()).toBe(false);
+    expect(editor.save().map((entry) => ("kept" in entry ? entry.kept : "written"))).toEqual([
+      0, 1,
+    ]);
+  });
+
+  it("stays changed once a locked part is deleted, even with the text as it was", async () => {
+    const editor = open();
+
+    await userEvent.click(
+      within(await lockedPart(1)).getByRole("button", { name: "Delete this part" }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Delete this part?" })).getByRole(
+        "button",
+        { name: "Delete this part" },
+      ),
+    );
+
+    await waitFor(() => expect(editor.changed()).toBe(true));
+  });
+});
+
+describe("review: nothing to save once a part is put back", () => {
+  it("is unchanged after unlocking a part and putting back the original", async () => {
+    const editor = open();
+
+    await unlock(3);
+    await userEvent.click(
+      within(unlockedPart(3)).getByRole("button", { name: "Put back the original" }),
+    );
+    await lockedPart(3);
+
+    expect(editor.changed()).toBe(false);
   });
 });

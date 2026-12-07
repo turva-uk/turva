@@ -2,13 +2,19 @@ import { MantineProvider } from "@mantine/core";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
 import type { DocumentNode, SafetyDocumentDetail } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
+import type { SaveEntry } from "../components/markdown-editor/blocks";
+import {
+  SAMPLE_DOCUMENT_BLOCKS,
+  SAMPLE_HTML_PART,
+} from "../components/markdown-editor/sampleDocument";
 import documentClasses from "../components/safety/DocumentNodes.module.css";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 import { SafetyDocumentPage } from "./SafetyDocumentPage";
 
 afterEach(() => vi.restoreAllMocks());
@@ -56,6 +62,9 @@ function detail(
       unsupported: 0,
       ...overrides,
     },
+    can_edit: false,
+    blocks: null,
+    editing_unavailable: null,
   };
 }
 
@@ -574,4 +583,207 @@ it("removes a previous source view while another document loads", async () => {
     }),
   );
   expect(await screen.findByText("Plan content")).toBeInTheDocument();
+});
+
+/* ------------------------------------------------------------------ */
+/*  Editing                                                            */
+/* ------------------------------------------------------------------ */
+
+const OPENED_HEAD = "0123456789abcdef0123456789abcdef01234567";
+
+/** The overview, for somebody who may edit it, with the parts the editor opens. */
+function editable(overrides: Partial<SafetyDocumentDetail> = {}): SafetyDocumentDetail {
+  return {
+    ...detail([{ type: "element", tag: "p", children: [text("Fictional overview.")] }]),
+    can_edit: true,
+    blocks: [...SAMPLE_DOCUMENT_BLOCKS],
+    ...overrides,
+  };
+}
+
+/** Open the editor, and change the draft by deleting the locked HTML part. */
+async function editAndChange(): Promise<void> {
+  await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+
+  const part = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>(
+      `[data-locked-part="${String(SAMPLE_HTML_PART)}"]`,
+    );
+
+    if (!found) throw new Error("The locked part is not drawn");
+
+    return found;
+  });
+
+  await userEvent.click(within(part).getByRole("button", { name: "Delete this part" }));
+  await userEvent.click(
+    within(await screen.findByRole("dialog", { name: "Delete this part?" })).getByRole(
+      "button",
+      {
+        name: "Delete this part",
+      },
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull(),
+  );
+}
+
+it("offers Edit only to somebody who may edit, with parts to edit", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(editable({ can_edit: false, blocks: null }));
+  show();
+
+  await screen.findByText("Fictional overview.");
+  expect(screen.queryByRole("button", { name: "Edit document" })).toBeNull();
+});
+
+it("never offers Edit on the hazard log, whatever the response holds", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(
+    editable({
+      document: { ...editable().document, key: "hazard-log", title: "Hazard log" },
+      editing_unavailable: "The hazard log is written by Turva from the hazards themselves.",
+    }),
+  );
+  show("/safety-files/demo/documents/hazard-log");
+
+  expect(
+    await screen.findByText("The hazard log is written by Turva from the hazards themselves."),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Edit document" })).toBeNull();
+});
+
+it("saves against the version that was opened, then shows what Git now holds", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(editable());
+
+  const put = vi.spyOn(api, "put").mockResolvedValue(
+    editable({
+      head_sha: "f".repeat(40),
+      document: {
+        ...editable().document,
+        source_commit: "f".repeat(40),
+        version: 4,
+        blocks: [{ type: "element", tag: "p", children: [text("The saved overview.")] }],
+      },
+      last_changed: {
+        short_sha: "ffffffff",
+        subject: "docs: edit the overview",
+        author_name: "Fictional Editor",
+        author_email: "editor@example.org",
+        committed_at: "2026-12-07T10:00:00Z",
+      },
+    }),
+  );
+
+  show();
+  await editAndChange();
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(put).toHaveBeenCalledOnce();
+
+  const [path, body] = put.mock.calls[0] ?? [];
+
+  expect(path).toBe("/safety-files/demo/documents/overview/");
+  expect(body).toMatchObject({ expected_head: OPENED_HEAD });
+  expect(
+    (body as { entries: SaveEntry[] }).entries.map((entry) =>
+      "kept" in entry ? entry.kept : "written",
+    ),
+  ).toEqual([0, 1, 2, 4]);
+
+  expect(await screen.findByText("The saved overview.")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Turva saved version 4");
+  expect(detailBeside("Version:")).toHaveTextContent("4");
+  expect(detailBeside("Updated by:")).toHaveTextContent("Fictional Editor");
+  expect(screen.queryByRole("textbox", { name: "Overview" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Edit document" })).toHaveFocus();
+});
+
+it.each([
+  [409, "This safety file changed after you opened it."],
+  [403, "You no longer have editing rights for this safety file."],
+  [422, "Nothing was saved. A part would read differently on the site."],
+  [503, "Turva could not complete the save."],
+])(
+  "keeps the draft after a %s, and never fetches the document into the editor",
+  async (status, message) => {
+    const get = vi.spyOn(api, "get").mockResolvedValue(editable());
+
+    vi.spyOn(api, "put").mockRejectedValue(new ApiError(status, message));
+    show();
+    await editAndChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Overview" })).toBeInTheDocument();
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull();
+    expect(get).toHaveBeenCalledOnce();
+  },
+);
+
+it("puts the error for a failed save directly below the title", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(editable());
+  vi.spyOn(api, "put").mockRejectedValue(new ApiError(409, "Changed."));
+  show();
+  await editAndChange();
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expectDirectlyBelowTitle(await screen.findByRole("alert"));
+});
+
+it("leaves the editor on Cancel when nothing has changed, showing the document again", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(editable());
+  show();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+  expect(await screen.findByText("Fictional overview.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Edit document" })).toHaveFocus();
+});
+
+it("moves focus into the document as the editor opens", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(editable());
+  show();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+
+  const editor = await screen.findByRole("textbox", { name: "Overview" });
+
+  await waitFor(() => expect(editor).toHaveFocus());
+});
+
+describe("review: what the page says after a save", () => {
+  it("says nothing needed saving when Turva made no new version", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(editable());
+    // The same version back: the server committed nothing.
+    vi.spyOn(api, "put").mockResolvedValue(editable());
+    show();
+    await editAndChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const status = await screen.findByRole("status");
+
+    expect(status).toHaveTextContent("Nothing needed saving");
+    expect(status).not.toHaveTextContent("Turva saved version");
+  });
+
+  it("does not name a version that the response does not hold", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(editable());
+    vi.spyOn(api, "put").mockResolvedValue(
+      editable({
+        head_sha: "f".repeat(40),
+        document: { ...editable().document, source_commit: "f".repeat(40), version: null },
+      }),
+    );
+    show();
+    await editAndChange();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const status = await screen.findByRole("status");
+
+    expect(status).toHaveTextContent("Turva saved the Overview");
+    expect(status).not.toHaveTextContent("Unavailable");
+  });
 });

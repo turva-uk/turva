@@ -32,6 +32,7 @@ export {
   previewExtraction,
   recordDecision,
   recordExtraction,
+  saveDocument,
   supplierPageUrl,
   supplierPictureUrl,
   updateHazard,
