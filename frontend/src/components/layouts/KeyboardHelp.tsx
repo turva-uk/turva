@@ -5,6 +5,7 @@ import Icon from "@/components/icons/Icon";
 import { IconKeyboard } from "@/components/icons/appIcons";
 import AppTooltip from "@/components/tooltip/AppTooltip";
 import { BodyText, BodyTextBold, Heading } from "@/components/typography";
+import classes from "./KeyboardHelp.module.css";
 import { SHELL_SHORTCUTS } from "./shellShortcuts";
 
 export interface KeyboardHelpProps {
@@ -21,13 +22,18 @@ export default function KeyboardHelp({ opened, onOpen, onClose }: KeyboardHelpPr
         <ActionIcon
           variant="transparent"
           color="white"
-          size="lg"
+          className={classes.button}
           aria-label="Keyboard shortcuts"
           aria-haspopup="dialog"
           aria-keyshortcuts="Alt+Shift+K"
           onClick={onOpen}
         >
-          <Icon icon={<IconKeyboard />} size="mlg" colour="var(--mantine-color-white)" />
+          <Icon
+            icon={<IconKeyboard />}
+            size="mlg"
+            colour="var(--mantine-color-white)"
+            className={classes.glyph}
+          />
         </ActionIcon>
       </AppTooltip>
       <Modal

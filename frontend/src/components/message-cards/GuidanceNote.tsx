@@ -6,9 +6,10 @@
  * with a thin stripe in its status colour down the left edge, a small
  * icon, a bold title and the text in the page's own colours.
  *
- * It can carry one small outline button, for a nudge such as "check your
+ * It can carry one outline button, for a nudge such as "check your
  * profile": the note says why, the button goes there. It stays an outline
- * button so the page's own main action keeps the filled one.
+ * button so the page's own main action keeps the filled one, and stands as
+ * tall as every other button.
  *
  * Quieter than `StateMessage` on purpose. `StateMessage` fills the card
  * with colour, which says something has gone wrong; use it for an error,
@@ -43,7 +44,7 @@ import { BodyTextBold, BodyTextInline } from "@/components/typography";
 import { statusColours, type StatusColourName } from "@/styles/semanticColours";
 import classes from "./GuidanceNote.module.css";
 
-/** A link the note offers, drawn as a small outline button */
+/** A link the note offers, drawn as an outline button */
 export interface GuidanceNoteAction {
   /** The button's words, such as "Check your profile" */
   label: string;
@@ -88,7 +89,13 @@ export default function GuidanceNote({
           <BodyTextInline>{description}</BodyTextInline>
           {action && (
             <Box mt="xs">
-              <Button component={Link} to={action.to} variant="outline" size="sm">
+              <Button
+                component={Link}
+                to={action.to}
+                variant="outline"
+                size="md"
+                classNames={{ root: classes.action, label: classes.actionLabel }}
+              >
                 {action.label}
               </Button>
             </Box>
