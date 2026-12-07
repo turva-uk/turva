@@ -9,6 +9,7 @@
 
 import type { Commit, SafetyDocumentChanges } from "@/api/types";
 import type { OpenedBlock, SaveEntry } from "./blocks";
+import type { ClashSide } from "./clashChanges";
 import { compareVersions } from "./conflict";
 import type { DocumentConflict } from "./conflictEditing";
 import { structureOf } from "./structure";
@@ -141,5 +142,80 @@ export const SAMPLE_LONG_CONFLICT: DocumentConflict = {
   ),
   changes: { ...CHANGES, blocks: null, deleted: null, unavailable: "Turva cannot say." },
 };
+
+/**
+ * The same document, where the person also changed the hazard summary
+ * that Joseph Okafor changed: a clash, beside the person's other change.
+ */
+export const SAMPLE_CLASH_CONFLICT: DocumentConflict = {
+  stretches: compareVersions(
+    OPENED,
+    [
+      keep(OPENED[0]),
+      write(
+        "This report covers BP@Home, a fictional service for home blood pressure readings.",
+      ),
+      ...OPENED.slice(2, 6).map(keep),
+      write("Three hazards remain open, and each has a named owner."),
+      ...OPENED.slice(7).map(keep),
+    ],
+    LATEST,
+    CHANGES.blocks,
+  ),
+  changes: CHANGES,
+};
+
+/** A part of a clash, as the "Changes" view needs it. */
+function side(text: string, locked = false): ClashSide {
+  return { text, structure: structureOf(text), locked };
+}
+
+/** Fictional clashes, each the newer version's parts and the person's. */
+export const SAMPLE_CLASHES = {
+  paragraph: {
+    newer: [side("Two hazards remain open, and one is closed.")],
+    mine: [side("Three hazards remain open, and each has a named owner.")],
+  },
+  rewritten: {
+    newer: [
+      side(
+        "Readings are sent to the practice each evening. A nurse checks any reading above the agreed limit the next working day, and calls the patient if it is still high.",
+      ),
+    ],
+    mine: [
+      side(
+        "The service flags a high reading at once. The duty clinician reviews flagged readings within two hours during opening times, and the patient is told who will call.",
+      ),
+    ],
+  },
+  table: {
+    newer: [
+      side(
+        "| Hazard | Owner | Status |\n| --- | --- | --- |\n| Wrong reading shown | Dr Anita Patel | Open |\n| Reading not sent | Joseph Okafor | Closed |",
+      ),
+    ],
+    mine: [
+      side(
+        "| Hazard | Owner | Status |\n| --- | --- | --- |\n| Wrong reading shown | Joseph Okafor | Open |\n| Reading not sent | Joseph Okafor | Open |",
+      ),
+    ],
+  },
+  locked: {
+    newer: [
+      side('<div class="note">Readings are checked by the practice each week.</div>', true),
+    ],
+    mine: [
+      side('<div class="note">Readings are checked by the practice each day.</div>', true),
+    ],
+  },
+  youDeleted: {
+    newer: [side("See the hazard log, and the practice's own procedures.")],
+    mine: [],
+  },
+  theyDeleted: {
+    newer: [],
+    mine: [side("See the hazard log, and the clinical risk management plan.")],
+  },
+} satisfies Record<string, { newer: ClashSide[]; mine: ClashSide[] }>;
 
 export { OKAFOR as SAMPLE_OKAFOR, PATEL as SAMPLE_PATEL };

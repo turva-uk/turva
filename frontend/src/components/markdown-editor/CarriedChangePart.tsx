@@ -29,7 +29,7 @@
  * ```
  */
 
-import { Box, Button, Group, Stack } from "@mantine/core";
+import { Box, Button, Stack } from "@mantine/core";
 import type { ReactNode } from "react";
 
 import { EditedTextPanel, OriginalTextPanel } from "@/components/text-panel";
@@ -68,91 +68,102 @@ export default function CarriedChangePart({
   onChangeDecision,
   children,
 }: CarriedChangePartProps) {
+  const deleted = texts.length === 0;
+
   return (
     <ChangeMark
       tone={decision === "kept" || decision === "dropped" ? "decided" : "mine"}
       label={CARRIED_LABELS[decision]}
+      detail={<Detail decision={decision} deleted={deleted} replaced={replaced} />}
+      actions={
+        readOnly ? undefined : decision === "undecided" ? (
+          <>
+            <Button variant="outline" size="sm" onClick={onKeep}>
+              Keep
+            </Button>
+            <Button variant="outline" size="sm" onClick={onDrop}>
+              Drop
+            </Button>
+            {canEdit && (
+              <Button variant="outline" size="sm" onClick={onEdit}>
+                Edit
+              </Button>
+            )}
+          </>
+        ) : (
+          <Button variant="outline" size="sm" onClick={onChangeDecision}>
+            Change decision
+          </Button>
+        )
+      }
     >
       <Box contentEditable={false}>
         <Stack gap="xs">
-          {decision === "undecided" && (
-            <BodyText>
-              Keep your change, drop it to keep the newer version&apos;s text, or edit it.
-            </BodyText>
-          )}
-          {decision === "dropped" && (
-            <BodyText>The newer version&apos;s text is kept.</BodyText>
-          )}
-          {(decision === "undecided" || decision === "kept") && (
-            <ChangeText texts={texts} replaced={replaced} />
-          )}
-          {decision === "dropped" && (
-            <Texts texts={replaced} empty="The newer version has nothing here." />
-          )}
+          {(decision === "undecided" || decision === "kept") &&
+            (deleted ? (
+              <OriginalTextPanel>
+                <Texts texts={replaced} />
+              </OriginalTextPanel>
+            ) : (
+              <Texts texts={texts} />
+            ))}
+          {decision === "dropped" && <Texts texts={replaced} />}
           {decision === "edited" && (
             <OriginalTextPanel>
-              <Texts texts={replaced} empty="Nothing: your change adds this part." />
+              {replaced.length > 0 ? (
+                <Texts texts={replaced} />
+              ) : (
+                <BodyText>Nothing: your change adds this part.</BodyText>
+              )}
             </OriginalTextPanel>
           )}
         </Stack>
       </Box>
       {decision === "edited" && <EditedTextPanel>{children}</EditedTextPanel>}
-      {!readOnly && (
-        <Group gap="xs" contentEditable={false}>
-          {decision === "undecided" ? (
-            <>
-              <Button variant="outline" size="sm" onClick={onKeep}>
-                Keep
-              </Button>
-              <Button variant="outline" size="sm" onClick={onDrop}>
-                Drop
-              </Button>
-              {canEdit && (
-                <Button variant="outline" size="sm" onClick={onEdit}>
-                  Edit
-                </Button>
-              )}
-            </>
-          ) : (
-            <Button variant="outline" size="sm" onClick={onChangeDecision}>
-              Change decision
-            </Button>
-          )}
-        </Group>
-      )}
     </ChangeMark>
   );
 }
 
-/** The person's change, or, for a deletion, what they deleted. */
-function ChangeText({
-  texts,
+/** Turva's words in the strip: what to do, or what was decided. */
+function Detail({
+  decision,
+  deleted,
   replaced,
 }: {
-  texts: readonly string[];
+  decision: Decision;
+  deleted: boolean;
   replaced: readonly string[];
 }) {
-  if (texts.length > 0) return <Texts texts={texts} empty="" />;
+  if (decision === "undecided") {
+    return (
+      <>
+        {deleted && <BodyText>You deleted this part.</BodyText>}
+        <BodyText>
+          Keep your change, drop it to keep the newer version&apos;s text, or edit it.
+        </BodyText>
+      </>
+    );
+  }
+  if (decision === "kept" && deleted) return <BodyText>You deleted this part.</BodyText>;
+  if (decision === "dropped") {
+    return (
+      <>
+        <BodyText>The newer version&apos;s text is kept.</BodyText>
+        {replaced.length === 0 && <BodyText>The newer version has nothing here.</BodyText>}
+      </>
+    );
+  }
 
-  return (
-    <>
-      <BodyText>You deleted this part.</BodyText>
-      <OriginalTextPanel>
-        <Texts texts={replaced} empty="" />
-      </OriginalTextPanel>
-    </>
-  );
+  return null;
 }
 
 /** Parts of a document, as a reader sees them. */
-function Texts({ texts, empty }: { texts: readonly string[]; empty: string }) {
-  if (texts.length === 0) return <BodyText>{empty}</BodyText>;
-
+function Texts({ texts }: { texts: readonly string[] }) {
   return (
     <Stack gap="xs">
       {texts.map((text, index) => (
         // Parts in a fixed order, never moved: the index is their name.
-        <MarkdownView key={index} source={text} />
+        <MarkdownView key={index} source={text} tables />
       ))}
     </Stack>
   );

@@ -45,4 +45,14 @@ describe("ConflictSummary", () => {
     expect(screen.queryByRole("button", { name: "Next decision" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Nothing of yours needs a decision.");
   });
+
+  it("says the coloured notes are Turva's, not part of the document", () => {
+    renderWithMantine(
+      <ConflictSummary commits={[SAMPLE_OKAFOR]} undecided={1} onNextDecision={() => {}} />,
+    );
+
+    expect(
+      screen.getByText("Coloured notes are from Turva. They are not part of the document."),
+    ).toBeInTheDocument();
+  });
 });

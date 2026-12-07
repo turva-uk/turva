@@ -8,6 +8,7 @@ import { NodeViewContent, NodeViewWrapper, type ReactNodeViewProps } from "@tipt
 import { useEffect, useRef, type ReactNode } from "react";
 
 import CarriedChangePart from "./CarriedChangePart";
+import ClashPart from "./ClashPart";
 import classes from "./ConflictPartViews.module.css";
 import { carriedTexts } from "./conflictEditing";
 import { useConflictParts } from "./conflictParts";
@@ -17,7 +18,7 @@ function changeIdOf(node: ReactNodeViewProps["node"]): number {
   return Number(node.attrs["changeId"]);
 }
 
-/** A carried-over change, undecided, kept or dropped: drawn whole. */
+/** A carried-over change or a clash, undecided, kept or dropped: drawn whole. */
 export function CarriedChangeView({ node }: ReactNodeViewProps) {
   return <CarriedView id={changeIdOf(node)} />;
 }
@@ -51,7 +52,22 @@ function CarriedView({ id, children }: { id: number; children?: ReactNode }) {
       data-carried-change={id}
       data-decision={decision}
     >
-      {change && (
+      {change?.clash && (
+        <ClashPart
+          decision={decision}
+          newer={change.clash.newer}
+          mine={change.clash.mine}
+          author={parts.commit(change.clash.author)}
+          readOnly={parts.readOnly}
+          onUseNewer={() => parts.drop(id)}
+          onUseMine={() => parts.keep(id)}
+          onEdit={() => parts.edit(id)}
+          onChangeDecision={() => parts.changeDecision(id)}
+        >
+          {children}
+        </ClashPart>
+      )}
+      {change && !change.clash && (
         <CarriedChangePart
           decision={decision}
           texts={carriedTexts(change)}

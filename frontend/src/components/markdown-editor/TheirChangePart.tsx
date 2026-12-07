@@ -22,6 +22,7 @@ import type { ReactNode } from "react";
 
 import type { Commit } from "@/api/types";
 import ChangeMark from "./ChangeMark";
+import { savedAt } from "./conflictEditing";
 
 export interface TheirChangePartProps {
   /** The save that last changed it, or null when Turva cannot say */
@@ -56,12 +57,7 @@ function theirLabel(author: Commit | null, deletion: boolean): ReactNode {
   return (
     <>
       {verb} by {author.author_name},{" "}
-      <time dateTime={author.committed_at}>
-        {new Date(author.committed_at).toLocaleString("en-GB", {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })}
-      </time>
+      <time dateTime={author.committed_at}>{savedAt(author)}</time>
     </>
   );
 }

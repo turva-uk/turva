@@ -11,6 +11,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { StoryNote } from "@/stories/variants";
 import MarkdownEditor, { type DocumentEditorProps } from "./MarkdownEditor";
 import {
+  SAMPLE_CLASH_CONFLICT,
   SAMPLE_CONFLICT,
   SAMPLE_CONFLICT_BLOCKS,
   SAMPLE_LONG_CONFLICT,
@@ -108,9 +109,32 @@ export const PhoneWidth: Story = {
   ],
 };
 
+/** A part both people changed, beside the person's other change: decide each. */
+export const Clash: Story = { args: { conflict: SAMPLE_CLASH_CONFLICT } };
+
+/** The clash edited: the person's version above, the newer version's text to edit. */
+export const ClashEditing: Story = {
+  args: { conflict: SAMPLE_CLASH_CONFLICT },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(await changeOf(canvasElement, 1)).getByRole("button", { name: "Edit" }),
+    );
+    await expect(
+      within(await changeOf(canvasElement, 1)).getByText("Your version"),
+    ).toBeInTheDocument();
+  },
+};
+
+/** The clash at phone width: the switch stacks, and nothing overflows. */
+export const ClashPhoneWidth: Story = {
+  ...PhoneWidth,
+  args: { conflict: SAMPLE_CLASH_CONFLICT },
+};
+
 export const DarkModeConflict: Story = { ...Conflict, globals: { colorScheme: "dark" } };
 export const DarkModeEachDecisionMade: Story = {
   ...EachDecisionMade,
   globals: { colorScheme: "dark" },
 };
 export const DarkModePhoneWidth: Story = { ...PhoneWidth, globals: { colorScheme: "dark" } };
+export const DarkModeClash: Story = { ...Clash, globals: { colorScheme: "dark" } };
