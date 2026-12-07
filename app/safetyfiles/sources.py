@@ -19,13 +19,17 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.core.files.storage import Storage, storages
+from django.utils import timezone
 
 from app.accounts.models import User
 from app.safetyfiles.access import can_edit, edit_evidence, read_evidence
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.services import author_for
 from safety_file.errors import GitError, OriginalMismatchError, ValidationError
+from safety_file.models import Assessment, Hazard
+from safety_file.repository import ReviewDecision
 from safety_file.sources import Extraction, Source
+from safety_file.sources.models import Decision
 from safety_file.sources.pdf import read_pdf
 from safety_file.sources.store import sha256_of
 from safety_file.sources.word import read_word
@@ -310,3 +314,78 @@ def record_extraction(
             author=author_for(actor),
         )
         return run, repository.head_sha
+
+
+#: What the CSO writes when promoting a supplier item: their own words and scores.
+PROMOTION_FIELDS = {"title", "owner", "cause", "effect", "harm", "body", "initial", "residual"}
+
+
+def _promoted_hazard(values: dict, hazard_id: str) -> Hazard:
+    """The hazard the CSO wrote, scored by them for this deployment.
+
+    Rejected case 9: the scores come only from what the CSO entered. With
+    none, the promotion is refused, never filled from the supplier's.
+    """
+    if set(values) - PROMOTION_FIELDS:
+        raise ValidationError("A promoted hazard takes only the CSO's words and scores.")
+    if missing := {"title", "owner"} - set(values):
+        raise ValidationError(f"A promoted hazard needs its {' and '.join(sorted(missing))}.")
+    for field in ("initial", "residual"):
+        scores = values.get(field)
+        if not isinstance(scores, dict) or set(scores) != {"severity", "likelihood"}:
+            raise ValidationError(
+                f"A promoted hazard needs the CSO's own {field} severity and likelihood."
+            )
+
+    data = dict(values)
+    data["initial"] = Assessment.from_dict(values["initial"], "initial")
+    data["residual"] = Assessment.from_dict(values["residual"], "residual")
+    today = timezone.localdate()
+
+    return Hazard(id=hazard_id, status="open", created=today, updated=today, **data)
+
+
+def record_supplier_decision(
+    safety_file: SafetyFile,
+    actor: User,
+    source_id: str,
+    extraction_id: str,
+    *,
+    item: str,
+    decision: Decision,
+    expected_head: str,
+    reason: str = "",
+    hazard_id: str | None = None,
+    hazards: list[str] | None = None,
+    new_hazard: dict | None = None,
+) -> tuple[ReviewDecision, str]:
+    """Record one CSO decision about one supplier item, at the version they opened.
+
+    Only a current member of the file's team may decide. A decision made on
+    an older version is refused, never retried against a fresh one (rejected
+    case 6): the CSO's draft stays in their browser.
+    """
+    if not SOURCE_ID.fullmatch(source_id):
+        raise ValidationError("That is not a supplier source identifier.")
+    if decision == "promoted" and new_hazard is None:
+        raise ValidationError("A promotion needs the hazard in the CSO's own words and scores.")
+
+    with edit_evidence(safety_file, actor, expected_head) as repository:
+        promoted = (
+            _promoted_hazard(new_hazard, repository.next_hazard_id())
+            if new_hazard is not None
+            else None
+        )
+        recorded = repository.record_decision(
+            source_id,
+            extraction_id,
+            item,
+            decision,
+            author=author_for(actor),
+            opened_version=expected_head,
+            reason=reason,
+            hazard_id=hazard_id,
+            hazards=hazards,
+            new_hazard=promoted,
+        )
+        return recorded, repository.head_sha
