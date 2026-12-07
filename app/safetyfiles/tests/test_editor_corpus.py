@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 from hypothesis import given, settings
 
+from app.accounts.models import User
 from app.safetyfiles import blocks
 from app.safetyfiles.blocks import (
     BlockKind,
@@ -34,10 +35,12 @@ from app.safetyfiles.blocks import (
     split_blocks,
 )
 from app.safetyfiles.documents import SITE_EXTENSIONS, site_structure_of, structure_of
+from app.safetyfiles.services import SafetyFileDetails, template_values
 from app.safetyfiles.tests.test_blocks import stored_files
 from demo.build import build
 from safety_file import SafetyFileRepository
 from safety_file.errors import DocumentIntegrityError
+from safety_file.git import SYSTEM_AUTHOR
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CORPUS = REPO_ROOT / "frontend" / "src" / "components" / "markdown-editor" / "fixtures"
@@ -234,6 +237,38 @@ def test_every_block_of_a_template_document_is_editable(name: str) -> None:
     opened = open_blocks((CORPUS / "templates" / name).read_bytes())
 
     assert [block.id for block in opened if not block.editable] == []
+
+
+@pytest.mark.parametrize(
+    ("first_name", "last_name"),
+    [("Anita", "Patel"), ("", "")],
+    ids=["with a full name", "with no name"],
+)
+def test_a_new_safety_file_opens_with_every_block_editable(
+    first_name: str, last_name: str, tmp_path: Path
+) -> None:
+    # The Clinical Safety Officer's details are filled in from the account. An
+    # address written bare would lock their table, and with no full name the
+    # address stands in for the name too.
+    owner = User(
+        email="a.patel@riverbank.example.nhs.uk", first_name=first_name, last_name=last_name
+    )
+    details = SafetyFileDetails(
+        name="BP@Home", standard="DCB0160", organisation="Riverbank", intended_use="Monitoring."
+    )
+    repository = SafetyFileRepository.create(
+        tmp_path / "safety-file",
+        name=details.name,
+        standard=details.standard,
+        template_dir=TEMPLATES.parent,
+        values=template_values(details, owner),
+        author=SYSTEM_AUTHOR,
+    )
+
+    for name in EDITED_DOCUMENTS:
+        opened = open_blocks((repository.root / "docs" / name).read_bytes())
+
+        assert [block.id for block in opened if not block.editable] == [], name
 
 
 def test_a_list_nested_by_two_spaces_is_not_nested_on_the_site() -> None:

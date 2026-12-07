@@ -93,8 +93,8 @@
   {
     "id": 4,
     "kind": "table",
-    "text": "|                           |                        |\n| ------------------------- | ---------------------- |\n| Name                      | Dr Anita Patel         |\n| Professional registration | GMC 7654321 |\n| Contact                   | a.patel@riverbank.example.nhs.uk        |",
-    "sha256": "de8940adf3218b1751962eb6d58fab669fb662e3d8295e882667cd20927840cf",
+    "text": "|                           |                        |\n| ------------------------- | ---------------------- |\n| Name                      | Dr Anita Patel         |\n| Professional registration | GMC 7654321 |\n| Contact                   | <a.patel@riverbank.example.nhs.uk>      |",
+    "sha256": "a155e5ebcd220da902f460ad0d46d08d5c3cb1cfb3f05a86bbb913307904a5cb",
     "structure": [
       {
         "type": "table",
@@ -144,15 +144,21 @@
             ],
             [
               {
-                "type": "text",
-                "text": "a.patel@riverbank.example.nhs.uk"
+                "type": "link",
+                "href": "mailto:a.patel@riverbank.example.nhs.uk",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a.patel@riverbank.example.nhs.uk"
+                  }
+                ]
               }
             ]
           ]
         ]
       }
     ],
-    "editable": false
+    "editable": true
   },
   {
     "id": 5,

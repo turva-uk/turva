@@ -90,7 +90,10 @@ def template_values(details: SafetyFileDetails, owner: User) -> dict[str, str]:
     return {
         "organisation": details.organisation,
         "intended_use": details.intended_use,
-        "cso_name": owner.get_full_name() or owner.email,
+        # An address written bare is a link on the file's own site and plain
+        # text in Turva, so it would lock the table it sits in. In angle
+        # brackets every reader, and the editor, show it as a link.
+        "cso_name": owner.get_full_name() or f"<{owner.email}>",
         "cso_email": owner.email,
         # From the creator's profile when they have recorded one. Turva has not
         # checked it against the regulator's register, and the generated
