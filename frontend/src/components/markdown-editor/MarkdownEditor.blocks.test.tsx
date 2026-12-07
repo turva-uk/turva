@@ -323,6 +323,8 @@ describe("a document opened block by block", () => {
   });
 
   it("shows no Markdown for any document in the corpus", async () => {
+    const ESCAPED_HASH = path.join("samples", "escaped-hash.blocks.json");
+
     const samples = ["samples", "templates", "demo"].flatMap((folder) =>
       readdirSync(path.join(CORPUS, folder))
         .filter((name) => name.endsWith(".blocks.json"))
@@ -347,13 +349,59 @@ describe("a document opened block by block", () => {
 
       const shown = screen.getByRole("textbox", { name: sample }).textContent;
 
+      // A hash escaped in the file is the document's own words.
+      if (sample === ESCAPED_HASH) {
+        expect(shown, sample).toBe("# not a heading");
+        unmount();
+        continue;
+      }
+
       // Formatting written as Markdown: emphasis, a link, a table rule, a
-      // heading or a bullet. Each is drawn, never shown as characters.
+      // heading, a bullet or a callout's marker. Each is drawn, never shown
+      // as characters.
       expect(shown, sample).not.toMatch(
-        /\*\*\S|\]\(|\|\s*-{3}|(^|\n)#{1,6} |(^|\n)\s*[-*+] \S/,
+        /\*\*\S|\]\(|\|\s*-{3}|(^|\n)#{1,6} |(^|\n)\s*[-*+] \S|!!!|\?\?\?/,
       );
       expect(document.querySelector("textarea"), sample).toBeNull();
       unmount();
     }
   }, 60_000);
+});
+
+describe("a callout in a document", () => {
+  const CALLOUT = JSON.parse(
+    readFileSync(path.join(CORPUS, "samples/callout.blocks.json"), "utf8"),
+  ) as OpenedBlock[];
+
+  it("is drawn as a box with its title, and its body is edited like any text", async () => {
+    const editor = open(CALLOUT);
+    const box = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-callout='note']");
+
+      if (!found) throw new Error("No callout drawn");
+
+      return found;
+    });
+
+    expect(box).toHaveTextContent("Check the dose");
+    expect(box).toHaveTextContent("Before every clinic.");
+    expect(screen.queryByText("This part is locked")).toBeNull();
+    expect(editor.save().every((entry) => "kept" in entry)).toBe(true);
+  });
+});
+
+describe("no Markdown editing", () => {
+  it("offers no way to edit a locked part's Markdown, only unlocking and deleting", async () => {
+    open();
+
+    const part = await lockedPart(1);
+
+    expect(
+      within(part)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Unlock to edit", "Delete this part"]);
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(screen.queryByText(/Edit Markdown/)).toBeNull();
+  });
 });

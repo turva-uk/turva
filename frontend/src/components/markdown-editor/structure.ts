@@ -12,6 +12,7 @@
  */
 
 import { Marked } from "marked";
+import { calloutMarkedExtension } from "./callout";
 import { commentBody } from "./htmlComment";
 
 /** One node of a reading. The same shape as the server's JSON. */
@@ -38,6 +39,9 @@ export const fidelityParser = new Marked({
     },
   },
 });
+
+// Callouts, read as the site reads them rather than as code samples.
+fidelityParser.use(calloutMarkedExtension);
 
 /** Node types that sit inside a line of text. Every other type is a block. */
 const INLINE_TYPES = new Set([
@@ -226,8 +230,53 @@ class Reading {
       return image;
     }
     if (name === "table" && attrs.size === 0) return this.table(element, depth);
+    if (name === "div" && attrs.size === 1 && element.classList.contains("admonition")) {
+      return this.admonition(element, depth, false);
+    }
+    if (name === "details" && within(attrs, ["class", "open"])) {
+      return this.admonition(element, depth, true);
+    }
 
     return null;
+  }
+
+  /**
+   * A callout: its type, its title and its body. A callout with more than
+   * one type, or whose title is not where the site writes it, is kept
+   * whole as an element instead, as the server's reader does.
+   */
+  private admonition(
+    element: Element,
+    depth: number,
+    collapsible: boolean,
+  ): StructureNode | null {
+    const types = [...element.classList].filter((name) => name !== "admonition");
+    const title = element.firstElementChild;
+
+    if (types.length > 1 || title === null) return null;
+    if (title.localName !== (collapsible ? "summary" : "p")) return null;
+
+    const titleAttributes = title.getAttributeNames();
+    const plainTitle = collapsible
+      ? titleAttributes.length === 0
+      : titleAttributes.length === 1 && title.getAttribute("class") === "admonition-title";
+
+    if (!plainTitle) return null;
+
+    // The title is read on its own, then taken out so it is not also read
+    // as the first paragraph of the body.
+    const titleNodes = this.content(title, depth + 1);
+
+    title.remove();
+
+    return {
+      type: "admonition",
+      kind: types[0] ?? null,
+      collapsible,
+      open: collapsible && element.hasAttribute("open"),
+      title: titleNodes,
+      children: this.content(element, depth),
+    };
   }
 
   private list(element: Element, depth: number): StructureNode | null {

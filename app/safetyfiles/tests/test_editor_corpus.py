@@ -18,6 +18,7 @@ import importlib
 import json
 from pathlib import Path
 
+import markdown
 import pytest
 from hypothesis import given, settings
 
@@ -35,7 +36,15 @@ from app.safetyfiles.blocks import (
     same_reading,
     split_blocks,
 )
-from app.safetyfiles.documents import SITE_EXTENSIONS, site_structure_of, structure_of
+from app.safetyfiles.documents import (
+    DEFAULT_SITE,
+    MARKDOWN_EXTENSIONS,
+    READER_EXTENSION_CONFIGS,
+    SITE_EXTENSIONS,
+    STRICT_SITE,
+    site_structure_of,
+    structure_of,
+)
 from app.safetyfiles.services import SafetyFileDetails, template_values
 from app.safetyfiles.tests.test_blocks import stored_files
 from demo.build import build
@@ -456,8 +465,8 @@ def test_a_blocks_reading_is_its_share_of_the_whole_document() -> None:
         pytest.param("A claim.[^1]\n\n[^1]: The source.\n", 1, id="a footnote definition"),
         pytest.param("*[CSO]: Clinical Safety Officer\n", 0, id="an abbreviation definition"),
         pytest.param('=== "First"\n    One.\n', 0, id="content tabs"),
-        pytest.param('!!! note "Check"\n    Body.\n', 0, id="an admonition"),
-        pytest.param('??? note "More"\n    Body.\n', 0, id="a details block"),
+        pytest.param('!!! note danger "Check"\n    Body.\n', 0, id="a callout of two types"),
+        pytest.param('!!! note ""\n    Body.\n', 0, id="a callout with an empty title"),
         pytest.param("## Scope {: .wide }\n", 0, id="an attribute list"),
         pytest.param("Text {#anchor}\n", 0, id="a short attribute list"),
         pytest.param("Text with <span>raw HTML</span> in it.\n", 0, id="HTML inside a paragraph"),
@@ -468,6 +477,23 @@ def test_a_blocks_reading_is_its_share_of_the_whole_document() -> None:
 )
 def test_a_block_the_editor_cannot_be_trusted_with_is_locked(source: str, locked: int) -> None:
     assert not open_blocks(source.encode())[locked].editable
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param('!!! note "Check the dose"\n    Before every clinic.\n', id="an admonition"),
+        pytest.param("??? warning\n    Hidden until opened.\n", id="a details block"),
+        pytest.param('???+ tip "Open"\n    One.\n\n    - two\n', id="an open details block"),
+    ],
+)
+def test_a_callout_opens_for_editing_as_formatted_text(source: str) -> None:
+    # A callout is proven by its reading, like any other block. The browser
+    # still locks one whose title holds formatting it would have to show.
+    (block,) = open_blocks(source.encode())
+
+    assert block.editable
+    assert block.structure[0]["type"] == "admonition"
 
 
 @pytest.mark.parametrize(
@@ -769,6 +795,33 @@ def test_any_file_opens_with_shares_that_add_up_or_is_refused(data: bytes) -> No
 
     assert shares == structure_of(data[split.preamble_end :].decode("utf-8"))
     assert same_reading(data, data, {block.id: block.start for block in opened}) == []
+
+
+def test_the_escaped_characters_are_the_ones_every_reader_escapes() -> None:
+    """The browser checks that its writer puts a backslash before none but these.
+
+    Each is escaped by Turva's reader, which the PDF shares, and by both kinds
+    of website settings. A character only some readers escape, such as `~`,
+    would show its backslash in the others.
+    """
+    shared = json.loads((CORPUS / "escaped-characters.json").read_text(encoding="utf-8"))
+    readers = [
+        markdown.Markdown(
+            extensions=list(MARKDOWN_EXTENSIONS), extension_configs=READER_EXTENSION_CONFIGS
+        ),
+        *(
+            markdown.Markdown(extensions=list(site.extensions), extension_configs=site.configs)
+            for site in (DEFAULT_SITE, STRICT_SITE)
+        ),
+    ]
+
+    every_reader = [
+        character
+        for character in readers[0].ESCAPED_CHARS
+        if all(character in reader.ESCAPED_CHARS for reader in readers)
+    ]
+
+    assert shared == every_reader
 
 
 def test_the_invisible_characters_are_the_ones_the_browser_takes_out_of_a_paste() -> None:

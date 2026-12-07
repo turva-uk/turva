@@ -489,9 +489,11 @@ function focusFirstUnchecked(editor: Editor, ids: readonly number[]): void {
 
   if (first === undefined) return;
 
+  const part = String(first);
+
   editor.view.dom
     .querySelector<HTMLInputElement>(
-      `[data-unlocked-part="${String(first)}"] input[type="checkbox"]`,
+      `[data-unlocked-part="${part}"] input[type="checkbox"], [data-locked-part="${part}"] input[type="checkbox"]`,
     )
     ?.focus();
 }

@@ -110,6 +110,19 @@ describe("evidence editor integrity (TH-001)", () => {
     });
   });
 
+  it("offers no Markdown editing for a locked narrative: a narrative is unlocked whole", () => {
+    renderWithMantine(
+      <MarkdownEditor
+        label="Evidence"
+        value="Before <!-- an inline review note --> after."
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("This part is locked")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More for this locked part" })).toBeNull();
+  });
+
   it("moves into the editor once a narrative is unlocked, and freezes it when read-only", async () => {
     const value = "Before <!-- an inline review note --> after.";
     const view = (readOnly: boolean) => (

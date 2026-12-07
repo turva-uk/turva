@@ -91,4 +91,14 @@ describe("ProtectedPart", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByTestId("guidance-note")).not.toHaveTextContent("unlock");
   });
+
+  it("offers no way to edit its Markdown: only unlocking and deleting", () => {
+    renderPart();
+
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Unlock to edit",
+      "Delete this part",
+    ]);
+    expect(screen.queryByText(/Markdown/)).toBeNull();
+  });
 });

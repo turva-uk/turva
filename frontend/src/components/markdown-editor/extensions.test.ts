@@ -88,6 +88,28 @@ afterEach(() => {
   editor = null;
 });
 
+/**
+ * What the editor holds after *text* is typed into an empty one, a
+ * character at a time, so its typing shortcuts run as they do for a person.
+ */
+function typed(text: string): JSONContent[] {
+  editor?.destroy();
+  const typing = new Editor({ extensions: markdownEditorExtensions() });
+  editor = typing;
+
+  for (const character of text) {
+    const { from, to } = typing.state.selection;
+    const insert = () => typing.state.tr.insertText(character, from, to);
+    const shortcut = typing.view.someProp("handleTextInput", (handle) =>
+      handle(typing.view, from, to, character, insert),
+    );
+
+    if (shortcut !== true) typing.view.dispatch(insert());
+  }
+
+  return typing.getJSON().content ?? [];
+}
+
 /** The Markdown the editor writes for *source*, untouched. */
 function throughTheEditor(source: string): string {
   editor?.destroy();
@@ -364,6 +386,41 @@ function written(content: JSONContent[]): string {
   return editor.getMarkdown();
 }
 
+describe("code samples", () => {
+  // A safety document has no need of a new code sample, and the shortcuts
+  // made one by accident. One a document already holds still opens.
+  it.each([
+    ["three backticks and a space", "``` C:\\folder"],
+    ["three tildes and a space", "~~~ C:\\folder"],
+  ])("are not made by typing %s", (_name, text) => {
+    const content = typed(text);
+
+    expect(content.map((node) => node.type)).toEqual(["paragraph"]);
+  });
+
+  it("are not made by Ctrl+Alt+C", () => {
+    typed("C:\\folder");
+    if (!editor) throw new Error("The editor was not made");
+
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "c", ctrlKey: true, altKey: true, bubbles: true }),
+    );
+
+    expect(editor.getJSON().content?.map((node) => node.type)).toEqual(["paragraph"]);
+  });
+
+  it("a document already holds open as code samples and are written back unchanged", () => {
+    const source = "Before.\n\n```\nC:\\folder\\\n```\n\nAfter.";
+
+    expect(throughTheEditor(source)).toBe(source);
+    expect(editor?.getJSON().content?.map((node) => node.type)).toEqual([
+      "paragraph",
+      "codeBlock",
+      "paragraph",
+    ]);
+  });
+});
+
 describe("the one written form", () => {
   it("indents nested items four spaces, which every reader of the file nests", () => {
     const source = "- Parent\n  - Child\n    - Grandchild\n- Last";
@@ -549,6 +606,126 @@ describe("the one written form", () => {
   it("numbers a list from the number its source started at", () => {
     expect(throughTheEditor("3. Three\n4. Four")).toBe("3. Three\n4. Four");
   });
+
+  it.each([
+    ["1) Check the NHS number", "1\\) Check the NHS number"],
+    ["12. Twelve", "12\\. Twelve"],
+    ["#1 priority", "\\#1 priority"],
+    ["- not a bullet", "\\- not a bullet"],
+    ["+ not a bullet", "\\+ not a bullet"],
+    ["---", "\\---"],
+    ["??? Help me", "&#63;?? Help me"],
+    ["??? I have no idea what to do here ???", "&#63;?? I have no idea what to do here ???"],
+    ['??? note "Details"', '&#63;?? note "Details"'],
+    ["!!! Stop", "&#33;!! Stop"],
+    ["===", "&#61;=="],
+    ["=", "&#61;"],
+    ['=== "A tab"', '&#61;== "A tab"'],
+  ])("writes %j so it reads back as the same words", (typed, stored) => {
+    expect(written([paragraph(typed)])).toBe(stored);
+    expect(throughTheEditor(stored)).toBe(stored);
+    expect(editor?.getJSON().content).toEqual([paragraph(typed)]);
+  });
+
+  it.each([
+    ["Approved by the board {: .hidden }", "Approved by the board \\{: .hidden }"],
+    ["Dear {{ name }},", "Dear \\{\\{ name }},"],
+    ["See {#scope}", "See \\{#scope}"],
+  ])(
+    "writes the curly brackets in %j escaped, so every reader shows them as typed",
+    (typed, stored) => {
+      expect(written([paragraph(typed)])).toBe(stored);
+      expect(throughTheEditor(stored)).toBe(stored);
+      expect(editor?.getJSON().content).toEqual([paragraph(typed)]);
+    },
+  );
+
+  it("escapes a curly bracket in a heading and in a link's words, never in its address", () => {
+    expect(throughTheEditor("## Scope {#scope}")).toBe("## Scope \\{#scope}");
+    expect(throughTheEditor("[The {plan}](https://example.org/{plan})")).toBe(
+      "[The \\{plan}](https://example.org/{plan})",
+    );
+  });
+
+  it("leaves curly brackets in code as typed, since code is never escaped", () => {
+    const source = "Use `{: .hidden }` to hide a line.\n\n```\n{: .hidden }\n```";
+
+    expect(throughTheEditor(source)).toBe(source);
+  });
+
+  it.each([
+    ["~small~", "&#126;small&#126;"],
+    ["Room 7~8", "Room 7&#126;8"],
+    ["A backslash and a tilde: \\~", "A backslash and a tilde: \\\\&#126;"],
+  ])(
+    "writes each tilde in %j as a character reference, which every reader shows as typed",
+    (typed, stored) => {
+      expect(written([paragraph(typed)])).toBe(stored);
+      expect(throughTheEditor(stored)).toBe(stored);
+      expect(editor?.getJSON().content).toEqual([paragraph(typed)]);
+    },
+  );
+
+  it("leaves a tilde in code as typed, since code is never escaped", () => {
+    const source = "Use `~small~` for small text.\n\n```\n~small~\n```";
+
+    expect(throughTheEditor(source)).toBe(source);
+  });
+
+  /**
+   * Python-Markdown, which Turva and the PDF read with, escapes fewer
+   * characters than the editor's reader does. An escape outside its list
+   * shows its backslash there, so the editor must write none: a library
+   * update that starts to escape another character fails here.
+   */
+  it("writes a backslash only before a character every reader escapes", () => {
+    const shared: unknown = JSON.parse(
+      readFileSync(path.resolve(__dirname, "fixtures/escaped-characters.json"), "utf8"),
+    );
+    const accepted = Array.isArray(shared)
+      ? shared.filter((each): each is string => typeof each === "string")
+      : [];
+    const everyPunctuation = Array.from({ length: 127 - 33 }, (_, index) =>
+      String.fromCharCode(33 + index),
+    )
+      .filter((character) => /[^\w]/.test(character))
+      .join(" ");
+
+    const stored = written([paragraph(`Words ${everyPunctuation} end`)]);
+    const escaped = [...stored.matchAll(/\\(.)/g)].flatMap((match) => match[1] ?? []);
+
+    expect(accepted).toHaveLength(17);
+    expect(escaped.length).toBeGreaterThan(0);
+    expect(escaped.filter((character) => !accepted.includes(character))).toEqual([]);
+  });
+
+  it.each([
+    ["1) ", "1. "],
+    ["3) ", "3. "],
+  ])("starts a numbered list when %j is typed, as %j does", (bracket, fullStop) => {
+    const withAFullStop = typed(`${fullStop}Check the NHS number`);
+    const withABracket = typed(`${bracket}Check the NHS number`);
+
+    expect(withABracket[0]?.type).toBe("orderedList");
+    expect(withABracket).toEqual(withAFullStop);
+  });
+
+  it("writes a list started with a bracket with full stops, the form every reader takes for a list", () => {
+    typed("1) Check the NHS number");
+
+    expect(editor?.getMarkdown().trimEnd()).toBe("1. Check the NHS number");
+  });
+
+  it("starts no list for a number and a bracket in the middle of a line", () => {
+    expect(typed("See step 1) above")).toEqual([paragraph("See step 1) above")]);
+  });
+
+  it.each(["-5 degrees", "1.5 mg twice a day", "Dose - 5 mg", "See #3", "2026 was busy"])(
+    "leaves %j as it is, since no reader takes it for anything but words",
+    (typed) => {
+      expect(written([paragraph(typed)])).toBe(typed);
+    },
+  );
 });
 
 /**
@@ -561,12 +738,12 @@ describe("the editor's known faults", () => {
     ["an underscore inside a word", "The snake_case_name setting."],
     ["an ampersand", "The R&D team & the ward."],
     ["a comment", "Text.\n\n<!-- a note -->\n\nMore."],
+    ["an escaped hash", "\\# not a heading"],
   ])("keeps the reading of %s", (_name, source) => {
     expect(structureOf(throughTheEditor(source))).toEqual(structureOf(source));
   });
 
   it.each([
-    ["an escaped hash, which it writes back as a heading", "\\# not a heading"],
     ["text that looks like a tag, which it drops", "Restart <pod-name> now."],
     ["a task list, which it rewrites", "- [ ] Check the dose"],
     ["an empty nested item, which it reads back as the text &nbsp;", "- Parent\n    - &nbsp;"],

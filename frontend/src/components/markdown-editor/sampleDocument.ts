@@ -41,3 +41,32 @@ export const SAMPLE_DOCUMENT_BLOCKS: readonly OpenedBlock[] = [
 export const SAMPLE_HTML_PART = 3;
 /** The locked part whose words all survive unlocking. */
 export const SAMPLE_PLAIN_PART = 4;
+
+/**
+ * One callout of each type a safety file's site draws, as the server would
+ * send them: each opens as a box with its title, its body edited as text.
+ */
+export const SAMPLE_CALLOUT_BLOCKS: readonly OpenedBlock[] = [
+  opened(0, '!!! note "Before you sign"\n    Check every fictional hazard has an owner.', {
+    kind: "admonition",
+  }),
+  opened(1, "!!! tip\n    The fictional hazard log is rebuilt on every save.", {
+    kind: "admonition",
+  }),
+  opened(2, '!!! warning "Residual risk"\n    Two fictional hazards remain at level 3.', {
+    kind: "admonition",
+  }),
+  opened(3, '!!! danger "Not for deployment"\n    This fictional system is not yet approved.', {
+    kind: "admonition",
+  }),
+  opened(
+    4,
+    '??? info "How risk is derived"\n    From severity and likelihood, never entered.',
+    {
+      kind: "details",
+    },
+  ),
+  opened(5, '???+ success "Reviewed"\n    Reviewed at the fictional safety board in March.', {
+    kind: "details",
+  }),
+];
