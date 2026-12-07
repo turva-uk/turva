@@ -164,6 +164,16 @@ For an intentionally invalid fixture with a missing link, inspect its warning ra
 5. Tab through document links and any table/source regions; check visible focus and arrow-key scrolling. Inspect phone, tablet and desktop widths, reduced motion and 200% zoom. The version number, attribution, warnings and document text must remain readable without widening the page. Reading is not authoring or clinical approval.
 6. In your separate fictional test file, commit a document containing an image, a `<script>` block or a `javascript:` link outside Turva. The page shows **Some content is not shown** and marks each item where it occurs; nothing is executed or fetched. An uncommitted edit makes the page refuse to show evidence until an administrator inspects it, and a committed hazard log that disagrees with the recorded hazards is withheld with an explanation rather than shown.
 
+## Edit a safety document
+
+Use a disposable fictional safety file for these steps, since each save adds a commit to its history. Signed in as a member of its file team:
+
+1. Open the **Overview** and choose **Edit document**. The document opens under the title as formatted text, with no Markdown. Parts Turva cannot edit safely show as locked, with "This part is locked".
+2. Change a sentence and choose **Save**. The editor closes, the page shows "Saved" and the document as the published site will show it, and **Updated by** names you, with the version one higher.
+3. Open the same document in a second tab, and choose **Edit document** in both. Change a sentence in each. Save in the first tab, then in the second.
+4. The second tab says "Nothing was saved: this document changed". Your draft is still there, read-only, and the newer text has not been put into it. **Open the latest version** opens the saved document in a new tab. There is no way to copy or download the draft: it stays on screen until you leave the page.
+5. The hazard log has no **Edit document**: Turva writes it from the hazards, and says so.
+
 ## Download a draft safety file
 
 The PDF feature adds native fonts/Pango and Python rendering dependencies to the web image. Rebuild after pulling this feature (keep your alternative port variable set if using one):

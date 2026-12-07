@@ -22,6 +22,7 @@ export {
   listFiles,
   mitigationOptions,
   previewAssessment,
+  saveDocument,
   updateHazard,
   updateMitigation,
 } from "./api";

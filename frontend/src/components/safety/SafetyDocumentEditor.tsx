@@ -17,8 +17,7 @@
  * copied or downloaded from here: a document that is not signed off leaves
  * Turva only through the safety file's own download.
  *
- * Not yet on any page: the document page uses it in Phase 12 of the
- * document editing plan.
+ * The document page opens it in place of the document, under the title.
  */
 
 import { Stack } from "@mantine/core";
@@ -68,6 +67,8 @@ export interface SafetyDocumentEditorProps {
    * twice.
    */
   timeoutMs?: number;
+  /** Take focus as it opens, as when an Edit button that has gone opened it */
+  autofocus?: boolean;
 }
 
 export default function SafetyDocumentEditor({
@@ -79,6 +80,7 @@ export default function SafetyDocumentEditor({
   onCancel,
   readOnly = false,
   timeoutMs = 30_000,
+  autofocus = false,
 }: SafetyDocumentEditorProps) {
   const [draft, setDraft] = useState<DocumentDraft | null>(null);
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
@@ -156,6 +158,7 @@ export default function SafetyDocumentEditor({
         blocks={blocks}
         readOnly={locked}
         onDraftChange={setDraft}
+        autofocus={autofocus}
       />
       {!readOnly && (
         <ButtonPair

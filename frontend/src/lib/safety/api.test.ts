@@ -19,6 +19,7 @@ import {
   listFiles,
   mitigationOptions,
   previewAssessment,
+  saveDocument,
   updateHazard,
   updateMitigation,
 } from "./api";
@@ -337,6 +338,23 @@ describe("documents", () => {
 
   it("refuses a key that is not an identifier, before any request", () => {
     expect(() => getDocument("ward-list", "../members")).toThrow(/identifier/i);
+  });
+
+  it("saves the parts with PUT, against the version that was opened, with the CSRF token", async () => {
+    document.cookie = "csrftoken=fictional-token";
+    respond(200, {});
+    await saveDocument("ward-list", "safety-case", [{ kept: 0, hash: "hash 0" }], HEAD);
+
+    expect(sent()).toMatchObject({
+      url: "/api/v1/safety-files/ward-list/documents/safety-case/",
+      method: "PUT",
+      headers: expect.objectContaining({ "X-CSRFToken": "fictional-token" }),
+      body: { expected_head: HEAD, entries: [{ kept: 0, hash: "hash 0" }] },
+    });
+  });
+
+  it("refuses a save to a key that is not an identifier, before any request", () => {
+    expect(() => saveDocument("ward-list", "../members", [], HEAD)).toThrow(/identifier/i);
   });
 });
 
