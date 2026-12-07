@@ -24,9 +24,11 @@ import type {
   MitigationDetail,
   MitigationOptions,
   SafetyDocumentDetail,
+  SafetyDocumentSave,
   SafetyFile,
   SafetyFileDetail,
 } from "@/api/types";
+import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
 import type {
   AssessmentPreview,
@@ -70,6 +72,29 @@ export function getDocument(
   signal?: AbortSignal,
 ): Promise<SafetyDocumentDetail> {
   return api.get<SafetyDocumentDetail>(documentPath(slug, key), signal);
+}
+
+/**
+ * Save a document's parts against the version the editor opened. Turva
+ * answers with the document read afresh, as `getDocument` gives it, so the
+ * page shows what Git now holds.
+ *
+ * `expectedHead` is the `head_sha` the blocks were read with, never a
+ * fresher one: a document that changed since is refused with a 409, and
+ * the draft is kept (ADR 0004).
+ *
+ * @throws Error before any request if the slug or key is not an identifier.
+ * @throws ApiError when Turva does not save it.
+ */
+export function saveDocument(
+  slug: string,
+  key: string,
+  entries: SaveEntry[],
+  expectedHead: string,
+): Promise<SafetyDocumentDetail> {
+  const body: SafetyDocumentSave = { expected_head: expectedHead, entries };
+
+  return api.put<SafetyDocumentDetail>(documentPath(slug, key), body);
 }
 
 /* ------------------------------------------------------------------ */

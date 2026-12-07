@@ -36,7 +36,7 @@
 import { Alert, Stack } from "@mantine/core";
 import { RichTextEditor } from "@mantine/tiptap";
 import type { Content, Extensions, JSONContent } from "@tiptap/core";
-import { Fragment, Slice } from "@tiptap/pm/model";
+import { Fragment, type Node as PmNode, Slice } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { type Editor, useEditor, useEditorState } from "@tiptap/react";
 import {
@@ -239,6 +239,8 @@ export interface DocumentEditorProps extends CommonProps {
   blocks: readonly OpenedBlock[] | null;
   /** Called once the document opens, and after every change */
   onDraftChange: (draft: DocumentDraft) => void;
+  /** Take focus as it opens: the Edit button that opened it has gone */
+  autofocus?: boolean;
 }
 
 export type MarkdownEditorProps = NarrativeEditorProps | DocumentEditorProps;
@@ -351,6 +353,7 @@ function OpenedDocumentEditor({
   blocks,
   onDraftChange,
   readOnly = false,
+  autofocus = false,
 }: DocumentEditorProps & { blocks: readonly OpenedBlock[] }) {
   // Proven once, as the document opens. Classifying changes no byte.
   const [classified] = useState(() => classifyBlocks(blocks));
@@ -363,7 +366,13 @@ function OpenedDocumentEditor({
   const [errors, setErrors] = useState<ReadonlySet<number>>(new Set());
   const checkedRef = useRef(checked);
   const deleted = useRef(new Set<number>());
-  const changed = useRef(false);
+  // Whether the document differs from the one that opened. Worked out
+  // afresh on each update, so typing and deleting the same words, or
+  // putting back an unlocked part, leaves it unchanged, and the editor's
+  // own empty line after a closing list or table, which saves as nothing,
+  // is not a change. Unlocking or deleting a part changes the document.
+  const textChanged = useRef(false);
+  const openedDoc = useRef<PmNode | null>(null);
   const editorRef = useRef<Editor | null>(null);
   // The latest callback, so a parent passing a new one on every render
   // is not told again, and does not render again, because of it.
@@ -375,7 +384,7 @@ function OpenedDocumentEditor({
 
   const report = useCallback(() => {
     onDraftChangeRef.current({
-      changed: changed.current,
+      changed: textChanged.current,
       prepareSave: () => {
         const editor = editorRef.current;
 
@@ -405,15 +414,23 @@ function OpenedDocumentEditor({
     content: opening,
     contentType: "json",
     extensions: DOCUMENT_EXTENSIONS,
-    onUpdate: () => {
-      changed.current = true;
+    onUpdate: (current) => {
+      textChanged.current = !sameDocument(current.state.doc, openedDoc.current);
       report();
     },
   });
 
   useLayoutEffect(() => {
     editorRef.current = editor.editor;
+    // The document as it opened, before any transaction: the editor adds
+    // its empty closing line on the first one.
+    openedDoc.current = editor.editor?.state.doc ?? null;
   }, [editor.editor]);
+
+  useEffect(() => {
+    // Once, as it opens, at the top: where the person was reading.
+    if (autofocus) editor.editor?.commands.focus("start", { scrollIntoView: false });
+  }, [autofocus, editor.editor]);
 
   useEffect(() => {
     report();
@@ -447,7 +464,6 @@ function OpenedDocumentEditor({
         const from = byId.get(id);
 
         if (!editor.editor || !from || readOnly) return;
-        changed.current = true;
 
         const at = replaceLockedPart(editor.editor, id, {
           type: "unlockedBlock",
@@ -462,7 +478,6 @@ function OpenedDocumentEditor({
       },
       remove: (id) => {
         if (!editor.editor || readOnly) return;
-        changed.current = true;
         deleted.current.add(id);
         replaceLockedPart(editor.editor, id, null);
       },
@@ -488,6 +503,40 @@ function OpenedDocumentEditor({
 }
 
 /** Move to the first unticked box, as a form moves to its first error. */
+/**
+ * Whether two documents hold the same parts, leaving out new empty
+ * paragraphs: a save stores nothing for one, so it is not a change.
+ */
+function sameDocument(doc: PmNode, opened: PmNode | null): boolean {
+  if (!opened) return false;
+
+  const current = withoutBlankLines(doc);
+  const before = withoutBlankLines(opened);
+
+  return (
+    current.length === before.length &&
+    current.every((node, index) => {
+      const other = before[index];
+
+      return other !== undefined && node.eq(other);
+    })
+  );
+}
+
+/** A document's top-level parts, without the empty paragraphs no part came from. */
+function withoutBlankLines(doc: PmNode): PmNode[] {
+  const parts: PmNode[] = [];
+
+  doc.forEach((node) => {
+    const blank =
+      node.type.name === "paragraph" && node.attrs["blockId"] == null && node.childCount === 0;
+
+    if (!blank) parts.push(node);
+  });
+
+  return parts;
+}
+
 function focusFirstUnchecked(editor: Editor, ids: readonly number[]): void {
   const [first] = ids;
 

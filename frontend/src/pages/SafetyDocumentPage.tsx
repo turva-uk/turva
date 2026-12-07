@@ -1,17 +1,24 @@
 import { Box, Group, Stack } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
+import type { SaveEntry } from "../components/markdown-editor/blocks";
 import type { SafetyDocumentDetail } from "../api/types";
+import { IconTextButton } from "../components/button";
+import { FormStatus } from "../components/form/Form";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import DocumentNodes from "../components/safety/DocumentNodes";
+import SafetyDocumentEditor from "../components/safety/SafetyDocumentEditor";
 import { hasVersion, savedAt, versionText } from "../components/safety/documentSaves";
 import { BodyText, BodyTextBold, PageHeader } from "../components/typography";
-import { documentPath, getDocument, isNotFound } from "../lib/safety";
+import { documentPath, getDocument, isNotFound, saveDocument } from "../lib/safety";
+
+/** The document Turva writes from the hazards themselves: never edited here. */
+const GENERATED = new Set(["hazard-log"]);
 
 const NOT_FOUND =
   "That document does not exist in this safety file, or you do not have access to it.";
@@ -55,6 +62,12 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   const { hash } = useLocation();
   const [data, setData] = useState<SafetyDocumentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  // What the last save did: made a new version, or found nothing to save.
+  const [saved, setSaved] = useState<"saved" | "unchanged" | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  // Set as the editor closes, so focus goes back to Edit, where it was.
+  const returning = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -92,6 +105,14 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
     document.getElementById(id)?.scrollIntoView();
   }, [data, hash]);
 
+  // Back to Edit as the editor closes: the control focus was in has gone.
+  useEffect(() => {
+    if (editing || !returning.current) return;
+
+    returning.current = false;
+    editButton.current?.focus();
+  }, [editing]);
+
   // The side bar shows where the document sits: its file, the file's
   // documents, then the document itself, marked as the page open. The
   // addresses have no trailing slash, which the side bar needs to match
@@ -118,11 +139,86 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   const { document: doc, safety_file: file, first_saved: first, last_changed: last } = data;
   const sourceAvailable =
     /^[a-f0-9]{40}$/.test(doc.source_commit) && doc.source_commit === data.head_sha;
+  // Editable only by somebody who may edit, with the parts the server sent
+  // read at the version shown, and never the generated hazard log.
+  const blocks =
+    data.can_edit && sourceAvailable && !GENERATED.has(doc.key) ? data.blocks : null;
+  const here = `/safety-files/${file.slug}/documents/${doc.key}`;
+
+  // Answers with the document read afresh, so the page shows what Git now
+  // holds. A failure throws, and the editor keeps the draft: the page
+  // never fetches the document again into it.
+  const save = async (entries: SaveEntry[], expectedHead: string) => {
+    const next = await saveDocument(file.slug, doc.key, entries, expectedHead);
+
+    setData(next);
+    returning.current = true;
+    setEditing(false);
+    // Turva commits nothing when the document is as it was, and answers
+    // with the version that was opened.
+    setSaved(next.head_sha === expectedHead ? "unchanged" : "saved");
+  };
+
+  if (editing && blocks) {
+    return (
+      <Box maw={960}>
+        <Stack gap="lg">
+          <PageHeader title={doc.title} />
+          <SafetyDocumentEditor
+            // A new version is a new draft: never the old one over new text.
+            key={`${doc.key}:${data.head_sha}`}
+            title={doc.title}
+            blocks={blocks}
+            headSha={data.head_sha}
+            latestHref={here}
+            onSave={save}
+            onCancel={() => {
+              returning.current = true;
+              setEditing(false);
+            }}
+            autofocus
+          />
+        </Stack>
+      </Box>
+    );
+  }
 
   return (
     <Box maw={960}>
       <Stack gap="lg">
-        <PageHeader title={doc.title} />
+        <PageHeader
+          title={doc.title}
+          action={
+            blocks ? (
+              <IconTextButton
+                ref={editButton}
+                icon="pencil"
+                label="Edit document"
+                onClick={() => {
+                  setSaved(null);
+                  setEditing(true);
+                }}
+              />
+            ) : undefined
+          }
+        />
+
+        {saved === "saved" && (
+          <FormStatus
+            variant="success"
+            title="Saved"
+            description={`Turva saved ${hasVersion(doc.version) ? `version ${versionText(doc.version)} of ` : ""}the ${doc.title}. It is shown below as the PDF will show it.`}
+            onDismiss={() => setSaved(null)}
+          />
+        )}
+        {saved === "unchanged" && (
+          <FormStatus
+            variant="success"
+            title="Nothing needed saving"
+            description={`The ${doc.title} is as it was, so Turva made no new version.`}
+            onDismiss={() => setSaved(null)}
+          />
+        )}
 
         {!sourceAvailable && (
           <Box role="alert">
@@ -158,6 +254,10 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
             <BodyText>{savedAt(last)}</BodyText>
           </Group>
         </Stack>
+
+        {data.can_edit && data.editing_unavailable && (
+          <BodyText>{data.editing_unavailable}</BodyText>
+        )}
 
         <Box component="details">
           <Box component="summary" fw={700}>
