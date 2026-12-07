@@ -21,6 +21,7 @@
 
 import { Editor, type JSONContent } from "@tiptap/core";
 
+import { readCallout, shownTitle } from "./callout";
 import { isLooseList, markdownEditorExtensions, startOf } from "./extensions";
 import { commentBody } from "./htmlComment";
 import {
@@ -53,7 +54,7 @@ export class DocumentIntegrityError extends Error {
 export class UncheckedPartsError extends DocumentIntegrityError {
   constructor(blocks: readonly number[]) {
     super(
-      'Nothing was saved. Tick "I have checked this part" for each part you unlocked, then save again.',
+      'Nothing was saved. Tick "I have checked this part" for each part you unlocked or edited as Markdown, then save again.',
       blocks,
     );
     this.name = "UncheckedPartsError";
@@ -132,6 +133,12 @@ export type EditedPart =
    * person ticked "I have checked this part".
    */
   | { id: number; unlocked: { content: readonly JSONContent[]; checked: boolean } }
+  /**
+   * A locked block whose Markdown the person edited with "Edit Markdown".
+   * `text` is the Markdown they wrote, and `checked` whether they ticked
+   * "I have checked this part". Only the server can say how it reads.
+   */
+  | { id: number; markdown: { text: string; checked: boolean } }
   /** A block the person added. */
   | { content: JSONContent };
 
@@ -152,7 +159,13 @@ export type SaveEntry =
    */
   | { kept: number; hash: string; structure?: StructureNode[] }
   /** A new or changed block: its text, and what the person saw. */
-  | { text: string; structure: StructureNode[] };
+  | { text: string; structure: StructureNode[] }
+  /**
+   * A locked block's Markdown as the person wrote it. Nobody saw it
+   * formatted, so it carries no structure: the server reads it, and the
+   * page then shows what was stored.
+   */
+  | { text: string; markdown: true };
 
 /**
  * The node types a formatted block may hold. The same list as
@@ -161,6 +174,7 @@ export type SaveEntry =
  */
 const EDITOR_TYPES = new Set([
   "paragraph",
+  "admonition",
   "heading",
   "list",
   "table",
@@ -186,11 +200,22 @@ const EDITOR_TYPES = new Set([
  * This is a list, so it can only be as complete as the cases found so
  * far. `dialect.test.ts` measures what it still lets through.
  */
+/**
+ * A callout's marker. A narrative has no server reading to prove one
+ * against, so a narrative holding one stays locked. A document's block is
+ * proven against the server's reading, and a changed callout block is
+ * checked by its body.
+ */
+const CALLOUT = /^ *(!!!|\?\?\?)/m;
+
 const READ_DIFFERENTLY: RegExp[] = [
   // A tab. The file's readers turn it into spaces before reading.
   /\t/,
-  // A callout, a collapsible callout and a content tab.
-  /^ *(!!!|\?\?\?|===)/m,
+  // A content tab.
+  /^ *===/m,
+  // A callout, or a collapsible one. A document's callout is proven
+  // against the server's reading instead; see `CALLOUT`.
+  CALLOUT,
   // An attribute list, such as `{: .wide }` or `{ #scope }`.
   /\{\s*[:.#][^{}\r\n]*\}/,
   // A footnote, and an abbreviation's meaning, which opens a line. A
@@ -385,9 +410,17 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
   const entries: SaveEntry[] = [];
   const kept = new Set<number>();
   const unlocked = new Set<number>();
-  const unchecked = edited.parts.flatMap((part) =>
-    "unlocked" in part && !part.unlocked.checked ? [part.id] : [],
-  );
+  const unchecked = edited.parts.flatMap((part) => {
+    if ("unlocked" in part && !part.unlocked.checked) return [part.id];
+    // Markdown just as it was stored changes nothing, so there is nothing to check.
+    if ("markdown" in part && !part.markdown.checked) {
+      const stored = byId.get(part.id)?.block.text;
+
+      return stored !== undefined && sameLines(part.markdown.text, stored) ? [] : [part.id];
+    }
+
+    return [];
+  });
   const scribe = new Scribe();
   let lastKept = -1;
 
@@ -423,6 +456,36 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
 
           if (written) entries.push(written);
         }
+        unlocked.add(part.id);
+        continue;
+      }
+      if ("markdown" in part) {
+        if (!from || from.editable || unlocked.has(part.id) || kept.has(part.id)) {
+          throw new DocumentIntegrityError(
+            "Nothing was saved. A part edited as Markdown was not a locked part of this document.",
+            [part.id],
+          );
+        }
+        if (deleted.has(part.id)) {
+          throw new DocumentIntegrityError(
+            "Nothing was saved. A part of this document is marked as deleted but is still there.",
+            [part.id],
+          );
+        }
+        // Its Markdown is what was stored: the part is kept, byte for byte.
+        if (sameLines(part.markdown.text, from.block.text)) {
+          entries.push(keptLocked(from, { id: part.id }, { deleted, kept, lastKept }));
+          kept.add(from.block.id);
+          lastKept = from.block.id;
+          continue;
+        }
+        if (part.markdown.text.trim() === "") {
+          throw new DocumentIntegrityError(
+            "Nothing was saved. A part you edited as Markdown is empty. Put back the original, or delete the part, then save again.",
+            [part.id],
+          );
+        }
+        entries.push({ text: part.markdown.text, markdown: true });
         unlocked.add(part.id);
         continue;
       }
@@ -731,7 +794,12 @@ function keptLocked(
 ): SaveEntry {
   const id = from.block.id;
 
-  if (!("id" in part) || "unlocked" in part || part.content !== undefined) {
+  if (
+    !("id" in part) ||
+    "unlocked" in part ||
+    "markdown" in part ||
+    part.content !== undefined
+  ) {
     throw new DocumentIntegrityError(
       "Nothing was saved. A part of this document that Turva keeps exactly as it is was changed.",
       [id],
@@ -772,10 +840,22 @@ function keptFormatted(from: ClassifiedBlock): SaveEntry {
  * A new or changed block, written out whole. Returns null for an empty
  * paragraph, which is spacing between blocks: nothing is stored for it.
  */
-function writtenBlock(content: JSONContent, scribe: Scribe, from?: number): SaveEntry | null {
+function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveEntry | null {
   const concerned = from === undefined ? [] : [from];
 
-  if (content.type === "paragraph" && (content.content ?? []).length === 0) return null;
+  if (isEmptyParagraph(edited)) return null;
+
+  // An empty line inside a box or a quote is spacing, as it is between
+  // blocks: nothing is stored for it. A box or quote left with nothing
+  // in it cannot be stored as it is shown.
+  const content = withoutSpacing(edited);
+
+  if (holdsAnEmptyContainer(content)) {
+    throw new DocumentIntegrityError(
+      "Nothing was saved. A box or quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
+      concerned,
+    );
+  }
 
   const shown = shownStructure([content]);
 
@@ -812,7 +892,11 @@ function writtenBlock(content: JSONContent, scribe: Scribe, from?: number): Save
   }
   // The browser's own reading agrees. The file's readers are known to
   // read some forms differently, and a changed block is never sent in one.
-  if (readDifferently(text)) {
+  // A callout's first line is the editor's own, so its body is checked.
+  const callout = content.type === "callout" ? readCallout(text) : null;
+  const checked = callout?.raw === text ? callout.body : text;
+
+  if (readDifferently(checked)) {
     throw new DocumentIntegrityError(
       "Nothing was saved. A part you changed would not be shown on the published site as you see it.",
       concerned,
@@ -820,6 +904,42 @@ function writtenBlock(content: JSONContent, scribe: Scribe, from?: number): Save
   }
 
   return { text, structure: normalised(shown) };
+}
+
+/** The containers whose empty paragraphs are spacing, never stored. */
+const SPACED_CONTAINERS = new Set(["callout", "blockquote"]);
+
+function isEmptyParagraph(node: JSONContent): boolean {
+  return node.type === "paragraph" && (node.content ?? []).length === 0;
+}
+
+/** A node with the empty paragraphs inside its boxes and quotes taken out. */
+function withoutSpacing(node: JSONContent): JSONContent {
+  if (!node.content) return node;
+
+  const spaced = SPACED_CONTAINERS.has(node.type ?? "");
+  const content = node.content
+    .filter((child) => !(spaced && isEmptyParagraph(child)))
+    .map(withoutSpacing);
+
+  return { ...node, content };
+}
+
+function holdsAnEmptyContainer(node: JSONContent): boolean {
+  if (SPACED_CONTAINERS.has(node.type ?? "") && (node.content ?? []).length === 0) return true;
+
+  return (node.content ?? []).some(holdsAnEmptyContainer);
+}
+
+/**
+ * Two texts the same but for their line endings. A text box hands back
+ * "\n" for every line ending, and the server writes a part with the
+ * document's own, so a difference in them alone is no edit.
+ */
+export function sameLines(left: string, right: string): boolean {
+  const lines = (text: string) => text.replace(/\r\n?/g, "\n");
+
+  return lines(left) === lines(right);
 }
 
 function holdsAnEmptyListItem(reading: unknown): boolean {
@@ -883,6 +1003,22 @@ function shownBlock(node: JSONContent): StructureNode {
       return { type: "rule" };
     case "htmlComment":
       return { type: "comment", text: String(node.attrs?.["body"] ?? "") };
+    case "callout": {
+      const kind = String(node.attrs?.["kind"] ?? "note");
+      const collapsible = node.attrs?.["collapsible"] === true;
+      const title: unknown = node.attrs?.["title"];
+
+      return {
+        type: "admonition",
+        kind: kind.toLowerCase(),
+        collapsible,
+        open: collapsible && node.attrs?.["open"] === true,
+        title: [
+          { type: "text", text: shownTitle(kind, typeof title === "string" ? title : null) },
+        ],
+        children: blocks(),
+      };
+    }
     case "table":
       return shownTable(node);
     default:

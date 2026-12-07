@@ -12,7 +12,12 @@ import { Stack } from "@mantine/core";
 
 import { StoryNote } from "@/stories/variants";
 import MarkdownEditor, { type DocumentEditorProps } from "./MarkdownEditor";
-import { SAMPLE_DOCUMENT_BLOCKS, SAMPLE_HTML_PART, SAMPLE_PLAIN_PART } from "./sampleDocument";
+import {
+  SAMPLE_CALLOUT_BLOCKS,
+  SAMPLE_DOCUMENT_BLOCKS,
+  SAMPLE_HTML_PART,
+  SAMPLE_PLAIN_PART,
+} from "./sampleDocument";
 
 /** The editor holding a document, the form these stories show. */
 function DocumentMarkdownEditor(props: DocumentEditorProps) {
@@ -119,6 +124,54 @@ export const UnlockedPart: Story = {
   },
 };
 
+/** Callouts of each type, drawn as boxes: the title shown, the body edited as text. */
+export const Callouts: Story = {
+  args: { blocks: SAMPLE_CALLOUT_BLOCKS },
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll("[data-callout]")).toHaveLength(6),
+    );
+    await expect(within(canvasElement).queryByText("This part is locked")).toBeNull();
+    await expect(canvasElement).toHaveTextContent(
+      "How risk is derived (folded on the published page)",
+    );
+  },
+};
+
+/** A locked part's More menu, open: "Edit Markdown" is tucked away here and nowhere else. */
+export const MoreMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const part = await waitFor(() => partOf(canvasElement, "locked", SAMPLE_HTML_PART));
+
+    await userEvent.click(
+      await within(part).findByRole("button", { name: "More for this locked part" }),
+    );
+    const item = await within(canvasElement.ownerDocument.body).findByRole("menuitem", {
+      name: "Edit Markdown (for people who know Markdown)",
+    });
+
+    // The menu fades in.
+    await waitFor(() => expect(item).toBeVisible());
+  },
+};
+
+/** "Edit Markdown" chosen: the part's exact Markdown in a text box, under its warning. */
+export const EditMarkdown: Story = {
+  play: async (context) => {
+    await MoreMenu.play?.(context);
+    await userEvent.click(
+      within(context.canvasElement.ownerDocument.body).getByRole("menuitem", {
+        name: "Edit Markdown (for people who know Markdown)",
+      }),
+    );
+    await expect(
+      await within(context.canvasElement).findByRole("textbox", {
+        name: "Markdown for this part",
+      }),
+    ).toHaveValue(SAMPLE_DOCUMENT_BLOCKS[SAMPLE_HTML_PART]?.text);
+  },
+};
+
 /** A document the server cannot open for editing: the loud failure, and no editor. */
 export const CannotOpen: Story = {
   args: { blocks: null },
@@ -149,5 +202,14 @@ export const UnlockPopUpWithLostWordsDarkMode: Story = {
 
 export const UnlockedPartDarkMode: Story = {
   ...UnlockedPart,
+  globals: { colorScheme: "dark" },
+};
+
+export const CalloutsDarkMode: Story = { ...Callouts, globals: { colorScheme: "dark" } };
+
+export const MoreMenuDarkMode: Story = { ...MoreMenu, globals: { colorScheme: "dark" } };
+
+export const EditMarkdownDarkMode: Story = {
+  ...EditMarkdown,
   globals: { colorScheme: "dark" },
 };

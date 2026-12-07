@@ -66,6 +66,7 @@ import {
   cleanedForPaste,
   DocumentIntegrityError,
   lostWords,
+  sameLines,
   UncheckedPartsError,
   unlockedContent,
   unlockedMarkdown,
@@ -357,6 +358,10 @@ function OpenedDocumentEditor({
   const [checked, setCheckedParts] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState<ReadonlySet<number>>(new Set());
   const checkedRef = useRef(checked);
+  const [markdown, setMarkdown] = useState<ReadonlyMap<number, string>>(new Map());
+  const markdownRef = useRef(markdown);
+  const [editingMarkdown, setEditingMarkdown] = useState<ReadonlySet<number>>(new Set());
+  const editingMarkdownRef = useRef(editingMarkdown);
   const deleted = useRef(new Set<number>());
   const changed = useRef(false);
   const editorRef = useRef<Editor | null>(null);
@@ -378,9 +383,21 @@ function OpenedDocumentEditor({
           throw new DocumentIntegrityError("Nothing was saved. The editor has not opened.");
         }
 
+        const open = [...editingMarkdownRef.current];
+
+        // Markdown still in its text box is neither kept nor thrown away
+        // until the person says which.
+        if (open.length > 0) {
+          focusOpenMarkdown(editor, open);
+          throw new DocumentIntegrityError(
+            'Nothing was saved. Choose "Done" or "Cancel" under the Markdown you are editing, then save again.',
+            open,
+          );
+        }
+
         try {
           return buildSave(classified, {
-            parts: editedParts(editor.getJSON(), checkedRef.current),
+            parts: editedParts(editor.getJSON(), checkedRef.current, markdownRef.current),
             deleted: [...deleted.current],
           });
         } catch (error) {
@@ -432,12 +449,47 @@ function OpenedDocumentEditor({
     [readOnly, report],
   );
 
+  const setEditing = useCallback((id: number, open: boolean) => {
+    const updated = new Set(editingMarkdownRef.current);
+
+    if (open) updated.add(id);
+    else updated.delete(id);
+    editingMarkdownRef.current = updated;
+    setEditingMarkdown(updated);
+  }, []);
+
+  const setEdited = useCallback((id: number, text: string | null) => {
+    const updated = new Map(markdownRef.current);
+
+    if (text === null) updated.delete(id);
+    else updated.set(id, text);
+    markdownRef.current = updated;
+    setMarkdown(updated);
+  }, []);
+
   const parts = useMemo<LockedParts>(
     () => ({
       readOnly,
       block: (id) => byId.get(id),
       checked,
       errors,
+      markdown,
+      editingMarkdown,
+      editMarkdown: (id) => {
+        if (readOnly || !byId.has(id)) return;
+        setEditing(id, true);
+      },
+      finishMarkdown: (id, text) => {
+        const from = byId.get(id);
+
+        setEditing(id, false);
+        if (readOnly || text === null || !from) return;
+        changed.current = true;
+        // Markdown just as it was stored is no edit at all.
+        setEdited(id, sameLines(text, from.block.text) ? null : text);
+        // What was ticked was the Markdown before this edit.
+        setChecked(id, false);
+      },
       unlock: (id) => {
         const from = byId.get(id);
 
@@ -465,6 +517,13 @@ function OpenedDocumentEditor({
         if (!editor.editor || readOnly) return;
         setChecked(id, false);
         setErrors((current) => new Set([...current].filter((each) => each !== id)));
+        if (markdownRef.current.has(id)) {
+          // Still a locked part: only its Markdown is thrown away.
+          setEdited(id, null);
+          report();
+
+          return;
+        }
         replaceLockedPart(editor.editor, id, {
           type: "protectedBlock",
           attrs: { blockId: id },
@@ -472,7 +531,19 @@ function OpenedDocumentEditor({
       },
       setChecked,
     }),
-    [readOnly, byId, checked, errors, editor.editor, setChecked],
+    [
+      readOnly,
+      byId,
+      checked,
+      errors,
+      markdown,
+      editingMarkdown,
+      editor.editor,
+      setChecked,
+      setEditing,
+      setEdited,
+      report,
+    ],
   );
 
   return (
@@ -488,10 +559,23 @@ function focusFirstUnchecked(editor: Editor, ids: readonly number[]): void {
 
   if (first === undefined) return;
 
+  const part = String(first);
+
   editor.view.dom
     .querySelector<HTMLInputElement>(
-      `[data-unlocked-part="${String(first)}"] input[type="checkbox"]`,
+      `[data-unlocked-part="${part}"] input[type="checkbox"], [data-locked-part="${part}"] input[type="checkbox"]`,
     )
+    ?.focus();
+}
+
+/** Move to the first Markdown text box still open. */
+function focusOpenMarkdown(editor: Editor, ids: readonly number[]): void {
+  const [first] = ids;
+
+  if (first === undefined) return;
+
+  editor.view.dom
+    .querySelector<HTMLTextAreaElement>(`[data-locked-part="${String(first)}"] textarea`)
     ?.focus();
 }
 

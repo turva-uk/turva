@@ -3,14 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithMantine } from "@/test/test-utils";
-import ProtectedPart from "./ProtectedPart";
+import ProtectedPart, { EDIT_MARKDOWN } from "./ProtectedPart";
 import { structureOf } from "./structure";
 
 const HTML = "<div>Kept as it is.</div>";
 
-function renderPart(props: { readOnly?: boolean; withDelete?: boolean } = {}) {
+function renderPart(
+  props: { readOnly?: boolean; withDelete?: boolean; withMarkdown?: boolean } = {},
+) {
   const onUnlock = vi.fn();
   const onDelete = vi.fn();
+  const onEditMarkdown = vi.fn();
 
   renderWithMantine(
     <ProtectedPart
@@ -19,10 +22,11 @@ function renderPart(props: { readOnly?: boolean; withDelete?: boolean } = {}) {
       readOnly={props.readOnly}
       onUnlock={onUnlock}
       onDelete={props.withDelete === false ? undefined : onDelete}
+      onEditMarkdown={props.withMarkdown ? onEditMarkdown : undefined}
     />,
   );
 
-  return { onUnlock, onDelete };
+  return { onUnlock, onDelete, onEditMarkdown };
 }
 
 describe("ProtectedPart", () => {
@@ -90,5 +94,28 @@ describe("ProtectedPart", () => {
 
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByTestId("guidance-note")).not.toHaveTextContent("unlock");
+  });
+
+  it("offers Edit Markdown only in its More menu, worded for technical people", async () => {
+    const { onEditMarkdown, onUnlock } = renderPart({ withMarkdown: true });
+
+    expect(screen.queryByText(EDIT_MARKDOWN)).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "More for this locked part" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: EDIT_MARKDOWN }));
+
+    expect(EDIT_MARKDOWN).toBe("Edit Markdown (for people who know Markdown)");
+    expect(onEditMarkdown).toHaveBeenCalledTimes(1);
+    expect(onUnlock).not.toHaveBeenCalled();
+  });
+
+  it("has no More menu without a handler", () => {
+    renderPart();
+    expect(screen.queryByRole("button", { name: "More for this locked part" })).toBeNull();
+  });
+
+  it("has no More menu when read-only, even with a handler", () => {
+    renderPart({ withMarkdown: true, readOnly: true });
+    expect(screen.queryByRole("button", { name: "More for this locked part" })).toBeNull();
   });
 });

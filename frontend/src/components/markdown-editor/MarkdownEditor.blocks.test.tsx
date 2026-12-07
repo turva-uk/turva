@@ -348,12 +348,240 @@ describe("a document opened block by block", () => {
       const shown = screen.getByRole("textbox", { name: sample }).textContent;
 
       // Formatting written as Markdown: emphasis, a link, a table rule, a
-      // heading or a bullet. Each is drawn, never shown as characters.
+      // heading, a bullet or a callout's marker. Each is drawn, never shown
+      // as characters.
       expect(shown, sample).not.toMatch(
-        /\*\*\S|\]\(|\|\s*-{3}|(^|\n)#{1,6} |(^|\n)\s*[-*+] \S/,
+        /\*\*\S|\]\(|\|\s*-{3}|(^|\n)#{1,6} |(^|\n)\s*[-*+] \S|!!!|\?\?\?/,
       );
       expect(document.querySelector("textarea"), sample).toBeNull();
       unmount();
     }
   }, 60_000);
+});
+
+describe("a callout in a document", () => {
+  const CALLOUT = JSON.parse(
+    readFileSync(path.join(CORPUS, "samples/callout.blocks.json"), "utf8"),
+  ) as OpenedBlock[];
+
+  it("is drawn as a box with its title, and its body is edited like any text", async () => {
+    const editor = open(CALLOUT);
+    const box = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-callout='note']");
+
+      if (!found) throw new Error("No callout drawn");
+
+      return found;
+    });
+
+    expect(box).toHaveTextContent("Check the dose");
+    expect(box).toHaveTextContent("Before every clinic.");
+    expect(screen.queryByText("This part is locked")).toBeNull();
+    expect(editor.save().every((entry) => "kept" in entry)).toBe(true);
+  });
+});
+
+describe("editing a locked part's Markdown", () => {
+  async function moreMenu(id: number): Promise<void> {
+    await userEvent.click(
+      within(await lockedPart(id)).getByRole("button", { name: "More for this locked part" }),
+    );
+  }
+
+  async function editMarkdown(id: number): Promise<HTMLTextAreaElement> {
+    await moreMenu(id);
+    await userEvent.click(
+      await screen.findByRole("menuitem", {
+        name: "Edit Markdown (for people who know Markdown)",
+      }),
+    );
+
+    return screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "Markdown for this part",
+    });
+  }
+
+  function part(id: number): HTMLElement {
+    const found = document.querySelector<HTMLElement>(`[data-locked-part="${String(id)}"]`);
+
+    if (!found) throw new Error(`No part ${String(id)}`);
+
+    return found;
+  }
+
+  it("is offered only in a locked part's More menu", async () => {
+    open();
+
+    await lockedPart(1);
+    await lockedPart(3);
+
+    expect(screen.getAllByRole("button", { name: "More for this locked part" })).toHaveLength(
+      2,
+    );
+    expect(screen.queryByText(/Edit Markdown/)).toBeNull();
+  });
+
+  it("opens the part's exact Markdown in a text box, under its warning, with focus in it", async () => {
+    open();
+
+    const box = await editMarkdown(1);
+
+    expect(box).toHaveValue("<div>Kept as it is.</div>");
+    expect(box).toHaveFocus();
+    expect(part(1)).toHaveTextContent(
+      "You are editing the Markdown this part is stored as. Turva checks it when you save, but cannot show it formatted until then.",
+    );
+  });
+
+  it("sends only that part, as Markdown, once ticked, and refuses until then", async () => {
+    const editor = open();
+    const box = await editMarkdown(1);
+
+    await userEvent.clear(box);
+    await userEvent.type(box, "<div>Changed.</div>");
+    await userEvent.click(within(part(1)).getByRole("button", { name: "Done" }));
+
+    expect(
+      within(part(1)).getByRole("textbox", { name: "The Markdown you wrote" }),
+    ).toHaveValue("<div>Changed.</div>");
+    // The buttons pressed have gone: on to the tick box, the next thing to do.
+    await waitFor(() =>
+      expect(
+        within(part(1)).getByRole("checkbox", { name: "I have checked this part" }),
+      ).toHaveFocus(),
+    );
+    expect(() => editor.save()).toThrow(UncheckedPartsError);
+
+    await userEvent.click(
+      within(part(1)).getByRole("checkbox", { name: "I have checked this part" }),
+    );
+
+    expect(editor.changed()).toBe(true);
+    expect(editor.save()).toEqual([
+      KEPT(0),
+      { text: "<div>Changed.</div>", markdown: true },
+      KEPT(2),
+      KEPT_LOCKED(3),
+      KEPT(4),
+    ]);
+  });
+
+  it("restores the exact text on Cancel, and keeps the part byte for byte", async () => {
+    const editor = open();
+    const box = await editMarkdown(1);
+
+    await userEvent.type(box, " More.");
+    await userEvent.click(within(part(1)).getByRole("button", { name: "Cancel" }));
+
+    await lockedPart(1);
+    await waitFor(() =>
+      expect(within(part(1)).getByRole("button", { name: "Unlock to edit" })).toHaveFocus(),
+    );
+    expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
+
+    expect(await editMarkdown(1)).toHaveValue("<div>Kept as it is.</div>");
+  });
+
+  it("puts back the original, and sends the part as kept", async () => {
+    const editor = open();
+    const box = await editMarkdown(3);
+
+    await userEvent.type(box, " Edited.");
+    await userEvent.click(within(part(3)).getByRole("button", { name: "Done" }));
+    await userEvent.click(
+      within(part(3)).getByRole("button", { name: "Put back the original" }),
+    );
+
+    await lockedPart(3);
+    expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
+  });
+
+  it("refuses a save while a Markdown text box is still open, and moves to it", async () => {
+    const editor = open();
+    const box = await editMarkdown(1);
+
+    await userEvent.type(box, " More.");
+    act(() => box.blur());
+
+    expect(() => editor.save()).toThrow(
+      'Nothing was saved. Choose "Done" or "Cancel" under the Markdown you are editing, then save again.',
+    );
+    expect(box).toHaveFocus();
+  });
+
+  it("offers no More menu once read-only", async () => {
+    renderWithMantine(
+      <MarkdownEditor
+        label="Clinical safety case report"
+        blocks={DOCUMENT}
+        readOnly
+        onDraftChange={() => undefined}
+      />,
+    );
+
+    await lockedPart(1);
+
+    expect(screen.queryByRole("button", { name: "More for this locked part" })).toBeNull();
+  });
+
+  it("leaves a part locked when Done changes nothing but its line endings", async () => {
+    const windows = [
+      block(0, "The first paragraph."),
+      block(1, "<div>\r\nKept as it is.\r\n</div>", { kind: "html", editable: false }),
+    ];
+    const editor = open(windows);
+    const box = await editMarkdown(1);
+
+    // Typing anything hands back the text box's own text, whose line
+    // endings are always "\n", even once the typing is taken out again.
+    await userEvent.type(box, "x{Backspace}");
+    await userEvent.click(within(part(1)).getByRole("button", { name: "Done" }));
+
+    await lockedPart(1);
+    expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1)]);
+  });
+
+  it("types a new line into the Markdown text box, not into the document", async () => {
+    const editor = open();
+    const box = await editMarkdown(1);
+
+    await userEvent.type(box, "{Enter}<p>More.</p>");
+    await userEvent.click(within(part(1)).getByRole("button", { name: "Done" }));
+    await userEvent.click(
+      within(part(1)).getByRole("checkbox", { name: "I have checked this part" }),
+    );
+
+    expect(editor.save()[1]).toEqual({
+      text: "<div>Kept as it is.</div>\n<p>More.</p>",
+      markdown: true,
+    });
+  });
+
+  it("keeps Markdown typed in an open text box, frozen, while editing rights are gone", async () => {
+    const view = (readOnly: boolean) => (
+      <MarkdownEditor
+        label="Clinical safety case report"
+        blocks={DOCUMENT}
+        readOnly={readOnly}
+        onDraftChange={() => undefined}
+      />
+    );
+    const { rerender } = renderWithMantine(view(false));
+    const box = await editMarkdown(1);
+
+    await userEvent.type(box, " Typed.");
+    rerender(view(true));
+
+    const frozen = within(part(1)).getByRole("textbox", { name: "Markdown for this part" });
+
+    expect(frozen).toHaveValue("<div>Kept as it is.</div> Typed.");
+    expect(frozen).toHaveAttribute("readonly");
+    expect(within(part(1)).queryByRole("button", { name: "Done" })).toBeNull();
+
+    rerender(view(false));
+
+    expect(
+      within(part(1)).getByRole("textbox", { name: "Markdown for this part" }),
+    ).toHaveValue("<div>Kept as it is.</div> Typed.");
+  });
 });

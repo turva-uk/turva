@@ -27,10 +27,6 @@ const READ_DIFFERENTLY: Record<string, string> = {
     "The editor numbers the list from 3. The file's readers number every list from 1.",
   "samples/strong-and-emphasis-together":
     "The editor reads *** as emphasis holding strong text. The file's readers read strong text holding emphasis.",
-  "samples/callout":
-    "The editor reads a callout as a paragraph. The file's readers show a callout.",
-  "samples/collapsible-callout":
-    "The editor reads a collapsible callout as a paragraph. The file's readers show one.",
   "samples/list-nested-by-two-spaces":
     "The editor nests a list on two spaces. The file's readers need four, and show it flat.",
   "samples/task-list":
@@ -99,10 +95,42 @@ describe("structureOf", () => {
     expect(twoSpaces?.["items"]).toHaveLength(1);
   });
 
-  it("reads a callout as a paragraph, which the file's readers do not", () => {
+  it("reads a callout as the file's readers do, not as a code sample", () => {
     const [note] = structureOf('!!! note "Check the dose"\n    Before every clinic.\n');
 
-    expect(note?.type).toBe("paragraph");
+    expect(note).toEqual({
+      type: "admonition",
+      kind: "note",
+      collapsible: false,
+      open: false,
+      title: [{ type: "text", text: "Check the dose" }],
+      children: [
+        { type: "paragraph", children: [{ type: "text", text: "Before every clinic." }] },
+      ],
+    });
+  });
+
+  it.each([
+    [
+      "with no title, titled by its type",
+      "??? WARNING\n    Body.\n",
+      "warning",
+      "Warning",
+      false,
+    ],
+    ["open at first", '???+ tip "Open me"\n    Body.\n', "tip", "Open me", true],
+  ])("reads a collapsible callout %s", (_what, text, kind, title, open) => {
+    const [note] = structureOf(text);
+
+    expect(note).toMatchObject({ type: "admonition", kind, collapsible: true, open });
+    expect(note?.["title"]).toEqual([{ type: "text", text: title }]);
+  });
+
+  it("ends a callout at the first line that is not indented, as the site does", () => {
+    const reading = structureOf('!!! note "T"\n    a\n\n    b\n\nAfter.\n');
+
+    expect(reading.map((node) => node.type)).toEqual(["admonition", "paragraph"]);
+    expect(reading[0]?.["children"]).toHaveLength(2);
   });
 
   it("gives a heading its level and the identifier the published page gives it", () => {

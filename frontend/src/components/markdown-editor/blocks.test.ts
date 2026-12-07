@@ -114,10 +114,16 @@ function keptIds(entries: SaveEntry[]): number[] {
   return entries.flatMap((entry) => ("kept" in entry ? [entry.kept] : []));
 }
 
-function written(entries: SaveEntry[]): Extract<SaveEntry, { text: string }>[] {
-  return entries.filter(
-    (entry): entry is Extract<SaveEntry, { text: string }> => "text" in entry,
-  );
+/** A changed block the person saw formatted, written out with what they saw. */
+type WrittenEntry = Exclude<Extract<SaveEntry, { text: string }>, { markdown: true }>;
+
+/** Every written entry: one edited as Markdown fails the test, since none of these expect one. */
+function written(entries: SaveEntry[]): WrittenEntry[] {
+  return entries.filter((entry): entry is WrittenEntry => {
+    if ("markdown" in entry) throw new Error("A part was sent as Markdown");
+
+    return "text" in entry;
+  });
 }
 
 function refusal(build: () => unknown): DocumentIntegrityError {
@@ -168,8 +174,6 @@ describe("classifyBlocks", () => {
   });
 
   it.each([
-    ["a callout", "samples/callout", "admonition"],
-    ["a collapsible callout", "samples/collapsible-callout", "details"],
     ["content tabs", "samples/content-tabs", "tabs"],
     ["a footnote's text", "samples/footnote", "definition"],
     ["an abbreviation's meaning", "samples/abbreviation", "definition"],
@@ -178,6 +182,43 @@ describe("classifyBlocks", () => {
 
     expect(found.length).toBeGreaterThan(0);
     expect(found.every((each) => !each.editable)).toBe(true);
+  });
+
+  it.each([
+    ["a callout", "samples/callout", "admonition"],
+    ["a collapsible callout", "samples/collapsible-callout", "details"],
+  ])("opens %s as a callout the person edits", (_what, sample, kind) => {
+    const [found] = opened(sample).filter((each) => each.block.kind === kind);
+
+    expect(found?.editable).toBe(true);
+    expect(found?.content?.type).toBe("callout");
+    expect(found?.content?.attrs).toMatchObject({
+      kind: sample === "samples/callout" ? "note" : "warning",
+      collapsible: kind === "details",
+    });
+  });
+
+  it.each([
+    ["formatting in its title", '!!! note "*Check* the dose"\n    Before every clinic.'],
+    ["a body indented with a tab", '!!! note "Check"\n\tBefore every clinic.'],
+    ["no body", '!!! note "Check"'],
+  ])("locks a callout with %s, which it would have to show as marks", (_what, text) => {
+    // The server's reading, by hand: a callout the site shows as one.
+    const structure = [
+      {
+        type: "admonition",
+        kind: "note",
+        collapsible: false,
+        open: false,
+        title: [{ type: "text", text: "Check" }],
+        children: [
+          { type: "paragraph", children: [{ type: "text", text: "Before every clinic." }] },
+        ],
+      },
+    ];
+    const [verdict] = classifyBlocks([block(text, { kind: "admonition", structure })]);
+
+    expect(verdict?.editable).toBe(false);
   });
 
   it("locks a heading and a paragraph that carry an attribute list", () => {
@@ -352,6 +393,48 @@ describe("buildSave", () => {
     });
   });
 
+  it.each([
+    ["callout", "Before every clinic.", "Before every ward round."],
+    ["collapsible-callout", "Hidden until it is opened.", "Shown once it is opened."],
+  ])(
+    "sends a changed %s as a callout, with its type and title as they were",
+    (sample, from, to) => {
+      const blocks = opened(`samples/${sample}`);
+      const parts = untouched(blocks).map((part) =>
+        "content" in part && part.content?.type === "callout"
+          ? { ...part, content: withText(part.content, from, to) }
+          : part,
+      );
+      const entries = buildSave(blocks, { parts });
+      const [changed] = written(entries);
+      const original = blocks[1]?.block.text ?? "";
+
+      expect(keptIds(entries)).toEqual([0, 2]);
+      expect(changed?.text).toBe(original.replace(from, to));
+      expect(changed?.structure).toEqual(normalised(structureOf(original.replace(from, to))));
+      expect(changed?.structure[0]?.type).toBe("admonition");
+    },
+  );
+
+  it("refuses a changed callout whose body would read differently on the site", () => {
+    const blocks = opened("samples/callout");
+    // A list numbered from 3: the browser reads it so, and the site from 1.
+    const fromThree: JSONContent = {
+      type: "orderedList",
+      attrs: { start: 3 },
+      content: [{ type: "listItem", content: [paragraph("Three.")] }],
+    };
+    const parts = untouched(blocks).map((part) =>
+      "content" in part && part.content?.type === "callout"
+        ? { ...part, content: { ...part.content, content: [fromThree] } }
+        : part,
+    );
+
+    expect(refusal(() => buildSave(blocks, { parts })).message).toBe(
+      "Nothing was saved. A part you changed would not be shown on the published site as you see it.",
+    );
+  });
+
   it("sends one changed block when one word changes", () => {
     const blocks = opened("templates/index");
     const target = blocks.find(
@@ -483,7 +566,7 @@ describe("buildSave", () => {
   });
 
   describe("refuses, and sends nothing", () => {
-    const callout = (): ClassifiedBlock[] => opened("samples/callout");
+    const callout = (): ClassifiedBlock[] => opened("samples/content-tabs");
     const lockedId = (blocks: ClassifiedBlock[]): number => {
       const found = blocks.find((each) => !each.editable);
 
@@ -1058,5 +1141,140 @@ describe("unlocking a locked part", () => {
         deleted: [1],
       }),
     ).toThrow("marked as deleted but is still there");
+  });
+});
+
+describe("editing a locked part's Markdown", () => {
+  const html = "<div>Kept as it is.</div>";
+  const opened = (): ClassifiedBlock[] =>
+    classifyBlocks([
+      block("First.", { id: 0, sha256: "first" }),
+      block(html, { id: 1, kind: "html", editable: false, sha256: "html" }),
+      block("Last.", { id: 2, sha256: "last" }),
+    ]);
+  const withMarkdown = (
+    blocks: ClassifiedBlock[],
+    text: string,
+    checked = true,
+  ): EditedPart[] =>
+    untouched(blocks).map((part) =>
+      "id" in part && part.id === 1 ? { id: 1, markdown: { text, checked } } : part,
+    );
+
+  it("sends the Markdown written, marked as Markdown, in its place, and keeps the rest", () => {
+    const blocks = opened();
+    const entries = buildSave(blocks, { parts: withMarkdown(blocks, "<div>Changed.</div>") });
+
+    expect(entries).toEqual([
+      { kept: 0, hash: "first", structure: normalised(structureOf("First.")) },
+      { text: "<div>Changed.</div>", markdown: true },
+      { kept: 2, hash: "last", structure: normalised(structureOf("Last.")) },
+    ]);
+  });
+
+  it("refuses a save while its box is unticked, naming it", () => {
+    const blocks = opened();
+    const error = refusal(() =>
+      buildSave(blocks, { parts: withMarkdown(blocks, "<div>Changed.</div>", false) }),
+    );
+
+    expect(error).toBeInstanceOf(UncheckedPartsError);
+    expect(error.blocks).toEqual([1]);
+  });
+
+  it("keeps the part byte for byte when its Markdown is what was stored", () => {
+    const blocks = opened();
+    const entries = buildSave(blocks, { parts: withMarkdown(blocks, html) });
+
+    expect(entries[1]).toEqual({ kept: 1, hash: "html" });
+  });
+
+  it("refuses empty Markdown, rather than deleting the part unasked", () => {
+    const blocks = opened();
+
+    expect(
+      refusal(() => buildSave(blocks, { parts: withMarkdown(blocks, "  \n") })).message,
+    ).toBe(
+      "Nothing was saved. A part you edited as Markdown is empty. Put back the original, or delete the part, then save again.",
+    );
+  });
+
+  it("refuses Markdown for a part that was never locked", () => {
+    const blocks = opened();
+    const parts = untouched(blocks).map((part) =>
+      "id" in part && part.id === 0
+        ? { id: 0, markdown: { text: "Edited.", checked: true } }
+        : part,
+    );
+
+    expect(refusal(() => buildSave(blocks, { parts })).message).toBe(
+      "Nothing was saved. A part edited as Markdown was not a locked part of this document.",
+    );
+  });
+});
+
+describe("review: spacing and line endings", () => {
+  const empty = { type: "paragraph" };
+  const words = (text: string): JSONContent => paragraph(text);
+
+  it.each([
+    [
+      "callout",
+      '!!! note "T"\n    A.',
+      (content: JSONContent[]): JSONContent => ({
+        type: "callout",
+        attrs: { kind: "note", title: "T", collapsible: false, open: false },
+        content,
+      }),
+    ],
+    [
+      "quote",
+      "> A.",
+      (content: JSONContent[]): JSONContent => ({ type: "blockquote", content }),
+    ],
+  ])(
+    "saves a %s with an empty line typed in it, storing nothing for the line",
+    (_what, text, wrap) => {
+      const [opened] = classifyBlocks([block(text, { kind: "quote" })]);
+
+      if (!opened) throw new Error("Nothing opened");
+
+      const entries = buildSave([opened], {
+        parts: [{ id: 0, content: wrap([words("A."), empty, words("B.")]) }],
+      });
+      const [changed] = written(entries);
+
+      expect(changed?.structure).toEqual(
+        normalised(shownStructure([wrap([words("A."), words("B.")])])),
+      );
+      expect(structureOf(changed?.text ?? "")).toHaveLength(1);
+    },
+  );
+
+  it("refuses a callout left with nothing in it, saying what to do", () => {
+    const text = '!!! note "T"\n    A.';
+    const [opened] = classifyBlocks([block(text, { kind: "admonition" })]);
+
+    if (!opened?.content) throw new Error("The callout did not open");
+
+    const emptied = { ...opened.content, content: [empty] };
+
+    expect(
+      refusal(() => buildSave([opened], { parts: [{ id: 0, content: emptied }] })).message,
+    ).toBe(
+      "Nothing was saved. A box or quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
+    );
+  });
+
+  it("keeps a locked part whose Markdown differs from what was stored only in its line endings", () => {
+    const stored = "<div>\r\nKept as it is.\r\n</div>";
+    const blocks = classifyBlocks([
+      block(stored, { kind: "html", editable: false, sha256: "html" }),
+    ]);
+    const entries = buildSave(blocks, {
+      parts: [{ id: 0, markdown: { text: "<div>\nKept as it is.\n</div>", checked: false } }],
+    });
+
+    expect(entries).toEqual([{ kept: 0, hash: "html" }]);
   });
 });

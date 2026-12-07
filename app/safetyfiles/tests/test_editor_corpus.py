@@ -456,8 +456,8 @@ def test_a_blocks_reading_is_its_share_of_the_whole_document() -> None:
         pytest.param("A claim.[^1]\n\n[^1]: The source.\n", 1, id="a footnote definition"),
         pytest.param("*[CSO]: Clinical Safety Officer\n", 0, id="an abbreviation definition"),
         pytest.param('=== "First"\n    One.\n', 0, id="content tabs"),
-        pytest.param('!!! note "Check"\n    Body.\n', 0, id="an admonition"),
-        pytest.param('??? note "More"\n    Body.\n', 0, id="a details block"),
+        pytest.param('!!! note danger "Check"\n    Body.\n', 0, id="a callout of two types"),
+        pytest.param('!!! note ""\n    Body.\n', 0, id="a callout with an empty title"),
         pytest.param("## Scope {: .wide }\n", 0, id="an attribute list"),
         pytest.param("Text {#anchor}\n", 0, id="a short attribute list"),
         pytest.param("Text with <span>raw HTML</span> in it.\n", 0, id="HTML inside a paragraph"),
@@ -468,6 +468,23 @@ def test_a_blocks_reading_is_its_share_of_the_whole_document() -> None:
 )
 def test_a_block_the_editor_cannot_be_trusted_with_is_locked(source: str, locked: int) -> None:
     assert not open_blocks(source.encode())[locked].editable
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param('!!! note "Check the dose"\n    Before every clinic.\n', id="an admonition"),
+        pytest.param("??? warning\n    Hidden until opened.\n", id="a details block"),
+        pytest.param('???+ tip "Open"\n    One.\n\n    - two\n', id="an open details block"),
+    ],
+)
+def test_a_callout_opens_for_editing_as_formatted_text(source: str) -> None:
+    # A callout is proven by its reading, like any other block. The browser
+    # still locks one whose title holds formatting it would have to show.
+    (block,) = open_blocks(source.encode())
+
+    assert block.editable
+    assert block.structure[0]["type"] == "admonition"
 
 
 @pytest.mark.parametrize(

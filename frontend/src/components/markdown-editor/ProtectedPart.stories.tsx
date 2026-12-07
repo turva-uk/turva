@@ -38,6 +38,14 @@ export const WholeNarrative: Story = { args: { onDelete: undefined } };
 /** Read-only: shown, and nothing offered. */
 export const ReadOnly: Story = { args: { readOnly: true } };
 
+/** With "Edit Markdown" offered, tucked into a More menu for technical people. */
+export const WithMoreMenu: Story = { args: { onEditMarkdown: fn() } };
+
+export const WithMoreMenuDarkMode: Story = {
+  ...WithMoreMenu,
+  globals: { colorScheme: "dark" },
+};
+
 export const PartOfADocumentDarkMode: Story = {
   ...PartOfADocument,
   globals: { colorScheme: "dark" },

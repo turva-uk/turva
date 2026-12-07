@@ -22,6 +22,7 @@ import { BulletList, OrderedList } from "@tiptap/extension-list";
 import { Table, TableKit } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { Callout } from "./callout";
 import { HtmlComment } from "./htmlComment";
 import { SourceLineEndings } from "./sourceLineEndings";
 
@@ -225,6 +226,7 @@ export function markdownEditorExtensions(): Extensions {
       },
     }).configure({ resizable: false }),
     HtmlComment,
+    Callout,
     SourceLineEndings,
     Markdown.configure({ indentation: { style: "space", size: INDENT.length } }),
   ];

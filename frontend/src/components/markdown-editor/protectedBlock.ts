@@ -33,6 +33,7 @@ const BLOCK_TYPES = [
   "horizontalRule",
   "table",
   "htmlComment",
+  "callout",
 ];
 
 /**
@@ -210,13 +211,24 @@ export function openingDocument(
 
 /**
  * What the editor holds, as the parts a save is built from. `checked` is
- * the set of unlocked parts whose box is ticked.
+ * the set of unlocked and Markdown-edited parts whose box is ticked, and
+ * `markdown` the Markdown written for each locked part edited that way.
  */
-export function editedParts(doc: JSONContent, checked: ReadonlySet<number>): EditedPart[] {
+export function editedParts(
+  doc: JSONContent,
+  checked: ReadonlySet<number>,
+  markdown: ReadonlyMap<number, string> = new Map(),
+): EditedPart[] {
   return (doc.content ?? []).map((node): EditedPart => {
     const id = node.attrs?.["blockId"];
 
-    if (node.type === "protectedBlock") return { id: Number(id) };
+    if (node.type === "protectedBlock") {
+      const text = markdown.get(Number(id));
+
+      return text === undefined
+        ? { id: Number(id) }
+        : { id: Number(id), markdown: { text, checked: checked.has(Number(id)) } };
+    }
     if (node.type === "unlockedBlock") {
       return {
         id: Number(id),

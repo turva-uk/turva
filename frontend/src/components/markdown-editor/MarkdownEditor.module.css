@@ -31,3 +31,43 @@
   text-decoration: underline;
   text-underline-offset: 0.1em;
 }
+
+/*
+ * A callout, drawn as the document page draws one: a box with a stripe in
+ * its type's colour, and its title above a body the person edits.
+ */
+.callout {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border-color, var(--mantine-color-default-border));
+  border-left: 0.25rem solid var(--info-color);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.callout[data-callout="danger"],
+.callout[data-callout="failure"],
+.callout[data-callout="bug"] {
+  border-left-color: var(--alert-color);
+}
+
+.callout[data-callout="warning"] {
+  border-left-color: var(--warning-color);
+}
+
+.callout[data-callout="success"] {
+  border-left-color: var(--success-color);
+}
+
+.calloutTitle {
+  font-weight: 700;
+  margin: 0 0 0.5rem;
+}
+
+.calloutBody > :first-child {
+  margin-top: 0;
+}
+
+.calloutBody > :last-child {
+  margin-bottom: 0;
+}

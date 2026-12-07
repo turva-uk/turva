@@ -13,10 +13,11 @@
  * ```
  */
 
-import { Box, Stack } from "@mantine/core";
+import { Box, Group, Stack } from "@mantine/core";
 import { useMemo, useState } from "react";
 
 import { ConfirmModal } from "@/components/confirm-modal";
+import EllipsisMenu from "@/components/ellipsis-menu/EllipsisMenu";
 import { IconAlertTriangle, IconTrash } from "@/components/icons/appIcons";
 import { GuidanceNote, type GuidanceNoteAction } from "@/components/message-cards";
 import { BodyText, MarkdownView } from "@/components/typography";
@@ -35,7 +36,15 @@ export interface ProtectedPartProps {
   onUnlock: () => void;
   /** Called when the person deletes the part. Without it, no delete is offered. */
   onDelete?: () => void;
+  /**
+   * Called when the person chooses "Edit Markdown" from the part's "More"
+   * menu. Without it, there is no menu: a narrative has none.
+   */
+  onEditMarkdown?: () => void;
 }
+
+/** The one item in a locked part's "More" menu, worded for technical people. */
+export const EDIT_MARKDOWN = "Edit Markdown (for people who know Markdown)";
 
 export default function ProtectedPart({
   text,
@@ -43,6 +52,7 @@ export default function ProtectedPart({
   readOnly = false,
   onUnlock,
   onDelete,
+  onEditMarkdown,
 }: ProtectedPartProps) {
   const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -68,6 +78,15 @@ export default function ProtectedPart({
         }
         action={actions}
       />
+      {onEditMarkdown && !readOnly && (
+        // Tucked away: unlocking is the way for everyone else.
+        <Group justify="flex-end">
+          <EllipsisMenu
+            aria-label="More for this locked part"
+            items={[{ label: EDIT_MARKDOWN, onClick: onEditMarkdown }]}
+          />
+        </Group>
+      )}
       <Box>
         <MarkdownView source={text} />
       </Box>

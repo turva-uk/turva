@@ -14,7 +14,7 @@ export interface LockedParts {
   readOnly: boolean;
   /** The opened block a part holds, by its id */
   block: (id: number) => ClassifiedBlock | undefined;
-  /** The unlocked parts whose "I have checked this part" box is ticked */
+  /** The unlocked and Markdown-edited parts whose "I have checked this part" box is ticked */
   checked: ReadonlySet<number>;
   /** The unlocked parts a save was refused for, because their box was not ticked */
   errors: ReadonlySet<number>;
@@ -22,10 +22,18 @@ export interface LockedParts {
   unlock: (id: number) => void;
   /** Delete a locked part from the document */
   remove: (id: number) => void;
-  /** Throw away an unlocked part's edits and lock it again */
+  /** Throw away an unlocked or Markdown-edited part's edits and lock it again */
   putBack: (id: number) => void;
   /** Tick or untick an unlocked part's box */
   setChecked: (id: number, checked: boolean) => void;
+  /** The locked parts whose Markdown was edited, with the Markdown written */
+  markdown: ReadonlyMap<number, string>;
+  /** The locked parts whose Markdown text box is open */
+  editingMarkdown: ReadonlySet<number>;
+  /** Open a locked part's Markdown in a text box */
+  editMarkdown: (id: number) => void;
+  /** Close the text box: with the Markdown written on "Done", or null on "Cancel" */
+  finishMarkdown: (id: number, markdown: string | null) => void;
 }
 
 export const LockedPartsContext = createContext<LockedParts | null>(null);

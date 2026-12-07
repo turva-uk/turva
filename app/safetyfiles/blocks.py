@@ -446,13 +446,13 @@ def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
 
 
 #: Kinds the editor has no formatted form for. A block of one is always locked.
+#: A callout, an admonition or a details block, has one: it is proven like
+#: any other block, by its reading.
 LOCKED_KINDS = frozenset(
     {
         BlockKind.HTML,
         BlockKind.DEFINITION,
         BlockKind.TABS,
-        BlockKind.ADMONITION,
-        BlockKind.DETAILS,
     }
 )
 
@@ -461,6 +461,7 @@ LOCKED_KINDS = frozenset(
 EDITOR_TYPES = frozenset(
     {
         "paragraph",
+        "admonition",
         "heading",
         "list",
         "table",
