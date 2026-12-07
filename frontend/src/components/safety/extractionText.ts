@@ -7,6 +7,7 @@
  */
 
 import type {
+  DecisionEntry,
   Extraction,
   ExtractionCandidate,
   ItemLocation,
@@ -123,4 +124,50 @@ export function readingSummary(extraction: Extraction): string {
 
   const listed = counts.unreadable === 1 ? "it is" : "they are";
   return `The supplier's table has ${rows}. Turva copied ${counts.candidates}, and could not copy ${counts.unreadable}: ${listed} listed below for you to check by hand.`;
+}
+
+/** A hazard list in words: "HAZ-005", "HAZ-005 and HAZ-006", "HAZ-004, HAZ-005 and HAZ-006". */
+function hazardList(ids: string[]): string {
+  if (ids.length <= 1) return ids.join("");
+  return `${ids.slice(0, -1).join(", ")} and ${ids.at(-1) ?? ""}`;
+}
+
+/** An item's standing decision in a few words, for a table cell. */
+export function decisionLabel(entry: DecisionEntry | undefined): string {
+  if (!entry) return "Not yet decided";
+
+  switch (entry.decision) {
+    case "promoted":
+      return `Added as ${entry.hazard ?? "a new hazard"}`;
+    case "linked":
+      return `Linked to ${entry.hazard ?? "a hazard"}`;
+    case "excluded":
+      return "Left out";
+    case "acknowledged":
+      return "Acknowledged";
+    case "revoked":
+      return "Not yet decided";
+  }
+}
+
+/** An item's standing decision in a sentence, with its reason. */
+export function decisionText(entry: DecisionEntry): string {
+  const reason = entry.reason?.trim();
+
+  switch (entry.decision) {
+    case "promoted":
+      return `Added to the hazard log as ${entry.hazard ?? "a new hazard"}, in the CSO's own words and scores.`;
+    case "linked":
+      return `Linked to ${entry.hazard ?? "a hazard"}, already in the hazard log.`;
+    case "excluded":
+      return `Left out of the hazard log. Why: ${reason ?? ""}`;
+    case "acknowledged": {
+      const transcribed = entry.hazards?.length
+        ? ` Transcribed by hand as ${hazardList(entry.hazards)}.`
+        : "";
+      return `Acknowledged. What was checked: ${reason ?? ""}${transcribed}`;
+    }
+    case "revoked":
+      return "Not yet decided.";
+  }
 }

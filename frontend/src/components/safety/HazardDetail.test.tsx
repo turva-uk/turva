@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 
 import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
 import {
+  PROMOTED_HAZARD,
   BLOCKING_HAZARD,
   MITIGATED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
@@ -184,5 +185,29 @@ describe("HazardDetail", () => {
 
     expect(screen.getByText("Effect on the care pathway")).toBeInTheDocument();
     expect(screen.getByText("Risk justification")).toBeInTheDocument();
+  });
+
+  it("names the supplier's rows it came from, and opens one", async () => {
+    const onSelectSource = vi.fn();
+    renderWithMantine(
+      <HazardDetail
+        hazard={PROMOTED_HAZARD}
+        mitigations={SAMPLE_MITIGATIONS}
+        onSelectSource={onSelectSource}
+      />,
+    );
+
+    const table = screen.getByRole("table", { name: "Supplier items this hazard covers" });
+    expect(
+      within(table).getByRole("row", { name: /SRC-001\/EXT-001\/C-001 dGC-49/ }),
+    ).toBeVisible();
+    await userEvent.click(within(table).getByText("SRC-001/EXT-001/C-001"));
+    expect(onSelectSource).toHaveBeenCalledWith(PROMOTED_HAZARD.source?.[0]);
+  });
+
+  it("has no supplier section for a hazard written in Turva", () => {
+    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+
+    expect(screen.queryByRole("region", { name: "From a supplier's document" })).toBeNull();
   });
 });

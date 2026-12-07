@@ -457,6 +457,13 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
             Turva reads the hazard table in the document, and each row waits for a CSO&apos;s
             decision. Every reading is kept: reading again adds a new one.
           </BodyText>
+          {data.review.extraction && (
+            <BodyText>
+              {data.review.complete
+                ? `Review of ${data.review.extraction} is complete: every row has a decision. That does not prove Turva found every hazard in the document.`
+                : `Review of ${data.review.extraction}: ${data.review.outstanding.length} of its items still to decide.`}
+            </BodyText>
+          )}
           {canRead && data.extractions.length === 0 ? (
             // Nothing read yet: the first reading is the next step, so it is
             // a card to press, not an icon in an empty table's bar.

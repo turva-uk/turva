@@ -20,6 +20,7 @@ import { api, ApiError } from "@/api/client";
 import { isRiskScore } from "./risk";
 import type {
   ColumnMap,
+  DecisionWrite,
   ExtractionDetail,
   ExtractionWrite,
   HazardDetail,
@@ -36,6 +37,7 @@ import type {
 
 import type {
   AssessmentPreview,
+  DecisionInput,
   HazardInput,
   HazardWrite,
   MitigationInput,
@@ -323,6 +325,24 @@ export function recordExtraction(
   return api.post<ExtractionWrite>(`${sourcePath(slug, sourceId)}extractions/`, {
     expected_head: headSha,
     column_map: columnMap,
+  });
+}
+
+/**
+ * Records one CSO decision about one item, at the version the page opened.
+ * The server answers 409 when the file has moved on, so the caller keeps
+ * the CSO's draft and says so.
+ */
+export function recordDecision(
+  slug: string,
+  sourceId: string,
+  extractionId: string,
+  input: DecisionInput,
+  headSha: string,
+): Promise<DecisionWrite> {
+  return api.post<DecisionWrite>(`${extractionPath(slug, sourceId, extractionId)}decisions/`, {
+    expected_head: headSha,
+    ...input,
   });
 }
 

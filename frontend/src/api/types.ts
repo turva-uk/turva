@@ -83,7 +83,17 @@ export interface Hazard {
   justification: string;
   mitigations: string[];
   requires_elimination: boolean;
+  /** The supplier items this hazard came from; absent before a file holds supplier sources. */
+  source?: SupplierReference[];
   body: string;
+}
+
+/** A hazard's link to the supplier item it was promoted, linked or transcribed from. */
+export interface SupplierReference {
+  /** Such as `SRC-001/EXT-001/C-001`: the source, its reading and the item */
+  ref: string;
+  /** The supplier's own reference for the row, such as `H-01`; empty when it had none */
+  supplier_id: string;
 }
 
 export interface Mitigation {
@@ -390,6 +400,8 @@ export interface SupplierSourceDetail {
   history: Commit[];
   /** Every reading of the document, oldest first, by its counts. */
   extractions: ExtractionSummary[];
+  /** Where review of the latest reading stands */
+  review: ReviewStatus;
   head_sha: string;
 }
 
@@ -484,6 +496,52 @@ export interface ExtractionDetail {
   can_edit: boolean;
   source: SupplierSource;
   extraction: Extraction;
+  decisions: ExtractionDecisions;
+  /** Where review of the source's latest reading stands, which may not be this one */
+  review: ReviewStatus;
+  head_sha: string;
+}
+
+/** What a CSO decides about one item of a reading. */
+export type Decision = "promoted" | "linked" | "excluded" | "acknowledged" | "revoked";
+
+/** One decision, as `reviews/EXT-00N.yaml` holds it. Its commit's author is the decider. */
+export interface DecisionEntry {
+  item: string;
+  decision: Decision;
+  /** The hazard a promotion created or a link names */
+  hazard?: string;
+  /** The hazards transcribed by hand from an unreadable item */
+  hazards?: string[];
+  reason?: string;
+  /** The version the CSO decided at */
+  opened_version: string;
+}
+
+export interface ExtractionDecisions {
+  /** Every decision, oldest first */
+  entries: DecisionEntry[];
+  /** Each decided item's standing decision; an item missing here is outstanding */
+  standing: Record<string, DecisionEntry>;
+  /** The commits that recorded them, newest first */
+  history: Commit[];
+}
+
+/**
+ * Whether every item of a source's latest reading has a standing decision.
+ * Complete says the review is finished, not that the reading found every hazard.
+ */
+export interface ReviewStatus {
+  /** The latest reading, or null before the document has been read */
+  extraction: string | null;
+  outstanding: string[];
+  complete: boolean;
+}
+
+/** A decision as recorded, and the hazard it created or linked. */
+export interface DecisionWrite {
+  decision: DecisionEntry;
+  hazard: { id: string; title: string } | null;
   head_sha: string;
 }
 

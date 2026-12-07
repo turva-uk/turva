@@ -48,7 +48,7 @@ from safety_file.errors import (
     UnknownSourceError,
     ValidationError,
 )
-from safety_file.models import Hazard
+from safety_file.models import HAZARD_STATUSES, Hazard
 from safety_file.repository import ReviewStatus, SafetyFileRepository
 from safety_file.sources import effective_decisions
 from safety_file.sources.intake import check_size
@@ -135,10 +135,12 @@ class PromotedHazardSerializer(StrictWriteSerializer):
     """
 
     title = EvidenceText(max_length=200)
+    status = serializers.ChoiceField(choices=HAZARD_STATUSES, default="open")
     owner = serializers.EmailField()
     cause = EvidenceText()
     effect = EvidenceText()
     harm = EvidenceText()
+    justification = EvidenceText(allow_blank=True, required=False)
     body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
     initial = AssessmentWriteSerializer()
     residual = AssessmentWriteSerializer()

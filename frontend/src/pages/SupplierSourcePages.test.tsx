@@ -39,6 +39,7 @@ const DETAIL: SupplierSourceDetail = {
   source: SAMPLE_SOURCE,
   history: SAMPLE_SOURCE_HISTORY,
   extractions: [],
+  review: { extraction: null, outstanding: [], complete: false },
   head_sha: SAMPLE_HEAD,
 };
 
@@ -381,4 +382,16 @@ it("uploads once, however quickly the form is sent twice", async () => {
 
   await screen.findByText("Reading the hazard table", { selector: "h1" });
   expect(upload).toHaveBeenCalledOnce();
+});
+
+it("says where review of the latest reading stands", async () => {
+  vi.spyOn(api, "get").mockResolvedValue({
+    ...DETAIL,
+    review: { extraction: "EXT-001", outstanding: ["C-002"], complete: false },
+  });
+  show("/safety-files/bp-at-home/sources/SRC-001");
+
+  expect(
+    await screen.findByText("Review of EXT-001: 1 of its items still to decide."),
+  ).toBeInTheDocument();
 });

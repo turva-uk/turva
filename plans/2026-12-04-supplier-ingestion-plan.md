@@ -139,10 +139,17 @@ Once deployed, this phase's code writes review decisions, and hazards promoted f
 
 ## Phase 11: The review pages
 
-- [ ] Add the decision controls to the comparison page, following user story 10: add it to the hazard log in the CSO's words, link it to a hazard already in the log, or leave it out with a reason; and acknowledge an unreadable row with a note.
-- [ ] The add form does not show the supplier's scores, and never fills them in; they stay on the comparison page ([#227](https://github.com/turva-uk/turva/issues/227) asks whether that should change). Risk levels come from the server.
-- [ ] Show each source's review status, and list promoted hazards with their source in the hazard log.
-- [ ] Test the pages, their stories and their accessibility. Retake story 10's screenshots from the real pages, and change its steps from mock-ups to real pages. Update TH-010 for the review controls and their residual risk, drafted for Mark Bailey to approve in review, flagged under `## Decisions to check`.
+- [x] Add the decision controls to the comparison page, following user story 10: add it to the hazard log in the CSO's words, link it to a hazard already in the log, or leave it out with a reason; and acknowledge an unreadable row with a note. Built as `ItemDecision` beneath `ExtractionItem` on each row's page, for the team, on the latest reading. Adding a row opens `.../extractions/{EXT}/{item}/add`, the ordinary hazard form, empty, and saving it records the promotion. A promotion now takes the form's status and justification too, so the same form serves both.
+- [x] The add form does not show the supplier's scores, and never fills them in; they stay on the comparison page ([#227](https://github.com/turva-uk/turva/issues/227) asks whether that should change). Risk levels come from the server. Its scores start empty, and a test checks what it sends carries the CSO's scores and no supplier score or risk level.
+- [x] Show each source's review status, and list promoted hazards with their source in the hazard log. The document's page and "What Turva found" say how many items are still to decide, and that complete does not prove every hazard was found. Each row shows its decision. The hazard API now sends `source`; `HazardTable` names the supplier's rows beneath a hazard's title, and `HazardDetail` lists them, each opening its row.
+- [x] Test the pages, their stories and their accessibility. Update TH-010 for the review controls and their residual risk, drafted for Mark Bailey to approve in review, flagged under `## Decisions to check`. TH-010 is drafted with the review pages and their residual risk.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 7 December 2026, in [#251](https://github.com/turva-uk/turva/pull/251). Two fixes, each with a failing test first: a hazard log that failed to load was shown as an empty one, and a decision could be sent a second time while the saved one was being read back.
+
+## Phase 12: Stories 9 and 10 from the real pages
+
+Split from Phase 11 on 7 December 2026, during the `/f` run: the decision controls and retaking two user stories from the running app were each the size of a whole phase.
+
+- [ ] Retake story 10's screenshots from the real pages, and change its steps from mock-ups to real pages.
 - [ ] Retake story 9's screenshots from the real supplier documents pages, and change its steps from mock-ups to real pages. Moved here from Phase 5, while #214 was not under this stack; #214 merged on 6 December 2026.
 - [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
 

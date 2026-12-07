@@ -34,7 +34,13 @@ import {
   Heading,
   MarkdownView,
 } from "@/components/typography";
-import type { Assessment, Hazard, HazardOptions, Mitigation } from "@/lib/safety";
+import type {
+  Assessment,
+  Hazard,
+  HazardOptions,
+  Mitigation,
+  SupplierReference,
+} from "@/lib/safety";
 
 import HazardStatusBadge from "./HazardStatusBadge";
 import RiskScoreBadge from "./RiskScoreBadge";
@@ -108,7 +114,18 @@ export interface HazardDetailProps {
   onSelectMitigation?: (mitigation: Mitigation) => void;
   /** Shown under the "Linked mitigations" heading, such as an icon to record one */
   mitigationAction?: ReactNode;
+  /** Called when a supplier item's row is chosen, such as to open it beside its source */
+  onSelectSource?: (reference: SupplierReference) => void;
 }
+
+const sourceColumns: Column<SupplierReference>[] = [
+  { header: "Supplier item", render: (reference) => reference.ref },
+  {
+    header: "Supplier's reference",
+    render: (reference) => reference.supplier_id || "None",
+    width: "13rem",
+  },
+];
 
 const mitigationColumns: Column<Mitigation>[] = [
   { header: "ID", render: (m) => m.id, accessor: (m) => m.id, width: "7.5rem" },
@@ -128,6 +145,7 @@ export default function HazardDetail({
   reference,
   onSelectMitigation,
   mitigationAction,
+  onSelectSource,
 }: HazardDetailProps) {
   const linked = hazard.mitigations.flatMap((id) => {
     const mitigation = mitigations.find((m) => m.id === id);
@@ -235,6 +253,23 @@ export default function HazardDetail({
           emptyMessage="No linked mitigations recorded."
         />
       </Stack>
+
+      {hazard.source && hazard.source.length > 0 && (
+        <Stack component="section" aria-label="From a supplier's document" gap="xs">
+          <Heading>From a supplier&apos;s document</Heading>
+          <BodyText>
+            The rows of a supplier&apos;s DCB0129 this hazard covers. Each was decided by a CSO,
+            and this hazard is in their own words and scores.
+          </BodyText>
+          <DataTable<SupplierReference>
+            data={hazard.source}
+            columns={sourceColumns}
+            getRowKey={(reference) => reference.ref}
+            onRowClick={onSelectSource}
+            label="Supplier items this hazard covers"
+          />
+        </Stack>
+      )}
 
       {hazard.body.trim() && (
         <Stack component="section" aria-label="Recorded narrative" gap="xs">

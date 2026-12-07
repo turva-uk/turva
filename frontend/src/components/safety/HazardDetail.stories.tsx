@@ -3,11 +3,12 @@
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import { Stack } from "@mantine/core";
 import { StoryNote } from "@/stories/variants";
 import HazardDetail from "./HazardDetail";
 import {
+  PROMOTED_HAZARD,
   BLOCKING_HAZARD,
   MITIGATED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
@@ -39,6 +40,15 @@ export const Mitigated: Story = {
     hazard: MITIGATED_HAZARD,
     mitigations: SAMPLE_MITIGATIONS,
     options: SAMPLE_HAZARD_OPTIONS,
+  },
+};
+
+export const FromASupplier: Story = {
+  args: {
+    hazard: PROMOTED_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+    onSelectSource: fn(),
   },
 };
 
