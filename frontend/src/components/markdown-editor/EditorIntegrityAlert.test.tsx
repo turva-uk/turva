@@ -57,6 +57,28 @@ describe("EditorIntegrityAlert", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("The document would be too large.");
   });
 
+  it("adds no general advice when the reason already says how to put it right", () => {
+    renderWithMantine(
+      <EditorIntegrityAlert
+        failure={{
+          kind: "not-saved",
+          detail:
+            "Nothing was saved. A list has an empty bullet. Type in the bullet or remove it, then save again.",
+          saysWhatToDo: true,
+        }}
+      />,
+    );
+
+    const alert = screen.getByRole("alert");
+
+    expect(alert).not.toHaveTextContent(NEXT_STEP);
+    expect(alert).toHaveTextContent(
+      "Nothing was saved" +
+        "A list has an empty bullet. Type in the bullet or remove it, then save again. " +
+        DRAFT_KEPT,
+    );
+  });
+
   it("takes focus again for a second refusal while the first still shows", () => {
     const { rerender } = renderWithMantine(
       <>

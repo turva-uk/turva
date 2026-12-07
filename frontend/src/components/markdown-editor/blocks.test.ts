@@ -8,10 +8,11 @@
  */
 
 import { Editor, type JSONContent } from "@tiptap/core";
+import { MarkdownManager } from "@tiptap/markdown";
 import fc from "fast-check";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildSave,
@@ -34,6 +35,20 @@ import {
 import { markdownEditorExtensions } from "./extensions";
 import { generatedDocument, paragraph } from "./generatedDocuments";
 import { normalised, sameReading, structureOf } from "./structure";
+
+/** The library's escape for words, which it keeps private. */
+interface WordEscape {
+  escapeMarkdownSyntax: (text: string) => string;
+}
+
+function hasWordEscape(manager: unknown): manager is WordEscape {
+  return (
+    typeof manager === "object" &&
+    manager !== null &&
+    "escapeMarkdownSyntax" in manager &&
+    typeof manager.escapeMarkdownSyntax === "function"
+  );
+}
 
 const CORPUS = path.resolve(__dirname, "fixtures");
 const FOLDERS = ["samples", "templates", "demo"];
@@ -446,9 +461,14 @@ describe("buildSave", () => {
         : part,
     );
 
-    expect(refusal(() => buildSave(blocks, { parts })).message).toBe(
-      "Nothing was saved. A part you changed would not be shown on the published site as you see it.",
+    const refused = refusal(() => buildSave(blocks, { parts }));
+
+    // No plain cause to name, so the line is quoted and the alert's general
+    // advice follows it.
+    expect(refused.message).toBe(
+      "Nothing was saved. The line \u201cThree.\u201d would not be shown everywhere as you see it.",
     );
+    expect(refused.saysWhatToDo).toBe(false);
   });
 
   it("sends one changed block when one word changes", () => {
@@ -693,6 +713,340 @@ describe("buildSave", () => {
       ).toContain("Type in the bullet or remove it");
     });
 
+    it("says, for a refusal that tells the person what to do, that no other advice is needed", () => {
+      const blocks = opened("samples/paragraphs");
+      const emptyBullet: JSONContent = {
+        type: "bulletList",
+        content: [{ type: "listItem", content: [{ type: "paragraph" }] }],
+      };
+      const refusedFor = (content: JSONContent) =>
+        refusal(() => buildSave(blocks, { parts: [...untouched(blocks), { content }] }));
+
+      expect(refusedFor(emptyBullet).saysWhatToDo).toBe(true);
+      expect(refusedFor(paragraph("  Indented.")).saysWhatToDo).toBe(true);
+      // A refusal that cannot say what to change leaves the advice to the alert.
+      expect(refusedFor(BOX_IN_A_BOX).saysWhatToDo).toBe(false);
+    });
+
+    describe("when a line would show differently outside the editor, naming the line and why", () => {
+      function refusedFor(content: JSONContent): DocumentIntegrityError {
+        const blocks = opened("samples/paragraphs");
+
+        return refusal(() => buildSave(blocks, { parts: [...untouched(blocks), { content }] }));
+      }
+
+      it.each([
+        [
+          "a footnote",
+          "See note[^1] here",
+          "The line \u201cSee note[^1] here\u201d holds \u201c[^\u201d, which can be read as a footnote, and Turva cannot check a footnote changed here. Remove the ^, or put back the original text.",
+        ],
+      ])("names %s, and says what to do instead of the general advice", (_name, text, says) => {
+        const refused = refusedFor(paragraph(text));
+
+        expect(refused.message).toBe(`Nothing was saved. ${says}`);
+        expect(refused.saysWhatToDo).toBe(true);
+      });
+
+      it("names a character escaped as only the editor's reader allows, should a later library do so", () => {
+        const manager: unknown = MarkdownManager.prototype;
+
+        if (!hasWordEscape(manager)) throw new Error("The library's escape for words has gone");
+
+        const library = manager.escapeMarkdownSyntax;
+        const escapes = vi.spyOn(manager, "escapeMarkdownSyntax").mockImplementation(function (
+          this: unknown,
+          text: string,
+        ) {
+          return library.call(this, text).replace(/=/g, "\\=");
+        });
+
+        try {
+          const refused = refusedFor(paragraph("Dose = 5 mg"));
+
+          expect(refused.message).toBe(
+            "Nothing was saved. The line \u201cDose = 5 mg\u201d holds \u201c=\u201d, which Turva cannot store as you see it. Remove it, or put back the original text.",
+          );
+          expect(refused.saysWhatToDo).toBe(true);
+        } finally {
+          escapes.mockRestore();
+        }
+      });
+
+      it("quotes a line holding a tilde as typed, not as the reference it is stored as", () => {
+        expect(refusedFor(paragraph("Room 7~8, see [^1]")).message).toContain(
+          "The line \u201cRoom 7~8, see [^1]\u201d",
+        );
+      });
+
+      it("quotes the line as typed: no escapes, and no bullet in front", () => {
+        const list: JSONContent = {
+          type: "bulletList",
+          content: [{ type: "listItem", content: [paragraph("Fish_and_chips [^1]")] }],
+        };
+
+        expect(refusedFor(list).message).toContain("The line \u201cFish_and_chips [^1]\u201d");
+      });
+
+      it("quotes the start of a part it cannot pin to a line, and keeps the general advice", () => {
+        const refused = refusedFor(BOX_IN_A_BOX);
+
+        expect(refused.message).toBe(
+          "Nothing was saved. The part starting \u201cCheck the dose.\u201d would not be stored as you see it.",
+        );
+        expect(refused.saysWhatToDo).toBe(false);
+      });
+
+      it.each([
+        ["a number and a bracket", "1) Check the NHS number", "1\\) Check the NHS number"],
+        ["a number and a full stop", "2026. A year to plan for", "2026\\. A year to plan for"],
+        ["a hash", "#1 priority is the alert", "\\#1 priority is the alert"],
+        ["a dash and a space", "- not a bullet", "\\- not a bullet"],
+        ["a plus and a space", "+ not a bullet", "\\+ not a bullet"],
+        ["three dashes", "---", "\\---"],
+        ["three question marks", "??? Help me", "&#63;?? Help me"],
+        ["three exclamation marks", "!!! Stop", "&#33;!! Stop"],
+        ["equals signs", "===", "&#61;=="],
+      ])("saves a line that starts with %s as typed, escaped", (_name, typed, stored) => {
+        const blocks = opened("samples/paragraphs");
+        const saved = buildSave(blocks, {
+          parts: [...untouched(blocks), { content: paragraph(typed) }],
+        });
+
+        expect(saved.at(-1)).toMatchObject({ text: stored });
+      });
+
+      it.each([
+        [
+          "styling",
+          "Approved by the board {: .hidden }",
+          "Approved by the board \\{: .hidden }",
+        ],
+        ["a placeholder", "Dear {{ name }},", "Dear \\{\\{ name }},"],
+        ["an id", "See {#scope}", "See \\{#scope}"],
+      ])("saves %s in curly brackets as typed, escaped", (_name, typed, stored) => {
+        const blocks = opened("samples/paragraphs");
+        const saved = buildSave(blocks, {
+          parts: [...untouched(blocks), { content: paragraph(typed) }],
+        });
+
+        expect(saved.at(-1)).toMatchObject({ text: stored });
+      });
+
+      it("saves styling in curly brackets inside code as typed, since no reader styles code", () => {
+        const blocks = opened("samples/paragraphs");
+        const inline: JSONContent = {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Use " },
+            { type: "text", text: "{: .hidden }", marks: [{ type: "code" }] },
+            { type: "text", text: " to hide a line." },
+          ],
+        };
+        const sample: JSONContent = {
+          type: "codeBlock",
+          content: [{ type: "text", text: "{: .hidden }" }],
+        };
+        const saved = buildSave(blocks, {
+          parts: [...untouched(blocks), { content: inline }, { content: sample }],
+        });
+
+        expect(saved.slice(-2)).toMatchObject([
+          { text: "Use `{: .hidden }` to hide a line." },
+          { text: "```\n{: .hidden }\n```" },
+        ]);
+      });
+
+      it("saves such a line after a line break, and inside a list", () => {
+        const blocks = opened("samples/paragraphs");
+        const afterBreak: JSONContent = {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Steps:" },
+            { type: "hardBreak" },
+            { type: "text", text: "1) Check the NHS number" },
+          ],
+        };
+        const underlined: JSONContent = {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Title" },
+            { type: "hardBreak" },
+            { type: "text", text: "===" },
+          ],
+        };
+        const inList: JSONContent = {
+          type: "bulletList",
+          content: [{ type: "listItem", content: [paragraph("1) Check the NHS number")] }],
+        };
+        const saved = buildSave(blocks, {
+          parts: [
+            ...untouched(blocks),
+            { content: afterBreak },
+            { content: underlined },
+            { content: inList },
+          ],
+        });
+
+        expect(saved.slice(-3)).toMatchObject([
+          { text: "Steps:  \n1\\) Check the NHS number" },
+          { text: "Title  \n&#61;==" },
+          { text: "- 1\\) Check the NHS number" },
+        ]);
+      });
+
+      it("saves a backslash typed at the end of a line, which the editor writes as two", () => {
+        const blocks = opened("samples/paragraphs");
+        const typed = paragraph("Saved in C:\\Shared\\Safety\\");
+
+        expect(() =>
+          buildSave(blocks, { parts: [...untouched(blocks), { content: typed }] }),
+        ).not.toThrow();
+      });
+
+      it("saves a code sample whose line ends with a backslash, which every reader shows as typed", () => {
+        // Code is written as typed, with no escapes, so the line really ends
+        // in one backslash. Inside code that is safe, as for a folder path.
+        const blocks = opened("samples/paragraphs");
+        const sample: JSONContent = {
+          type: "codeBlock",
+          content: [{ type: "text", text: "C:\\folder\\" }],
+        };
+        const entries = buildSave(blocks, {
+          parts: [...untouched(blocks), { content: sample }],
+        });
+
+        const written = entries.flatMap((entry) => ("text" in entry ? [entry.text] : []));
+
+        expect(written).toContain("```\nC:\\folder\\\n```");
+      });
+    });
+
+    describe("when a line starts with spaces or a tab, which the PDF does not show", () => {
+      function refusedFor(content: JSONContent): DocumentIntegrityError {
+        const blocks = opened("samples/paragraphs");
+
+        return refusal(() => buildSave(blocks, { parts: [...untouched(blocks), { content }] }));
+      }
+
+      it.each([
+        ["one space", " Indented once."],
+        ["two spaces", "  Indented twice."],
+        ["four spaces, which Markdown reads as a code sample", "    Indented four times."],
+        ["a tab", "\tIndented with a tab."],
+        ["a non-breaking space, as pasted from Word", "\u00a0Pasted from Word."],
+        ["two non-breaking spaces", "\u00a0\u00a0Pasted twice."],
+      ])("refuses %s, and says what to use instead", (_name, text) => {
+        const message = refusedFor(paragraph(text)).message;
+
+        expect(message).toContain("starts with spaces or a tab");
+        expect(message).toContain(`The line \u201c${text.trim()}\u201d`);
+        expect(message).toContain("Safety files do not allow this.");
+        expect(message).toContain("use a list, a quote, a callout box or a table");
+      });
+
+      it("refuses a line after a line break, and a heading", () => {
+        const broken: JSONContent = {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "First line." },
+            { type: "hardBreak" },
+            { type: "text", text: "  Second line." },
+          ],
+        };
+        const heading: JSONContent = {
+          type: "heading",
+          attrs: { level: 2 },
+          content: [{ type: "text", text: " Review" }],
+        };
+
+        expect(refusedFor(broken).message).toContain("\u201cSecond line.\u201d");
+        expect(refusedFor(heading).message).toContain("\u201cReview\u201d");
+      });
+
+      it.each([
+        [
+          "a bullet",
+          {
+            type: "bulletList",
+            content: [{ type: "listItem", content: [paragraph("\u00a0Item")] }],
+          },
+        ],
+        ["a quote", { type: "blockquote", content: [paragraph("\u00a0Quoted")] }],
+        [
+          "a heading",
+          {
+            type: "heading",
+            attrs: { level: 2 },
+            content: [{ type: "text", text: "\u00a0Scope" }],
+          },
+        ],
+      ])(
+        "refuses a non-breaking space opening %s, as it would an ordinary space",
+        (_name, content) => {
+          expect(refusedFor(content).message).toContain("starts with spaces or a tab");
+        },
+      );
+
+      it("saves a non-breaking space inside a line, which every reader keeps", () => {
+        const blocks = opened("samples/paragraphs");
+        const entries = buildSave(blocks, {
+          parts: [...untouched(blocks), { content: paragraph("Take 10\u00a0mg.") }],
+        });
+
+        expect(entries.at(-1)).toMatchObject({ text: "Take 10\u00a0mg." });
+      });
+
+      it("refuses a paragraph of nothing but spaces, with no words to quote", () => {
+        const message = refusedFor(paragraph("   ")).message;
+
+        expect(message).toContain("starts with spaces or a tab");
+        expect(message).toContain("A line you changed starts with spaces or a tab.");
+        expect(message).not.toContain("\u201c");
+      });
+
+      it("shortens a long line in the message", () => {
+        const message = refusedFor(paragraph(`  ${"Dose review ".repeat(10)}`)).message;
+
+        expect(message).toContain("\u201cDose review Dose review Dose review Dose…\u201d");
+      });
+
+      it("never splits a character in two when it shortens the line", () => {
+        // Each pill is two code units, so after five letters the 40th unit
+        // falls inside one. The line is cut after 40 characters instead.
+        const message = refusedFor(paragraph(`  Doses${"\u{1F48A}".repeat(40)}`)).message;
+        const quote = /\u201c(.*)\u201d/u.exec(message)?.[1] ?? "";
+
+        expect(quote).toBe(`Doses${"\u{1F48A}".repeat(35)}\u2026`);
+        expect(quote).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+      });
+
+      it("but not in a table cell, whose padding takes the spaces in", () => {
+        const blocks = opened("samples/table-with-alignment");
+        const table = blocks.find((each) => each.content?.type === "table");
+
+        if (!table?.content) throw new Error("The sample has no editable table");
+
+        const content = withText(table.content, "Dr B. Example", "  Dr C. Example");
+        const parts = untouched(blocks).map((part) =>
+          "id" in part && part.id === table.block.id ? { id: part.id, content } : part,
+        );
+        const [changed] = written(buildSave(blocks, { parts }));
+
+        expect(changed?.text).toContain("| Dr C. Example |");
+      });
+
+      it("but not spaces inside a line, or at its end", () => {
+        const blocks = opened("samples/paragraphs");
+        const parts = [
+          ...untouched(blocks),
+          { content: paragraph("Dose  5 mg, then  review. ") },
+        ];
+
+        expect(() => buildSave(blocks, { parts })).not.toThrow();
+      });
+    });
+
     it("when a changed block holds formatting with no plain form", () => {
       const blocks = opened("samples/paragraphs");
       const struck: JSONContent = {
@@ -719,7 +1073,9 @@ describe("buildSave", () => {
       expect(
         refusal(() => buildSave(blocks, { parts: [...untouched(blocks), { content: text }] }))
           .message,
-      ).toContain("Nothing was saved. A part you changed would not be");
+      ).toBe(
+        "Nothing was saved. The part starting \u201cSee https://example.org/notes for more.\u201d would not be stored as you see it.",
+      );
     });
 
     it("but not when a changed block holds a link whose words are its own address", () => {
@@ -894,6 +1250,17 @@ describe("classifyField", () => {
     ).toBe(true);
   });
 
+  it("does not mind an escaped backslash at the end of a line, but locks a lone one", () => {
+    expect(classifyField("Saved in C:\\\\Shared\\\\Safety\\\\\nNext line.").editable).toBe(
+      true,
+    );
+    expect(classifyField("Saved in C:\\\\Shared\\\\Safety\\\\\\\nNext line.").editable).toBe(
+      false,
+    );
+    // Inside a code sample every reader shows the backslash as typed.
+    expect(classifyField("```\nC:\\folder\\\n```\n\nNext line.").editable).toBe(true);
+  });
+
   it("does not take the at sign in a name for an email address", () => {
     expect(classifyField("BP@Home is for routine monitoring.").editable).toBe(true);
   });
@@ -964,6 +1331,36 @@ describe("classifyField", () => {
 
   it("opens a narrative that escapes a hash, which the editor writes back the same", () => {
     expect(classifyField("\\# not a heading")).toEqual({ editable: true, reason: null });
+  });
+
+  it("locks a narrative holding styling in curly brackets, which the website can hide", () => {
+    expect(classifyField("Approved by the board\n{: .hidden }")).toEqual({
+      editable: false,
+      reason: "it holds formatting the two dialects read differently",
+    });
+  });
+
+  it("locks a narrative holding a tilde after a backslash, which Turva shows with the backslash", () => {
+    expect(classifyField("Room 7\\~8")).toEqual({
+      editable: false,
+      reason: "it holds formatting the two dialects read differently",
+    });
+  });
+
+  it.each([
+    ["as a reference", "Room 7&#126;8"],
+    ["in code", "Use `\\~` for a tilde."],
+    ["after an escaped backslash", "C:\\\\&#126;temp"],
+  ])("opens a narrative whose tilde is written %s", (_name, text) => {
+    expect(classifyField(text)).toEqual({ editable: true, reason: null });
+  });
+
+  it.each([
+    ["escaped", "Approved by the board \\{: .hidden }"],
+    ["in code", "Use `{: .hidden }` to hide a line."],
+    ["in a code sample", "```\n{: .hidden }\n```"],
+  ])("opens a narrative whose styling in curly brackets is %s", (_name, text) => {
+    expect(classifyField(text)).toEqual({ editable: true, reason: null });
   });
 
   it.each([
@@ -1151,7 +1548,7 @@ describe("unlocking a locked part", () => {
       buildSave(opened, {
         parts: [{ id: 0 }, { id: 1, unlocked: { content, checked: true } }, { id: 2 }],
       }),
-    ).toThrow("would not be shown on the published site as you see it");
+    ).toThrow("which can be read as a footnote");
   });
 
   it("refuses every unlocked part whose box is not ticked, naming each", () => {
@@ -1259,5 +1656,8 @@ describe("review: spacing and line endings", () => {
     ).toBe(
       "Nothing was saved. A box or quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
     );
+    expect(
+      refusal(() => buildSave([opened], { parts: [{ id: 0, content: emptied }] })).saysWhatToDo,
+    ).toBe(true);
   });
 });
