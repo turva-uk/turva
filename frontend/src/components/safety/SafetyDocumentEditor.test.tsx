@@ -295,6 +295,99 @@ describe("a failed save keeps the draft", () => {
   });
 });
 
+describe("after a conflict", () => {
+  type Reopen = (sent: SaveEntry[], openedHead: string) => Promise<void>;
+
+  function withReopen(onConflict: Reopen, onSave: Save = failing(409, "Changed.")) {
+    renderWithMantine(
+      <SafetyDocumentEditor
+        title={TITLE}
+        blocks={SAMPLE_DOCUMENT_BLOCKS}
+        headSha={HEAD}
+        latestHref="/safety-files/riverbank/documents/safety-case-report"
+        onSave={onSave}
+        onCancel={vi.fn()}
+        onConflict={onConflict}
+      />,
+    );
+  }
+
+  it("hands what was sent, and the version it was checked against, to the page", async () => {
+    const onConflict = vi.fn<Reopen>().mockResolvedValue(undefined);
+
+    withReopen(onConflict);
+    await deleteThePart();
+    await save();
+
+    await waitFor(() => expect(onConflict).toHaveBeenCalledOnce());
+
+    const [sent, openedHead] = onConflict.mock.calls[0] ?? [];
+
+    expect(openedHead).toBe(HEAD);
+    expect(sent?.map((entry) => ("kept" in entry ? entry.kept : "written"))).toEqual([
+      0, 1, 2, 4,
+    ]);
+  });
+
+  it("falls back to the read-only screen, saying why, when the page cannot reopen it", async () => {
+    withReopen(
+      vi
+        .fn<Reopen>()
+        .mockRejectedValue(new Error("Turva cannot open the newer version for editing.")),
+    );
+    await deleteThePart();
+    await save();
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveTextContent("Turva cannot open the newer version for editing.");
+    expect(alert).toHaveTextContent(CONFLICT);
+    expect(screen.getByRole("textbox", { name: TITLE })).toHaveAttribute(
+      "contenteditable",
+      "false",
+    );
+    expectNoWayToExportTheDraft();
+  });
+
+  it("falls back, saying so, when the newer version takes too long to come", async () => {
+    renderWithMantine(
+      <SafetyDocumentEditor
+        title={TITLE}
+        blocks={SAMPLE_DOCUMENT_BLOCKS}
+        headSha={HEAD}
+        latestHref="/safety-files/riverbank/documents/safety-case-report"
+        onSave={failing(409, "Changed.")}
+        onCancel={vi.fn()}
+        onConflict={vi.fn<Reopen>(() => new Promise<void>(() => undefined))}
+        timeoutMs={50}
+      />,
+    );
+    await deleteThePart();
+    await save();
+
+    const alert = await screen.findByRole("alert", {}, { timeout: 2000 });
+
+    expect(alert).toHaveTextContent("Turva took too long to fetch the newer version.");
+    expect(screen.getByRole("button", { name: "Cancel" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("hands only a conflict to the page, never another failure", async () => {
+    const onConflict = vi.fn<Reopen>().mockResolvedValue(undefined);
+
+    withReopen(onConflict, failing(403, "You no longer have editing rights."));
+    await deleteThePart();
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You can no longer edit this document",
+    );
+    expect(onConflict).not.toHaveBeenCalled();
+  });
+});
+
 describe("cancelling", () => {
   it("leaves at once when nothing has changed", async () => {
     const { onCancel } = editor();

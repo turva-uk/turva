@@ -22,8 +22,12 @@ import { UndecidedChangesError } from "@/components/markdown-editor/conflictEdit
 export type Outcome =
   | { kind: "none" }
   | { kind: "saved" }
-  /** The file changed after it was opened: nothing saved, the editor frozen */
-  | { kind: "conflict" }
+  /**
+   * The file changed after it was opened, and Turva could not reopen the
+   * editor on the newer version: nothing saved, the editor frozen. `reason`
+   * says why it could not, when it tried.
+   */
+  | { kind: "conflict"; reason?: string }
   /** Editing rights have gone: nothing saved, the editor frozen */
   | { kind: "revoked"; detail: string }
   /** Turva could not prove the save right: nothing saved */
@@ -43,6 +47,12 @@ export const FROZEN: ReadonlySet<Outcome["kind"]> = new Set(["conflict", "revoke
 
 export const CONFLICT =
   "Somebody saved a newer version after you opened this one, so nothing was saved. Your draft is still here, and Turva has not put the newer text into it. Open the latest version to see what changed.";
+
+/** Said directly below the title when the editor reopens on the newer version. */
+export const REOPENED = {
+  title: "Someone saved a newer version while you were editing",
+  description: "Nothing has been saved yet. Decide each marked part, then save.",
+};
 
 export const UNCERTAIN =
   "Turva has not confirmed whether the save happened. Your draft is still here. Open the latest version in a new tab to check, before you save again.";

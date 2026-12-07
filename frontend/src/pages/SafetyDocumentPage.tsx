@@ -3,7 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
-import type { SaveEntry } from "../components/markdown-editor/blocks";
+import { classifyBlocks, type SaveEntry } from "../components/markdown-editor/blocks";
+import { compareVersions } from "../components/markdown-editor/conflict";
+import {
+  conflictOpening,
+  type DocumentConflict,
+} from "../components/markdown-editor/conflictEditing";
 import type { SafetyDocumentDetail } from "../api/types";
 import { IconTextButton } from "../components/button";
 import { FormStatus } from "../components/form/Form";
@@ -19,6 +24,18 @@ import { documentPath, getDocument, isNotFound, saveDocument } from "../lib/safe
 
 /** The document Turva writes from the hazards themselves: never edited here. */
 const GENERATED = new Set(["hazard-log"]);
+
+/**
+ * The parts somebody may edit: only for an editor, read at the version
+ * shown, and never the generated hazard log. Null otherwise.
+ */
+function editableBlocks(data: SafetyDocumentDetail): SafetyDocumentDetail["blocks"] | null {
+  const { document: doc } = data;
+  const sourceAvailable =
+    /^[a-f0-9]{40}$/.test(doc.source_commit) && doc.source_commit === data.head_sha;
+
+  return data.can_edit && sourceAvailable && !GENERATED.has(doc.key) ? data.blocks : null;
+}
 
 const NOT_FOUND =
   "That document does not exist in this safety file, or you do not have access to it.";
@@ -63,6 +80,8 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   const [data, setData] = useState<SafetyDocumentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  // After a conflict: the comparison the editor reopened with, on the newer version.
+  const [conflict, setConflict] = useState<DocumentConflict | null>(null);
   // What the last save did: made a new version, or found nothing to save.
   const [saved, setSaved] = useState<"saved" | "unchanged" | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -139,10 +158,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   const { document: doc, safety_file: file, first_saved: first, last_changed: last } = data;
   const sourceAvailable =
     /^[a-f0-9]{40}$/.test(doc.source_commit) && doc.source_commit === data.head_sha;
-  // Editable only by somebody who may edit, with the parts the server sent
-  // read at the version shown, and never the generated hazard log.
-  const blocks =
-    data.can_edit && sourceAvailable && !GENERATED.has(doc.key) ? data.blocks : null;
+  const blocks = editableBlocks(data);
   const here = `/safety-files/${file.slug}/documents/${doc.key}`;
 
   // Answers with the document read afresh, so the page shows what Git now
@@ -152,11 +168,65 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
     const next = await saveDocument(file.slug, doc.key, entries, expectedHead);
 
     setData(next);
+    setConflict(null);
     returning.current = true;
     setEditing(false);
     // Turva commits nothing when the document is as it was, and answers
     // with the version that was opened.
     setSaved(next.head_sha === expectedHead ? "unchanged" : "saved");
+  };
+
+  // A save refused because somebody saved first: open the newer version,
+  // compare it with what was opened and what was sent, and reopen the
+  // editor on it with the person's changes carried over. Any step that
+  // fails throws, saying why, and the editor falls back to the read-only
+  // conflict screen with the draft on it. Nothing is saved here.
+  const reopen = async (sent: SaveEntry[], openedHead: string) => {
+    if (!blocks) throw new Error("Turva cannot reopen this document for editing.");
+
+    let newer: SafetyDocumentDetail;
+
+    try {
+      newer = await getDocument(file.slug, doc.key, undefined, openedHead);
+    } catch (reason) {
+      throw new Error(
+        `Turva could not fetch the newer version${reason instanceof ApiError ? `: ${reason.message}` : "."}`,
+        { cause: reason },
+      );
+    }
+
+    // A 409 means the file moved on: the same version back cannot be compared
+    // with, and would not reopen the editor, which is keyed on the version.
+    if (newer.head_sha === openedHead) {
+      throw new Error("Turva found no newer version than the one you opened.");
+    }
+
+    const newerBlocks = editableBlocks(newer);
+
+    if (!newerBlocks) throw new Error("Turva cannot open the newer version for editing.");
+    if (!newer.changed_since) {
+      throw new Error("Turva could not say what changed since you opened the document.");
+    }
+
+    let next: DocumentConflict;
+
+    try {
+      next = {
+        stretches: compareVersions(blocks, sent, newerBlocks, newer.changed_since.blocks),
+        changes: newer.changed_since,
+      };
+      // Opened here first, so a comparison the editor cannot show falls
+      // back with the draft still on screen, rather than in place of it.
+      conflictOpening(classifyBlocks(newerBlocks), next);
+    } catch (reason) {
+      throw new Error(
+        `Turva could not compare your changes with the newer version${reason instanceof Error ? `: ${reason.message}` : "."}`,
+        { cause: reason },
+      );
+    }
+
+    setData(newer);
+    setConflict(next);
   };
 
   if (editing && blocks) {
@@ -172,7 +242,10 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
             headSha={data.head_sha}
             latestHref={here}
             onSave={save}
+            conflict={conflict ?? undefined}
+            onConflict={reopen}
             onCancel={() => {
+              setConflict(null);
               returning.current = true;
               setEditing(false);
             }}

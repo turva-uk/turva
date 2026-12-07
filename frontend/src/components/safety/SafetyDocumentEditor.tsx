@@ -11,11 +11,17 @@
  *
  * The draft is kept on every failure, in this component's state and
  * nowhere else: never in local or session storage, so nothing is left on a
- * shared computer. A conflict never puts the newer text into the editor.
- * It turns the editor read-only, as revoked editing rights do, and offers
- * the latest version in a new tab. The draft stays on screen and is never
- * copied or downloaded from here: a document that is not signed off leaves
- * Turva only through the safety file's own download.
+ * shared computer.
+ *
+ * A conflict, a save refused because somebody saved a newer version first,
+ * is handed to `onConflict` with what was sent. The page reopens the editor
+ * on the newer version, with the person's changes carried over for them to
+ * decide, part by part, and every later save checked against that newer
+ * version (ADR 0004). Where Turva cannot do that, or with no `onConflict`,
+ * the editor turns read-only, as revoked editing rights do, says why, and
+ * offers the latest version in a new tab. The draft stays on screen and is
+ * never copied or downloaded from here: a document that is not signed off
+ * leaves Turva only through the safety file's own download.
  *
  * The document page opens it in place of the document, under the title.
  */
@@ -32,8 +38,12 @@ import MarkdownEditor, {
   type DocumentDraft,
 } from "@/components/markdown-editor";
 import type { OpenedBlock, SaveEntry } from "@/components/markdown-editor/blocks";
-import { undecidedText } from "@/components/markdown-editor/conflictEditing";
+import {
+  undecidedText,
+  type DocumentConflict,
+} from "@/components/markdown-editor/conflictEditing";
 import { ErrorMessage } from "@/components/typography";
+import { isConflict } from "@/lib/safety";
 import DirtyFormNavigation from "@/components/warnings";
 
 import {
@@ -41,6 +51,7 @@ import {
   FROZEN,
   outcomeOf,
   refusalOf,
+  REOPENED,
   UNCERTAIN,
   type Outcome,
 } from "./documentSaveOutcome";
@@ -71,6 +82,17 @@ export interface SafetyDocumentEditorProps {
   timeoutMs?: number;
   /** Take focus as it opens, as when an Edit button that has gone opened it */
   autofocus?: boolean;
+  /**
+   * Set when the editor reopened on a newer version after a conflict: the
+   * comparison of the opened version, what was sent, and the newer one
+   */
+  conflict?: DocumentConflict;
+  /**
+   * Reopen the editor on the newer version after a conflict, from the
+   * entries that were sent and the version they were checked against.
+   * Rejects, with an `Error` saying why, when Turva cannot.
+   */
+  onConflict?: (sent: SaveEntry[], openedHead: string) => Promise<void>;
 }
 
 export default function SafetyDocumentEditor({
@@ -83,6 +105,8 @@ export default function SafetyDocumentEditor({
   readOnly = false,
   timeoutMs = 30_000,
   autofocus = false,
+  conflict,
+  onConflict,
 }: SafetyDocumentEditorProps) {
   const [draft, setDraft] = useState<DocumentDraft | null>(null);
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
@@ -138,13 +162,43 @@ export default function SafetyDocumentEditor({
       await onSave(entries, headSha);
       if (mounted.current) setOutcome({ kind: "saved" });
     } catch (error) {
-      if (mounted.current) setOutcome(outcomeOf(error));
+      clearTimeout(waiting);
+      if (mounted.current && isConflict(error) && onConflict) {
+        let limit: ReturnType<typeof setTimeout> | undefined;
+
+        try {
+          // The page reopens the editor on the newer version, as a new one.
+          // A fetch that never answers must not hold Save and Cancel for
+          // ever: past the wait, the read-only screen says so.
+          await Promise.race([
+            onConflict(entries, headSha),
+            new Promise<never>((_, reject) => {
+              limit = setTimeout(
+                () => reject(new Error("Turva took too long to fetch the newer version.")),
+                timeoutMs,
+              );
+            }),
+          ]);
+        } catch (reason) {
+          if (mounted.current) {
+            setOutcome({
+              kind: "conflict",
+              reason:
+                reason instanceof Error ? reason.message : "Turva could not show what changed.",
+            });
+          }
+        } finally {
+          clearTimeout(limit);
+        }
+      } else if (mounted.current) {
+        setOutcome(outcomeOf(error));
+      }
     } finally {
       clearTimeout(waiting);
       busy.current = false;
       if (mounted.current) setSaving(false);
     }
-  }, [draft, readOnly, frozen, onSave, headSha, timeoutMs]);
+  }, [draft, readOnly, frozen, onSave, onConflict, headSha, timeoutMs]);
 
   const cancel = useCallback(() => {
     if (saving) return;
@@ -154,13 +208,19 @@ export default function SafetyDocumentEditor({
 
   return (
     <Stack gap="lg">
-      <OutcomeStatus outcome={outcome} title={title} latestHref={latestHref} />
+      {conflict && (outcome.kind === "none" || outcome.kind === "undecided") ? (
+        <FormStatus variant="error" title={REOPENED.title} description={REOPENED.description} />
+      ) : (
+        <OutcomeStatus outcome={outcome} title={title} latestHref={latestHref} />
+      )}
       <MarkdownEditor
         label={title}
         blocks={blocks}
         readOnly={locked}
         onDraftChange={setDraft}
-        autofocus={autofocus}
+        // After a conflict, the message above takes focus, so it is heard.
+        autofocus={autofocus && !conflict}
+        conflict={conflict}
       />
       {!readOnly && outcome.kind === "undecided" && (draft?.undecided ?? 0) > 0 && (
         // Beside Save, which it is about, and with the live count, so it
@@ -225,7 +285,7 @@ function OutcomeStatus({
         <FormStatus
           variant="error"
           title="Nothing was saved: this document changed"
-          description={CONFLICT}
+          description={outcome.reason ? `${outcome.reason} ${CONFLICT}` : CONFLICT}
           action={latest}
         />
       );

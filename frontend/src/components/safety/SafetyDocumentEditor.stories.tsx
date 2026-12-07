@@ -9,6 +9,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "@/api/client";
+import {
+  SAMPLE_CLASH_CONFLICT,
+  SAMPLE_CONFLICT_BLOCKS,
+} from "@/components/markdown-editor/sampleConflict";
 import { SAMPLE_DOCUMENT_BLOCKS } from "@/components/markdown-editor/sampleDocument";
 
 import SafetyDocumentEditor from "./SafetyDocumentEditor";
@@ -123,6 +127,33 @@ export const Conflict: Story = {
 };
 
 /** Editing rights went while the draft was open: read-only, with the draft kept. */
+/**
+ * Reopened on the newer version after a conflict, as the document page
+ * does: the person's changes carried over, a clash, and other people's
+ * changes labelled. Nothing saves until each marked part is decided.
+ */
+export const ReopenedAfterConflict: Story = {
+  args: { blocks: SAMPLE_CONFLICT_BLOCKS, conflict: SAMPLE_CLASH_CONFLICT },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText(
+        "Someone saved a newer version while you were editing",
+      ),
+    ).toBeVisible();
+  },
+};
+
+/** The page could not reopen it: the read-only screen says why. */
+export const ConflictNotReopened: Story = {
+  args: {
+    onSave: refused(409, "This safety file changed after you opened it."),
+    onConflict: fn(() =>
+      Promise.reject(new Error("Turva cannot open the newer version for editing.")),
+    ),
+  },
+  play: Conflict.play,
+};
+
 export const RightsRevoked: Story = {
   args: { onSave: refused(403, "You no longer have editing rights for this safety file.") },
   play: async ({ canvasElement }) => {
@@ -234,3 +265,8 @@ export const RequestRefusedDarkMode: Story = {
 export const ReadOnlyDarkMode: Story = { ...ReadOnly, globals: { colorScheme: "dark" } };
 
 export const SavingDarkMode: Story = { ...Saving, globals: { colorScheme: "dark" } };
+
+export const ReopenedAfterConflictDarkMode: Story = {
+  ...ReopenedAfterConflict,
+  globals: { colorScheme: "dark" },
+};
