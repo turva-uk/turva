@@ -21,6 +21,7 @@ import type {
   Commit,
   DocumentRef,
   Extraction,
+  ExtractionCandidate,
   SafetyDocumentContent,
   Hazard,
   HazardOptions,
@@ -31,6 +32,7 @@ import type {
   SafetyFileDetail,
   SafetyProcess,
   SupplierSource,
+  UnreadableItem,
 } from "@/lib/safety";
 import type { FileTeam } from "@/api/types";
 
@@ -255,14 +257,50 @@ export const SAMPLE_DOCUMENTS: DocumentRef[] = [
   { path: "docs/clinical-safety-case-report.md", title: "Clinical Safety Case Report" },
 ];
 
+/** A fictional supplier row Turva read: the sample reading's first candidate. */
+export const SAMPLE_CANDIDATE: ExtractionCandidate = {
+  id: "C-001",
+  location: { table: 1, row: 1 },
+  cells: [
+    "dGC-49",
+    "The API returns an incorrect centile",
+    "A fault in the calculation library.",
+    "4",
+    "1",
+  ],
+  supplier_id: "dGC-49",
+  title: "The API returns an incorrect centile",
+  cause: "A fault in the calculation library.",
+  effect: "",
+  harm: "",
+  controls: "",
+  supplier_assessment: { severity: 4, likelihood: 1 },
+  problems: [],
+};
+
+/** A fictional row with merged cells: the sample reading's unreadable item. */
+export const SAMPLE_UNREADABLE: UnreadableItem = {
+  id: "U-001",
+  location: { table: 1, row: 3 },
+  reason: "merged_cells",
+  excerpt: "dGC-51 | Chart axis mislabelled for preterm infants",
+};
+
 /**
- * A supplier's table as an extraction would read it: one hazard and a
- * note. Not yet in Turva's API. No row carries a risk level: the review
- * asks the server for it.
+ * A fictional reading of a supplier's Word hazard table, as the server
+ * sends it: one hazard, a note row whose scores are not 1 to 5, and a row
+ * with merged cells that Turva could not read. No item carries a risk
+ * level: the review asks the server for one.
  */
 export const SAMPLE_EXTRACTION: Extraction = {
-  source: "growth-charts.docx",
-  headers: ["Hazard number", "Hazard name", "Cause", "Severity", "Likelihood"],
+  id: "EXT-001",
+  source: "SRC-001",
+  source_sha256: "c".repeat(64),
+  extractor: { name: "turva-docx-table", version: 1 },
+  table: {
+    headers: ["Hazard number", "Hazard name", "Cause", "Severity", "Likelihood"],
+    locator: { table: 1 },
+  },
   column_map: {
     supplier_id: 0,
     title: 1,
@@ -273,38 +311,52 @@ export const SAMPLE_EXTRACTION: Extraction = {
     severity: 3,
     likelihood: 4,
   },
-  rows: [
+  counts: { rows_seen: 3, candidates: 2, unreadable: 1 },
+  candidates: [
+    SAMPLE_CANDIDATE,
     {
-      row: 1,
-      cells: [
-        "dGC-49",
-        "The API returns an incorrect centile",
-        "A fault in the calculation library.",
-        "Major",
-        "Very low",
-      ],
-      supplier_id: "dGC-49",
-      title: "The API returns an incorrect centile",
-      cause: "A fault in the calculation library.",
-      effect: "",
-      harm: "",
-      controls: "",
-      severity: 4,
-      likelihood: 1,
-      problems: [],
-    },
-    {
-      row: 2,
-      cells: ["Note", "Rows below are still being triaged.", "", "", ""],
+      id: "C-002",
+      location: { table: 1, row: 2 },
+      cells: ["Note", "Rows below are still being triaged.", "", "Major", ""],
       supplier_id: "Note",
       title: "Rows below are still being triaged.",
       cause: "",
       effect: "",
       harm: "",
       controls: "",
-      severity: null,
-      likelihood: null,
-      problems: ["no severity", "no likelihood"],
+      supplier_assessment: { severity: null, likelihood: null },
+      // The codes the server's reader gives: "Major" is not a number, and the likelihood cell is empty
+      problems: ["severity_not_integer", "likelihood_missing"],
+    },
+  ],
+  unreadable: [SAMPLE_UNREADABLE],
+};
+
+/** A fictional scanned document: one item saying its hazards need checking by hand. */
+export const SCANNED_EXTRACTION: Extraction = {
+  ...SAMPLE_EXTRACTION,
+  id: "EXT-002",
+  extractor: { name: "turva-pdf-table", version: 1 },
+  table: { headers: [], locator: {} },
+  column_map: {
+    supplier_id: null,
+    title: null,
+    cause: null,
+    effect: null,
+    harm: null,
+    controls: null,
+    severity: null,
+    likelihood: null,
+  },
+  counts: { rows_seen: 1, candidates: 0, unreadable: 1 },
+  candidates: [],
+  unreadable: [
+    {
+      id: "U-001",
+      location: {},
+      reason: "no_text_layer",
+      excerpt:
+        "The PDF has no text to read: it is a scan or pictures of pages. Turva does not read text from images, so its hazards need transcribing by hand from the original.",
     },
   ],
 };

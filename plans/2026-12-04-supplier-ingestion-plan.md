@@ -28,6 +28,8 @@ The work is a stack keyed `supplier`, on top of `feature/supplier-accept-storage
 
 - [x] **What kind of store holds the originals live: a bucket or a folder?** - A private folder on a persistent volume, live and everywhere else, using Django's file system storage through `django-storages`, so an installation could switch to a bucket later through settings. Turva runs one copy (ADR 0008) with few documents, so a bucket's sharing, locking and replication add a service to run for little gain; the folder is backed up with Turva's other volumes. No bucket, MinIO or moto in this plan. Answered in `/g`, 6 December 2026.
 
+- [x] **Does the "What Turva found" page show a risk level worked out from the supplier's severity and likelihood?** Raised during the `/f` run, which stopped before Phase 9: `ExtractionReview` shows one, and the accepted storage specification says Turva never derives one from supplier scores. - Yes, for now: keep it, beside the supplier's own risks, harms and scores. The specification is not changed yet; the team discusses it on [#248](https://github.com/turva-uk/turva/issues/248). Decided by Mark Bailey, as CSO, 7 December 2026.
+
 ## Before running /f
 
 - [x] **Tell Marcus about the decision on [#233](https://github.com/turva-uk/turva/issues/233)**, since it changes the storage specification he wrote and that #226 accepts as it stood: the supplier's document never goes in Git, only its checksum, and the original lives in a private folder on a persistent volume, outside Git. Waived by Mark Bailey on 6 December 2026: not needed before the run.
@@ -113,10 +115,15 @@ Once deployed, this phase's code writes extraction records into safety files' Gi
 
 ## Phase 9: Show what Turva read
 
-- [ ] Add the "What Turva found" page and the comparison of each row beside its source, following user story 10's mock-ups, using `ExtractionReview` and the shared components. Unreadable items are listed with the rest, never hidden.
-- [ ] Bring `frontend/src/lib/safety/types.ts`'s `Extraction` and `ExtractionRow` into line with the stored shape, and take `aheadOfTheApi` off the components that now have an API.
-- [ ] Test the page, its stories and accessibility.
-- [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
+- [x] Add the "What Turva found" page and the comparison of each row beside its source, following user story 10's mock-ups, using `ExtractionReview` and the shared components. Unreadable items are listed with the rest, never hidden. Built as three pages in `frontend/src/pages/ExtractionPages.tsx`: reading the hazard table (`sources/SRC-00N/read`, for the team: Turva's guessed map, the CSO's corrections read again by the server, then "Record this reading"), "What Turva found" for one recorded reading, and one row beside its source. A new `ExtractionItem` component shows one row, or one item Turva could not read, and `ExtractionReview` lists them all under the column map. The document's page lists its readings, and offers a reading to the team while the document is in use and its original is held. The source detail response gains its readings' summaries, and a reading's detail gains the safety file, so each page is one request. The trail stops at the document, three below Safety files, as the side bar goes no deeper.
+- [x] Bring `frontend/src/lib/safety/types.ts`'s `Extraction` and `ExtractionRow` into line with the stored shape, and take `aheadOfTheApi` off the components that now have an API. The types now live in `frontend/src/api/types.ts`, as the stored shape, and `ExtractionRow` is gone: a reading holds candidates and unreadable items. `ExtractionReview`'s per-row "not a hazard: leave it out" tick is taken out, since leaving a row out needs a reason and is a decision for Phase 11.
+
+  Found on 6 December 2026, during the `/f` run, which stopped here: `ExtractionReview` shows a risk level for each supplier row, which the server works out from the supplier's own severity and likelihood. The accepted storage specification says Turva never derives a risk level from supplier scores, and a CSO decides any change to how risk level is derived. It also has a per-row "not a hazard: leave it out" tick, which belongs with Phase 11's decisions. Mark Bailey decides, as CSO, whether the page keeps that level or drops it, before this phase is built.
+
+  Decided on 7 December 2026 by Mark Bailey, as CSO: keep the risk level worked out from the supplier's severity and likelihood, beside the supplier's own risks, harms and scores. The specification is not changed yet: the team discusses it first, on [#248](https://github.com/turva-uk/turva/issues/248). Phase 9 keeps `RowLevel` and labels the level as worked out from the supplier's scores.
+
+- [x] Test the page, its stories and accessibility. Story 10's made-up comparison view still says Turva works out no level from the supplier's scores; it is replaced when Phase 11 retakes story 10 from the real pages.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 7 December 2026, in [#249](https://github.com/turva-uk/turva/pull/249). Four fixes, each with a failing test or a render first: the reading page read a withdrawn or superseded document, and refused only at "Record this reading"; two quick presses recorded twice, and the upload page had the same fault; `expectDirectlyBelowTitle` gained canary tests; and on a 320 pixel screen the comparison split its labels mid-word.
 
 ## Phase 10: Record the CSO's decisions
 

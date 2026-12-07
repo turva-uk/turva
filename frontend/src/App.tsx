@@ -31,6 +31,11 @@ import { RegistrationPage } from "./pages/RegistrationPage";
 import { VerificationConfirmPage, VerificationNoticePage } from "./pages/VerificationPage";
 import { PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/PasswordResetPage";
 import {
+  ExtractionItemPage,
+  ExtractionPage,
+  ExtractionReadPage,
+} from "./pages/ExtractionPages";
+import {
   SupplierSourcePage,
   SupplierSourcesPage,
   SupplierSourceUploadPage,
@@ -268,6 +273,30 @@ export function App() {
             element={
               <RequireSession verified>
                 <SupplierSourceUploadPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId/read"
+            element={
+              <RequireSession verified>
+                <ExtractionReadPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId"
+            element={
+              <RequireSession verified>
+                <ExtractionItemPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId"
+            element={
+              <RequireSession verified>
+                <ExtractionPage />
               </RequireSession>
             }
           />

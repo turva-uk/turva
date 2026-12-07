@@ -33,7 +33,7 @@
  * ```
  */
 
-import type { ReactElement, ReactNode } from "react";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { Box, Button, Group, Stack } from "@mantine/core";
 import { Link } from "react-router";
 
@@ -56,7 +56,7 @@ export interface GuidanceNoteProps {
   icon: ReactElement;
   /** The guidance in a few words */
   title: string;
-  /** The guidance itself */
+  /** The guidance itself: text, or a list of points, which is shown as a block */
   description: ReactNode;
   /** Status colour for the stripe and the icon (defaults to "info") */
   colour?: StatusColourName;
@@ -85,7 +85,12 @@ export default function GuidanceNote({
         </Box>
         <Stack gap={4}>
           <BodyTextBold>{title}</BodyTextBold>
-          <BodyTextInline>{description}</BodyTextInline>
+          {/* A list or other block is shown as it is: it cannot sit inside a line of text. */}
+          {isValidElement(description) ? (
+            description
+          ) : (
+            <BodyTextInline>{description}</BodyTextInline>
+          )}
           {action && (
             <Box mt="xs">
               <Button component={Link} to={action.to} variant="outline" size="sm">

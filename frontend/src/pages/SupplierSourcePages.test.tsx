@@ -1,15 +1,16 @@
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
-import type { SupplierSourceDetail, SupplierSourceList } from "../api/types";
+import type { ExtractionSummary, SupplierSourceDetail, SupplierSourceList } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 import {
+  SAMPLE_EXTRACTION,
   SAMPLE_FILE,
   SAMPLE_HEAD,
   SAMPLE_SOURCE,
@@ -37,6 +38,7 @@ const DETAIL: SupplierSourceDetail = {
   can_edit: true,
   source: SAMPLE_SOURCE,
   history: SAMPLE_SOURCE_HISTORY,
+  extractions: [],
   head_sha: SAMPLE_HEAD,
 };
 
@@ -60,7 +62,12 @@ function show(path: string) {
               element={<SupplierSourcePage />}
             />
             <Route path="/safety-files/:slug/sources" element={<SupplierSourcesPage />} />
+            <Route
+              path="/safety-files/:slug/sources/:sourceId/read"
+              element={<h1>Reading the hazard table</h1>}
+            />
             <Route path="/safety-files/:slug" element={<h1>The safety file</h1>} />
+            <Route path="*" element={<p>Opened {"page"}</p>} />
           </Routes>
         </NavSublinkProvider>
       </MemoryRouter>
@@ -224,7 +231,7 @@ async function fillIn() {
   await screen.findByText("Chosen: EXR CSCR v3.1 FINAL.docx");
 }
 
-it("uploads with the version the list opened, then opens the new document", async () => {
+it("uploads with the version the list opened, then opens the reading", async () => {
   vi.spyOn(api, "get").mockResolvedValueOnce(LIST).mockResolvedValue(DETAIL);
   const upload = vi
     .spyOn(api, "upload")
@@ -239,7 +246,11 @@ it("uploads with the version the list opened, then opens the new document", asyn
   expect(form?.get("expected_head")).toBe(SAMPLE_HEAD);
   expect(form?.get("no_patient_data")).toBe("true");
   expect(form?.get("file")).toBe(WORD);
-  expect(await screen.findByText(/Not verified by Turva/)).toBeInTheDocument();
+  // Straight on to reading its hazard table, which saves nothing until the
+  // CSO confirms which column is which
+  expect(
+    await screen.findByText("Reading the hazard table", { selector: "h1" }),
+  ).toBeInTheDocument();
 });
 
 it("says a refused file directly below the title, and keeps the entries", async () => {
@@ -288,4 +299,86 @@ it("tells someone who may only read the file that they cannot upload", async () 
 
   expect(await screen.findByText("Read-only safety file")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Upload" })).toBeNull();
+});
+
+it("lists the document's readings, and opens one", async () => {
+  const { id, extractor, column_map, counts } = SAMPLE_EXTRACTION;
+  const summary: ExtractionSummary = { id, extractor, column_map, counts };
+  vi.spyOn(api, "get").mockResolvedValue({ ...DETAIL, extractions: [summary] });
+  show("/safety-files/bp-at-home/sources/SRC-001");
+
+  const readings = await screen.findByRole("table", { name: "Readings of this document" });
+  const row = within(readings).getByRole("row", { name: /EXT-001/ });
+  expect(row).toHaveTextContent("Turva's Word table reader, version 1");
+  expect(row).toHaveTextContent(/3\s*2\s*1/);
+
+  await userEvent.click(within(row).getByText("EXT-001"));
+  expect(await screen.findByText("Opened page")).toBeInTheDocument();
+});
+
+it("offers the team a first reading as a card, not an empty table", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(DETAIL);
+  show("/safety-files/bp-at-home/sources/SRC-001");
+
+  const read = await screen.findByRole("button", { name: "Read the hazard table" });
+  const card = read.closest<HTMLElement>(".mantine-Card-root");
+  expect(card).not.toBeNull();
+  expect(
+    within(card as HTMLElement).getByText(/Nothing enters the hazard log/),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "Readings of this document" })).toBeNull();
+
+  await userEvent.click(read);
+  expect(
+    await screen.findByText("Reading the hazard table", { selector: "h1" }),
+  ).toBeInTheDocument();
+});
+
+it("offers a further reading from the readings table's bar", async () => {
+  const { id, extractor, column_map, counts } = SAMPLE_EXTRACTION;
+  vi.spyOn(api, "get").mockResolvedValue({
+    ...DETAIL,
+    extractions: [{ id, extractor, column_map, counts }],
+  });
+  show("/safety-files/bp-at-home/sources/SRC-001");
+
+  const readings = await screen.findByRole("table", { name: "Readings of this document" });
+  const read = screen.getByRole("button", { name: "Read the hazard table" });
+  expect(read.closest(".mantine-Card-root")).toBeNull();
+  expect(readings).toBeInTheDocument();
+});
+
+it.each([
+  ["someone who may only read the file", { ...DETAIL, can_edit: false }],
+  ["a withdrawn document", { ...DETAIL, source: WITHDRAWN_SOURCE }],
+  [
+    "a document whose original is missing",
+    { ...DETAIL, source: { ...SAMPLE_SOURCE, original_available: false } },
+  ],
+])("offers no reading to %s", async (_who, detail) => {
+  vi.spyOn(api, "get").mockResolvedValue(detail);
+  show("/safety-files/bp-at-home/sources/SRC-001");
+
+  await screen.findByText("Turva has not read this document yet.");
+  expect(screen.queryByRole("button", { name: "Read the hazard table" })).toBeNull();
+});
+
+it("uploads once, however quickly the form is sent twice", async () => {
+  // Found in the Phase 9 review, beside the same fault on the reading page.
+  vi.spyOn(api, "get").mockResolvedValueOnce(LIST).mockResolvedValue(DETAIL);
+  const upload = vi
+    .spyOn(api, "upload")
+    .mockResolvedValue({ source: SAMPLE_SOURCE, head_sha: "b".repeat(40) });
+  show("/safety-files/bp-at-home/sources/new");
+  await fillIn();
+  const button = screen.getByRole("button", { name: "Upload" });
+
+  // Both presses land before the page re-renders with the form saving.
+  act(() => {
+    button.click();
+    button.click();
+  });
+
+  await screen.findByText("Reading the hazard table", { selector: "h1" });
+  expect(upload).toHaveBeenCalledOnce();
 });

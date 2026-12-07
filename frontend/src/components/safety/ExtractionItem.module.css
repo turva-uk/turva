@@ -1,0 +1,10 @@
+/*
+ * A field's label wraps between words, never inside one.
+ *
+ * The table's cells wrap anywhere, so a long supplier value never pushes
+ * the page sideways. A label is short words, so on a phone its column
+ * grows to fit the longest of them instead of splitting "Likelihood".
+ */
+.label {
+  overflow-wrap: normal;
+}

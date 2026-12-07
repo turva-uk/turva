@@ -6,98 +6,136 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
-import { SAMPLE_EXTRACTION, samplePreview } from "@/test/safetyFile";
+import { SAMPLE_EXTRACTION, SCANNED_EXTRACTION, samplePreview } from "@/test/safetyFile";
 import type { ColumnMap } from "@/lib/safety";
 import ExtractionReview from "./ExtractionReview";
-import type { PreviewAssessment } from "./useAssessmentPreview";
 
 function renderReview(overrides: Partial<Parameters<typeof ExtractionReview>[0]> = {}) {
-  const onToggleRow = vi.fn<(row: number) => void>();
   const onColumnMapChange = vi.fn<(columnMap: ColumnMap) => void>();
 
   renderWithMantine(
     <ExtractionReview
       extraction={SAMPLE_EXTRACTION}
       previewAssessment={samplePreview}
-      rejected={new Set()}
-      onToggleRow={onToggleRow}
       onColumnMapChange={onColumnMapChange}
       {...overrides}
     />,
   );
 
-  return { onToggleRow, onColumnMapChange };
+  return { onColumnMapChange };
+}
+
+/** One field's row in an item's comparison table, by the text of its first cell. */
+function fieldRow(item: HTMLElement, field: string): HTMLElement {
+  const table = within(item).getByRole("table", {
+    name: "The supplier's row and what Turva made of it",
+  });
+  const row = within(table)
+    .getAllByRole("row")
+    .find((candidate) => within(candidate).queryAllByRole("cell")[0]?.textContent === field);
+  if (!row) throw new Error(`No row for ${field}`);
+  return row;
 }
 
 describe("ExtractionReview", () => {
-  it("shows each row's cells beside the hazard drafted from it", () => {
+  it("lists every row in the supplier's order, the one Turva could not read included", () => {
     renderReview();
-    const row = screen.getByTestId("extraction-row-1");
 
-    expect(within(row).getByText("Supplied source cells")).toBeVisible();
-    expect(within(row).getByText("Drafted hazard")).toBeVisible();
-    expect(within(row).getAllByText(/The API returns an incorrect centile/)).toHaveLength(2);
-    expect(within(row).getByText("Supplier's reference: dGC-49")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      "Which column is which",
+      "How each row copies across",
+      "C-001: dGC-49 The API returns an incorrect centile",
+      "The supplier's row and what Turva made of it",
+      "The supplier's scores",
+      "C-002: Note Rows below are still being triaged.",
+      "The supplier's row and what Turva made of it",
+      "The supplier's scores",
+      "U-001: could not be read (merged cells)",
+      "Turva could not read this",
+    ]);
   });
 
-  it("gives the level the server derives, as number and word", async () => {
+  it("says it all in one guidance note, as bullet points", () => {
     renderReview();
-    const row = screen.getByTestId("extraction-row-1");
 
+    const note = screen.getByTestId("guidance-note");
+    expect(note).toHaveTextContent("Copies, not the original document");
     expect(
-      await within(row).findByRole("img", {
-        name: /^Risk level 2, Acceptable if cost of reduction exceeds benefit/,
-      }),
-    ).toHaveTextContent(/^2\s*Acceptable if cost of reduction exceeds benefit$/);
+      within(note)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "The supplier's table has 3 rows. Turva copied 2, and could not copy 1: it is listed below for you to check by hand.",
+      "Check each against the document, because Turva may have missed a hazard.",
+      "Check which column is which, then record the reading. Nothing goes into the hazard log until you decide each row.",
+    ]);
+    expect(screen.getAllByTestId("guidance-note")).toHaveLength(1);
+    // The reader is recorded with the reading, and the document's page shows it
+    expect(screen.queryByText(/Word table reader/)).toBeNull();
   });
 
-  it("asks the server for a row's level, and not for a row without both scores", async () => {
-    const preview = vi.fn<PreviewAssessment>(samplePreview);
-    renderReview({ previewAssessment: preview });
-
-    await screen.findByRole("img", { name: /^Risk level 2,/ });
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(preview).toHaveBeenCalledWith(4, 1, expect.any(AbortSignal));
-    expect(
-      within(screen.getByTestId("extraction-row-2")).queryByRole("img", {
-        name: /^Risk level/,
-      }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("says so when the server cannot be asked", async () => {
-    renderReview({ previewAssessment: () => Promise.reject(new Error("offline")) });
+  it("says each card below is one of the supplier's hazards, and how many there are", () => {
+    renderReview();
 
     expect(
-      await screen.findByText("Turva could not work out the risk level just now."),
+      screen.getByText(
+        "Each card below is one hazard from the supplier's table, 3 in all. It shows how Turva copies that row, using the column choices above.",
+      ),
     ).toBeInTheDocument();
   });
 
-  it("says why a row cannot be read", () => {
+  it("leaves out recording when there is no reading to record", () => {
+    renderReview({ onColumnMapChange: undefined });
+
+    const note = screen.getByTestId("guidance-note");
+    expect(within(note).getAllByRole("listitem")).toHaveLength(2);
+    expect(note).not.toHaveTextContent(/record the reading/);
+  });
+
+  it("says every row was copied when none was missed", () => {
+    renderReview({
+      extraction: {
+        ...SAMPLE_EXTRACTION,
+        unreadable: [],
+        counts: { ...SAMPLE_EXTRACTION.counts, rows_seen: 2, unreadable: 0 },
+      },
+    });
+
+    expect(
+      screen.getByText("The supplier's table has 2 rows, and Turva copied every one."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows each row's cells beside what Turva made of them", () => {
     renderReview();
-    const row = screen.getByTestId("extraction-row-2");
+    const row = screen.getByTestId("extraction-item-C-001");
 
-    expect(within(row).getByText("Cannot read: no severity")).toBeInTheDocument();
+    expect(
+      within(row).getAllByText("The API returns an incorrect centile").length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(fieldRow(row, "Severity")).toHaveTextContent("4");
+    expect(fieldRow(row, "Likelihood")).toHaveTextContent("1");
   });
 
-  it("ticks a row off as not a hazard", async () => {
-    const { onToggleRow } = renderReview();
+  it("gives the level worked out from the supplier's scores, labelled as theirs", async () => {
+    renderReview();
+    const row = screen.getByTestId("extraction-item-C-001");
 
-    await userEvent.click(
-      screen.getByRole("checkbox", {
-        name: "Row 2 is not a hazard: leave it out",
-      }),
-    );
-
-    expect(onToggleRow).toHaveBeenCalledWith(2);
+    expect(
+      within(row).getByText("Risk level worked out from the supplier's scores"),
+    ).toBeInTheDocument();
+    expect(await within(row).findByRole("img", { name: /^Risk level 2,/ })).toBeInTheDocument();
+    expect(within(row).getByText(/For comparison only/)).toBeInTheDocument();
   });
 
-  it("shows a rejected row as left out", () => {
-    renderReview({ rejected: new Set([2]) });
-    const row = screen.getByTestId("extraction-row-2");
+  it("says why a row's scores could not be read", () => {
+    renderReview();
+    const row = screen.getByTestId("extraction-item-C-002");
 
-    expect(within(row).getByText("Left out")).toBeVisible();
-    expect(within(row).queryByText("Cannot read: no severity")).not.toBeInTheDocument();
+    expect(fieldRow(row, "Severity")).toHaveTextContent("Cannot read");
+    expect(fieldRow(row, "Likelihood")).toHaveTextContent("Empty");
   });
 
   it("changes which column feeds a field", async () => {
@@ -110,5 +148,49 @@ describe("ExtractionReview", () => {
       ...SAMPLE_EXTRACTION.column_map,
       cause: null,
     });
+  });
+
+  it("offers each field only none, its own column, and the columns no other field has", async () => {
+    renderReview({
+      extraction: {
+        ...SAMPLE_EXTRACTION,
+        column_map: { ...SAMPLE_EXTRACTION.column_map, cause: null },
+      },
+    });
+    const optionsOf = async (field: string) => {
+      await userEvent.click(screen.getByRole("combobox", { name: field }));
+      const names = (await screen.findAllByRole("option")).map((option) => option.textContent);
+      await userEvent.keyboard("{Escape}");
+      return names;
+    };
+
+    // "Cause" is the only column nobody has chosen, so each field may take it
+    expect(await optionsOf("Effect")).toEqual(["None", "Cause"]);
+    expect(await optionsOf("Hazard name")).toEqual(["None", "Hazard name", "Cause"]);
+  });
+
+  it("shows the map as read, unchangeable, without a handler", () => {
+    renderReview({ onColumnMapChange: undefined });
+    const map = screen.getByRole("table", { name: "Which column is which" });
+
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(within(map).getByRole("row", { name: /Cause Cause/ })).toBeInTheDocument();
+    expect(within(map).getByRole("row", { name: /Potential harm None/ })).toBeInTheDocument();
+  });
+
+  it("disables the map while a reading is under way", () => {
+    renderReview({ disabled: true });
+
+    expect(screen.getByRole("combobox", { name: "Cause" })).toBeDisabled();
+  });
+
+  it("says a scan needs checking by hand, never that it holds no hazards", () => {
+    renderReview({ extraction: SCANNED_EXTRACTION });
+
+    expect(
+      screen.getByText(/Turva could not read a hazard table in this document/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^U-001: could not be read/ })).toBeVisible();
+    expect(screen.getByText("The whole document")).toBeInTheDocument();
   });
 });

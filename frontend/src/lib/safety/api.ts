@@ -19,6 +19,9 @@
 import { api, ApiError } from "@/api/client";
 import { isRiskScore } from "./risk";
 import type {
+  ColumnMap,
+  ExtractionDetail,
+  ExtractionWrite,
   HazardDetail,
   HazardOptions,
   MitigationDetail,
@@ -284,6 +287,53 @@ export function downloadSource(slug: string, sourceId: string, headSha: string):
     `${sourcePath(slug, sourceId)}original/?version=${encodeURIComponent(headSha)}`,
     SUPPLIER_DOCUMENT_TYPES,
   );
+}
+
+function extractionPath(slug: string, sourceId: string, extractionId: string): string {
+  if (!/^EXT-[0-9]{3}$/.test(extractionId)) throw new Error("Invalid extraction identifier.");
+  return `${sourcePath(slug, sourceId)}extractions/${extractionId}/`;
+}
+
+/**
+ * What Turva reads from the supplier's original, with its own guess at
+ * the column map or with `columnMap`. Saves nothing.
+ */
+export function previewExtraction(
+  slug: string,
+  sourceId: string,
+  columnMap?: ColumnMap,
+): Promise<ExtractionWrite> {
+  return api.post<ExtractionWrite>(
+    `${sourcePath(slug, sourceId)}extractions/preview/`,
+    columnMap ? { column_map: columnMap } : {},
+  );
+}
+
+/**
+ * Records a reading with the confirmed column map. Only the map is sent:
+ * the server reads the original again, so the rows recorded are always
+ * Turva's own reading of the exact bytes.
+ */
+export function recordExtraction(
+  slug: string,
+  sourceId: string,
+  columnMap: ColumnMap,
+  headSha: string,
+): Promise<ExtractionWrite> {
+  return api.post<ExtractionWrite>(`${sourcePath(slug, sourceId)}extractions/`, {
+    expected_head: headSha,
+    column_map: columnMap,
+  });
+}
+
+/** One recorded reading, with every candidate and every unreadable item. */
+export function getExtraction(
+  slug: string,
+  sourceId: string,
+  extractionId: string,
+  signal?: AbortSignal,
+): Promise<ExtractionDetail> {
+  return api.get<ExtractionDetail>(extractionPath(slug, sourceId, extractionId), signal);
 }
 
 /** No such file, hazard or mitigation, or one the person may not see. */

@@ -13,15 +13,27 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
-import type { SupplierSource, SupplierSourceDetail, SupplierSourceList } from "../api/types";
+import type {
+  ExtractionSummary,
+  SupplierSource,
+  SupplierSourceDetail,
+  SupplierSourceList,
+} from "../api/types";
+import ActionCard from "../components/action-card";
 import { ExtraButton } from "../components/button";
 import { FormStatus } from "../components/form/Form";
-import { IconAlertCircle, IconAlertTriangle, IconUpload } from "../components/icons/appIcons";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconTablePlus,
+  IconUpload,
+} from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import SupplierSourceDetailView from "../components/safety/SupplierSourceDetail";
+import { readerText } from "../components/safety/extractionText";
 import { fileKind } from "../components/safety/supplierSource";
 import SupplierSourceForm from "../components/safety/SupplierSourceForm";
 import { DataTable } from "../components/tables";
@@ -76,6 +88,18 @@ const columns: Column<SupplierSource>[] = [
       source.original_available === false
         ? "Not available"
         : fileKind(source.original.media_type),
+    width: "10rem",
+  },
+];
+
+const readingColumns: Column<ExtractionSummary>[] = [
+  { header: "Reading", render: (reading) => reading.id, width: "7.5rem" },
+  { header: "Read by", render: (reading) => readerText(reading.extractor) },
+  { header: "Rows", render: (reading) => String(reading.counts.rows_seen), width: "6rem" },
+  { header: "Read", render: (reading) => String(reading.counts.candidates), width: "6rem" },
+  {
+    header: "Could not be read",
+    render: (reading) => String(reading.counts.unreadable),
     width: "10rem",
   },
 ];
@@ -203,6 +227,9 @@ function OpenedUpload({ slug }: { slug: string }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [clashWith, setClashWith] = useState<string[]>([]);
+  // One upload at a time, however quickly the form is sent: set before the
+  // first await, where the saving state is not yet drawn.
+  const pending = useRef(false);
   const filePath = `/safety-files/${slug}`;
 
   usePageSublink(
@@ -250,12 +277,16 @@ function OpenedUpload({ slug }: { slug: string }) {
 
   async function upload(input: SupplierSourceInput, file: File, confirmClash: boolean) {
     // The version the page opened goes with the upload, retries included.
+    if (pending.current) return;
+    pending.current = true;
     setSaving(true);
     setFailure(null);
     setFieldErrors({});
     try {
       const saved = await addSource(slug, input, file, head, confirmClash);
-      void navigate(`${filePath}/sources/${saved.source.id}`);
+      // Straight on to reading its hazard table. That page saves nothing
+      // until the CSO confirms which column is which.
+      void navigate(`${filePath}/sources/${saved.source.id}/read`);
     } catch (reason) {
       if (!(reason instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was uploaded; try again.");
@@ -274,6 +305,7 @@ function OpenedUpload({ slug }: { slug: string }) {
         ),
       );
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   }
@@ -351,8 +383,12 @@ function OpenedSource({ slug, sourceId }: { slug: string; sourceId: string }) {
 }
 
 function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
+  const navigate = useNavigate();
   const { source, safety_file: file } = data;
   const filePath = `/safety-files/${slug}`;
+  // Reading needs the team, a document in use, and its original whole.
+  const canRead =
+    data.can_edit && source.status === "active" && source.original_available !== false;
   const pending = useRef(false);
   const objectUrl = useRef<string | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -415,6 +451,44 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
           onDownload={data.can_edit ? () => void download() : undefined}
           downloading={downloading}
         />
+        <Stack gap="xs">
+          <Heading>What Turva read</Heading>
+          <BodyText>
+            Turva reads the hazard table in the document, and each row waits for a CSO&apos;s
+            decision. Every reading is kept: reading again adds a new one.
+          </BodyText>
+          {canRead && data.extractions.length === 0 ? (
+            // Nothing read yet: the first reading is the next step, so it is
+            // a card to press, not an icon in an empty table's bar.
+            <ActionCard
+              icon={<IconTablePlus />}
+              title="Read the hazard table"
+              subtitle="Turva copies each row of the supplier's hazard table for you to check against the document. Nothing enters the hazard log until you decide."
+              buttonLabel="Read the hazard table"
+              onClick={() => void navigate(`${filePath}/sources/${source.id}/read`)}
+            />
+          ) : (
+            <DataTable
+              data={data.extractions}
+              columns={readingColumns}
+              getRowKey={(reading) => reading.id}
+              onRowClick={(reading) =>
+                void navigate(`${filePath}/sources/${source.id}/extractions/${reading.id}`)
+              }
+              emptyMessage="Turva has not read this document yet."
+              label="Readings of this document"
+              controls={
+                canRead ? (
+                  <ExtraButton
+                    aria-label="Read the hazard table"
+                    icon={<IconTablePlus />}
+                    onClick={() => void navigate(`${filePath}/sources/${source.id}/read`)}
+                  />
+                ) : undefined
+              }
+            />
+          )}
+        </Stack>
         <Stack gap="xs">
           <Heading>Document history</Heading>
           <AuditTrailTable history={data.history} label="Supplier document history" />

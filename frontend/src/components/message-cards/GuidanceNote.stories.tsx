@@ -6,7 +6,10 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { IconAlertTriangle, IconUser } from "@/components/icons/appIcons";
+import { List } from "@mantine/core";
+
+import { IconAlertCircle, IconAlertTriangle, IconUser } from "@/components/icons/appIcons";
+import { BodyText } from "@/components/typography";
 import GuidanceNote from "./GuidanceNote";
 
 const meta: Meta<typeof GuidanceNote> = {
@@ -42,6 +45,35 @@ export const WithAction: Story = {
       "The first version is attributed to you. Check your profile and CSO declaration are right before creating it.",
     action: { label: "Check your profile", to: "/settings/profile" },
   },
+};
+
+/** Several points as a list, as the reading page gives them. */
+export const WithList: Story = {
+  args: {
+    icon: <IconAlertCircle />,
+    colour: "info",
+    title: "Copies, not the original document",
+    description: (
+      <List>
+        <List.Item>
+          <BodyText>
+            The supplier's table has 3 rows. Turva copied 2, and could not copy 1: it is listed
+            below for you to check by hand.
+          </BodyText>
+        </List.Item>
+        <List.Item>
+          <BodyText>
+            Check each against the document, because Turva may have missed a hazard.
+          </BodyText>
+        </List.Item>
+      </List>
+    ),
+  },
+};
+
+export const WithListDarkMode: Story = {
+  ...WithList,
+  globals: { colorScheme: "dark" },
 };
 
 export const WithActionDarkMode: Story = {
