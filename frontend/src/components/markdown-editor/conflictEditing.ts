@@ -13,6 +13,11 @@
  * with each kept part named by the newer version's id. "Drop" keeps the
  * newer version's parts. Only "Edit" puts the change back into the editor.
  *
+ * A clash, a part both people changed differently, is decided the same
+ * way, as a carried-over change with `clash` set: "Use mine" keeps the
+ * person's version, "Use newer" the newer one, and "Edit" opens the newer
+ * version's text to edit, with the person's version above it.
+ *
  * No editor or React import: it is tested on its own.
  */
 
@@ -20,6 +25,7 @@ import type { JSONContent } from "@tiptap/core";
 
 import type { Commit, SafetyDocumentChanges } from "@/api/types";
 import { DocumentIntegrityError, type ClassifiedBlock, type SaveEntry } from "./blocks";
+import type { ClashSide } from "./clashChanges";
 import type { Stretch } from "./conflict";
 
 /** What the editor needs to open a conflict: the comparison, and who changed what. */
@@ -44,9 +50,22 @@ export interface CarriedChange {
   /**
    * Whether "Edit" is offered: only when every entry is formatted text or
    * a kept formatted part. A locked part's text is never read back into
-   * the editor here.
+   * the editor here. Always true for a clash, whose "Edit" opens the newer
+   * version's parts, locked ones through unlocking as anywhere else.
    */
   editable: boolean;
+  /** Set when both people changed this part differently; null for the person's change alone */
+  clash: Clash | null;
+}
+
+/** What a clash shows, beyond what any carried-over change has. */
+export interface Clash {
+  /** The index in `changes.commits` of the save that last changed it, or null */
+  author: number | null;
+  /** The newer version's parts, as the "Changes" view compares them */
+  newer: ClashSide[];
+  /** The person's parts, as they sent them */
+  mine: ClashSide[];
 }
 
 /** Somebody else's change, labelled with who made it. */
@@ -65,20 +84,6 @@ export interface ConflictOpening {
   doc: JSONContent;
   carried: CarriedChange[];
   theirs: TheirChange[];
-}
-
-/**
- * A comparison holding a clash: a part both people changed differently.
- * Refused until clashes can be decided, so a conflict never opens with one
- * half handled.
- */
-export class ClashNotShownError extends DocumentIntegrityError {
-  constructor() {
-    super(
-      "Turva cannot yet show a part that you and somebody else both changed. Open the latest version to see what changed.",
-    );
-    this.name = "ClashNotShownError";
-  }
 }
 
 /** A save refused because some carried-over changes have no decision yet. */
@@ -106,7 +111,6 @@ export function undecidedText(count: number): string {
  * @param latest - The newer version's blocks, classified as for any document.
  * @param conflict - `compareVersions()`'s stretches, whose `theirs` blocks
  *   are those of `latest`, in order, and who changed what.
- * @throws ClashNotShownError - A stretch is a clash.
  * @throws DocumentIntegrityError - The stretches do not cover `latest`
  *   exactly, or a carried-over change does not fit the newer version.
  */
@@ -114,8 +118,6 @@ export function conflictOpening(
   latest: readonly ClassifiedBlock[],
   { stretches, changes }: DocumentConflict,
 ): ConflictOpening {
-  if (stretches.some((stretch) => stretch.kind === "clash")) throw new ClashNotShownError();
-
   const byId = new Map(latest.map((each) => [each.block.id, each]));
   const content: JSONContent[] = [];
   const carried: CarriedChange[] = [];
@@ -136,8 +138,11 @@ export function conflictOpening(
       return classified;
     });
 
-    if (stretch.kind === "mine") {
-      const change = carriedChange(carried.length, stretch, covers);
+    if (stretch.kind === "mine" || stretch.kind === "clash") {
+      const change =
+        stretch.kind === "mine"
+          ? carriedChange(carried.length, stretch, covers)
+          : clashChange(carried.length, stretch, covers, changes);
 
       carried.push(change);
       content.push({ type: "carriedChange", attrs: { changeId: change.id } });
@@ -254,7 +259,91 @@ function carriedChange(
     "kept" in entry ? byId.get(entry.kept)?.editable === true : !("markdown" in entry),
   );
 
-  return { id, entries, covers: [...covers], editable: editable && entries.length > 0 };
+  return {
+    id,
+    entries,
+    covers: [...covers],
+    editable: editable && entries.length > 0,
+    clash: null,
+  };
+}
+
+/**
+ * A clash as a carried-over change. The person's kept parts the newer
+ * version still holds unchanged are named by its ids; any other kept part
+ * is sent as its stored text, since the newer version no longer has it.
+ */
+function clashChange(
+  id: number,
+  stretch: Stretch,
+  covers: readonly ClassifiedBlock[],
+  changes: SafetyDocumentChanges | null,
+): CarriedChange {
+  const opened = new Map(stretch.opened.map((block) => [block.id, block]));
+  const mine: ClashSide[] = [];
+  let lastUsed = -1;
+
+  const entries = stretch.mine.map((entry): SaveEntry => {
+    if (!("kept" in entry)) {
+      mine.push({
+        text: entry.text,
+        structure: "markdown" in entry ? null : entry.structure,
+        locked: false,
+      });
+
+      return entry;
+    }
+
+    const block = opened.get(entry.kept);
+
+    if (block?.sha256 !== entry.hash) {
+      throw new DocumentIntegrityError(
+        "Turva cannot carry your change over: it does not fit the newer version.",
+      );
+    }
+
+    const at = covers.findIndex(
+      (each, index) => index > lastUsed && each.block.sha256 === block.sha256,
+    );
+    const same = covers[at];
+
+    mine.push({ text: block.text, structure: block.structure, locked: !block.editable });
+    if (same) {
+      lastUsed = at;
+
+      return { kept: same.block.id, hash: same.block.sha256 };
+    }
+
+    return block.editable
+      ? { text: block.text, structure: block.structure }
+      : { text: block.text, markdown: true };
+  });
+
+  return {
+    id,
+    entries,
+    covers: [...covers],
+    editable: true,
+    clash: {
+      author: covers.length > 0 ? lastAuthor(stretch.authors) : deletedBy(stretch, changes),
+      newer: covers.map(({ block, editable }) => ({
+        text: block.text,
+        structure: block.structure,
+        locked: !editable,
+      })),
+      mine,
+    },
+  };
+}
+
+/**
+ * The parts "Edit" puts in the editor for a clash: the newer version's,
+ * each by its id, so a part left as it is stays kept.
+ */
+export function clashEditContent(change: CarriedChange): JSONContent[] {
+  const content = change.covers.map(nodeOf);
+
+  return content.length > 0 ? content : [{ type: "paragraph" }];
 }
 
 /** The editor's node for a block of the newer version, carrying its id. */
@@ -292,3 +381,19 @@ export const CARRIED_LABELS: Readonly<Record<Decision, string>> = {
   dropped: "Your change, carried over: dropped",
   edited: "Your change, carried over: you are editing it",
 };
+
+/** The label above a clash, for each decision. */
+export const CLASH_LABELS: Readonly<Record<Decision, string>> = {
+  undecided: "You both changed this: decide before saving",
+  kept: "You both changed this: your version is used",
+  dropped: "You both changed this: the newer version is used",
+  edited: "You both changed this: you are editing it",
+};
+
+/** When a save was made, as "7 Dec 2026, 14:20". */
+export function savedAt(commit: Commit): string {
+  return new Date(commit.committed_at).toLocaleString("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}

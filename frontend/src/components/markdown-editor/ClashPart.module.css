@@ -1,0 +1,56 @@
+/*
+ * ClashPart styles
+ *
+ * Changed words are struck through or underlined, with words a screen
+ * reader says before them, so the colour of the line is never the only
+ * sign. The lines are thicker than a link's underline, so a change does
+ * not read as a link.
+ */
+
+.changes {
+  white-space: pre-wrap;
+}
+
+.changes del {
+  text-decoration: line-through;
+  text-decoration-thickness: 0.125rem;
+  text-decoration-color: var(--alert-color);
+}
+
+/* A deleted word and the word that replaces it never touch. */
+.changes del + ins {
+  margin-inline-start: 0.3em;
+}
+
+.changes ins {
+  text-decoration: underline;
+  text-decoration-thickness: 0.125rem;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--success-color);
+}
+
+/* As a document's own tables are drawn, so a table reads the same here. */
+.table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.table th,
+.table td {
+  padding: 0.375em 0.75em;
+  border: 1px solid var(--mantine-color-default-border);
+  text-align: left;
+  vertical-align: top;
+  /* Whole words: a narrow table scrolls rather than breaking them. */
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+}
+
+.table th {
+  font-weight: 700;
+}
+
+.scroll {
+  overflow-x: auto;
+}

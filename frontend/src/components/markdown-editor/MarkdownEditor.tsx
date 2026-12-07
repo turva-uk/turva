@@ -81,6 +81,7 @@ import {
 } from "./blocks";
 import {
   conflictOpening,
+  clashEditContent,
   editableContent,
   UndecidedChangesError,
   type ConflictOpening,
@@ -522,8 +523,12 @@ function OpenedDocumentEditor({
 
         // The newer version's locked parts an edited change replaced were
         // deleted by the person's draft, on purpose.
+        // A clash being edited holds the newer version's parts themselves.
         const replaced = opening.carried
-          .filter((change) => decisionsRef.current.get(change.id) === "edited")
+          .filter(
+            (change) =>
+              change.clash === null && decisionsRef.current.get(change.id) === "edited",
+          )
           .flatMap((change) => change.covers.filter((each) => !each.editable))
           .map((each) => each.block.id);
 
@@ -733,7 +738,11 @@ function OpenedDocumentEditor({
         const at = replaceCarriedChange(editor.editor, id, {
           type: "carriedEdit",
           attrs: { changeId: id },
-          content: editableContent(change, unlockedContent),
+          // A clash opens the newer version's parts; a change of the
+          // person's own, what they wrote.
+          content: change.clash
+            ? clashEditContent(change)
+            : editableContent(change, unlockedContent),
         });
 
         decide(id, "edited");

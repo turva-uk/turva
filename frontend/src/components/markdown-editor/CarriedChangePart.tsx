@@ -152,7 +152,7 @@ function Texts({ texts, empty }: { texts: readonly string[]; empty: string }) {
     <Stack gap="xs">
       {texts.map((text, index) => (
         // Parts in a fixed order, never moved: the index is their name.
-        <MarkdownView key={index} source={text} />
+        <MarkdownView key={index} source={text} tables />
       ))}
     </Stack>
   );
