@@ -348,6 +348,34 @@ describe("FormStatus (prop-driven)", () => {
     expect(screen.getByTestId("form-status")).toHaveAttribute("role", "alert");
   });
 
+  it("scrolls to itself as it appears, but not with stayPut, unless it reports a failure", async () => {
+    const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+
+    try {
+      const { unmount } = renderWithMantine(
+        <FormStatus variant="partial_success" title="News" />,
+      );
+
+      await waitFor(() => expect(scrolled).toHaveBeenCalledOnce());
+      unmount();
+
+      scrolled.mockClear();
+      const quiet = renderWithMantine(
+        <FormStatus variant="partial_success" title="News" stayPut />,
+      );
+
+      await delay(50);
+      expect(scrolled).not.toHaveBeenCalled();
+      quiet.unmount();
+
+      renderWithMantine(<FormStatus variant="error" title="Could not save" stayPut />);
+      await waitFor(() => expect(scrolled).toHaveBeenCalledOnce());
+      expect(screen.getByRole("alert")).toHaveFocus();
+    } finally {
+      scrolled.mockRestore();
+    }
+  });
+
   it("renders partial_success variant with role=status", () => {
     renderWithMantine(<FormStatus variant="partial_success" title="Partial" />);
     expect(screen.getByTestId("form-status")).toHaveAttribute("role", "status");

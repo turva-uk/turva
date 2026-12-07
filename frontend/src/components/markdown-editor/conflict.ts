@@ -17,7 +17,7 @@
  *
  * Nothing below a whole block is merged, as for saves, and nothing is
  * combined here: this only says what differs. The editor shows every
- * stretch, and the person decides each change (ADR 0009, ADR 0004).
+ * stretch, and the person decides each change (ADR 0014, ADR 0004).
  *
  * The draft needs no matching, since its entries name each kept block by
  * id. Only the newer version is matched, by content, because its blocks are

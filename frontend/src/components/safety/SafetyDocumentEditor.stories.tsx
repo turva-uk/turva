@@ -9,7 +9,13 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "@/api/client";
+import {
+  SAMPLE_CLASH_CONFLICT,
+  SAMPLE_CONFLICT_BLOCKS,
+} from "@/components/markdown-editor/sampleConflict";
 import { SAMPLE_DOCUMENT_BLOCKS } from "@/components/markdown-editor/sampleDocument";
+
+import { FormStatus } from "@/components/form/Form";
 
 import SafetyDocumentEditor from "./SafetyDocumentEditor";
 
@@ -123,6 +129,63 @@ export const Conflict: Story = {
 };
 
 /** Editing rights went while the draft was open: read-only, with the draft kept. */
+/**
+ * Reopened on the newer version after a conflict, as the document page
+ * does: the person's changes carried over, a clash, and other people's
+ * changes labelled. Nothing saves until each marked part is decided.
+ */
+export const ReopenedAfterConflict: Story = {
+  args: { blocks: SAMPLE_CONFLICT_BLOCKS, conflict: SAMPLE_CLASH_CONFLICT },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText(
+        "Someone saved a newer version while you were editing",
+      ),
+    ).toBeVisible();
+  },
+};
+
+/** The page could not reopen it: the read-only screen says why. */
+export const ConflictNotReopened: Story = {
+  args: {
+    onSave: refused(409, "This safety file changed after you opened it."),
+    onConflict: fn(() =>
+      Promise.reject(new Error("Turva cannot open the newer version for editing.")),
+    ),
+  },
+  play: Conflict.play,
+};
+
+/**
+ * Somebody saved a newer version while this one is open, as the document
+ * page finds out: its notice under the title, and a line beside Save. The
+ * draft is left as it is.
+ */
+export const NewerVersionSaved: Story = {
+  args: {
+    newerVersionSaved: true,
+    notice: (
+      <FormStatus
+        variant="partial_success"
+        title="Somebody saved a newer version while you are editing"
+        description="Joseph Okafor saved the Clinical safety case report on 7 Dec 2026, 14:20. Your changes are still here, and none of theirs have been put into them. When you save, Turva shows you each difference to decide."
+        action={{ label: "Open the latest version", href: "#latest" }}
+        stayPut
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      await canvas.findByText(
+        "A newer version has been saved. When you save, Turva shows you each difference to decide.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole("status")).toHaveTextContent("none of theirs");
+  },
+};
+
 export const RightsRevoked: Story = {
   args: { onSave: refused(403, "You no longer have editing rights for this safety file.") },
   play: async ({ canvasElement }) => {
@@ -256,6 +319,16 @@ export const IndentedLineDarkMode: Story = {
   globals: { colorScheme: "dark" },
 };
 
+export const NewerVersionSavedDarkMode: Story = {
+  ...NewerVersionSaved,
+  globals: { colorScheme: "dark" },
+};
+
 export const ReadOnlyDarkMode: Story = { ...ReadOnly, globals: { colorScheme: "dark" } };
 
 export const SavingDarkMode: Story = { ...Saving, globals: { colorScheme: "dark" } };
+
+export const ReopenedAfterConflictDarkMode: Story = {
+  ...ReopenedAfterConflict,
+  globals: { colorScheme: "dark" },
+};
