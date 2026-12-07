@@ -126,6 +126,62 @@ describe("evidence editor integrity (TH-001)", () => {
     }
   });
 
+  it("takes out characters nobody can see, and turns a tab into spaces, when pasting", async () => {
+    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    const input = await screen.findByRole("textbox", { name: "Evidence" });
+    const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
+    try {
+      fireEvent.paste(input, {
+        clipboardData: {
+          getData: (type: string) =>
+            type === "text/plain" ? "Give\u200b 5\u202emg\tdaily." : "",
+        },
+      });
+      expect(paste).toHaveBeenCalledExactlyOnceWith("Give 5mg    daily.");
+      expectFieldNotice(
+        "Pasted with hidden characters taken out",
+        "Characters that cannot be seen were taken out of what you pasted: a zero-width space and a right-to-left override. One changes the order text is shown in, so check the words read as you expect.",
+      );
+    } finally {
+      paste.mockRestore();
+    }
+  });
+
+  it("names a zero-width space taken out of a paste, and says nothing visible changed", async () => {
+    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    const input = await screen.findByRole("textbox", { name: "Evidence" });
+    const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
+    try {
+      fireEvent.paste(input, {
+        clipboardData: {
+          getData: (type: string) => (type === "text/plain" ? "Dose\u200bfive mg" : ""),
+        },
+      });
+      expect(paste).toHaveBeenCalledExactlyOnceWith("Dosefive mg");
+      expectFieldNotice(
+        "Pasted with hidden characters taken out",
+        "A zero-width space, which cannot be seen, was taken out of what you pasted. Nothing you can see has changed.",
+      );
+    } finally {
+      paste.mockRestore();
+    }
+  });
+
+  it("says nothing when pasted text had nothing to take out", async () => {
+    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    const input = await screen.findByRole("textbox", { name: "Evidence" });
+    const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
+    try {
+      fireEvent.paste(input, {
+        clipboardData: { getData: (type: string) => (type === "text/plain" ? "Daily." : "") },
+      });
+      expect(paste).toHaveBeenCalledExactlyOnceWith("Daily.");
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      paste.mockRestore();
+    }
+  });
+
   it("does not insert an image-only clipboard or external drop", async () => {
     const onChange = vi.fn();
     renderWithMantine(

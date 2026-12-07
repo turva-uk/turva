@@ -199,3 +199,33 @@ export const SafeFormattedPaste: Story = {
     await expect(args.onChange).toHaveBeenLastCalledWith(expect.stringContaining("5 mg"));
   },
 };
+
+/**
+ * A paragraph whose source runs over two lines is drawn on one, as every
+ * reader shows it. The line ending stays in the text, so it is written
+ * back as it was.
+ */
+export const ParagraphWrittenOverTwoLines: Story = {
+  args: { label: "Wrapped paragraph", value: "One line\nand the next." },
+  play: async ({ canvasElement }) => {
+    const editor = await within(canvasElement).findByRole("textbox", {
+      name: "Wrapped paragraph",
+    });
+    const ending = await waitFor(() => {
+      const found = editor.querySelector("[data-source-line-ending]");
+      if (!found) throw new Error("The line ending is not marked");
+
+      return found;
+    });
+    const paragraph = editor.querySelector("p");
+    if (!paragraph) throw new Error("The editor holds no paragraph");
+    const whole = document.createRange();
+    whole.selectNodeContents(paragraph);
+
+    await expect(getComputedStyle(ending).whiteSpace).toBe("normal");
+    await expect(
+      new Set([...whole.getClientRects()].map((box) => Math.round(box.top))).size,
+    ).toBe(1);
+    await expect(paragraph.textContent).toBe("One line\nand the next.");
+  },
+};
