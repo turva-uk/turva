@@ -21,7 +21,11 @@ import {
   DocumentIntegrityError,
   INVISIBLE_CHARACTERS,
   invisibleNotice,
+  lostWords,
   shownStructure,
+  UncheckedPartsError,
+  unlockedContent,
+  unlockedMarkdown,
   type ClassifiedBlock,
   type EditedPart,
   type OpenedBlock,
@@ -29,7 +33,7 @@ import {
 } from "./blocks";
 import { markdownEditorExtensions } from "./extensions";
 import { generatedDocument, paragraph } from "./generatedDocuments";
-import { sameReading, structureOf } from "./structure";
+import { normalised, sameReading, structureOf } from "./structure";
 
 const CORPUS = path.resolve(__dirname, "fixtures");
 const FOLDERS = ["samples", "templates", "demo"];
@@ -977,5 +981,136 @@ describe("the notice after a paste took out characters nobody can see", () => {
 
       expect(notice.includes("Nothing you can see has changed.")).toBe(onlyTakesNoRoom);
     }
+  });
+});
+
+describe("unlocking a locked part", () => {
+  const FOOTNOTE = blocksOf("samples/footnote");
+
+  it("names no lost word for a list nested by two spaces, whose words all survive", () => {
+    const [list] = blocksOf("samples/list-nested-by-two-spaces");
+
+    expect(lostWords(list?.text ?? "", list?.structure ?? [])).toEqual([]);
+  });
+
+  it("names no lost word for a footnote, which Turva's reader shows as its words", () => {
+    // Departed from the plan, which expected the footnote's words to be
+    // named. Turva's reader reads "[^1]: ..." as ordinary text, and so
+    // does the editor, so no word is lost. What changes is that the site
+    // no longer reads it as a footnote, and the server's check on the kept
+    // parts refuses that save.
+    const definition = FOOTNOTE[1];
+
+    expect(definition?.kind).toBe("definition");
+    expect(lostWords(definition?.text ?? "", definition?.structure ?? [])).toEqual([]);
+    expect(unlockedMarkdown(definition?.text ?? "")).toBe("\\[^1\\]: The source of the claim.");
+  });
+
+  it("names each word the editor cannot show, once, in the order it appears", () => {
+    const html = "<div>Kept as it is, as stored.</div>";
+
+    expect(lostWords(html, structureOf(html))).toEqual(["Kept", "as", "it", "is", "stored"]);
+    expect(
+      lostWords("![A diagram](d.png) Below.", structureOf("![A diagram](d.png) Below.")),
+    ).toEqual(["A", "diagram"]);
+  });
+
+  it("never reads raw HTML or an image into the editor, and never opens empty", () => {
+    expect(unlockedContent("<div>Kept as it is.</div>")).toEqual([{ type: "paragraph" }]);
+    expect(unlockedMarkdown("Dose <span>five</span> mg.")).toBe("Dose five mg.");
+  });
+
+  it("sends a ticked part as new blocks, each with what the person sees, in its place", () => {
+    const html = "<div>Kept as it is.</div>";
+    const opened = classifyBlocks([
+      block("First.", { id: 0, sha256: "first" }),
+      block(html, { id: 1, kind: "html", editable: false, sha256: "html" }),
+      block("Last.", { id: 2, sha256: "last" }),
+    ]);
+    const content = [
+      ...unlockedContent("Kept as it is, and edited."),
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Added" }] },
+    ];
+    const entries = buildSave(opened, {
+      parts: [
+        { id: 0, content: opened[0]?.content ?? {} },
+        { id: 1, unlocked: { content, checked: true } },
+        { id: 2, content: opened[2]?.content ?? {} },
+      ],
+    });
+
+    expect(entries).toEqual([
+      { kept: 0, hash: "first", structure: normalised(structureOf("First.")) },
+      {
+        text: "Kept as it is, and edited.",
+        structure: normalised(structureOf("Kept as it is, and edited.")),
+      },
+      { text: "## Added", structure: expect.any(Array) as unknown },
+      { kept: 2, hash: "last", structure: normalised(structureOf("Last.")) },
+    ]);
+  });
+
+  it("refuses an unlocked footnote, which the site would no longer read as one", () => {
+    const opened = classifyBlocks(FOOTNOTE);
+    const content = unlockedContent(FOOTNOTE[1]?.text ?? "");
+
+    expect(() =>
+      buildSave(opened, {
+        parts: [{ id: 0 }, { id: 1, unlocked: { content, checked: true } }, { id: 2 }],
+      }),
+    ).toThrow("would not be shown on the published site as you see it");
+  });
+
+  it("refuses every unlocked part whose box is not ticked, naming each", () => {
+    const opened = classifyBlocks(FOOTNOTE);
+    const unticked = { content: unlockedContent("Changed."), checked: false };
+
+    const save = () =>
+      buildSave(opened, {
+        parts: [
+          { id: 0, unlocked: unticked },
+          { id: 1, unlocked: { ...unticked, checked: true } },
+          { id: 2, unlocked: unticked },
+        ],
+      });
+
+    expect(save).toThrow(UncheckedPartsError);
+    expect(save).toThrow(/Nothing was saved/);
+
+    try {
+      save();
+    } catch (error) {
+      expect(error).toBeInstanceOf(DocumentIntegrityError);
+      expect((error as UncheckedPartsError).blocks).toEqual([0, 2]);
+    }
+  });
+
+  it("refuses an unlocked part that was never locked, or is shown twice", () => {
+    const opened = classifyBlocks([block("An editable paragraph.")]);
+    const ticked = { content: unlockedContent("Changed."), checked: true };
+
+    expect(() => buildSave(opened, { parts: [{ id: 0, unlocked: ticked }] })).toThrow(
+      "was not a locked part of this document",
+    );
+
+    const locked = classifyBlocks(FOOTNOTE);
+
+    expect(() =>
+      buildSave(locked, {
+        parts: [{ id: 0 }, { id: 1, unlocked: ticked }, { id: 1, unlocked: ticked }, { id: 2 }],
+      }),
+    ).toThrow("was not a locked part of this document");
+  });
+
+  it("refuses an unlocked part also marked as deleted", () => {
+    const opened = classifyBlocks(FOOTNOTE);
+    const ticked = { content: unlockedContent("Changed."), checked: true };
+
+    expect(() =>
+      buildSave(opened, {
+        parts: [{ id: 0 }, { id: 1, unlocked: ticked }, { id: 2 }],
+        deleted: [1],
+      }),
+    ).toThrow("marked as deleted but is still there");
   });
 });

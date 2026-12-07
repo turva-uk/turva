@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Button, Stack } from "@mantine/core";
 import { StoryNote } from "@/stories/variants";
 import MarkdownEditor from "./MarkdownEditor";
-import type { MarkdownEditorProps } from "./MarkdownEditor";
+import type { NarrativeEditorProps } from "./MarkdownEditor";
 
 const TEXT = `## 5. Residual risk
 
@@ -19,9 +19,14 @@ still required for these example hazards:
 - **HAZ-004**, patients unable to use the service
 `;
 
-const meta: Meta<typeof MarkdownEditor> = {
+/** The editor holding a narrative, the form these stories show. */
+function NarrativeMarkdownEditor(props: NarrativeEditorProps) {
+  return <MarkdownEditor {...props} />;
+}
+
+const meta: Meta<typeof NarrativeMarkdownEditor> = {
   title: "Forms/Markdown editor",
-  component: MarkdownEditor,
+  component: NarrativeMarkdownEditor,
   parameters: { layout: "padded" },
   args: { label: "Residual risk statement", value: TEXT, onChange: fn() },
   decorators: [
@@ -38,7 +43,7 @@ const meta: Meta<typeof MarkdownEditor> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof MarkdownEditor>;
+type Story = StoryObj<typeof NarrativeMarkdownEditor>;
 
 export const Default: Story = {};
 
@@ -99,25 +104,69 @@ export const TableAndNoteDarkMode: Story = {
   globals: { colorScheme: "dark" },
 };
 
-export const UnsupportedEvidence: Story = {
+/**
+ * A narrative the editor cannot keep exactly, here for an inline note and
+ * an image, opens as one locked part: drawn as the hazard page draws it,
+ * under Turva's note, and never as Markdown. Left alone, it saves unchanged.
+ */
+export const NarrativeLockedWhole: Story = {
   args: {
     label: "Evidence source",
     value: "Review <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)",
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const input = canvas.getByRole("textbox", { name: "Evidence source" });
-    await expect(input).toHaveValue(args.value);
-    await expect(canvas.getByRole("alert")).toHaveTextContent("source is shown unchanged");
-    await userEvent.type(input, "\nReviewed as a fictional example.");
-    await expect(args.onChange).toHaveBeenLastCalledWith(
-      `${args.value}\nReviewed as a fictional example.`,
-    );
-    await expect(canvasElement.querySelector("img,iframe,[contenteditable=true]")).toBeNull();
+
+    await expect(canvas.getByText("This part is locked")).toBeVisible();
+    await expect(canvas.queryByRole("textbox", { name: "Evidence source" })).toBeNull();
+    await expect(
+      canvasElement.querySelector("img,iframe,textarea,[contenteditable=true]"),
+    ).toBeNull();
+    await expect(args.onChange).not.toHaveBeenCalled();
   },
 };
 
-function RevocationDemo(args: MarkdownEditorProps) {
+/**
+ * The same narrative unlocked: the original above, read-only, naming what
+ * the editor cannot show, and the editor's copy below, with the tick box.
+ */
+export const NarrativeUnlocked: Story = {
+  args: NarrativeLockedWhole.args,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Unlock to edit" }));
+
+    const dialog = await page.findByRole("dialog", { name: "Unlock this part?" });
+
+    await expect(within(dialog).getByTestId("lost-words")).toHaveTextContent(
+      "Reviewed, diagram",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
+    await expect(
+      await canvas.findByRole("textbox", { name: "Evidence source" }),
+    ).toHaveAttribute("contenteditable", "true");
+    await expect(canvas.getByRole("group", { name: "Original text" })).toBeVisible();
+    await expect(
+      canvas.getByRole("checkbox", { name: "I have checked this part" }),
+    ).not.toBeChecked();
+    await expect(args.onChange).toHaveBeenCalled();
+    await expect(canvasElement.querySelector("img,iframe,textarea")).toBeNull();
+  },
+};
+
+export const NarrativeLockedWholeDarkMode: Story = {
+  ...NarrativeLockedWhole,
+  globals: { colorScheme: "dark" },
+};
+
+export const NarrativeUnlockedDarkMode: Story = {
+  ...NarrativeUnlocked,
+  globals: { colorScheme: "dark" },
+};
+
+function RevocationDemo(args: NarrativeEditorProps) {
   const [value, setValue] = useState(args.value);
   const [readOnly, setReadOnly] = useState(false);
   return (

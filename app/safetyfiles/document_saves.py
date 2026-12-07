@@ -15,7 +15,7 @@ parts, and each check serves one:
   A block written with "Edit Markdown" is stored as the characters typed.
 
 A changed block also may not hold anything Turva will not display, or
-gain a character nobody can see. See ADR 0009.
+gain a character nobody can see. See ADR 0014.
 
 This module imports no web framework.
 """

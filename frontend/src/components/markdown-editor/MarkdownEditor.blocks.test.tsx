@@ -1,0 +1,359 @@
+/**
+ * The editor holding a document opened block by block: what it shows, and
+ * what a save built from it sends. Locked parts are kept exactly, changed
+ * only by unlocking them, and a save is refused until each unlocked part
+ * is ticked as checked.
+ */
+
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+import { renderWithMantine } from "@/test/test-utils";
+import {
+  DocumentIntegrityError,
+  UncheckedPartsError,
+  type OpenedBlock,
+  type SaveEntry,
+} from "./blocks";
+import MarkdownEditor, { type DocumentDraft } from "./MarkdownEditor";
+import { normalised, structureOf } from "./structure";
+
+const CORPUS = path.resolve(__dirname, "fixtures");
+
+/** A block by hand. The server is taken to read it as the browser does. */
+function block(id: number, text: string, overrides: Partial<OpenedBlock> = {}): OpenedBlock {
+  return {
+    id,
+    kind: "paragraph",
+    text,
+    sha256: `hash ${String(id)}`,
+    structure: structureOf(text),
+    editable: true,
+    ...overrides,
+  };
+}
+
+/** Editable text, a locked HTML block, and a locked footnote, between more text. */
+const DOCUMENT: OpenedBlock[] = [
+  block(0, "The first paragraph."),
+  block(1, "<div>Kept as it is.</div>", { kind: "html", editable: false }),
+  block(2, "The middle paragraph."),
+  block(3, "A plain part the server locked.", { editable: false }),
+  block(4, "The last paragraph."),
+];
+
+/** Open a document, and keep the latest draft the editor hands back. */
+function open(blocks: readonly OpenedBlock[] | null = DOCUMENT) {
+  const latest: { draft: DocumentDraft | null } = { draft: null };
+
+  renderWithMantine(
+    <MarkdownEditor
+      label="Clinical safety case report"
+      blocks={blocks}
+      onDraftChange={(draft) => {
+        latest.draft = draft;
+      }}
+    />,
+  );
+
+  return {
+    save(): SaveEntry[] {
+      if (!latest.draft) throw new Error("The editor has not handed back a draft");
+
+      return latest.draft.prepareSave();
+    },
+    changed: () => latest.draft?.changed,
+  };
+}
+
+/** A locked part, once its note has been drawn: node views draw a moment after the editor. */
+async function lockedPart(id: number): Promise<HTMLElement> {
+  return waitFor(() => {
+    const part = document.querySelector<HTMLElement>(`[data-locked-part="${String(id)}"]`);
+
+    if (!part || !within(part).queryByText("This part is locked")) {
+      throw new Error(`No locked part ${String(id)}`);
+    }
+
+    return part;
+  });
+}
+
+function unlockedPart(id: number): HTMLElement {
+  const part = document.querySelector<HTMLElement>(`[data-unlocked-part="${String(id)}"]`);
+
+  if (!part) throw new Error(`No unlocked part ${String(id)}`);
+
+  return part;
+}
+
+async function unlock(id: number): Promise<void> {
+  await userEvent.click(
+    within(await lockedPart(id)).getByRole("button", { name: "Unlock to edit" }),
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Unlock and edit" }));
+  await waitFor(() => within(unlockedPart(id)).getByRole("group", { name: "Original text" }));
+}
+
+const KEPT = (id: number) => ({
+  kept: id,
+  hash: `hash ${String(id)}`,
+  structure: normalised(structureOf(DOCUMENT[id]?.text ?? "")),
+});
+const KEPT_LOCKED = (id: number) => ({ kept: id, hash: `hash ${String(id)}` });
+
+describe("a document opened block by block", () => {
+  it("shows each locked part under its note, never as Markdown, and cannot be typed into", async () => {
+    open();
+
+    const part = await lockedPart(1);
+
+    expect(part).toHaveAttribute("contenteditable", "false");
+    expect(within(part).getByText("This part is locked")).toBeInTheDocument();
+    expect(part).toHaveTextContent("Kept as it is.");
+    expect(
+      screen.getByRole("textbox", { name: "Clinical safety case report" }),
+    ).toHaveTextContent("The first paragraph.");
+    expect(document.querySelector("textarea")).toBeNull();
+  });
+
+  it("sends every block untouched as kept, the locked ones with their hash alone", () => {
+    const editor = open();
+
+    expect(editor.changed()).toBe(false);
+    expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
+  });
+
+  it("asks before deleting a locked part, and keeps it when cancelled", async () => {
+    const editor = open();
+
+    await userEvent.click(
+      within(await lockedPart(1)).getByRole("button", { name: "Delete this part" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Delete this part?" });
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(await lockedPart(1)).toBeInTheDocument();
+    expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
+  });
+
+  it("deletes only the locked part whose deletion is confirmed", async () => {
+    const editor = open();
+
+    await userEvent.click(
+      within(await lockedPart(1)).getByRole("button", { name: "Delete this part" }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Delete this part?" })).getByRole(
+        "button",
+        { name: "Delete this part" },
+      ),
+    );
+
+    await waitFor(() => expect(document.querySelector('[data-locked-part="1"]')).toBeNull());
+    expect(editor.changed()).toBe(true);
+    expect(editor.save()).toEqual([KEPT(0), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
+  });
+
+  it("moves into the edited copy once a part is unlocked", async () => {
+    open();
+
+    await unlock(3);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: "Clinical safety case report" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("offers no tick and no putting back once read-only, and changes nothing", async () => {
+    const latest: { draft: DocumentDraft | null } = { draft: null };
+    const editor = (readOnly: boolean) => (
+      <MarkdownEditor
+        label="Clinical safety case report"
+        blocks={DOCUMENT}
+        readOnly={readOnly}
+        onDraftChange={(draft) => {
+          latest.draft = draft;
+        }}
+      />
+    );
+    const { rerender } = renderWithMantine(editor(false));
+
+    await unlock(3);
+    rerender(editor(true));
+
+    const part = unlockedPart(3);
+
+    await waitFor(() => expect(within(part).getByRole("checkbox")).toBeDisabled());
+    expect(within(part).queryByRole("button", { name: "Put back the original" })).toBeNull();
+  });
+
+  it("leaves the part locked and its bytes untouched when the pop-up is cancelled", async () => {
+    const editor = open();
+
+    await userEvent.click(
+      within(await lockedPart(1)).getByRole("button", { name: "Unlock to edit" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Unlock this part?" });
+
+    expect(dialog).toHaveTextContent("This part uses formatting Turva cannot fully edit.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(await lockedPart(1)).toBeInTheDocument();
+    expect(document.querySelector("[data-unlocked-part]")).toBeNull();
+    expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
+  });
+
+  it("names, in the pop-up and under the old copy, each word unlocking would lose", async () => {
+    open();
+
+    await userEvent.click(
+      within(await lockedPart(1)).getByRole("button", { name: "Unlock to edit" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Unlock this part?" });
+
+    expect(within(dialog).getByTestId("lost-words")).toHaveTextContent(
+      "These words cannot be shown in the editor and will be removed:Kept, as, it, is",
+    );
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
+    await waitFor(() => within(unlockedPart(1)).getByRole("group", { name: "Original text" }));
+
+    const original = within(unlockedPart(1)).getByRole("group", { name: "Original text" });
+
+    expect(within(original).getByTestId("lost-words")).toHaveTextContent("Kept, as, it, is");
+  });
+
+  it("shows the old copy above the new one, and changes only that part", async () => {
+    const editor = open();
+
+    await unlock(3);
+
+    const part = unlockedPart(3);
+    const original = within(part).getByRole("group", { name: "Original text" });
+    const edited = within(part).getByRole("group", { name: "Edited text" });
+
+    expect(
+      original.compareDocumentPosition(edited) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(original).toHaveTextContent("A plain part the server locked.");
+    expect(edited).toHaveTextContent("A plain part the server locked.");
+    expect(within(original).queryByTestId("lost-words")).toBeNull();
+    expect(await lockedPart(1)).toBeInTheDocument();
+
+    await userEvent.click(
+      within(part).getByRole("checkbox", { name: "I have checked this part" }),
+    );
+
+    expect(editor.save()).toEqual([
+      KEPT(0),
+      KEPT_LOCKED(1),
+      KEPT(2),
+      {
+        text: "A plain part the server locked.",
+        structure: normalised(structureOf("A plain part the server locked.")),
+      },
+      KEPT(4),
+    ]);
+  });
+
+  it("refuses a save while a box is unticked, with the error beside it and focus on it", async () => {
+    const editor = open();
+
+    await unlock(3);
+
+    let refused: unknown = null;
+
+    act(() => {
+      try {
+        editor.save();
+      } catch (error) {
+        refused = error;
+      }
+    });
+
+    expect(refused).toBeInstanceOf(UncheckedPartsError);
+    expect(refused).toBeInstanceOf(DocumentIntegrityError);
+
+    const box = within(unlockedPart(3)).getByRole("checkbox", {
+      name: "I have checked this part",
+    });
+
+    expect(box).toHaveFocus();
+    expect(await within(unlockedPart(3)).findByText(/Tick this box/)).toBeInTheDocument();
+
+    await userEvent.click(box);
+
+    expect(within(unlockedPart(3)).queryByText(/Tick this box/)).toBeNull();
+    expect(editor.save()).toHaveLength(5);
+  });
+
+  it("puts back the stored part and its lock, and sends it as kept", async () => {
+    const editor = open();
+
+    await unlock(3);
+    await userEvent.click(within(unlockedPart(3)).getByRole("checkbox"));
+    await userEvent.click(
+      within(unlockedPart(3)).getByRole("button", { name: "Put back the original" }),
+    );
+
+    expect(await lockedPart(3)).toBeInTheDocument();
+    expect(document.querySelector("[data-unlocked-part]")).toBeNull();
+    expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
+
+    // Unlocked again, the box starts unticked: putting back forgot the tick.
+    await unlock(3);
+    expect(within(unlockedPart(3)).getByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("does not open a document the server cannot open for editing, and says so", () => {
+    open(null);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("This document cannot be edited");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("shows no Markdown for any document in the corpus", async () => {
+    const samples = ["samples", "templates", "demo"].flatMap((folder) =>
+      readdirSync(path.join(CORPUS, folder))
+        .filter((name) => name.endsWith(".blocks.json"))
+        .map((name) => path.join(folder, name)),
+    );
+
+    for (const sample of samples) {
+      const blocks = JSON.parse(
+        readFileSync(path.join(CORPUS, sample), "utf8"),
+      ) as OpenedBlock[];
+      const { unmount } = renderWithMantine(
+        <MarkdownEditor label={sample} blocks={blocks} onDraftChange={() => undefined} />,
+      );
+      const locked = blocks.filter((each) => !each.editable);
+
+      // Every locked part drawn, under its note, before anything is read.
+      await waitFor(() =>
+        expect(screen.queryAllByText("This part is locked").length).toBeGreaterThanOrEqual(
+          locked.length,
+        ),
+      );
+
+      const shown = screen.getByRole("textbox", { name: sample }).textContent;
+
+      // Formatting written as Markdown: emphasis, a link, a table rule, a
+      // heading or a bullet. Each is drawn, never shown as characters.
+      expect(shown, sample).not.toMatch(
+        /\*\*\S|\]\(|\|\s*-{3}|(^|\n)#{1,6} |(^|\n)\s*[-*+] \S/,
+      );
+      expect(document.querySelector("textarea"), sample).toBeNull();
+      unmount();
+    }
+  }, 60_000);
+});

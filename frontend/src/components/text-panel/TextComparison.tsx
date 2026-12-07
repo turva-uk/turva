@@ -24,7 +24,7 @@
  * ```
  */
 
-import { Group, Stack } from "@mantine/core";
+import { Box, Group, Stack } from "@mantine/core";
 import type { ReactNode } from "react";
 
 import { SecondaryButton } from "@/components/button";
@@ -45,6 +45,13 @@ export interface TextComparisonProps {
   error?: string;
   /** Called when the person asks for the original back */
   onPutBack: () => void;
+  /**
+   * The box must be ticked before its form can be sent. The browser then
+   * refuses to send the form, and moves to the box, while it is unticked.
+   */
+  required?: boolean;
+  /** Read-only: the box cannot be changed, and the original cannot be put back */
+  readOnly?: boolean;
 }
 
 export default function TextComparison({
@@ -54,19 +61,29 @@ export default function TextComparison({
   onCheckedChange,
   error,
   onPutBack,
+  required = false,
+  readOnly = false,
 }: TextComparisonProps) {
+  // Inside an editor, only the edited copy can be typed in: everything
+  // round it is marked as not editable, which changes nothing elsewhere.
   return (
     <Stack gap="md">
-      <OriginalTextPanel>{original}</OriginalTextPanel>
+      <Box contentEditable={false}>
+        <OriginalTextPanel>{original}</OriginalTextPanel>
+      </Box>
       <EditedTextPanel>{edited}</EditedTextPanel>
-      <Group justify="space-between" align="flex-start" gap="md">
+      <Group justify="space-between" align="flex-start" gap="md" contentEditable={false}>
         <CheckboxField
           label="I have checked this part"
           checked={checked}
+          required={required}
+          disabled={readOnly}
           onChange={(event) => onCheckedChange(event.currentTarget.checked)}
           error={error}
         />
-        <SecondaryButton onClick={onPutBack}>Put back the original</SecondaryButton>
+        {!readOnly && (
+          <SecondaryButton onClick={onPutBack}>Put back the original</SecondaryButton>
+        )}
       </Group>
     </Stack>
   );

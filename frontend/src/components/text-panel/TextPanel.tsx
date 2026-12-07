@@ -53,7 +53,8 @@ export default function TextPanel({ label, variant, children }: TextPanelProps) 
       data-testid="text-panel"
     >
       <Stack gap="sm">
-        <Box id={labelId}>
+        {/* Never typed into, even round an editor's own content. */}
+        <Box id={labelId} contentEditable={false}>
           <BodyTextBold justify="right">{label}</BodyTextBold>
         </Box>
         <Box>{children}</Box>

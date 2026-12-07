@@ -13,7 +13,8 @@
 import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { editorKeepsEverything, markdownEditorExtensions } from "./extensions";
+import { classifyField } from "./blocks";
+import { markdownEditorExtensions } from "./extensions";
 
 /** A body written the way Turva's hazard files are. */
 const BODY = [
@@ -86,7 +87,7 @@ describe("a hazard body through the editor", () => {
   });
 
   it("keeps every word, so the editor would open it", () => {
-    expect(editorKeepsEverything(BODY)).toBe(true);
+    expect(classifyField(BODY).editable).toBe(true);
   });
 
   it("changes nothing the second time, so saving twice is one commit, not two", () => {

@@ -294,7 +294,7 @@ def save_document(
     version the person opened, builds the new text itself from that copy
     and the parts sent, and proves it with `checked_save()`. Only then is
     it committed, under the acting person. A kept part always comes from
-    Git, never from the browser. See ADR 0009.
+    Git, never from the browser. See ADR 0014.
 
     Args:
         safety_file: The file the document belongs to.
