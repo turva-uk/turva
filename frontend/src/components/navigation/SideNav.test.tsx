@@ -45,6 +45,30 @@ function HazardPageStandIn() {
   return null;
 }
 
+/** A page four deep, as a supplier item is: the file, its documents, the document, then the item. */
+function SupplierItemPageStandIn() {
+  usePageSublink([
+    { parent: "/safety-files", to: "/safety-files/demo", label: "BP@Home" },
+    {
+      parent: "/safety-files/demo",
+      to: "/safety-files/demo/sources",
+      label: "Supplier documents",
+    },
+    {
+      parent: "/safety-files/demo/sources",
+      to: "/safety-files/demo/sources/SRC-001",
+      label: "SRC-001",
+    },
+    {
+      parent: "/safety-files/demo/sources/SRC-001",
+      to: "/safety-files/demo/sources/SRC-001/extractions/EXT-001/U-001",
+      label: "U-001",
+    },
+  ]);
+
+  return null;
+}
+
 describe("SideNav", () => {
   it("names the main navigation and lists its three links in order", () => {
     renderWithRouter(<SideNav onSignOut={() => undefined} />);
@@ -136,6 +160,38 @@ describe("SideNav", () => {
     expect(hazards).not.toHaveAttribute("aria-current");
     expect(hazards.className).toMatch(/nestedTwice/);
     expect(hazard.className).toMatch(/nestedThrice/);
+  });
+
+  it("shows a page's trail four deep, marking only the deepest as current", async () => {
+    renderWithRouter(
+      <NavSublinkProvider>
+        <SideNav onSignOut={() => undefined} />
+        <SupplierItemPageStandIn />
+      </NavSublinkProvider>,
+      { initialRoute: "/safety-files/demo/sources/SRC-001/extractions/EXT-001/U-001" },
+    );
+
+    const item = await screen.findByRole("link", { name: "U-001" });
+    const document = screen.getByRole("link", { name: "SRC-001" });
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+
+    expect(
+      within(navigation)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "Safety files",
+      "BP@Home",
+      "Supplier documents",
+      "SRC-001",
+      "U-001",
+      "Settings",
+      "Organisations",
+    ]);
+    expect(item).toHaveAttribute("aria-current", "page");
+    expect(document).not.toHaveAttribute("aria-current");
+    expect(document.className).toMatch(/nestedThrice/);
+    expect(item.className).toMatch(/nestedFourTimes/);
   });
 
   it("shows no page sublink outside a provider", () => {

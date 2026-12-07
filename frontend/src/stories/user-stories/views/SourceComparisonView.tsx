@@ -6,10 +6,9 @@
  * supplier wrote it, beside what Turva made of it, so the CSO can see
  * nothing was dropped or changed on the way in (TH-010).
  *
- * Not `ExtractionReview`: that works a risk level out from the supplier's
- * scores, and lets a row be left out without a reason, both of which the
- * storage proposal in `specifications/supplier-input-storage.md` rules
- * out. Here the supplier's scores stay with the supplier's row.
+ * The app's own comparison is `ExtractionItem`, on the "What Turva found"
+ * pages. This made-up view stays until story 10's screenshots are retaken
+ * from those pages, with the decisions beneath them.
  *
  * Made up, not a page: it lives in src/stories/, which app code never
  * imports, and it saves nothing.

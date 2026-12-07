@@ -35,3 +35,8 @@
 .nestedThrice {
   padding-left: 4.05rem;
 }
+
+/* A link four deep, such as a supplier item under its document. */
+.nestedFourTimes {
+  padding-left: 5.4rem;
+}

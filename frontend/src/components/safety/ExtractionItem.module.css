@@ -1,0 +1,50 @@
+/*
+ * A field's label wraps between words, never inside one.
+ *
+ * The table's cells wrap anywhere, so a long supplier value never pushes
+ * the page sideways. A label is short words, so on a phone its column
+ * grows to fit the longest of them instead of splitting "Likelihood".
+ */
+.label {
+  overflow-wrap: normal;
+}
+
+/*
+ * The supplier's scores: a description list as a grid of two columns, the
+ * labels as wide as the longest, so every badge starts on one edge. A long
+ * label, such as a supplier's "Residual risk Risk", takes at most half the
+ * width and wraps between words, so on a phone the badges keep room for
+ * their words.
+ */
+.scores {
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  column-gap: var(--mantine-spacing-sm);
+  row-gap: var(--mantine-spacing-xs);
+  align-items: center;
+  margin: 0;
+}
+
+/* Each line spans both columns and shares the list's, so its badge lines up. */
+.scoreRow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.scoreRow dt,
+.scoreRow dd {
+  margin: 0;
+}
+
+/*
+ * On a phone, each label sits above its badge, so a long badge such as
+ * "2 Acceptable if cost of reduction exceeds benefit" has the card's whole
+ * width and wraps between words, never inside one.
+ */
+@media (width < $mantine-breakpoint-xs) {
+  .scores {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
