@@ -173,11 +173,10 @@ def add_supplier_source(
         raise ValidationError(
             "Confirm the document holds no patient data before uploading it. Nothing was written."
         )
-
     with edit_evidence(safety_file, actor, expected_head) as repository:
         author = author_for(actor)
-        if not repository.supports_sources:
-            repository.enable_supplier_sources(author)
+        # The first upload makes the layout upgrade, but only once nothing
+        # can refuse it: a refused upload writes nothing (rejected cases 2, 3).
         source = repository.add_source(
             data,
             store=original_store(),
@@ -192,6 +191,7 @@ def add_supplier_source(
             supersedes=supersedes,
             confirm_clash=confirm_clash,
             max_bytes=settings.SUPPLIER_UPLOAD_MAX_BYTES,
+            enable_sources=True,
         )
         return source, repository.head_sha
 
