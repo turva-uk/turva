@@ -65,6 +65,7 @@ function detail(
     can_edit: false,
     blocks: null,
     editing_unavailable: null,
+    changed_since: null,
   };
 }
 
