@@ -1,0 +1,90 @@
+/**
+ * What a document save's answer means for the person: what they are told,
+ * and whether the draft can still be saved where it is. Used by
+ * `SafetyDocumentEditor`.
+ *
+ * Only a save Turva answered with success saved anything. A refusal the
+ * server made before writing, any other 4xx, says nothing was saved. A
+ * failure that could come after a write, a 5xx, a lost connection or no
+ * answer at all, says the save may not have happened, and points to the
+ * latest version to check.
+ */
+
+import { ApiError } from "@/api/client";
+import type { EditorIntegrityFailure } from "@/components/markdown-editor";
+import {
+  DocumentIntegrityError,
+  UncheckedPartsError,
+} from "@/components/markdown-editor/blocks";
+
+/** How the last save went, and so what the person is told. */
+export type Outcome =
+  | { kind: "none" }
+  | { kind: "saved" }
+  /** The file changed after it was opened: nothing saved, the editor frozen */
+  | { kind: "conflict" }
+  /** Editing rights have gone: nothing saved, the editor frozen */
+  | { kind: "revoked"; detail: string }
+  /** Turva could not prove the save right: nothing saved */
+  | { kind: "refused"; failure: EditorIntegrityFailure }
+  /** The save may or may not have happened */
+  | { kind: "uncertain"; detail: string }
+  /** The server refused the request before writing, and said why */
+  | { kind: "rejected"; detail: string };
+
+/** After these, the draft cannot be saved from here: it stays on screen, read-only. */
+export const FROZEN: ReadonlySet<Outcome["kind"]> = new Set(["conflict", "revoked"]);
+
+export const CONFLICT =
+  "Somebody saved a newer version after you opened this one, so nothing was saved. Your draft is still here, and Turva has not put the newer text into it. Open the latest version to see what changed.";
+
+export const UNCERTAIN =
+  "Turva has not confirmed whether the save happened. Your draft is still here. Open the latest version in a new tab to check, before you save again.";
+
+/** What a failed save means for the person, from the server's answer. */
+export function outcomeOf(error: unknown): Outcome {
+  if (!(error instanceof ApiError)) {
+    return { kind: "uncertain", detail: UNCERTAIN };
+  }
+
+  switch (error.status) {
+    case 409:
+      return { kind: "conflict" };
+    case 403:
+      return { kind: "revoked", detail: error.message };
+    case 422:
+      return { kind: "refused", failure: { kind: "not-saved", detail: error.message } };
+  }
+
+  // Refused before anything was written: signed out, not found, too many
+  // requests, or a request the server would not take.
+  if (error.status >= 400 && error.status < 500) {
+    return { kind: "rejected", detail: error.message };
+  }
+
+  // A lost connection, or a failing or busy server: the request may have
+  // reached Turva, so it may have saved.
+  return { kind: "uncertain", detail: `${error.message} ${UNCERTAIN}` };
+}
+
+/**
+ * What the person is told when the save could not even be prepared. An
+ * unticked part says nothing here: the editor shows the error beside its
+ * box. Anything else is refused loudly, whatever it was.
+ */
+export function refusalOf(error: unknown): Outcome {
+  if (error instanceof UncheckedPartsError) return { kind: "none" };
+  if (error instanceof DocumentIntegrityError) {
+    return { kind: "refused", failure: { kind: "not-saved", detail: error.message } };
+  }
+
+  const reason = error instanceof Error ? error.message : String(error);
+
+  return {
+    kind: "refused",
+    failure: {
+      kind: "not-saved",
+      detail: `Nothing was saved. Turva could not prepare the save: ${reason}`,
+    },
+  };
+}
