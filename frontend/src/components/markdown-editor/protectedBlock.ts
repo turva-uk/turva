@@ -15,7 +15,7 @@
 
 import { Extension, Node, type Editor, type JSONContent } from "@tiptap/core";
 import type { Node as DocumentNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 
 import type { EditedPart } from "./blocks";
@@ -142,6 +142,27 @@ export const LockedPartGuard = Extension.create({
     ];
   },
 });
+
+/**
+ * Whether the selection holds a whole locked or unlocked part, which
+ * anything typed or pasted would replace. `LockedPartGuard` refuses that
+ * change, so a paste over one says so rather than claiming to have
+ * pasted. A cursor inside an unlocked part's text does not count.
+ */
+export function selectionCoversLockedPart(state: EditorState): boolean {
+  const { from, to } = state.selection;
+  let covered = false;
+
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    const isPart = node.type.name === "protectedBlock" || node.type.name === "unlockedBlock";
+
+    if (isPart && pos >= from && pos + node.nodeSize <= to) covered = true;
+
+    return !covered;
+  });
+
+  return covered;
+}
 
 /** Every locked and unlocked part in a document, as one comparable string. */
 function lockedPartsIn(doc: DocumentNode): string {

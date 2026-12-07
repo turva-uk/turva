@@ -143,26 +143,59 @@ describe("evidence editor integrity (TH-001)", () => {
     expect(screen.queryByRole("button", { name: "Put back the original" })).toBeNull();
   });
 
-  it("passes only plain clipboard text to ProseMirror, before HTML parsing", async () => {
+  it("pastes formatted content through the allowlist, never as the editor's own HTML", async () => {
     const onChange = vi.fn();
-    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={onChange} />);
+    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft." onChange={onChange} />);
     const input = await screen.findByRole("textbox", { name: "Evidence" });
-    // jsdom has no selection geometry. The browser story exercises the real
-    // paste; this checks the event boundary without inventing layout stubs.
+    // jsdom has no layout to scroll to; the browser story scrolls for real.
+    const scroll = vi
+      .spyOn(EditorView.prototype, "coordsAtPos")
+      .mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+    const parseHtml = vi.spyOn(EditorView.prototype, "pasteHTML");
+    try {
+      fireEvent.paste(input, {
+        clipboardData: {
+          getData: (type: string) =>
+            type === "text/plain"
+              ? "Review the dose."
+              : type === "text/html"
+                ? '<img src="https://blocked.example.test/scan.png"><p><b>Review</b> the dose.</p><script>window.pasted = true</script>'
+                : "",
+        },
+      });
+      expect(input.querySelector("strong")).toHaveTextContent("Review");
+      expect(document.querySelector("img, iframe, script")).toBeNull();
+      expect(parseHtml).not.toHaveBeenCalled();
+      expectFieldNotice(
+        "Pasted with its formatting",
+        "Its headings, bold and italic text, lists, tables and links were kept. Review it before saving. Left out: images, scripts and embedded content.",
+      );
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.stringContaining("**Review** the dose."),
+      );
+    } finally {
+      scroll.mockRestore();
+      parseHtml.mockRestore();
+    }
+  });
+
+  it("pastes the plain text when the HTML holds nothing the editor can show", async () => {
+    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    const input = await screen.findByRole("textbox", { name: "Evidence" });
     const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
     try {
       fireEvent.paste(input, {
         clipboardData: {
           getData: (type: string) =>
             type === "text/plain"
-              ? "Review >= 5 mg. <img src=unapproved>"
+              ? "A scan"
               : type === "text/html"
-                ? '<img src="https://blocked.example.test/scan.png"><b>Review</b>'
+                ? '<img src="https://blocked.example.test/scan.png" alt="A scan">'
                 : "",
         },
       });
-      expect(paste).toHaveBeenCalledExactlyOnceWith("Review >= 5 mg. <img src=unapproved>");
-      expect(input.querySelector("img,iframe,b")).toBeNull();
+      expect(paste).toHaveBeenCalledExactlyOnceWith("A scan");
+      expect(document.querySelector("img")).toBeNull();
       expect(screen.getByRole("status")).toHaveTextContent("Pasted as plain text");
     } finally {
       paste.mockRestore();

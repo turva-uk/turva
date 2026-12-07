@@ -35,7 +35,9 @@
 
 import { Alert, Stack } from "@mantine/core";
 import { RichTextEditor } from "@mantine/tiptap";
-import type { Content, Extensions } from "@tiptap/core";
+import type { Content, Extensions, JSONContent } from "@tiptap/core";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import type { EditorView } from "@tiptap/pm/view";
 import { type Editor, useEditor, useEditorState } from "@tiptap/react";
 import {
   useCallback,
@@ -84,11 +86,13 @@ import {
   openingDocument,
   ProtectedBlock,
   replaceLockedPart,
+  selectionCoversLockedPart,
   UnlockedBlock,
 } from "./protectedBlock";
 import ProtectedPart from "./ProtectedPart";
 import { structureOf } from "./structure";
 import { OriginalCopy } from "./UnlockedBlock";
+import { pastedFromHtml, pasteNotice } from "./wordPaste";
 
 /** One of the table's controls: what it says, shows and does. */
 interface TableAction {
@@ -573,6 +577,33 @@ function useMarkdownEditor({
         paste: (view, event) => {
           event.preventDefault();
           if (readOnly || !view.editable) return true;
+          if (selectionCoversLockedPart(view.state)) {
+            setClipboardNotice({
+              title: "Nothing was pasted",
+              description:
+                "A locked part cannot be pasted over: put the cursor in the text, then paste again.",
+            });
+
+            return true;
+          }
+
+          // Formatted content, as from Word, through the allowlist: built
+          // as the editor's own nodes, never parsed by the editor as HTML.
+          const html = event.clipboardData?.getData("text/html") ?? "";
+          const formatted = html ? pastedFromHtml(html) : null;
+
+          if (formatted && insertBlocks(view, formatted.content)) {
+            setClipboardNotice({
+              title: "Pasted with its formatting",
+              description: sentences(
+                pasteNotice(formatted),
+                invisibleNotice(formatted.removedInvisible),
+              ),
+            });
+
+            return true;
+          }
+
           const pasted = event.clipboardData?.getData("text/plain") ?? "";
           if (pasted) {
             const { text, removedInvisible } = cleanedForPaste(pasted);
@@ -627,6 +658,35 @@ function useMarkdownEditor({
   }, [editor, readOnly]);
 
   return { editor, clipboardNotice };
+}
+
+/**
+ * Put blocks where the selection is, as one step. A paragraph at either
+ * end joins the text round it, as typing would. Returns false, and changes
+ * nothing, when the blocks do not fit the editor's schema.
+ */
+function insertBlocks(view: EditorView, content: readonly JSONContent[]): boolean {
+  try {
+    const nodes = content.map((each) => {
+      const node = view.state.schema.nodeFromJSON(each);
+
+      node.check();
+
+      return node;
+    });
+    const openStart = nodes[0]?.type.name === "paragraph" ? 1 : 0;
+    const openEnd = nodes.at(-1)?.type.name === "paragraph" ? 1 : 0;
+
+    view.dispatch(
+      view.state.tr
+        .replaceSelection(new Slice(Fragment.fromArray(nodes), openStart, openEnd))
+        .scrollIntoView(),
+    );
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** What a paste or drop did, said beside the editor: what happened, then why or what next. */
