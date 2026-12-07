@@ -189,12 +189,21 @@ describe("the editor's Markdown", () => {
   });
 
   describe("an address the editor turned into a link", () => {
-    it("is written back as the address, an email included", () => {
-      expect(throughTheEditor("Contact [a.b@x.nhs.uk](mailto:a.b@x.nhs.uk) now.")).toBe(
-        "Contact a.b@x.nhs.uk now.",
-      );
-      expect(throughTheEditor("See [https://x.nhs.uk/a](https://x.nhs.uk/a) here.")).toBe(
-        "See https://x.nhs.uk/a here.",
+    // Written bare, an address is a link to the editor and plain text to
+    // Turva's reader, so a save of it was refused. Every reader shows the
+    // full form as a link.
+    it("is written in full, with its words and its address, an email included", () => {
+      const email = "Contact [a.b@x.nhs.uk](mailto:a.b@x.nhs.uk) now.";
+      const web = "See [https://x.nhs.uk/a](https://x.nhs.uk/a) here.";
+
+      expect(throughTheEditor(email)).toBe(email);
+      editor?.destroy();
+      expect(throughTheEditor(web)).toBe(web);
+    });
+
+    it("is written in full when it was opened bare in angle brackets", () => {
+      expect(throughTheEditor("See <https://x.nhs.uk/a> here.")).toBe(
+        "See [https://x.nhs.uk/a](https://x.nhs.uk/a) here.",
       );
     });
 
@@ -204,11 +213,55 @@ describe("the editor's Markdown", () => {
       expect(throughTheEditor(link)).toBe(link);
     });
 
-    it("keeps the officer's address plain through the editor", () => {
+    it("writes the officer's address as a link in full", () => {
       const back = throughTheEditor(filledPlan());
 
-      expect(back).toContain("a.patel@riverbank.example.nhs.uk");
-      expect(back).not.toContain("mailto:");
+      expect(back).toContain(
+        "[a.patel@riverbank.example.nhs.uk](mailto:a.patel@riverbank.example.nhs.uk)",
+      );
+    });
+  });
+
+  describe("a line ending inside a paragraph's source", () => {
+    // Every reader shows it as a space, so the editor shows a space too,
+    // and never a line break the page does not have. It is written back
+    // exactly as it was, so a narrative still saves untouched as it is.
+    const WRAPPED = "One line\nand   the next,\n  and a third.";
+
+    it("is drawn in a span whose white space collapses to one space", () => {
+      editor = new Editor({
+        extensions: markdownEditorExtensions(),
+        content: WRAPPED,
+        contentType: "markdown",
+      });
+
+      const endings = [...editor.view.dom.querySelectorAll("[data-source-line-ending]")];
+
+      expect(endings.map((span) => span.textContent)).toEqual(["\n", "\n  "]);
+      expect(endings.every((span) => span.className !== "")).toBe(true);
+      expect(editor.view.dom.querySelector("br")).toBeNull();
+    });
+
+    it("is written back exactly as it was, inside formatting and a list too", () => {
+      expect(throughTheEditor(WRAPPED)).toBe(WRAPPED);
+      editor?.destroy();
+      expect(throughTheEditor("**One\ntwo** and *three\nfour*.")).toBe(
+        "**One\ntwo** and *three\nfour*.",
+      );
+      editor?.destroy();
+      expect(throughTheEditor("- one\n    two\n- three")).toBe("- one\n    two\n- three");
+    });
+
+    it("leaves a real line break, and code, as they are", () => {
+      editor = new Editor({
+        extensions: markdownEditorExtensions(),
+        content: "One  \ntwo",
+        contentType: "markdown",
+      });
+      expect(editor.view.dom.querySelector("br")).not.toBeNull();
+      expect(editor.getMarkdown()).toBe("One  \ntwo");
+      editor.destroy();
+      expect(throughTheEditor("```\na\nb\n```")).toBe("```\na\nb\n```");
     });
   });
 

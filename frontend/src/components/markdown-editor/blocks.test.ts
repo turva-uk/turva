@@ -17,7 +17,10 @@ import {
   buildSave,
   classifyBlocks,
   classifyField,
+  cleanedForPaste,
   DocumentIntegrityError,
+  INVISIBLE_CHARACTERS,
+  invisibleNotice,
   shownStructure,
   type ClassifiedBlock,
   type EditedPart,
@@ -604,8 +607,23 @@ describe("buildSave", () => {
     });
 
     it("when a changed block holds a form the file's readers show differently", () => {
-      // A link whose words are its own address is written bare, which the
-      // editor's dialect reads as a link and the file's readers as text.
+      // An address left as plain text: the editor's dialect reads it as a
+      // link, and the file's readers as text. No form of it reads the same
+      // to both, so only a link to it can be saved.
+      const blocks = opened("samples/paragraphs");
+      const text: JSONContent = {
+        type: "paragraph",
+        content: [{ type: "text", text: "See https://example.org/notes for more." }],
+      };
+
+      expect(
+        refusal(() => buildSave(blocks, { parts: [...untouched(blocks), { content: text }] }))
+          .message,
+      ).toContain("Nothing was saved. A part you changed would not be");
+    });
+
+    it("but not when a changed block holds a link whose words are its own address", () => {
+      // The editor writes it in full, which every reader shows as a link.
       const blocks = opened("samples/paragraphs");
       const address = "https://example.org/notes";
       const link: JSONContent = {
@@ -614,19 +632,15 @@ describe("buildSave", () => {
           { type: "text", text: address, marks: [{ type: "link", attrs: { href: address } }] },
         ],
       };
+      const entries = buildSave(blocks, { parts: [...untouched(blocks), { content: link }] });
 
-      expect(
-        refusal(() => buildSave(blocks, { parts: [...untouched(blocks), { content: link }] }))
-          .message,
-      ).toContain("would not be shown on the published site as you see it");
+      expect(written(entries).map((entry) => entry.text)).toEqual([`[${address}](${address})`]);
     });
 
-    it("when a changed cell sits beside the Clinical Safety Officer's address, until Phase 7", () => {
+    it("but not when a changed cell sits beside the Clinical Safety Officer's address", () => {
       // The template writes the address in angle brackets, which every reader
-      // shows as a link, so the table opens. But the editor writes a link whose
-      // words are its own address bare, so a changed table is refused until
-      // Phase 7 writes such a link in full. This records the gap; Phase 7
-      // turns it into a save.
+      // shows as a link, so the table opens. The editor writes it back in
+      // full, which every reader shows as a link too, so the change is saved.
       const blocks = opened("demo/clinical-risk-management-plan");
       const table = blocks.find((each) =>
         each.block.text.includes("Professional registration"),
@@ -641,8 +655,10 @@ describe("buildSave", () => {
       );
 
       expect(table.editable).toBe(true);
-      expect(refusal(() => buildSave(blocks, { parts })).message).toContain(
-        "would not be shown on the published site as you see it",
+      const [cell] = written(buildSave(blocks, { parts }));
+      expect(cell?.text).toContain("GMC 1234567");
+      expect(cell?.text).toContain(
+        "[a.patel@riverbank.example.nhs.uk](mailto:a.patel@riverbank.example.nhs.uk)",
       );
     });
 
@@ -784,6 +800,17 @@ describe("classifyField", () => {
 
   it("does not mind a web address inside a link", () => {
     expect(classifyField("See [the notes](https://example.org/notes).").editable).toBe(true);
+    expect(classifyField("See [the notes](https://www.example.org/notes).").editable).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["a web address", "See [https://example.org/a](https://example.org/a) now."],
+    ["a web address starting www", "See [www.example.org](https://www.example.org) now."],
+    ["an email address", "Write to [a.b@example.org](mailto:a.b@example.org) now."],
+  ])("opens %s the editor wrote in full, as its own link's words", (_what, text) => {
+    expect(classifyField(text)).toEqual({ editable: true, reason: null });
   });
 
   it("does not take a bold or italic link for an abbreviation", () => {
@@ -878,3 +905,77 @@ function readingOrNothing(text: string): ReturnType<typeof structureOf> {
     return [];
   }
 }
+
+describe("the characters nobody can see", () => {
+  it("are the server's, by the copy both suites check", () => {
+    const shared = JSON.parse(
+      readFileSync(path.join(CORPUS, "invisible-characters.json"), "utf8"),
+    ) as Record<string, string>;
+
+    expect(Object.entries(INVISIBLE_CHARACTERS)).toEqual(Object.entries(shared));
+  });
+
+  it("are taken out of pasted text, each one, and a tab becomes four spaces", () => {
+    const every = Object.keys(INVISIBLE_CHARACTERS).join("");
+
+    expect(cleanedForPaste(`a${every}b\tc`)).toEqual({
+      text: "ab    c",
+      removedInvisible: Object.keys(INVISIBLE_CHARACTERS),
+    });
+    expect(cleanedForPaste("a\tb")).toEqual({ text: "a    b", removedInvisible: [] });
+    expect(cleanedForPaste("Plain.")).toEqual({ text: "Plain.", removedInvisible: [] });
+  });
+
+  it("are named once each, in the list's order, however often and in whatever order they came", () => {
+    expect(cleanedForPaste("\u202eA\u200bB\u200bC\u202e").removedInvisible).toEqual([
+      "\u200b",
+      "\u202e",
+    ]);
+  });
+});
+
+describe("the notice after a paste took out characters nobody can see", () => {
+  it("says nothing when none was taken out", () => {
+    expect(invisibleNotice([])).toBeNull();
+  });
+
+  it("names a zero-width space, and says nothing visible changed", () => {
+    expect(invisibleNotice(["\u200b"])).toBe(
+      "A zero-width space, which cannot be seen, was taken out of what you pasted. Nothing you can see has changed.",
+    );
+  });
+
+  it("names each kind when there are several, as a person would list them", () => {
+    expect(invisibleNotice(["\u200b", "\u2060", "\ufeff"])).toBe(
+      "Characters that cannot be seen were taken out of what you pasted: a zero-width space, a word joiner and a byte-order mark. Nothing you can see has changed.",
+    );
+  });
+
+  it("asks for the order of the words to be checked when a direction control was taken out", () => {
+    expect(invisibleNotice(["\u202e"])).toBe(
+      "A right-to-left override, which cannot be seen, was taken out of what you pasted. It changes the order text is shown in, so check the words read as you expect.",
+    );
+    expect(invisibleNotice(["\u200b", "\u202e"])).toBe(
+      "Characters that cannot be seen were taken out of what you pasted: a zero-width space and a right-to-left override. One changes the order text is shown in, so check the words read as you expect.",
+    );
+    expect(invisibleNotice(["\u202a", "\u202c"])).toContain(
+      "Some change the order text is shown in",
+    );
+  });
+
+  it("writes an before a name that starts with a vowel, and never shows the character's code", () => {
+    const notice = invisibleNotice(["\u061c"]);
+
+    expect(notice).toMatch(/^An Arabic letter mark, which cannot be seen/);
+    expect(notice).not.toContain("U+");
+  });
+
+  it("never claims nothing visible changed after a direction control was taken out", () => {
+    for (const character of Object.keys(INVISIBLE_CHARACTERS)) {
+      const notice = invisibleNotice([character]) ?? "";
+      const onlyTakesNoRoom = ["\u200b", "\u2060", "\ufeff"].includes(character);
+
+      expect(notice.includes("Nothing you can see has changed.")).toBe(onlyTakesNoRoom);
+    }
+  });
+});

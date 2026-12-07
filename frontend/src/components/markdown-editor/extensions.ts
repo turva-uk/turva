@@ -24,6 +24,7 @@ import { Table, TableKit } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { commentBody, HtmlComment } from "./htmlComment";
+import { SourceLineEndings } from "./sourceLineEndings";
 import { fidelityParser } from "./structure";
 
 /**
@@ -209,28 +210,10 @@ export function markdownEditorExtensions(): Extensions {
       },
       renderMarkdown: writeList,
     }),
-    Link.extend({
-      renderMarkdown(node, helpers, context) {
-        if (!this.parent) throw new Error("The link Markdown serializer is unavailable");
-        const explicit = this.parent(node, helpers, context);
-        const text = helpers.renderChildren(node);
-        // Tiptap renders mark delimiters around a placeholder, exposing the
-        // real span separately in the render context. Compare that span,
-        // while returning the placeholder so delimiter extraction still works.
-        const span = context.meta?.["markText"];
-        const content = typeof span === "string" ? span : text;
-        const reference = this.parent(
-          node,
-          { ...helpers, renderChildren: () => content },
-          context,
-        );
-        // Shorten only real link nodes with the same parsed meaning. A
-        // whole-document regex also rewrites link-like text inside code.
-        return fidelityParser.parseInline(content) === fidelityParser.parseInline(reference)
-          ? text
-          : explicit;
-      },
-    }).configure({ openOnClick: false }),
+    // A link is always written in full, as `[words](address)`, even when
+    // its words are its own address. Written bare, the address is a link to
+    // the editor and plain text to Turva's reader, so the save was refused.
+    Link.configure({ openOnClick: false }),
     TableKit.configure({ table: false }),
     Table.extend({
       // The table writes a blank line above and below itself, and the
@@ -244,6 +227,7 @@ export function markdownEditorExtensions(): Extensions {
       },
     }).configure({ resizable: false }),
     HtmlComment,
+    SourceLineEndings,
     Markdown.configure({ indentation: { style: "space", size: INDENT.length } }),
   ];
 }

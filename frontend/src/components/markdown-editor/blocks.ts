@@ -180,12 +180,137 @@ const READ_DIFFERENTLY: RegExp[] = [
   // A backslash at the end of a line: a line break to the editor, and a
   // backslash to the file's readers.
   /\\$/m,
-  // A web address written bare. The editor's dialect makes it a link,
-  // and the file's readers show it as text.
-  /(?<!\]\(|<)(?:https?:\/\/|ftp:\/\/|www\.)/i,
-  // An email address written bare, for the same reason.
-  /(?<![<:/\w.+-])[\w.+-]+@[\w-]+\.[\w-]*[a-z0-9]/i,
 ];
+
+/**
+ * An address written bare. The editor's dialect makes it a link, and the
+ * file's readers show it as text. These are looked for only outside the
+ * links `WHOLE_LINK` finds, so the editor's own way of writing a link
+ * passes.
+ */
+const BARE_ADDRESSES: RegExp[] = [
+  // A web address.
+  /(?:https?:\/\/|ftp:\/\/|www\.)/i,
+  // An email address.
+  /(?<![:/\w.+-])[\w.+-]+@[\w-]+\.[\w-]*[a-z0-9]/i,
+];
+
+/**
+ * A link written in full, `[words](address)`, or an address in angle
+ * brackets. Every reader shows each as a link, whatever addresses its words
+ * or its address hold, and the editor writes every link in full. A link
+ * with a title, or with brackets in its words, is not found, so an address
+ * in one is still counted as bare.
+ */
+const WHOLE_LINK = /\[(?:[^[\]\\\r\n]|\\.)*\]\((?:[^()\s\\]|\\.)*\)|<[^<>\s]+>/g;
+
+/**
+ * Characters nobody can see, so a person cannot have meant to add one, and
+ * one could hide a change from a reviewer. The server refuses a save whose
+ * changed part gains one, by the same list, `INVISIBLE_CHARACTERS` in
+ * `app/safetyfiles/blocks.py`. A test in each suite checks its list against
+ * `fixtures/invisible-characters.json`, so the two cannot drift apart.
+ */
+export const INVISIBLE_CHARACTERS: Readonly<Record<string, string>> = {
+  "\u200b": "zero-width space (U+200B)",
+  "\u2060": "word joiner (U+2060)",
+  "\ufeff": "byte-order mark (U+FEFF)",
+  "\u200e": "left-to-right mark (U+200E)",
+  "\u200f": "right-to-left mark (U+200F)",
+  "\u061c": "Arabic letter mark (U+061C)",
+  "\u202a": "left-to-right embedding (U+202A)",
+  "\u202b": "right-to-left embedding (U+202B)",
+  "\u202c": "pop directional formatting (U+202C)",
+  "\u202d": "left-to-right override (U+202D)",
+  "\u202e": "right-to-left override (U+202E)",
+  "\u2066": "left-to-right isolate (U+2066)",
+  "\u2067": "right-to-left isolate (U+2067)",
+  "\u2068": "first strong isolate (U+2068)",
+  "\u2069": "pop directional isolate (U+2069)",
+};
+
+/** Pasted text, made ready to go into the editor. */
+export interface CleanedPaste {
+  text: string;
+  /** Each kind of character nobody can see that was taken out, once, in the list's order. */
+  removedInvisible: string[];
+}
+
+/**
+ * Make pasted text ready for the editor. A tab becomes four spaces, since
+ * the file's readers turn it into spaces and a save of one is refused, and
+ * each character nobody can see is taken out.
+ */
+export function cleanedForPaste(text: string): CleanedPaste {
+  const characters = [...text];
+  const visible = characters
+    .filter((character) => !(character in INVISIBLE_CHARACTERS))
+    .join("");
+
+  return {
+    text: visible.replace(/\t/g, "    "),
+    removedInvisible: inListOrder(
+      characters.filter((character) => character in INVISIBLE_CHARACTERS),
+    ),
+  };
+}
+
+/** Characters from `INVISIBLE_CHARACTERS`, each once, in the list's order. */
+export function inListOrder(characters: Iterable<string>): string[] {
+  const found = new Set(characters);
+
+  return Object.keys(INVISIBLE_CHARACTERS).filter((character) => found.has(character));
+}
+
+/**
+ * The characters nobody can see that only take up no room. Every other one
+ * in `INVISIBLE_CHARACTERS` controls the direction text runs in, so taking
+ * it out can change the order the words are shown in.
+ */
+const WITHOUT_WIDTH = new Set(["\u200b", "\u2060", "\ufeff"]);
+
+/** A character's name for a person, such as "a zero-width space", without its code. */
+function namedForAPerson(character: string): string {
+  const name = (INVISIBLE_CHARACTERS[character] ?? "character").replace(
+    / \(U\+[0-9A-F]+\)$/,
+    "",
+  );
+
+  return `${/^[AEIOU]/i.test(name) ? "an" : "a"} ${name}`;
+}
+
+/** Words joined as a person would list them: "a, b and c". */
+function listed(words: readonly string[]): string {
+  if (words.length < 2) return words.join("");
+
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
+}
+
+/**
+ * The notice after a paste that took out characters nobody can see, naming
+ * each kind, or null when none was taken out. Taking out one that only
+ * takes no room changes nothing a person can see, and the notice says so.
+ * Taking out one that controls text direction can change the order the
+ * words are shown in, so the notice asks the person to check them instead.
+ */
+export function invisibleNotice(removed: readonly string[]): string | null {
+  if (removed.length === 0) return null;
+
+  const names = removed.map(namedForAPerson);
+  const named = names[0] ?? "";
+  const opening =
+    names.length === 1
+      ? `${named.charAt(0).toUpperCase()}${named.slice(1)}, which cannot be seen, was taken out of what you pasted.`
+      : `Characters that cannot be seen were taken out of what you pasted: ${listed(names)}.`;
+  const directions = removed.filter((character) => !WITHOUT_WIDTH.has(character)).length;
+
+  if (directions === 0) return `${opening} Nothing you can see has changed.`;
+
+  const which =
+    names.length === 1 ? "It changes" : directions === 1 ? "One changes" : "Some change";
+
+  return `${opening} ${which} the order text is shown in, so check the words read as you expect.`;
+}
 
 /** A line indented by anything but a multiple of four spaces. */
 const ODDLY_INDENTED = /^(?: {4})* {1,3}[^ ]/;
@@ -412,6 +537,9 @@ function holdsOnlyEditorTypes(reading: StructureNode[]): boolean {
 
 function readDifferently(text: string): boolean {
   if (READ_DIFFERENTLY.some((pattern) => pattern.test(text))) return true;
+
+  const outsideLinks = text.replace(WHOLE_LINK, " ");
+  if (BARE_ADDRESSES.some((pattern) => pattern.test(outsideLinks))) return true;
 
   let fence: string | null = null;
   let afterBlank = true;

@@ -24,6 +24,7 @@ from hypothesis import given, settings
 from app.accounts.models import User
 from app.safetyfiles import blocks
 from app.safetyfiles.blocks import (
+    INVISIBLE_CHARACTERS,
     BlockKind,
     Kept,
     OpenBlock,
@@ -768,3 +769,10 @@ def test_any_file_opens_with_shares_that_add_up_or_is_refused(data: bytes) -> No
 
     assert shares == structure_of(data[split.preamble_end :].decode("utf-8"))
     assert same_reading(data, data, {block.id: block.start for block in opened}) == []
+
+
+def test_the_invisible_characters_are_the_ones_the_browser_takes_out_of_a_paste() -> None:
+    """The browser's copy of the list is checked against this file too."""
+    shared = json.loads((CORPUS / "invisible-characters.json").read_text(encoding="utf-8"))
+
+    assert list(shared.items()) == list(INVISIBLE_CHARACTERS.items())
