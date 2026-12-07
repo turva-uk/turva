@@ -150,18 +150,66 @@ def history(path: Path, file_path: str | None = None, limit: int | None = 50) ->
     Newest first. `limit=None` reads every commit, for a count or a first
     commit that must not stop at the limit.
     """
-    # Unit separator between fields, record separator between commits: a hazard
-    # title or commit subject can contain anything, including newlines, so
-    # delimiters have to be characters that cannot appear in the data.
-    fmt = "%H\x1f%an\x1f%ae\x1f%cI\x1f%s\x1e"
-    args = ["log", f"--format={fmt}"]
+    args = ["log", f"--format={_FORMAT}"]
     if limit is not None:
         args.append(f"--max-count={limit}")
     if file_path is not None:
         args += ["--follow", "--", file_path]
 
-    output = run(args, cwd=path)
+    return _commits(run(args, cwd=path))
 
+
+def history_between(path: Path, since: str, until: str, file_path: str) -> list[Commit]:
+    """Commits after `since`, up to and including `until`, that changed `file_path`.
+
+    Oldest first, so a caller can replay the changes in the order they were
+    made. `since` itself is not included: it is the version somebody opened,
+    and these are the saves made after it.
+    """
+    output = run(
+        ["log", "--reverse", f"--format={_FORMAT}", f"{since}..{until}", "--", file_path],
+        cwd=path,
+    )
+
+    return _commits(output)
+
+
+def is_commit(path: Path, revision: str) -> bool:
+    """Whether `revision` names a commit in this repository."""
+    kind = run(["cat-file", "-t", f"{revision}^{{commit}}"], cwd=path, check=False)
+
+    return kind.strip() == "commit"
+
+
+def is_ancestor(path: Path, ancestor: str, descendant: str) -> bool:
+    """Whether `ancestor` is `descendant` or one of the commits before it.
+
+    Raises:
+        GitError: Either revision is not a commit Git knows.
+    """
+    args = ["merge-base", "--is-ancestor", ancestor, descendant]
+    # Git is resolved on the trusted host/container PATH, as in run() above.
+    result = subprocess.run(  # noqa: S603 - fixed executable, list args, no shell  # nosec B603, B607
+        ["git", *args],
+        cwd=path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode not in (0, 1):
+        raise GitError(args, result.returncode, result.stderr)
+
+    return result.returncode == 0
+
+
+# Unit separator between fields, record separator between commits: a hazard
+# title or commit subject can contain anything, including newlines, so
+# delimiters have to be characters that cannot appear in the data.
+_FORMAT = "%H\x1f%an\x1f%ae\x1f%cI\x1f%s\x1e"
+
+
+def _commits(output: str) -> list[Commit]:
+    """The commits `git log` printed in `_FORMAT`, in the order it printed them."""
     commits: list[Commit] = []
     for record in output.split("\x1e"):
         record = record.strip("\n")

@@ -23,6 +23,8 @@ from app.safetyfiles.blocks import (
     Kept,
     Split,
     Written,
+    align_blocks,
+    block_hashes,
     new_invisible_characters,
     open_blocks,
     place,
@@ -919,3 +921,82 @@ def test_a_document_exactly_at_each_limit_opens(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(blocks_module, "MAX_SOURCE_BYTES", len(data) - 1)
     with pytest.raises(DocumentIntegrityError, match="too large"):
         open_blocks(data)
+
+
+# --------------------------------------------------- matching two versions
+
+
+def test_block_hashes_are_those_open_blocks_gives() -> None:
+    data = PLAN.encode("utf-8")
+
+    assert block_hashes(data) == [block.sha256 for block in open_blocks(data)]
+
+
+def test_block_hashes_refuse_a_document_too_large(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(blocks_module, "MAX_SOURCE_BYTES", 10)
+
+    with pytest.raises(DocumentIntegrityError, match="too large"):
+        block_hashes(PLAN.encode("utf-8"))
+
+
+def test_a_part_added_at_the_top_moves_every_number_but_matches_by_content() -> None:
+    assert align_blocks(["a", "b", "c"], ["new", "a", "b", "c"]) == [(0, 1), (1, 2), (2, 3)]
+
+
+def test_a_changed_part_is_unmatched_and_its_neighbours_match() -> None:
+    assert align_blocks(["a", "b", "c"], ["a", "B", "c"]) == [(0, 0), (2, 2)]
+
+
+def test_a_deleted_part_is_unmatched() -> None:
+    assert align_blocks(["a", "b", "c"], ["a", "c"]) == [(0, 0), (2, 1)]
+
+
+def test_repeated_parts_match_in_order() -> None:
+    assert align_blocks(["x", "a", "x"], ["x", "x"]) == [(0, 0), (2, 1)]
+
+
+def test_a_tie_skips_an_earlier_part_before_a_later_one() -> None:
+    # "a" and "b" swapped: one stays matched. The rule in align_blocks()
+    # skips a block of the earlier version first, so "b" is the match, and
+    # conflict.ts must choose the same.
+    assert align_blocks(["a", "b"], ["b", "a"]) == [(1, 0)]
+
+
+def test_two_versions_too_different_to_compare_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(blocks_module, "MAX_ALIGNMENT", 3)
+
+    with pytest.raises(DocumentIntegrityError, match="Too much"):
+        align_blocks(["a", "b"], ["c", "d"])
+
+
+hashes = st.lists(st.sampled_from(["a", "b", "c", "d"]), max_size=12)
+
+
+@settings(max_examples=300)
+@given(hashes)
+def test_a_version_matches_itself_entirely(version: list[str]) -> None:
+    assert align_blocks(version, version) == [(i, i) for i in range(len(version))]
+
+
+@settings(max_examples=300)
+@given(hashes, hashes)
+def test_every_pair_is_equal_in_order_and_as_long_as_possible(
+    before: list[str], after: list[str]
+) -> None:
+    pairs = align_blocks(before, after)
+
+    assert all(before[i] == after[j] for i, j in pairs)
+    assert all(a < c and b < d for (a, b), (c, d) in zip(pairs, pairs[1:], strict=False))
+    assert len(pairs) == _longest_common_run(before, after)
+
+
+def _longest_common_run(before: list[str], after: list[str]) -> int:
+    """The length of a longest common run, worked out the plain way."""
+    previous = [0] * (len(after) + 1)
+    for item in before:
+        current = [0]
+        for j, other in enumerate(after):
+            current.append(previous[j] + 1 if item == other else max(previous[j + 1], current[j]))
+        previous = current
+
+    return previous[-1]

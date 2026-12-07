@@ -49,6 +49,7 @@ from app.api.serializers import (
     PDFRequestSerializer,
     ProfileUpdateSerializer,
     RegistrationSerializer,
+    SafetyDocumentSinceSerializer,
     SafetyDocumentWriteSerializer,
     SafetyFileCreateSerializer,
     SafetyFileSerializer,
@@ -63,6 +64,7 @@ from app.safetyfiles.access import (
     responsible_name,
 )
 from app.safetyfiles.blocks import open_blocks
+from app.safetyfiles.document_changes import DocumentChanges, changes_since
 from app.safetyfiles.document_saves import SITE_READS_WHOLE, SaveRefused
 from app.safetyfiles.documents import (
     BY_KEY,
@@ -730,12 +732,26 @@ class SafetyDocumentView(RepositoryView):
     """
 
     def get(self, request: Request, slug: str, key: str) -> Response:
+        """The document, and for an editor its blocks.
+
+        With `?since=`, the version an editor opened, the response also says
+        who changed each part after it, so a conflict can be settled in the
+        editor with each colleague's change named.
+        """
         safety_file = get_object_or_404(visible_to(request.user), slug=slug)
         document = BY_KEY.get(key)
         if document is None:
             raise Http404
 
-        return self.document_response(request, safety_file, document)
+        # A plain mapping, not the query string, so `?since=` with nothing
+        # after it is refused rather than read as no version at all.
+        since = request.query_params.get("since")
+        query = SafetyDocumentSinceSerializer(data={} if since is None else {"since": since})
+        query.is_valid(raise_exception=True)
+
+        return self.document_response(
+            request, safety_file, document, since=query.validated_data.get("since")
+        )
 
     def put(self, request: Request, slug: str, key: str) -> Response:
         """Save a person's edit, part by part, against the version they opened.
@@ -764,7 +780,7 @@ class SafetyDocumentView(RepositoryView):
         return self.document_response(request, safety_file, document)
 
     def document_response(
-        self, request: Request, safety_file, document: SafetyDocument
+        self, request: Request, safety_file, document: SafetyDocument, *, since: str | None = None
     ) -> Response:
         with read_evidence(safety_file, request.user) as repository:
             payload = read_document(repository, document)
@@ -774,6 +790,22 @@ class SafetyDocumentView(RepositoryView):
             blocks, unavailable = (
                 editing_blocks(repository, document, payload) if editor else (None, None)
             )
+
+            # Only an editor settles a conflict, and only an editor is shown
+            # the blocks the changes are named against.
+            changed = None
+            if since is not None and editor:
+                if not repository.is_ancestor(since, repository.head_sha):
+                    return Response(
+                        {
+                            "since": [
+                                "That version is not an earlier version of this safety file, "
+                                "so Turva cannot say what changed after it."
+                            ]
+                        },
+                        status=400,
+                    )
+                changed = changes_since(repository, payload["path"], since, repository.head_sha)
 
             return Response(
                 {
@@ -786,8 +818,25 @@ class SafetyDocumentView(RepositoryView):
                     "can_edit": editor,
                     "blocks": blocks,
                     "editing_unavailable": unavailable,
+                    "changed_since": None if changed is None else changed_since_data(changed),
                 }
             )
+
+
+def changed_since_data(changed: DocumentChanges) -> dict:
+    """Who changed what after the version an editor opened, as the API gives it.
+
+    Each part names its save by its place in `commits`, so a save made of
+    many parts is sent once.
+    """
+    return {
+        "commits": CommitSerializer(changed.commits, many=True).data,
+        "blocks": changed.blocks,
+        "deleted": None
+        if changed.deleted is None
+        else [{"id": block, "commit": commit} for block, commit in changed.deleted],
+        "unavailable": changed.unavailable,
+    }
 
 
 def editing_blocks(
