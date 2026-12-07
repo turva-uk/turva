@@ -35,16 +35,17 @@ from .errors import (
     StaleVersionError,
     SupplierClashError,
     UnknownSourceError,
+    UnknownSupplierItemError,
     UnreadableSourceError,
     ValidationError,
 )
 from .git import Author, Commit
 from .locking import RepositoryLock
-from .models import Hazard, Manifest, Mitigation
+from .models import Hazard, Manifest, Mitigation, SupplierReference
 from .render import render_hazard_log
 from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
 from .sources.intake import DEFAULT_MAX_BYTES, detect_media_type
-from .sources.models import Original
+from .sources.models import Candidate, Decision, Original
 from .sources.store import OriginalStore, sha256_of
 from .team import FileTeam
 
@@ -86,6 +87,29 @@ class ArtefactFile:
 
     path: str
     artefact: Hazard | Mitigation
+
+
+@dataclass(frozen=True)
+class ReviewStatus:
+    """Where review of a source stands, for its latest reading."""
+
+    #: The latest reading, or None before the source has been read
+    extraction: str | None
+    #: The items of that reading with no standing decision, in its order
+    outstanding: list[str]
+
+    @property
+    def complete(self) -> bool:
+        """Every item of the latest reading is decided. Not proof the reading found everything."""
+        return self.extraction is not None and not self.outstanding
+
+
+@dataclass(frozen=True)
+class ReviewDecision:
+    """One decision as recorded, and the hazard it promoted or linked, if any."""
+
+    entry: ReviewEntry
+    hazard: Hazard | None
 
 
 class SafetyFileRepository:
@@ -600,6 +624,206 @@ class SafetyFileRepository:
             )
             return recorded
 
+    def extraction(self, source_id: str, extraction_id: str) -> Extraction:
+        """One reading of a source; `UnknownSupplierItemError` if it has none by that id."""
+        for run in self.extractions(source_id):
+            if run.id == extraction_id:
+                return run
+        raise UnknownSupplierItemError(f"{source_id} has no extraction {extraction_id}")
+
+    def review_status(self, source_id: str) -> ReviewStatus:
+        """Whether every item in the source's latest reading has a standing decision.
+
+        Complete is a statement about review, not proof that the reading
+        found every hazard the document holds.
+        """
+        runs = self.extractions(source_id)
+        if not runs:
+            return ReviewStatus(extraction=None, outstanding=[])
+
+        latest = runs[-1]
+        standing = effective_decisions(self.reviews(source_id, latest.id))
+        outstanding = [item.id for item in latest.items if item.id not in standing]
+
+        return ReviewStatus(extraction=latest.id, outstanding=outstanding)
+
+    def record_decision(
+        self,
+        source_id: str,
+        extraction_id: str,
+        item_id: str,
+        decision: Decision,
+        *,
+        author: Author,
+        opened_version: str,
+        reason: str = "",
+        hazard_id: str | None = None,
+        hazards: list[str] | None = None,
+        new_hazard: Hazard | None = None,
+    ) -> ReviewDecision:
+        """Append one CSO decision about one item, in its own attributable commit.
+
+        The decision and every hazard it touches are one commit, with the
+        regenerated hazard log, so the reference between a hazard and its
+        supplier item is never half made (layout rule 12):
+
+        - `promoted` records `new_hazard`, in the CSO's own words and with
+          the CSO's own scores, under the next `HAZ` number;
+        - `linked` adds the item to the existing hazard `hazard_id`;
+        - `acknowledged` adds an unreadable item to each hazard in `hazards`,
+          transcribed by hand from it;
+        - `excluded` touches no hazard;
+        - `revoked` withdraws the item's standing decision and takes the item
+          off the hazards it named. It never deletes a hazard.
+
+        A decision is made on an outstanding item of the source's latest
+        reading; a decided item is revoked first. `opened_version` must be
+        the version this write starts from: callers wrap this in
+        `edit(expected_head=...)`, so a decision made on an older version is
+        refused rather than recorded (ADR 0004).
+        """
+        with self.edit():
+            self._refuse_invalid("recording a decision")
+            if opened_version != self.head_sha:
+                raise StaleVersionError(
+                    "This safety file has changed since the decision was opened. "
+                    "Nothing was written."
+                )
+
+            source = self.source(source_id)
+            run = self.extraction(source_id, extraction_id)
+            item = run.item(item_id)
+            if item is None:
+                raise UnknownSupplierItemError(f"{source_id}/{extraction_id} has no item {item_id}")
+            runs = self.extractions(source_id)
+            if decision != "revoked":
+                if source.status == "withdrawn":
+                    raise ValidationError(f"{source_id} is withdrawn; its items are not decided")
+                if run.id != runs[-1].id:
+                    raise ValidationError(
+                        f"{run.id} is not {source_id}'s latest extraction, {runs[-1].id}. "
+                        "Decide its items there."
+                    )
+
+            standing = effective_decisions(self.reviews(source_id, run.id))
+            if decision == "revoked" and item_id not in standing:
+                raise ValidationError(f"{item_id} has no decision to revoke")
+            if decision != "revoked" and item_id in standing:
+                raise ValidationError(
+                    f"{item_id} is already {standing[item_id].decision}. Revoke that decision first."
+                )
+
+            reference = SupplierReference(
+                ref=f"{source_id}/{run.id}/{item_id}",
+                supplier_id=item.supplier_id if isinstance(item, Candidate) else "",
+            )
+            changed: list[Hazard] = []
+            named: str | None = None
+
+            if decision == "promoted":
+                if new_hazard is None:
+                    raise ValidationError("A promotion needs the hazard in the CSO's own words")
+                if new_hazard.source:
+                    raise ValidationError("A new hazard's supplier reference is set by Turva")
+                if new_hazard.mitigations:
+                    # Rule 5 needs both sides of a link, which only a hazard save writes.
+                    raise ValidationError(
+                        "A promoted hazard is recorded without mitigations; link them after"
+                    )
+                promoted = replace(new_hazard, id=self.next_hazard_id(), source=[reference])
+                promoted.initial.__post_init__()
+                promoted.residual.__post_init__()
+                promoted.__post_init__()
+                self._validate_cross_references(hazard=promoted)
+                changed.append(promoted)
+                named = promoted.id
+            elif new_hazard is not None:
+                raise ValidationError(f"Only a promotion records a new hazard, not {decision}")
+
+            if hazard_id is not None and decision != "linked":
+                raise ValidationError(
+                    f"Only a link names the hazard that covers an item, not {decision}"
+                )
+            if decision == "linked":
+                if hazard_id is None:
+                    raise ValidationError("A link names the hazard that covers the item")
+                changed.append(self._with_reference(self.hazard(hazard_id), reference))
+                named = hazard_id
+
+            transcribed = list(hazards or [])
+            if len(set(transcribed)) != len(transcribed):
+                raise ValidationError("An acknowledgement names each hazard once")
+            if decision == "acknowledged":
+                changed.extend(
+                    self._with_reference(self.hazard(each), reference) for each in transcribed
+                )
+            elif transcribed:
+                raise ValidationError("Only an acknowledgement names hazards transcribed by hand")
+
+            if decision == "revoked":
+                for each in standing[item_id].named_hazards:
+                    hazard = self.hazard(each)
+                    changed.append(
+                        replace(
+                            hazard,
+                            source=[r for r in hazard.source if r.ref != reference.ref],
+                            updated=date.today(),
+                        )
+                    )
+
+            entry = ReviewEntry(
+                item=item_id,
+                decision=decision,
+                opened_version=opened_version,
+                hazard=named,
+                hazards=transcribed,
+                reason=reason,
+            )
+            self._append_decision(source_id, run.id, entry, changed, author=author)
+
+            return ReviewDecision(entry=entry, hazard=changed[0] if named else None)
+
+    def _with_reference(self, hazard: Hazard, reference: SupplierReference) -> Hazard:
+        """The hazard with one more supplier item it covers."""
+        if any(existing.ref == reference.ref for existing in hazard.source):
+            raise ValidationError(f"{hazard.id} already references {reference.ref}")
+
+        return replace(hazard, source=[*hazard.source, reference], updated=date.today())
+
+    def _append_decision(
+        self,
+        source_id: str,
+        extraction_id: str,
+        entry: ReviewEntry,
+        hazards: list[Hazard],
+        *,
+        author: Author,
+    ) -> None:
+        """Write the appended review file, each changed hazard and the log, then commit."""
+        path = SOURCES_DIR / source_id / "reviews" / f"{extraction_id}.yaml"
+        hazard_paths = [self.path_for(hazard) for hazard in hazards]
+        # Check every destination before the first write, so an ignored path
+        # never leaves half a decision on disk.
+        for relative in [path.as_posix(), *hazard_paths, str(HAZARD_LOG_PATH)]:
+            self._refuse_ignored(Path(relative))
+
+        entries = [existing.to_dict() for existing in self.reviews(source_id, extraction_id)]
+        entries.append(entry.to_dict())
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(
+            yaml.safe_dump(entries, sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
+        for hazard in hazards:
+            self._write_artefact(hazard)
+        self._write_hazard_log()
+
+        named = f" as {entry.hazard}" if entry.hazard else ""
+        git.commit_all(
+            self.root,
+            f"feat({source_id}): {entry.decision} {extraction_id}/{entry.item}{named}",
+            author=author,
+        )
+
     def _write_source(self, source: Source) -> None:
         path = self.root / SOURCES_DIR / source.id / "source.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -806,17 +1030,26 @@ class SafetyFileRepository:
                     "Git ignores this safety evidence path. Ask an administrator to inspect the ignore rules before saving; nothing from this save was written."
                 )
         for item in pending:
-            relative = self.path_for(item)
-            target = self.root / relative
-            # A retitle moves the file without changing its permanent identity.
-            for existing in self._artefact_paths(Path(relative).parent, item.id.split("-")[0]):
-                if existing.name.startswith(f"{item.id}-") and existing != target:
-                    git.run(
-                        ["rm", "--quiet", "--", str(existing.relative_to(self.root))], cwd=self.root
-                    )
-            frontmatter.write(target, item.to_frontmatter(), item.body)
+            self._write_artefact(item)
         self._write_hazard_log()
         return git.commit_all(self.root, message, author=author)
+
+    def _write_artefact(self, item: Hazard | Mitigation) -> None:
+        """Write one artefact to its file, named from its title.
+
+        A retitle, or a file named by hand, moves to that name without
+        changing the artefact's permanent identity, so one id never has two files.
+        """
+        relative = self.path_for(item)
+        target = self.root / relative
+
+        for existing in self._artefact_paths(Path(relative).parent, item.id.split("-")[0]):
+            if existing.name.startswith(f"{item.id}-") and existing != target:
+                git.run(
+                    ["rm", "--quiet", "--", str(existing.relative_to(self.root))], cwd=self.root
+                )
+
+        frontmatter.write(target, item.to_frontmatter(), item.body)
 
     def close_hazard(
         self,
