@@ -107,3 +107,7 @@ class OriginalMismatchError(SafetyFileError):
 
 class UnknownSourceError(ValidationError):
     """No supplier source has that identifier in this safety file."""
+
+
+class UnknownSupplierItemError(UnknownSourceError):
+    """The source has no such reading, or the reading no such item."""

@@ -127,6 +127,11 @@ urlpatterns = [
         name="extraction-detail",
     ),
     path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/extractions/<str:extraction_id>/decisions/",
+        sources.DecisionView.as_view(),
+        name="extraction-decisions",
+    ),
+    path(
         "safety-files/<slug:slug>/sources/<str:source_id>/original/",
         sources.SourceOriginalView.as_view(),
         name="source-original",

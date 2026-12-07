@@ -20,7 +20,13 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.api.serializers import CommitSerializer, SafetyFileSerializer, StrictWriteSerializer
+from app.api.serializers import (
+    AssessmentWriteSerializer,
+    CommitSerializer,
+    EvidenceText,
+    SafetyFileSerializer,
+    StrictWriteSerializer,
+)
 from app.api.views import RepositoryView
 from app.safetyfiles.access import can_edit, read_evidence, visible_to
 from app.safetyfiles.sources import (
@@ -30,6 +36,7 @@ from app.safetyfiles.sources import (
     preview_extraction,
     read_original,
     record_extraction,
+    record_supplier_decision,
     takes_uploads,
     withdraw_supplier_source,
 )
@@ -41,7 +48,11 @@ from safety_file.errors import (
     UnknownSourceError,
     ValidationError,
 )
+from safety_file.models import Hazard
+from safety_file.repository import ReviewStatus, SafetyFileRepository
+from safety_file.sources import effective_decisions
 from safety_file.sources.intake import check_size
+from safety_file.sources.models import DECISIONS
 
 HEAD = r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
 SOURCE_ID = re.compile(r"^SRC-[0-9]{3}$")
@@ -114,6 +125,35 @@ class ExtractionRecordSerializer(StrictWriteSerializer):
 
 class OriginalRequestSerializer(StrictWriteSerializer):
     version = serializers.RegexField(HEAD)
+
+
+class PromotedHazardSerializer(StrictWriteSerializer):
+    """The hazard a CSO writes from a supplier item: their own words and scores.
+
+    Nothing here defaults to the supplier's values (rejected case 9): the
+    scores are required, so a promotion without them is refused.
+    """
+
+    title = EvidenceText(max_length=200)
+    owner = serializers.EmailField()
+    cause = EvidenceText()
+    effect = EvidenceText()
+    harm = EvidenceText()
+    body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
+    initial = AssessmentWriteSerializer()
+    residual = AssessmentWriteSerializer()
+
+
+class DecisionSerializer(StrictWriteSerializer):
+    expected_head = serializers.RegexField(HEAD)
+    item = serializers.RegexField(r"^[CU]-[0-9]{3}$")
+    decision = serializers.ChoiceField(choices=DECISIONS)
+    reason = EvidenceText(allow_blank=True, required=False, max_length=4000)
+    hazard = serializers.RegexField(r"^HAZ-[0-9]{3}$", required=False)
+    hazards = serializers.ListField(
+        child=serializers.RegexField(r"^HAZ-[0-9]{3}$"), required=False, max_length=50
+    )
+    new_hazard = PromotedHazardSerializer(required=False)
 
 
 def _source_id(source_id: str) -> str:
@@ -223,6 +263,7 @@ class SourceDetailView(SourceRouteView):
                     # Read at the same version as the record, so the page
                     # never lists a run its source does not yet show.
                     "extractions": [_summary(run) for run in repository.extractions(source_id)],
+                    "review": _review(repository.review_status(source_id)),
                     "head_sha": repository.head_sha,
                 }
             )
@@ -284,6 +325,34 @@ class SourceOriginalView(ReadsTheOriginal):
         response["Content-Security-Policy"] = "default-src 'none'; sandbox"
         response["X-Turva-Original-SHA256"] = original.source.original.sha256
         return response
+
+
+def _review(status: ReviewStatus) -> dict:
+    """Where review stands. Complete is about review, not about what was read."""
+    return {
+        "extraction": status.extraction,
+        "outstanding": status.outstanding,
+        "complete": status.complete,
+    }
+
+
+def _decisions(repository: SafetyFileRepository, source_id: str, extraction_id: str) -> dict:
+    """A reading's decisions: every entry, oldest first, and each item's standing one."""
+    entries = repository.reviews(source_id, extraction_id)
+    path = f"sources/{source_id}/reviews/{extraction_id}.yaml"
+
+    return {
+        "entries": [entry.to_dict() for entry in entries],
+        "standing": {item: entry.to_dict() for item, entry in effective_decisions(entries).items()},
+        # Newest first. Each decision is its own commit, so its author is the decider.
+        "history": CommitSerializer(repository.history(path, limit=None), many=True).data,
+    }
+
+
+def _hazard_summary(hazard: Hazard | None) -> dict | None:
+    if hazard is None:
+        return None
+    return {"id": hazard.id, "title": hazard.title}
 
 
 def _summary(run) -> dict:
@@ -361,6 +430,43 @@ class ExtractionDetailView(SourceRouteView):
                     "can_edit": can_edit(safety_file, request.user, repository),
                     "source": SourceSerializer(repository.source(source_id)).data,
                     "extraction": run.to_dict(),
+                    "decisions": _decisions(repository, source_id, extraction_id),
+                    "review": _review(repository.review_status(source_id)),
                     "head_sha": repository.head_sha,
                 }
             )
+
+
+class DecisionView(SourceRouteView):
+    """Record one CSO decision about one item of a reading."""
+
+    def post(self, request: Request, slug: str, source_id: str, extraction_id: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        if not EXTRACTION_ID.fullmatch(extraction_id):
+            raise Http404
+        serializer = DecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+
+        recorded, head = record_supplier_decision(
+            safety_file,
+            request.user,
+            source_id,
+            extraction_id,
+            item=values["item"],
+            decision=values["decision"],
+            expected_head=values["expected_head"],
+            reason=values.get("reason", ""),
+            hazard_id=values.get("hazard"),
+            hazards=values.get("hazards"),
+            new_hazard=values.get("new_hazard"),
+        )
+        return Response(
+            {
+                "decision": recorded.entry.to_dict(),
+                "hazard": _hazard_summary(recorded.hazard),
+                "head_sha": head,
+            },
+            status=201,
+        )

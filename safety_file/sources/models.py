@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from ..errors import ValidationError
 from ..models import _coerce_date, _known_fields, _require
@@ -41,6 +41,8 @@ UNREADABLE_REASONS = (
 #: Reasons that describe the whole document rather than one row of a table.
 WHOLE_DOCUMENT_REASONS = ("no_text_layer", "outside_table")
 DECISIONS = ("promoted", "linked", "excluded", "acknowledged", "revoked")
+#: What a CSO decides about one item of a reading.
+Decision = Literal["promoted", "linked", "excluded", "acknowledged", "revoked"]
 #: The fields a column map feeds, in the order the specification lists them.
 EXTRACTION_FIELDS = (
     "supplier_id",
