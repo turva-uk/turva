@@ -1,0 +1,23 @@
+/*
+ * The box round one copy of a text. Radius and padding match BaseCard's,
+ * so a panel sits well beside a card.
+ */
+.panel {
+  border-radius: var(--mantine-radius-md);
+  padding: var(--mantine-spacing-lg);
+  overflow-wrap: anywhere;
+}
+
+/* A pale grey, with no border, for a copy that is only read. */
+.panel[data-variant="filled"] {
+  background-color: var(--mantine-color-gray-1);
+}
+
+[data-mantine-color-scheme="dark"] .panel[data-variant="filled"] {
+  background-color: var(--mantine-color-gray-8);
+}
+
+/* A light border, with no background, for the copy being edited. */
+.panel[data-variant="outlined"] {
+  border: 0.0625rem solid var(--mantine-color-default-border);
+}

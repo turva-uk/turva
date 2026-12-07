@@ -126,6 +126,41 @@ describe("evidence editor integrity (TH-001)", () => {
     }
   });
 
+  it("takes out characters nobody can see, and turns a tab into spaces, when pasting", async () => {
+    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    const input = await screen.findByRole("textbox", { name: "Evidence" });
+    const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
+    try {
+      fireEvent.paste(input, {
+        clipboardData: {
+          getData: (type: string) =>
+            type === "text/plain" ? "Give\u200b 5\u202emg\tdaily." : "",
+        },
+      });
+      expect(paste).toHaveBeenCalledExactlyOnceWith("Give 5mg    daily.");
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Some characters that cannot be seen were removed.",
+      );
+    } finally {
+      paste.mockRestore();
+    }
+  });
+
+  it("says nothing when pasted text had nothing to take out", async () => {
+    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    const input = await screen.findByRole("textbox", { name: "Evidence" });
+    const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
+    try {
+      fireEvent.paste(input, {
+        clipboardData: { getData: (type: string) => (type === "text/plain" ? "Daily." : "") },
+      });
+      expect(paste).toHaveBeenCalledExactlyOnceWith("Daily.");
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      paste.mockRestore();
+    }
+  });
+
   it("does not insert an image-only clipboard or external drop", async () => {
     const onChange = vi.fn();
     renderWithMantine(

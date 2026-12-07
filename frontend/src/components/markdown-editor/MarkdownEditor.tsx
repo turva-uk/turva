@@ -41,6 +41,7 @@ import {
 } from "@/components/icons/appIcons";
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
 import { BodyTextBold } from "@/components/typography";
+import { cleanedForPaste } from "./blocks";
 import { editorKeepsEverything, markdownEditorExtensions } from "./extensions";
 import classes from "./MarkdownEditor.module.css";
 
@@ -223,14 +224,18 @@ function RichMarkdownEditor({ label, value, onChange, readOnly = false }: Markdo
         paste: (view, event) => {
           event.preventDefault();
           if (readOnly || !view.editable) return true;
-          const text = event.clipboardData?.getData("text/plain") ?? "";
-          if (text) {
-            if (event.clipboardData?.getData("text/html")) {
-              setClipboardNotice("Pasted as plain text. Review its formatting before saving.");
-            }
+          const pasted = event.clipboardData?.getData("text/plain") ?? "";
+          if (pasted) {
+            const { text, removedInvisible } = cleanedForPaste(pasted);
+            const notices = [
+              event.clipboardData?.getData("text/html") &&
+                "Pasted as plain text. Review its formatting before saving.",
+              removedInvisible && "Some characters that cannot be seen were removed.",
+            ].filter((notice): notice is string => typeof notice === "string" && notice !== "");
+            if (notices.length > 0) setClipboardNotice(notices.join(" "));
             // Do not pass HTML or arbitrary editor-specific clipboard metadata
             // to extensions through the original ClipboardEvent.
-            view.pasteText(text);
+            if (text) view.pasteText(text);
           } else {
             setClipboardNotice(
               "Nothing was inserted. Paste plain text; images and embedded content are not supported.",

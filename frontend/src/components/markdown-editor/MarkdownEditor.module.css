@@ -5,6 +5,14 @@
  * leaves out.
  */
 
+/*
+ * A line ending inside a paragraph's source, with the spaces round it.
+ * Collapsed white space is drawn as one space, as every reader shows it.
+ */
+.sourceLineEnding {
+  white-space: normal;
+}
+
 .comment {
   margin: 0.5em 0;
   padding: 0.5em 0.75em;

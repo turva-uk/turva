@@ -17,7 +17,9 @@ import {
   buildSave,
   classifyBlocks,
   classifyField,
+  cleanedForPaste,
   DocumentIntegrityError,
+  INVISIBLE_CHARACTERS,
   shownStructure,
   type ClassifiedBlock,
   type EditedPart,
@@ -604,8 +606,23 @@ describe("buildSave", () => {
     });
 
     it("when a changed block holds a form the file's readers show differently", () => {
-      // A link whose words are its own address is written bare, which the
-      // editor's dialect reads as a link and the file's readers as text.
+      // An address left as plain text: the editor's dialect reads it as a
+      // link, and the file's readers as text. No form of it reads the same
+      // to both, so only a link to it can be saved.
+      const blocks = opened("samples/paragraphs");
+      const text: JSONContent = {
+        type: "paragraph",
+        content: [{ type: "text", text: "See https://example.org/notes for more." }],
+      };
+
+      expect(
+        refusal(() => buildSave(blocks, { parts: [...untouched(blocks), { content: text }] }))
+          .message,
+      ).toContain("Nothing was saved. A part you changed would not be");
+    });
+
+    it("but not when a changed block holds a link whose words are its own address", () => {
+      // The editor writes it in full, which every reader shows as a link.
       const blocks = opened("samples/paragraphs");
       const address = "https://example.org/notes";
       const link: JSONContent = {
@@ -614,19 +631,15 @@ describe("buildSave", () => {
           { type: "text", text: address, marks: [{ type: "link", attrs: { href: address } }] },
         ],
       };
+      const entries = buildSave(blocks, { parts: [...untouched(blocks), { content: link }] });
 
-      expect(
-        refusal(() => buildSave(blocks, { parts: [...untouched(blocks), { content: link }] }))
-          .message,
-      ).toContain("would not be shown on the published site as you see it");
+      expect(written(entries).map((entry) => entry.text)).toEqual([`[${address}](${address})`]);
     });
 
-    it("when a changed cell sits beside the Clinical Safety Officer's address, until Phase 7", () => {
+    it("but not when a changed cell sits beside the Clinical Safety Officer's address", () => {
       // The template writes the address in angle brackets, which every reader
-      // shows as a link, so the table opens. But the editor writes a link whose
-      // words are its own address bare, so a changed table is refused until
-      // Phase 7 writes such a link in full. This records the gap; Phase 7
-      // turns it into a save.
+      // shows as a link, so the table opens. The editor writes it back in
+      // full, which every reader shows as a link too, so the change is saved.
       const blocks = opened("demo/clinical-risk-management-plan");
       const table = blocks.find((each) =>
         each.block.text.includes("Professional registration"),
@@ -641,8 +654,10 @@ describe("buildSave", () => {
       );
 
       expect(table.editable).toBe(true);
-      expect(refusal(() => buildSave(blocks, { parts })).message).toContain(
-        "would not be shown on the published site as you see it",
+      const [cell] = written(buildSave(blocks, { parts }));
+      expect(cell?.text).toContain("GMC 1234567");
+      expect(cell?.text).toContain(
+        "[a.patel@riverbank.example.nhs.uk](mailto:a.patel@riverbank.example.nhs.uk)",
       );
     });
 
@@ -784,6 +799,17 @@ describe("classifyField", () => {
 
   it("does not mind a web address inside a link", () => {
     expect(classifyField("See [the notes](https://example.org/notes).").editable).toBe(true);
+    expect(classifyField("See [the notes](https://www.example.org/notes).").editable).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["a web address", "See [https://example.org/a](https://example.org/a) now."],
+    ["a web address starting www", "See [www.example.org](https://www.example.org) now."],
+    ["an email address", "Write to [a.b@example.org](mailto:a.b@example.org) now."],
+  ])("opens %s the editor wrote in full, as its own link's words", (_what, text) => {
+    expect(classifyField(text)).toEqual({ editable: true, reason: null });
   });
 
   it("does not take a bold or italic link for an abbreviation", () => {
@@ -878,3 +904,24 @@ function readingOrNothing(text: string): ReturnType<typeof structureOf> {
     return [];
   }
 }
+
+describe("the characters nobody can see", () => {
+  it("are the server's, by the copy both suites check", () => {
+    const shared = JSON.parse(
+      readFileSync(path.join(CORPUS, "invisible-characters.json"), "utf8"),
+    ) as Record<string, string>;
+
+    expect(Object.entries(INVISIBLE_CHARACTERS)).toEqual(Object.entries(shared));
+  });
+
+  it("are taken out of pasted text, each one, and a tab becomes four spaces", () => {
+    const every = Object.keys(INVISIBLE_CHARACTERS).join("");
+
+    expect(cleanedForPaste(`a${every}b\tc`)).toEqual({
+      text: "ab    c",
+      removedInvisible: true,
+    });
+    expect(cleanedForPaste("a\tb")).toEqual({ text: "a    b", removedInvisible: false });
+    expect(cleanedForPaste("Plain.")).toEqual({ text: "Plain.", removedInvisible: false });
+  });
+});
