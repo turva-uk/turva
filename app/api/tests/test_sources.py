@@ -521,3 +521,32 @@ class TestPhase8ReviewFindings:
             response = owner_client.post(path, body, content_type="application/json")
 
         assert response.status_code == 404, response.content
+
+
+class TestPhase12Findings:
+    """Found while retaking user story 9 from the real pages."""
+
+    def test_a_refused_first_upload_leaves_the_file_unchanged(self, adopted, owner_client):
+        # Rejected cases 2 and 3: nothing is written. The layout upgrade made by
+        # the first upload is part of that upload, so it is refused with it.
+        before = head(adopted)
+        legacy = (FIXTURES / "renamed-legacy.docx").read_bytes()
+
+        response = upload(owner_client, adopted, legacy)
+
+        assert response.status_code == 400, response.content
+        assert head(adopted) == before
+        assert not adopted["file"].repository().supports_sources
+
+    def test_a_first_upload_superseding_nothing_leaves_the_file_unchanged(
+        self, adopted, owner_client
+    ):
+        # Found in the Phase 12 review: any refusal after the layout upgrade
+        # left the upgrade committed, not only a refused document.
+        before = head(adopted)
+
+        response = upload(owner_client, adopted, supersedes="SRC-009")
+
+        assert response.status_code in {400, 404}, response.content
+        assert head(adopted) == before
+        assert not adopted["file"].repository().supports_sources
