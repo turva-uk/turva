@@ -19,7 +19,7 @@
  * Nothing here ever falls back to rewriting a whole document.
  */
 
-import { Editor, type JSONContent } from "@tiptap/core";
+import { decodeHtmlEntities, Editor, type JSONContent } from "@tiptap/core";
 
 import { readCallout, shownTitle } from "./callout";
 import { isLooseList, markdownEditorExtensions, startOf } from "./extensions";
@@ -38,13 +38,26 @@ import {
 export class DocumentIntegrityError extends Error {
   /** The ids of the opened blocks concerned, where the fault is in one. */
   readonly blocks: readonly number[];
+  /**
+   * The message itself says how to put it right, such as "Type in the
+   * bullet or remove it", so the alert adds no general advice after it.
+   */
+  readonly saysWhatToDo: boolean;
 
-  constructor(message: string, blocks: readonly number[] = []) {
+  constructor(
+    message: string,
+    blocks: readonly number[] = [],
+    { saysWhatToDo = false }: { saysWhatToDo?: boolean } = {},
+  ) {
     super(message);
     this.name = "DocumentIntegrityError";
     this.blocks = blocks;
+    this.saysWhatToDo = saysWhatToDo;
   }
 }
+
+/** For a refusal whose message says how to put it right. */
+const SAYS_WHAT_TO_DO = { saysWhatToDo: true };
 
 /**
  * A save refused because a part the person unlocked has not been ticked
@@ -203,28 +216,82 @@ const EDITOR_TYPES = new Set([
  */
 const CALLOUT = /^ *(!!!|\?\?\?)/m;
 
-const READ_DIFFERENTLY: RegExp[] = [
+/**
+ * Why the PDF or the safety file's website would show a line differently,
+ * where Turva can say so plainly, with how to put it right. A line with no
+ * cause gets the general advice instead.
+ */
+type SiteCause =
+  | "attributes"
+  | "footnote"
+  | "definition"
+  | "callout"
+  | "numbered-bracket"
+  | "end-backslash"
+  | "bare-address"
+  | "heading"
+  | "unread-escape";
+
+/** A pattern the file's readers read differently, and the cause it shows, if any. */
+interface SitePattern {
+  pattern: RegExp;
+  cause?: SiteCause;
+  /** Looked for only outside code, which every reader shows as typed. */
+  outsideCode?: true;
+}
+
+/** A line shown differently outside the editor, and why, where known. */
+interface SiteDifference {
+  /** The line as written in Markdown. */
+  line: string;
+  cause?: SiteCause;
+  /** The text in the line that the cause is about. */
+  found?: string;
+}
+
+const READ_DIFFERENTLY: SitePattern[] = [
   // A tab. The file's readers turn it into spaces before reading.
-  /\t/,
+  { pattern: /\t/ },
   // A content tab.
-  /^ *===/m,
+  { pattern: /^ *===/m },
   // A callout, or a collapsible one. A document's callout is proven
   // against the server's reading instead; see `CALLOUT`.
-  CALLOUT,
-  // An attribute list, such as `{: .wide }` or `{ #scope }`.
-  /\{\s*[:.#][^{}\r\n]*\}/,
+  { pattern: CALLOUT, cause: "callout" },
+  // An attribute list, such as `{: .wide }` or `{ #scope }`. A bracket
+  // after an odd number of backslashes is escaped, and every reader shows
+  // it as typed: the editor writes each `{` typed as words that way. Code
+  // is left out, so somebody can write about styling in a code sample.
+  {
+    pattern: /(?<=(?:^|[^\\])(?:\\\\)*)\{\s*[:.#][^{}\r\n]*\}/,
+    cause: "attributes",
+    outsideCode: true,
+  },
   // A footnote, and an abbreviation's meaning, which opens a line. A
   // bold or italic link also holds `*[`, and is read alike by everyone.
-  /\[\^/,
-  /^ {0,3}\*\[[^\]\r\n]*\]:/m,
+  { pattern: /\[\^/, cause: "footnote" },
+  { pattern: /^ {0,3}\*\[[^\]\r\n]*\]:/m, cause: "definition" },
   // A link defined away from where it is used. The two dialects disagree
   // about which definitions count, and which one wins.
-  /^ {0,3}\[[^\]\r\n]*\]:/m,
+  { pattern: /^ {0,3}\[[^\]\r\n]*\]:/m, cause: "definition" },
   // A numbered list written `1)`, which the file's readers show as text.
-  /^ *\d+\)[ ]/m,
-  // A backslash at the end of a line: a line break to the editor, and a
-  // backslash to the file's readers.
-  /\\$/m,
+  { pattern: /^ *\d+\)[ ]/m, cause: "numbered-bracket" },
+  // A lone backslash at the end of a line, outside code: a line break to
+  // the editor, and a backslash to the file's readers. Only an odd number counts: the
+  // editor writes each backslash typed as two, which everyone reads as one.
+  // Inside code every reader shows a backslash as typed, so a code sample
+  // may end a line with one, as a folder path does.
+  { pattern: /(?<!\\)(?:\\\\)*\\$/m, cause: "end-backslash", outsideCode: true },
+  // A backslash before a character Python-Markdown has no escape for, such
+  // as `\~`. The editor's reader shows the character alone, and Turva's and
+  // the PDF's show the backslash too. The editor writes no such escape, as
+  // `extensions.test.ts` checks against `escaped-characters.json`, so this
+  // names the line if a later library starts to. A backslash typed as words
+  // is written as two, which every reader shows as one.
+  {
+    pattern: /(?<=(?:^|[^\\])(?:\\\\)*)\\["$%&',/:;<=?@^~]/,
+    cause: "unread-escape",
+    outsideCode: true,
+  },
 ];
 
 /**
@@ -363,6 +430,38 @@ const LIST_ITEM = /^ *(?:[-*+]|\d+[.)])(?: |$)/;
 /** A numbered list item, for finding a list that does not start at 1. */
 const NUMBERED_ITEM = /^ *(\d+)\.(?: |$)/;
 const FENCE = /^ *(`{3,}|~{3,})/;
+/**
+ * Code within a line: a run of backticks, then the same run again. A
+ * backtick after a backslash is the character alone.
+ */
+const CODE_SPAN = /(?<![`\\])(`+)(?!`)[^\r\n]*?(?<!`)\1(?!`)/g;
+
+/** Whether a fence's marker, on its own line, closes the code sample `fence` opened. */
+function closesFence(line: string, marker: string | undefined, fence: string): boolean {
+  return (
+    marker !== undefined &&
+    marker.startsWith(fence.charAt(0)) &&
+    marker.length >= fence.length &&
+    line.trim() === marker
+  );
+}
+
+/** For each line, whether it is inside a code sample, its closing fence included. */
+function insideCodeSamples(lines: string[]): boolean[] {
+  let fence: string | null = null;
+
+  return lines.map((line) => {
+    const marker = FENCE.exec(line)?.[1];
+
+    if (fence === null) {
+      if (marker !== undefined) fence = marker;
+      return false;
+    }
+    if (closesFence(line, marker, fence)) fence = null;
+
+    return true;
+  });
+}
 /** A heading both dialects read alike: one to six hashes, a space, then text. */
 const PLAIN_HEADING = /^#{1,6} +[^\s#]/;
 /** The line under a table's headings, which says how each column is aligned. */
@@ -411,7 +510,7 @@ export function classifyBlocks(blocks: readonly OpenedBlock[]): ClassifiedBlock[
 export function classifyField(text: string): ClassifiedField {
   // An empty narrative holds nothing to lose.
   if (text.trim() === "") return { editable: true, reason: null };
-  if (readDifferently(text)) {
+  if (differenceOnTheSite(text) !== null) {
     return { editable: false, reason: "it holds formatting the two dialects read differently" };
   }
   // Before any reading of it: raw HTML and images never build an element.
@@ -735,11 +834,29 @@ function holdsOnlyEditorTypes(reading: StructureNode[]): boolean {
   return [...typesIn(reading)].every((type) => EDITOR_TYPES.has(type));
 }
 
-function readDifferently(text: string): boolean {
-  if (READ_DIFFERENTLY.some((pattern) => pattern.test(text))) return true;
+function differenceOnTheSite(text: string): SiteDifference | null {
+  const lines = text.split(/\r\n|\n|\r/);
+  const inCode = insideCodeSamples(lines);
 
-  const outsideLinks = text.replace(WHOLE_LINK, " ");
-  if (BARE_ADDRESSES.some((pattern) => pattern.test(outsideLinks))) return true;
+  // Every pattern holds within one line, so each is looked for line by line.
+  for (const [index, line] of lines.entries()) {
+    for (const { pattern, cause, outsideCode } of READ_DIFFERENTLY) {
+      if (outsideCode === true && inCode[index] === true) continue;
+
+      const searched = outsideCode === true ? line.replace(CODE_SPAN, " ") : line;
+      const found = pattern.exec(searched)?.[0];
+
+      if (found !== undefined) return { line, cause, found: found.trim() };
+    }
+
+    const outsideLinks = line.replace(WHOLE_LINK, " ");
+
+    for (const pattern of BARE_ADDRESSES) {
+      const found = pattern.exec(outsideLinks)?.[0];
+
+      if (found !== undefined) return { line, cause: "bare-address", found };
+    }
+  }
 
   let fence: string | null = null;
   let afterBlank = true;
@@ -747,37 +864,38 @@ function readDifferently(text: string): boolean {
   let insideNumberedList = false;
   let lastWasQuote = false;
   let lastWasTableRule = false;
+  let lastLine = "";
 
-  for (const line of text.split(/\r\n|\n|\r/)) {
+  let fenceLine = "";
+
+  for (const line of lines) {
     const marker = FENCE.exec(line)?.[1];
 
     if (fence !== null) {
       // Inside a code sample, indentation is the sample's own.
-      const closes =
-        marker !== undefined &&
-        marker.startsWith(fence.charAt(0)) &&
-        marker.length >= fence.length &&
-        line.trim() === marker;
+      const closes = closesFence(line, marker, fence);
 
       // A line of nothing but spaces: the file's readers empty it.
-      if (line !== "" && line.trim() === "") return true;
+      if (line !== "" && line.trim() === "") return { line: fenceLine };
       if (closes) fence = null;
       continue;
     }
     if (line.trim() === "") {
       // A table with headings and no rows: the file's readers add an
       // empty row, and the editor shows none.
-      if (lastWasTableRule) return true;
+      if (lastWasTableRule) return { line: lastLine };
       afterBlank = true;
       startedAsText = false;
       continue;
     }
     // A quote, a blank line, then another quote. The editor shows two
     // quotes, and the file's readers show one.
-    if (afterBlank && lastWasQuote && line.startsWith(">")) return true;
+    if (afterBlank && lastWasQuote && line.startsWith(">")) return { line };
     // A heading written any way but the plain one: no space after the
     // hashes, more than six of them, or hashes closing the line.
-    if (line.startsWith("#") && (!PLAIN_HEADING.test(line) || /#\s*$/.test(line))) return true;
+    if (line.startsWith("#") && (!PLAIN_HEADING.test(line) || /#\s*$/.test(line))) {
+      return { line, cause: "heading" };
+    }
 
     lastWasQuote = line.startsWith(">");
     lastWasTableRule = TABLE_RULE.test(line);
@@ -788,23 +906,30 @@ function readDifferently(text: string): boolean {
     // A list, or a code sample, straight under a line of text with no
     // blank line between. The editor starts a new block there, and the
     // file's readers carry the paragraph on.
-    if (!afterBlank && startedAsText && (item || marker !== undefined)) return true;
+    if (!afterBlank && startedAsText && (item || marker !== undefined)) return { line };
     if (afterBlank) startedAsText = !item && marker === undefined;
     // Indentation the editor's dialect counts and the file's readers do
     // not: a list nested by two spaces, or text carried on under an item.
-    if (ODDLY_INDENTED.test(line)) return true;
+    if (ODDLY_INDENTED.test(line)) return { line };
     // A numbered list that does not start at 1: the editor numbers it
     // from where it starts, and the file's readers number it from 1.
-    if (number !== undefined && !insideNumberedList && Number(number) !== 1) return true;
+    if (number !== undefined && !insideNumberedList && Number(number) !== 1) return { line };
     if (number !== undefined) insideNumberedList = true;
     else if (!line.startsWith(" ")) insideNumberedList = false;
 
-    if (marker !== undefined) fence = marker;
+    if (marker !== undefined) {
+      fence = marker;
+      fenceLine = line;
+    }
     afterBlank = false;
+    lastLine = line;
   }
 
   // A code sample that never closes: the two dialects end it differently.
-  return fence !== null || lastWasTableRule;
+  if (fence !== null) return { line: fenceLine };
+  if (lastWasTableRule) return { line: lastLine };
+
+  return null;
 }
 
 function keptLocked(
@@ -869,6 +994,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
     throw new DocumentIntegrityError(
       "Nothing was saved. A box or quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
       concerned,
+      SAYS_WHAT_TO_DO,
     );
   }
 
@@ -878,13 +1004,20 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
     throw new DocumentIntegrityError(
       "Nothing was saved. A list has an empty bullet, which cannot be stored as you see it. Type in the bullet or remove it, then save again.",
       concerned,
+      SAYS_WHAT_TO_DO,
     );
   }
   if (!holdsOnlyEditorTypes(shown)) {
     throw new DocumentIntegrityError(
-      "Nothing was saved. A part you changed holds formatting Turva cannot store as you see it.",
+      `Nothing was saved. ${thePart(content)} holds formatting Turva cannot store as you see it.`,
       concerned,
     );
+  }
+
+  const indented = lineStartingWithSpace(content);
+
+  if (indented !== null) {
+    throw new DocumentIntegrityError(indentedLineMessage(indented), concerned, SAYS_WHAT_TO_DO);
   }
 
   let text: string;
@@ -901,7 +1034,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
   }
   if (text.trim() === "" || readBack.length !== 1 || !sameReading(readBack, shown)) {
     throw new DocumentIntegrityError(
-      "Nothing was saved. A part you changed would not be stored as you see it.",
+      `Nothing was saved. ${thePart(content)} would not be stored as you see it.`,
       concerned,
     );
   }
@@ -911,14 +1044,168 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
   const callout = content.type === "callout" ? readCallout(text) : null;
   const checked = callout?.raw === text ? callout.body : text;
 
-  if (readDifferently(checked)) {
-    throw new DocumentIntegrityError(
-      "Nothing was saved. A part you changed would not be shown on the published site as you see it.",
-      concerned,
-    );
+  const difference = differenceOnTheSite(checked);
+
+  if (difference !== null) {
+    const { message, saysWhatToDo } = siteDifferenceMessage(difference);
+
+    throw new DocumentIntegrityError(message, concerned, { saysWhatToDo });
   }
 
   return { text, structure: normalised(shown) };
+}
+
+/** Where spaces at the start of a line are kept, or never shown at all. */
+const UNINDENTED = new Set(["codeBlock", "tableCell", "tableHeader"]);
+
+/** The most of a line the message quotes, so it stays short. */
+const QUOTED_LENGTH = 40;
+
+/**
+ * The text of the first line, in a changed part, that starts with spaces
+ * or a tab, or null when none does. The PDF drops them, and
+ * four spaces make a code sample, so the line would not look as it does
+ * in the editor. A non-breaking space, which often comes with text pasted
+ * from Word, counts as a space: the PDF drops it too. A code sample's own lines are left alone, and so is a
+ * table cell, whose padding takes the spaces in and shows the cell as it is.
+ */
+function lineStartingWithSpace(node: JSONContent): string | null {
+  if (UNINDENTED.has(node.type ?? "")) return null;
+
+  const children = node.content ?? [];
+
+  for (const [index, child] of children.entries()) {
+    const atLineStart = index === 0 || children[index - 1]?.type === "hardBreak";
+    const text = child.text ?? "";
+
+    if (child.type === "text" && atLineStart && /^[ \t\u00a0]/.test(text)) return text;
+
+    const found = lineStartingWithSpace(child);
+
+    if (found !== null) return found;
+  }
+
+  return null;
+}
+
+/** Words quoted in a message, in curly quotes, shortened when long. */
+function quoted(words: string): string {
+  // Counted in characters, so an emoji is never cut in half.
+  const characters = Array.from(words.trim());
+  const short =
+    characters.length > QUOTED_LENGTH
+      ? `${characters.slice(0, QUOTED_LENGTH).join("").trimEnd()}…`
+      : characters.join("");
+
+  // Curly quotes, so they stand apart from any straight ones in the words.
+  return `\u201c${short}\u201d`;
+}
+
+/** "The line ..." for a line with words in it, or "A line you changed". */
+function theLine(words: string): string {
+  return words.trim() === "" ? "A line you changed" : `The line ${quoted(words)}`;
+}
+
+/**
+ * Says which line starts with spaces, and what to use to indent instead.
+ * The PDF would not show the spaces, so they are not allowed.
+ */
+function indentedLineMessage(line: string): string {
+  return `Nothing was saved. ${theLine(line)} starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table.`;
+}
+
+/**
+ * A line of Markdown as the person typed it: its escapes taken out, and
+ * any quote or list marker in front of it, which the editor shows as a
+ * box or a bullet rather than as text.
+ */
+function asTyped(line: string, cause?: SiteCause): string {
+  const unescaped = decodeHtmlEntities(line.replace(/\\([!-/:-@[-`{-~])/g, "$1"));
+
+  // A heading's hashes and a numbered line's bracket are what is wrong
+  // with it, so they stay.
+  if (cause === "heading" || cause === "numbered-bracket") return unescaped.trim();
+
+  return unescaped.replace(/^\s*(?:>\s?)*(?:[-*+]\s+|\d+\.\s+)?/, "").trim();
+}
+
+/** What to tell the person about a line shown differently outside the editor. */
+function siteDifferenceMessage({ line, cause, found = "" }: SiteDifference): {
+  message: string;
+  saysWhatToDo: boolean;
+} {
+  const which = theLine(asTyped(line, cause));
+  const said = (reason: string) => ({
+    message: `Nothing was saved. ${which} ${reason}`,
+    saysWhatToDo: true,
+  });
+
+  switch (cause) {
+    case "attributes":
+      return said(
+        `holds ${quoted(found)}, which can be read as styling and hidden. To show it as typed, put a backslash before the first curly bracket, as ${quoted("\\{")}, or remove the brackets.`,
+      );
+    case "footnote":
+      return said(
+        `holds ${quoted("[^")}, which can be read as a footnote, and Turva cannot check a footnote changed here. Remove the ^, or put back the original text.`,
+      );
+    case "definition":
+      return said(
+        "starts with words in square brackets and a colon, which can be read as a definition and hidden. Put a word before the square bracket.",
+      );
+    case "callout":
+      return said(
+        `starts with ${quoted(found)}, which the PDF treats as the start of a box. Put a word before them, or take them out.`,
+      );
+    case "numbered-bracket":
+      return said(
+        "starts with a number and a bracket, which the PDF shows as plain text. Use the numbered list button instead.",
+      );
+    case "end-backslash":
+      return said(
+        "ends with a backslash, which Turva cannot store safely at the end of a line. Remove it, or put a word after it.",
+      );
+    case "bare-address":
+      return said(
+        `holds the address ${quoted(found)} written out, which the PDF shows as plain text. Make it a link with the link button.`,
+      );
+    case "heading":
+      return said(
+        "starts with #, which the PDF treats as a heading. Put a word before the #, or use the heading buttons for a heading.",
+      );
+    case "unread-escape":
+      return said(
+        `holds ${quoted(found.slice(1))}, which Turva cannot store as you see it. Remove it, or put back the original text.`,
+      );
+    case undefined:
+      return {
+        message: `Nothing was saved. ${which} would not be shown everywhere as you see it.`,
+        saysWhatToDo: false,
+      };
+  }
+}
+
+/**
+ * The first words of a changed part as the person sees them, so a
+ * refusal can say which part it means.
+ */
+function firstWords(node: JSONContent): string {
+  if (node.type === "text") return node.text ?? "";
+
+  for (const child of node.content ?? []) {
+    const words = firstWords(child);
+
+    if (words.trim() !== "") return words;
+  }
+
+  return "";
+}
+
+/** "The part starting ..." for a part with words in it, or "A part you changed". */
+function thePart(node: JSONContent): string {
+  const words = firstWords(node);
+
+  return words.trim() === "" ? "A part you changed" : `The part starting ${quoted(words)}`;
 }
 
 /** The containers whose empty paragraphs are spacing, never stored. */

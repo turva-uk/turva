@@ -1,0 +1,441 @@
+/**
+ * SafetyDocumentEditor: what a save sends, and that the draft survives
+ * every way a save can fail. The draft is changed by deleting a locked
+ * part, which jsdom can do exactly, where typing into the editor's
+ * formatted text needs a browser; the stories type for real.
+ */
+
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { Editor } from "@tiptap/core";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "@/api/client";
+import { DocumentIntegrityError, type SaveEntry } from "@/components/markdown-editor/blocks";
+import {
+  SAMPLE_DOCUMENT_BLOCKS,
+  SAMPLE_HTML_PART,
+} from "@/components/markdown-editor/sampleDocument";
+import { renderWithMantine } from "@/test/test-utils";
+
+import { CONFLICT, outcomeOf, refusalOf } from "./documentSaveOutcome";
+import SafetyDocumentEditor from "./SafetyDocumentEditor";
+
+const HEAD = "a".repeat(40);
+const TITLE = "Clinical safety case report";
+
+type Save = (entries: SaveEntry[], expectedHead: string) => Promise<void>;
+
+function editor(
+  onSave: Save = vi.fn<Save>().mockResolvedValue(undefined),
+  onCancel = vi.fn(),
+  timeoutMs?: number,
+) {
+  const view = renderWithMantine(
+    <SafetyDocumentEditor
+      timeoutMs={timeoutMs}
+      title={TITLE}
+      blocks={SAMPLE_DOCUMENT_BLOCKS}
+      headSha={HEAD}
+      latestHref="/safety-files/riverbank/documents/safety-case-report"
+      onSave={onSave}
+      onCancel={onCancel}
+    />,
+  );
+
+  return { onSave, onCancel, unmount: view.unmount };
+}
+
+/**
+ * A draft that is not signed off never leaves the editor: no button copies
+ * or downloads it, whatever went wrong.
+ */
+function expectNoWayToExportTheDraft() {
+  expect(screen.queryByRole("button", { name: /copy/i })).toBeNull();
+  expect(screen.queryByRole("button", { name: /download/i })).toBeNull();
+}
+
+/** The locked part, once its note has been drawn. */
+async function lockedPart(id: number): Promise<HTMLElement> {
+  return waitFor(() => {
+    const part = document.querySelector<HTMLElement>(`[data-locked-part="${String(id)}"]`);
+
+    if (!part) throw new Error(`No locked part ${String(id)}`);
+
+    return part;
+  });
+}
+
+/** The document editor on the page, as Tiptap marks its element. */
+function theEditor(): Editor {
+  const dom = document.querySelector(".ProseMirror");
+
+  if (dom === null || !("editor" in dom) || !(dom.editor instanceof Editor)) {
+    throw new Error("No document editor on the page");
+  }
+
+  return dom.editor;
+}
+
+/** Change the draft: delete the locked HTML part, confirming it. */
+async function deleteThePart(): Promise<void> {
+  await userEvent.click(
+    within(await lockedPart(SAMPLE_HTML_PART)).getByRole("button", {
+      name: "Delete this part",
+    }),
+  );
+  await userEvent.click(
+    within(await screen.findByRole("dialog", { name: "Delete this part?" })).getByRole(
+      "button",
+      {
+        name: "Delete this part",
+      },
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull(),
+  );
+}
+
+function saveButton(): HTMLElement {
+  return screen.getByRole("button", { name: "Save" });
+}
+
+async function save(): Promise<void> {
+  await userEvent.click(saveButton());
+}
+
+/** A save that fails with the given status, as the API client throws it. */
+function failing(status: number, message: string): Save {
+  return vi.fn<Save>().mockRejectedValue(new ApiError(status, message));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("saving", () => {
+  it("holds Save until something changes", async () => {
+    editor();
+    await lockedPart(SAMPLE_HTML_PART);
+
+    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+
+    await deleteThePart();
+
+    expect(saveButton()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("sends kept ids for the untouched parts, against the version that was opened", async () => {
+    const { onSave } = editor();
+
+    await deleteThePart();
+    await save();
+
+    expect(onSave).toHaveBeenCalledOnce();
+
+    const [entries, head] = vi.mocked(onSave).mock.calls[0] ?? [];
+
+    expect(head).toBe(HEAD);
+    expect(entries?.map((entry) => ("kept" in entry ? entry.kept : "written"))).toEqual([
+      0, 1, 2, 4,
+    ]);
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("sends once, however many times Save is pressed while it is sending", async () => {
+    let finish: () => void = () => undefined;
+    const onSave = vi.fn<Save>(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+
+    editor(onSave);
+    await deleteThePart();
+    await save();
+    await save();
+
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+  });
+
+  it("shows the alert and sends nothing when the browser refuses the save", async () => {
+    const { onSave } = editor();
+
+    await deleteThePart();
+    // A line typed with spaces in front: the browser refuses it, since the
+    // file's readers would show it differently.
+    act(() => {
+      theEditor().commands.insertContentAt(0, {
+        type: "paragraph",
+        content: [{ type: "text", text: "  Indented by hand." }],
+      });
+    });
+    await save();
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "\u201cIndented by hand.\u201d starts with spaces or a tab",
+    );
+  });
+});
+
+describe("a failed save keeps the draft", () => {
+  it("after a conflict: says so, never reloads the blocks, and freezes the draft", async () => {
+    editor(failing(409, "This safety file changed after you opened it."));
+    await deleteThePart();
+    await save();
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveTextContent(CONFLICT);
+    expect(
+      within(alert).getByRole("link", { name: /Open the latest version/ }),
+    ).toHaveAttribute("target", "_blank");
+    // The deleted part stays deleted: the newer text never replaces the draft.
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull();
+    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("textbox", { name: TITLE })).toHaveAttribute(
+      "contenteditable",
+      "false",
+    );
+    expect(alert).toHaveTextContent("Open the latest version to see what changed.");
+    expectNoWayToExportTheDraft();
+  });
+
+  it("after editing rights go: turns the editor read-only, and keeps the draft on screen", async () => {
+    editor(failing(403, "You no longer have editing rights for this safety file."));
+    await deleteThePart();
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You no longer have editing rights for this safety file. Nothing was saved. Your changes stay on screen until you leave this page.",
+    );
+    expect(screen.getByRole("textbox", { name: TITLE })).toHaveAttribute(
+      "contenteditable",
+      "false",
+    );
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull();
+    expectNoWayToExportTheDraft();
+  });
+
+  it("after a refusal: shows the integrity alert with the server's reason", async () => {
+    editor(failing(422, "Nothing was saved. Part 2 would read differently on the site."));
+    await deleteThePart();
+    await save();
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveTextContent("Part 2 would read differently on the site.");
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull();
+    expect(saveButton()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it.each([
+    [503, "Turva could not complete the save."],
+    [0, "Could not reach Turva. Check your connection and try again."],
+  ])(
+    "after a %s: says the save may not have happened, and lets it be tried again",
+    async (status, message) => {
+      editor(failing(status, message));
+      await deleteThePart();
+      await save();
+
+      const alert = await screen.findByRole("alert");
+
+      expect(alert).toHaveTextContent("The save may not have happened");
+      expect(alert).toHaveTextContent(message);
+      expectNoWayToExportTheDraft();
+      expect(
+        document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+      ).toBeNull();
+      expect(saveButton()).not.toHaveAttribute("aria-disabled");
+    },
+  );
+
+  it("after a 400: shows the server's reason, and says the draft is kept", async () => {
+    editor(failing(400, "Each entry needs its text or the id it keeps."));
+    await deleteThePart();
+    await save();
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveTextContent("Each entry needs its text or the id it keeps.");
+    expect(alert).toHaveTextContent("Your entries have not been cleared.");
+  });
+
+  it("moves focus to the alert, so a keyboard or screen reader user hears it", async () => {
+    editor(failing(409, "Changed."));
+    await deleteThePart();
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveFocus();
+  });
+
+  it("keeps the draft nowhere but the page: nothing goes to local or session storage", async () => {
+    const local = vi.spyOn(Storage.prototype, "setItem");
+
+    editor(failing(409, "Changed."));
+    await deleteThePart();
+    await save();
+    await screen.findByRole("alert");
+
+    expect(local).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelling", () => {
+  it("leaves at once when nothing has changed", async () => {
+    const { onCancel } = editor();
+
+    await lockedPart(SAMPLE_HTML_PART);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks first when something has changed, and discards only once confirmed", async () => {
+    const { onCancel } = editor();
+
+    await deleteThePart();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Discard your changes?" });
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole(
+        "button",
+        { name: "Discard changes" },
+      ),
+    );
+
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("warns before the tab is closed with changes unsaved", async () => {
+    editor();
+    await deleteThePart();
+
+    const leaving = new Event("beforeunload", { cancelable: true });
+
+    window.dispatchEvent(leaving);
+
+    expect(leaving.defaultPrevented).toBe(true);
+  });
+});
+
+describe("read-only", () => {
+  it("offers no Save or Cancel, and nothing can be typed, for somebody who may only read", async () => {
+    renderWithMantine(
+      <SafetyDocumentEditor
+        title={TITLE}
+        blocks={SAMPLE_DOCUMENT_BLOCKS}
+        headSha={HEAD}
+        latestHref="/latest"
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        readOnly
+      />,
+    );
+
+    expect(await screen.findByRole("textbox", { name: TITLE })).toHaveAttribute(
+      "contenteditable",
+      "false",
+    );
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+});
+
+describe("review: a save's answer, and the draft while it is sent", () => {
+  it("lets nothing be typed while a save is sent, so no edit is lost when it lands", async () => {
+    editor(vi.fn<Save>(() => new Promise<void>(() => undefined)));
+    await deleteThePart();
+    await save();
+
+    expect(screen.getByRole("textbox", { name: TITLE })).toHaveAttribute(
+      "contenteditable",
+      "false",
+    );
+  });
+
+  it("says the save may not have happened when no answer comes, and holds Save", async () => {
+    const onSave = vi.fn<Save>(() => new Promise<void>(() => undefined));
+
+    editor(onSave, vi.fn(), 20);
+    await deleteThePart();
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The save may not have happened",
+    );
+    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+
+    await save();
+
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it.each([401, 404, 429])(
+    "says nothing was saved for a %s, which Turva refuses before writing",
+    (status) => {
+      expect(outcomeOf(new ApiError(status, "Refused."))).toEqual({
+        kind: "rejected",
+        detail: "Refused.",
+      });
+    },
+  );
+
+  it("carries whether the browser's refusal already says how to put it right", () => {
+    const says = new DocumentIntegrityError("Nothing was saved. Remove it.", [], {
+      saysWhatToDo: true,
+    });
+    const vague = new DocumentIntegrityError("Nothing was saved. It would read differently.");
+
+    expect(refusalOf(says)).toEqual({
+      kind: "refused",
+      failure: { kind: "not-saved", detail: says.message, saysWhatToDo: true },
+    });
+    expect(refusalOf(vague)).toEqual({
+      kind: "refused",
+      failure: { kind: "not-saved", detail: vague.message, saysWhatToDo: false },
+    });
+  });
+
+  it("shows the alert for an unexpected failure while the save is prepared", () => {
+    expect(refusalOf(new TypeError("Cannot read properties of undefined"))).toEqual({
+      kind: "refused",
+      failure: {
+        kind: "not-saved",
+        detail:
+          "Nothing was saved. Turva could not prepare the save: Cannot read properties of undefined",
+      },
+    });
+  });
+});

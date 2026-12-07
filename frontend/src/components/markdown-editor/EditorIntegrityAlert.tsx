@@ -4,7 +4,8 @@
  * The one loud failure of editing a safety document: Turva could not be
  * sure a document would stay exactly as written, so it did nothing. It
  * says what happened, that nothing was opened or nothing was saved, that
- * the draft is kept where there is one, and what to do next. It takes
+ * the draft is kept where there is one, and what to do next: the general
+ * advice, unless the reason already says how to put it right. It takes
  * focus as it appears, so a keyboard or screen reader user lands on it.
  *
  * It never offers to save anyway. There is no way past it but to change
@@ -31,9 +32,10 @@ export type EditorIntegrityFailure =
   /**
    * A save was refused, by `buildSave()` in the browser or by the server.
    * `detail` is its reason, and `parts` names the parts concerned, such as
-   * "Part 3", when it named any.
+   * "Part 3", when it named any. `saysWhatToDo` is set when the reason
+   * already says how to put it right, so no general advice follows it.
    */
-  | { kind: "not-saved"; detail: string; parts?: readonly string[] };
+  | { kind: "not-saved"; detail: string; parts?: readonly string[]; saysWhatToDo?: boolean };
 
 export interface EditorIntegrityAlertProps {
   failure: EditorIntegrityFailure;
@@ -76,7 +78,7 @@ export default function EditorIntegrityAlert({ failure }: EditorIntegrityAlertPr
       description={[
         reason,
         parts.length > 0 ? `The parts concerned: ${parts.join(", ")}.` : "",
-        NEXT_STEP,
+        failure.saysWhatToDo === true ? "" : NEXT_STEP,
       ]
         .filter((sentence) => sentence !== "")
         .join(" ")}
