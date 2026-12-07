@@ -3,7 +3,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -21,6 +21,8 @@ import {
   samplePreview,
 } from "@/test/safetyFile";
 
+import { UNCHECKED_ERROR } from "@/components/markdown-editor";
+import { unlockedMarkdown } from "@/components/markdown-editor/blocks";
 import HazardForm from "./HazardForm";
 import type { PreviewAssessment } from "./useAssessmentPreview";
 
@@ -248,5 +250,32 @@ describe("HazardForm", () => {
         screen.getByText("Somebody else saved this file after you opened it."),
       ).toBeInTheDocument();
     });
+  });
+
+  it("locks a narrative it cannot keep, and saves it unlocked only once it is ticked", async () => {
+    const body = "Before <!-- >= --> 5 mg.";
+    const { onSubmit } = renderForm({
+      initial: { ...(hazardInputFrom(MITIGATED_HAZARD) as HazardDraft), body },
+    });
+
+    expect(screen.getByText("This part is locked")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Unlock to edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Unlock and edit" }));
+
+    const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
+
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(box).toHaveFocus();
+    expect(await screen.findByText(UNCHECKED_ERROR)).toBeInTheDocument();
+
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body: unlockedMarkdown(body) });
   });
 });

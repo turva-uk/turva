@@ -1,0 +1,250 @@
+/**
+ * The parts of a document the editor holds but may not write.
+ *
+ * A locked block is a `ProtectedBlock`: one node the person cannot type
+ * into, which shows the block as a reader would and is kept by its id. The
+ * editor's writer never sees its text, so it cannot escape or reflow it.
+ *
+ * A locked block the person unlocked is an `UnlockedBlock`: the editor's
+ * own reading of its text, in formatted blocks the person edits, drawn
+ * below the original copy. It is sent as new blocks once ticked as checked.
+ *
+ * Every top-level block also carries the id of the block it opened as, in
+ * `blockId`, so a save can tell a block left alone from one changed.
+ */
+
+import { Extension, Node, type Editor, type JSONContent } from "@tiptap/core";
+import type { Node as DocumentNode } from "@tiptap/pm/model";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { ReactNodeViewRenderer } from "@tiptap/react";
+
+import type { EditedPart } from "./blocks";
+import LockedPartView from "./LockedPartView";
+import UnlockedPartView from "./UnlockedPartView";
+
+/** The node types a formatted top-level block can be. */
+const BLOCK_TYPES = [
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "blockquote",
+  "codeBlock",
+  "horizontalRule",
+  "table",
+  "htmlComment",
+];
+
+/**
+ * Set on a transaction that adds, removes or swaps a locked part on
+ * purpose: unlocking it, putting it back, or deleting it from its note.
+ * Any other change that would do so is refused.
+ */
+const LOCKED_PART_CHANGE = "lockedPartChange";
+
+/**
+ * The id of the block each formatted block opened as. Not drawn, and not
+ * carried over when a block is split: the half that is new has no id, so
+ * it is sent as a new block.
+ */
+export const BlockIds = Extension.create({
+  name: "blockIds",
+
+  addGlobalAttributes() {
+    return [
+      {
+        types: BLOCK_TYPES,
+        attributes: {
+          blockId: { default: null, keepOnSplit: false, rendered: false },
+        },
+      },
+    ];
+  },
+});
+
+function blockIdAttribute() {
+  return { blockId: { default: null, rendered: false } };
+}
+
+/** A locked block: kept exactly as stored, and changed only by unlocking it. */
+export const ProtectedBlock = Node.create({
+  name: "protectedBlock",
+  group: "block",
+  atom: true,
+  selectable: true,
+  draggable: false,
+
+  addAttributes: blockIdAttribute,
+
+  parseHTML() {
+    // Never made from pasted or dropped HTML: only from a document's blocks.
+    return [];
+  },
+
+  renderHTML() {
+    return ["div", { "data-protected-block": "" }];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(LockedPartView);
+  },
+});
+
+/** A locked block the person unlocked, holding the editor's copy of it. */
+export const UnlockedBlock = Node.create({
+  name: "unlockedBlock",
+  group: "block",
+  content: "block+",
+  // Its blocks cannot be joined with the ones round it, so an edit inside
+  // never reaches outside, and one outside never reaches in.
+  isolating: true,
+  defining: true,
+  draggable: false,
+  selectable: false,
+
+  addAttributes: blockIdAttribute,
+
+  parseHTML() {
+    return [];
+  },
+
+  renderHTML() {
+    return ["div", { "data-unlocked-block": "" }, 0];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(UnlockedPartView);
+  },
+});
+
+/**
+ * Refuse any change that would remove, copy or add a locked or unlocked
+ * part, except one made on purpose from its note or its tick box. A
+ * selection deleted across a locked part leaves the document as it was,
+ * so the part can never go missing without the person deleting it.
+ */
+export const LockedPartGuard = Extension.create({
+  name: "lockedPartGuard",
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey("lockedPartGuard"),
+        filterTransaction(transaction, state) {
+          if (!transaction.docChanged || transaction.getMeta(LOCKED_PART_CHANGE) === true) {
+            return true;
+          }
+
+          return lockedPartsIn(state.doc) === lockedPartsIn(transaction.doc);
+        },
+      }),
+    ];
+  },
+});
+
+/** Every locked and unlocked part in a document, as one comparable string. */
+function lockedPartsIn(doc: DocumentNode): string {
+  const parts: string[] = [];
+
+  doc.descendants((node) => {
+    if (node.type.name === "protectedBlock" || node.type.name === "unlockedBlock") {
+      parts.push(`${node.type.name}:${String(node.attrs["blockId"])}`);
+    }
+
+    return true;
+  });
+
+  return parts.join(",");
+}
+
+/**
+ * Put `replacement` where the locked or unlocked part `id` is, or remove
+ * the part when there is none. Kept out of the undo history: undoing an
+ * edit never brings back or takes away a whole part. Returns where the
+ * part was, or null when the document does not hold it exactly once.
+ */
+export function replaceLockedPart(
+  editor: Editor,
+  id: number,
+  replacement: JSONContent | null,
+): number | null {
+  const matches: { pos: number; size: number }[] = [];
+
+  editor.state.doc.forEach((node, offset) => {
+    const isPart = node.type.name === "protectedBlock" || node.type.name === "unlockedBlock";
+
+    if (isPart && node.attrs["blockId"] === id)
+      matches.push({ pos: offset, size: node.nodeSize });
+  });
+
+  const [at] = matches;
+
+  if (at === undefined || matches.length > 1) return null;
+
+  const transaction = editor.state.tr;
+
+  if (replacement === null) transaction.delete(at.pos, at.pos + at.size);
+  else
+    transaction.replaceWith(at.pos, at.pos + at.size, editor.schema.nodeFromJSON(replacement));
+  transaction.setMeta(LOCKED_PART_CHANGE, true).setMeta("addToHistory", false);
+  editor.view.dispatch(transaction);
+
+  return at.pos;
+}
+
+/**
+ * The document's opening content: each editable block as the editor's
+ * node for it, carrying its id, and each locked block as a protected one.
+ */
+export function openingDocument(
+  blocks: readonly { block: { id: number }; content: JSONContent | null }[],
+): JSONContent {
+  const content = blocks.map(({ block, content: node }) =>
+    node === null
+      ? { type: "protectedBlock", attrs: { blockId: block.id } }
+      : { ...node, attrs: { ...node.attrs, blockId: block.id } },
+  );
+
+  return { type: "doc", content: content.length > 0 ? content : [{ type: "paragraph" }] };
+}
+
+/**
+ * What the editor holds, as the parts a save is built from. `checked` is
+ * the set of unlocked parts whose box is ticked.
+ */
+export function editedParts(doc: JSONContent, checked: ReadonlySet<number>): EditedPart[] {
+  return (doc.content ?? []).map((node): EditedPart => {
+    const id = node.attrs?.["blockId"];
+
+    if (node.type === "protectedBlock") return { id: Number(id) };
+    if (node.type === "unlockedBlock") {
+      return {
+        id: Number(id),
+        unlocked: {
+          content: (node.content ?? []).map(withoutBlockIds),
+          checked: checked.has(Number(id)),
+        },
+      };
+    }
+
+    const content = withoutBlockIds(node);
+
+    return typeof id === "number" ? { id, content } : { content };
+  });
+}
+
+/** A node as the editor's writer would hold it, with no block ids in it. */
+function withoutBlockIds(node: JSONContent): JSONContent {
+  const attrs = Object.fromEntries(
+    Object.entries(node.attrs ?? {}).filter(([name]) => name !== "blockId"),
+  );
+  const bare: JSONContent = { ...node };
+
+  // A node with no attributes of its own has none at all once its id is
+  // gone, as the editor's writer would hold it.
+  if (Object.keys(attrs).length > 0) bare.attrs = attrs;
+  else delete bare.attrs;
+  if (node.content) bare.content = node.content.map(withoutBlockIds);
+
+  return bare;
+}

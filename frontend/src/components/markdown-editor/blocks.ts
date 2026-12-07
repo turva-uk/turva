@@ -11,6 +11,8 @@
  *   which is one whole field with no blocks.
  * - `buildSave` turns what the editor holds into the entries a save sends:
  *   the blocks left alone, by name, and the text of the ones that changed.
+ * - `unlockedContent` and `lostWords` open a locked block in the editor
+ *   when the person asks to, and say which words that would lose.
  *
  * The rule throughout: a block is locked unless it is proven safe, and a
  * save that cannot be proven right is refused with `DocumentIntegrityError`.
@@ -20,7 +22,9 @@
 import { Editor, type JSONContent } from "@tiptap/core";
 
 import { isLooseList, markdownEditorExtensions, startOf } from "./extensions";
+import { commentBody } from "./htmlComment";
 import {
+  fidelityParser,
   normalised,
   sameReading,
   stable,
@@ -38,6 +42,21 @@ export class DocumentIntegrityError extends Error {
     super(message);
     this.name = "DocumentIntegrityError";
     this.blocks = blocks;
+  }
+}
+
+/**
+ * A save refused because a part the person unlocked has not been ticked
+ * as checked. It is not a fault in the document: the editor shows an error
+ * beside each box named, rather than the loud failure.
+ */
+export class UncheckedPartsError extends DocumentIntegrityError {
+  constructor(blocks: readonly number[]) {
+    super(
+      'Nothing was saved. Tick "I have checked this part" for each part you unlocked, then save again.',
+      blocks,
+    );
+    this.name = "UncheckedPartsError";
   }
 }
 
@@ -107,6 +126,12 @@ export type EditedPart =
    * deleted.
    */
   | { id: number; content?: JSONContent }
+  /**
+   * A locked block the person unlocked. `content` is what the editor holds
+   * in its place now, any number of blocks, and `checked` whether the
+   * person ticked "I have checked this part".
+   */
+  | { id: number; unlocked: { content: readonly JSONContent[]; checked: boolean } }
   /** A block the person added. */
   | { content: JSONContent };
 
@@ -306,6 +331,10 @@ export function classifyField(text: string): ClassifiedField {
   if (readDifferently(text)) {
     return { editable: false, reason: "it holds formatting the two dialects read differently" };
   }
+  // Before any reading of it: raw HTML and images never build an element.
+  if (htmlOrImagesIn(text).length > 0) {
+    return { editable: false, reason: "the two dialects read it differently" };
+  }
 
   const scribe = new Scribe();
 
@@ -341,18 +370,30 @@ export function classifyField(text: string): ClassifiedField {
  * exactly that. A formatted block that was moved or copied is sent as a
  * changed block, since only a block still in its place can be kept.
  *
- * Throws `DocumentIntegrityError`, and returns nothing, when a locked
- * block was changed, moved, copied or lost without being deleted; when a
- * part names a block the document did not open with; or when a changed
- * block's text would not read as the person sees it.
+ * A locked block the person unlocked is sent as new blocks, one for each
+ * block the editor holds in its place, and only once its box is ticked.
+ *
+ * Throws `UncheckedPartsError` when any unlocked block's box is not
+ * ticked. Throws `DocumentIntegrityError`, and returns nothing, when a
+ * locked block was changed, moved, copied or lost without being deleted;
+ * when a part names a block the document did not open with; or when a
+ * changed block's text would not read as the person sees it.
  */
 export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): SaveEntry[] {
   const byId = new Map(opened.map((each) => [each.block.id, each]));
   const deleted = new Set(edited.deleted ?? []);
   const entries: SaveEntry[] = [];
   const kept = new Set<number>();
+  const unlocked = new Set<number>();
+  const unchecked = edited.parts.flatMap((part) =>
+    "unlocked" in part && !part.unlocked.checked ? [part.id] : [],
+  );
   const scribe = new Scribe();
   let lastKept = -1;
+
+  // Checked first, and for every part at once, so the person is told of
+  // each box still to tick rather than one at a time.
+  if (unchecked.length > 0) throw new UncheckedPartsError(unchecked);
 
   try {
     for (const part of edited.parts) {
@@ -363,6 +404,27 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
           "Nothing was saved. The editor holds a part this document did not open with.",
           [part.id],
         );
+      }
+      if ("unlocked" in part) {
+        if (!from || from.editable || unlocked.has(part.id) || kept.has(part.id)) {
+          throw new DocumentIntegrityError(
+            "Nothing was saved. A part shown as unlocked was not a locked part of this document.",
+            [part.id],
+          );
+        }
+        if (deleted.has(part.id)) {
+          throw new DocumentIntegrityError(
+            "Nothing was saved. A part of this document is marked as deleted but is still there.",
+            [part.id],
+          );
+        }
+        for (const content of part.unlocked.content) {
+          const written = writtenBlock(content, scribe, part.id);
+
+          if (written) entries.push(written);
+        }
+        unlocked.add(part.id);
+        continue;
       }
       if (from && !from.editable) {
         entries.push(keptLocked(from, part, { deleted, kept, lastKept }));
@@ -397,7 +459,7 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
   for (const each of opened) {
     const id = each.block.id;
 
-    if (!each.editable && !kept.has(id) && !deleted.has(id)) {
+    if (!each.editable && !kept.has(id) && !unlocked.has(id) && !deleted.has(id)) {
       throw new DocumentIntegrityError(
         "Nothing was saved. A part of this document that Turva keeps exactly as it is has gone missing.",
         [id],
@@ -407,6 +469,121 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
   assertAscending(entries);
 
   return entries;
+}
+
+/**
+ * What the editor holds for a locked block once it is unlocked: its text
+ * read by the editor, with any raw HTML and images taken out first, since
+ * reading them would build browser elements. What is taken out, and
+ * anything else the editor cannot show, is named by `lostWords`.
+ *
+ * Never empty: a block the editor shows nothing of opens as one empty
+ * paragraph, for the person to write in.
+ */
+export function unlockedContent(text: string): JSONContent[] {
+  const scribe = new Scribe();
+
+  try {
+    const content = scribe.read(withoutHtmlOrImages(text));
+
+    return content.length > 0 ? content : [{ type: "paragraph" }];
+  } finally {
+    scribe.destroy();
+  }
+}
+
+/**
+ * The Markdown the editor would write for a locked narrative once it is
+ * unlocked: `unlockedContent`, written out.
+ */
+export function unlockedMarkdown(text: string): string {
+  const scribe = new Scribe();
+
+  try {
+    scribe.read(withoutHtmlOrImages(text));
+
+    return scribe.write();
+  } finally {
+    scribe.destroy();
+  }
+}
+
+/**
+ * The words a locked block would lose if it were unlocked.
+ *
+ * The block's text is read into the editor and written out, and each word
+ * of `reading`, the server's reading of the block, that the result no
+ * longer holds is named once, in the order it first appears. Formatting
+ * is left aside: a word that loses its bold is not lost. A word that
+ * appears twice and survives once is lost once, and named.
+ */
+export function lostWords(text: string, reading: readonly StructureNode[]): string[] {
+  let after: StructureNode[];
+
+  try {
+    after = structureOf(unlockedMarkdown(text));
+  } catch {
+    // Nothing could be written out, so every word would be lost.
+    after = [];
+  }
+
+  const left = new Map<string, number>();
+
+  for (const word of wordsIn(after)) left.set(word, (left.get(word) ?? 0) + 1);
+
+  const lost: string[] = [];
+
+  for (const word of wordsIn(reading)) {
+    const count = left.get(word) ?? 0;
+
+    if (count > 0) left.set(word, count - 1);
+    else if (!lost.includes(word)) lost.push(word);
+  }
+
+  return lost;
+}
+
+/** The words of a reading's text, in order. */
+function wordsIn(reading: unknown): string[] {
+  if (Array.isArray(reading)) return reading.flatMap(wordsIn);
+  if (reading === null || typeof reading !== "object") return [];
+
+  return Object.entries(reading).flatMap(([field, value]) =>
+    (field === "text" || field === "alt") && typeof value === "string"
+      ? (value.match(WORD) ?? [])
+      : wordsIn(value),
+  );
+}
+
+/** A word: letters and numbers, with any apostrophe inside it. */
+const WORD = /[\p{L}\p{N}]+(?:['\u2019][\p{L}\p{N}]+)*/gu;
+
+/**
+ * The text with its raw HTML and images taken out, so they never reach
+ * the editor's reader. A note left as an HTML comment is kept: the editor
+ * holds it as text, never as an element.
+ */
+function withoutHtmlOrImages(text: string): string {
+  return htmlOrImagesIn(text).reduce(
+    (left, each) => (each ? left.split(each).join("") : left),
+    text,
+  );
+}
+
+/**
+ * The source of each image and each piece of raw HTML in a text, other
+ * than a note left as an HTML comment. Found by the comparison parser's
+ * lexer, which reads text only and builds no browser element.
+ */
+function htmlOrImagesIn(text: string): string[] {
+  const raw: string[] = [];
+
+  void fidelityParser.walkTokens(fidelityParser.lexer(text), (token) => {
+    if (token.type === "image") raw.push(token.raw);
+    if (token.type === "html" && commentBody(token.raw) === null) raw.push(token.raw.trim());
+  });
+
+  return raw;
 }
 
 /**
@@ -436,10 +613,13 @@ function proven(
   options: { anyNumberOfBlocks?: boolean } = {},
 ): JSONContent | LockReason {
   try {
+    // Checked first, on the text alone: raw HTML and images are never
+    // read into the editor, or even into a reading, since reading them
+    // builds browser elements.
+    if (htmlOrImagesIn(text).length > 0) return "the two dialects read it differently";
+
     const reading = structureOf(text);
 
-    // Checked before the editor sees the text: raw HTML and images are
-    // never read into it, since reading them builds browser elements.
     if (!holdsOnlyEditorTypes(reading) || !holdsOnlyEditorTypes(expected)) {
       return "the two dialects read it differently";
     }
@@ -551,7 +731,7 @@ function keptLocked(
 ): SaveEntry {
   const id = from.block.id;
 
-  if (part.content !== undefined) {
+  if (!("id" in part) || "unlocked" in part || part.content !== undefined) {
     throw new DocumentIntegrityError(
       "Nothing was saved. A part of this document that Turva keeps exactly as it is was changed.",
       [id],

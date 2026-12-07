@@ -5,7 +5,8 @@ import { EditorView } from "@tiptap/pm/view";
 import { Editor } from "@tiptap/core";
 import { renderWithMantine } from "@/test/test-utils";
 import MarkdownEditor from "./MarkdownEditor";
-import { editorKeepsEverything, markdownEditorExtensions } from "./extensions";
+import { classifyField, unlockedMarkdown } from "./blocks";
+import { markdownEditorExtensions } from "./extensions";
 
 function serialised(source: string): string {
   const editor = new Editor({
@@ -24,7 +25,7 @@ describe("evidence editor integrity (TH-001)", () => {
   it("keeps the standalone sign-off note and its blank-headed table in rich editing", () => {
     const source =
       "## 6. Conclusion and sign-off\n\n<!-- This section is completed by the Clinical Safety Officer at approval. -->\n\n|                           |                |\n| ------------------------- | -------------- |\n| Clinical Safety Officer   | Dr Anita Patel |\n| Professional registration | GMC 7654321    |\n";
-    expect(editorKeepsEverything(source)).toBe(true);
+    expect(classifyField(source).editable).toBe(true);
   });
   it("revokes editing when the read-only state changes", async () => {
     const onChange = vi.fn();
@@ -58,7 +59,7 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it("detects the loss of punctuation-only notes, not just missing words", () => {
-    expect(editorKeepsEverything("Dose <!-- >= --> 5 mg.")).toBe(false);
+    expect(classifyField("Dose <!-- >= --> 5 mg.").editable).toBe(false);
   });
 
   it.each([
@@ -84,7 +85,7 @@ describe("evidence editor integrity (TH-001)", () => {
   ])("refuses HTML/resources before creating browser elements: %s", (value) => {
     const create = vi.spyOn(document, "createElement");
     try {
-      expect(editorKeepsEverything(value)).toBe(false);
+      expect(classifyField(value).editable).toBe(false);
       expect(create).not.toHaveBeenCalled();
     } finally {
       create.mockRestore();
@@ -92,12 +93,41 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it.each([
-    "Review if dose >= 5 mg and < 10 mg.",
     "Do **not** deploy before review.",
     "Read [supplier evidence](https://example.test/evidence?id=4&version=2).",
     "## Notes\n\n<!-- >= 5 is a review threshold, not a decision. -->\n\nDraft only.",
   ])("keeps supported punctuation, emphasis and references: %s", (value) => {
-    expect(editorKeepsEverything(value)).toBe(true);
+    expect(classifyField(value).editable).toBe(true);
+  });
+
+  it("locks a narrative holding < or >, which the editor would write as &lt; and &gt;", () => {
+    // Both forms read the same, but a narrative has no server reading to
+    // check against, so it opens as formatted text only when saving it
+    // untouched would change no character.
+    expect(classifyField("Review if dose >= 5 mg and < 10 mg.")).toEqual({
+      editable: false,
+      reason: "it is not written as the editor writes it",
+    });
+  });
+
+  it("moves into the editor once a narrative is unlocked, and freezes it when read-only", async () => {
+    const value = "Before <!-- an inline review note --> after.";
+    const view = (readOnly: boolean) => (
+      <MarkdownEditor label="Evidence" value={value} onChange={vi.fn()} readOnly={readOnly} />
+    );
+    const { rerender } = renderWithMantine(view(false));
+
+    await userEvent.click(screen.getByRole("button", { name: "Unlock to edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Unlock and edit" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Evidence" })).toHaveFocus(),
+    );
+
+    rerender(view(true));
+
+    expect(screen.getByRole("checkbox", { name: "I have checked this part" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Put back the original" })).toBeNull();
   });
 
   it("passes only plain clipboard text to ProseMirror, before HTML parsing", async () => {
@@ -218,15 +248,18 @@ describe("evidence editor integrity (TH-001)", () => {
     );
   });
 
-  it("retains source when a read-only fallback is shown", async () => {
+  it("shows a narrative it cannot keep as one locked part, read-only, with nothing offered", () => {
     const onChange = vi.fn();
     const value = "Before <!-- inline --> after.";
+
     renderWithMantine(
       <MarkdownEditor label="Evidence" value={value} onChange={onChange} readOnly />,
     );
-    const input = await screen.findByRole("textbox", { name: "Evidence" });
-    expect(input).toHaveValue(value);
-    expect(input).toHaveAttribute("readonly");
+
+    // Drawn as the hazard page draws a narrative, never in a box to edit.
+    expect(screen.getByTestId("protected-part")).toHaveTextContent(/Before.*after\./);
+    expect(screen.queryByRole("button", { name: "Unlock to edit" })).not.toBeInTheDocument();
+    expect(document.querySelector('[contenteditable="true"], textarea')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -235,19 +268,27 @@ describe("evidence editor integrity (TH-001)", () => {
     "![Reviewed diagram](evidence/diagram.png)",
     '<iframe src="https://blocked.example.test/evidence"></iframe>',
   ])(
-    "preserves unsupported input as editable source instead of discarding it: %s",
+    "keeps a narrative it cannot hold as one locked part, never as Markdown: %s",
     async (value) => {
       const user = userEvent.setup();
       const onChange = vi.fn();
+
       renderWithMantine(<MarkdownEditor label="Evidence" value={value} onChange={onChange} />);
-      const input = await screen.findByRole("textbox", { name: "Evidence" });
-      expect(input).toHaveValue(value);
-      expect(screen.getByRole("alert")).toHaveTextContent(/source/i);
-      expect(document.querySelector('[contenteditable="true"], iframe, img')).toBeNull();
+
+      expect(screen.getByText("This part is locked")).toBeInTheDocument();
+      expect(
+        document.querySelector('[contenteditable="true"], textarea, iframe, img'),
+      ).toBeNull();
       expect(onChange).not.toHaveBeenCalled();
-      await user.click(input);
-      await user.keyboard("{End} reviewed");
-      expect(onChange).toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Unlock to edit" }));
+      await user.click(await screen.findByRole("button", { name: "Unlock and edit" }));
+
+      const input = await screen.findByRole("textbox", { name: "Evidence" });
+
+      expect(input).toHaveAttribute("contenteditable", "true");
+      expect(document.querySelector("iframe, img")).toBeNull();
+      expect(onChange).toHaveBeenCalledWith(unlockedMarkdown(value));
     },
   );
 });

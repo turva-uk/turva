@@ -10,7 +10,6 @@
 
 import { Link } from "@mantine/tiptap";
 import {
-  Editor,
   type Extensions,
   type JSONContent,
   type MarkdownParseResult,
@@ -23,9 +22,8 @@ import { BulletList, OrderedList } from "@tiptap/extension-list";
 import { Table, TableKit } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
-import { commentBody, HtmlComment } from "./htmlComment";
+import { HtmlComment } from "./htmlComment";
 import { SourceLineEndings } from "./sourceLineEndings";
-import { fidelityParser } from "./structure";
 
 /**
  * The one written form. The editor reads Markdown the way GitHub does,
@@ -230,40 +228,4 @@ export function markdownEditorExtensions(): Extensions {
     SourceLineEndings,
     Markdown.configure({ indentation: { style: "space", size: INDENT.length } }),
   ];
-}
-
-/**
- * Whether the editor preserves the parsed Markdown, including punctuation.
- *
- * The text is read into an editor nobody sees and written back, and the
- * parsed output compared. Harmless source formatting may differ; changes to
- * content or structure fail closed. Unsupported resources and raw HTML are
- * rejected before Tiptap can parse HTML into browser elements. Standalone
- * comments are safe because HtmlComment renders their body as text.
- */
-export function editorKeepsEverything(markdown: string): boolean {
-  let editor: Editor | null = null;
-  try {
-    let unsupported = false;
-    void fidelityParser.walkTokens(fidelityParser.lexer(markdown), (token) => {
-      if (
-        token.type === "image" ||
-        (token.type === "html" && (token.block === false || commentBody(token.raw) === null))
-      ) {
-        unsupported = true;
-      }
-    });
-    if (unsupported) return false;
-    editor = new Editor({
-      extensions: markdownEditorExtensions(),
-      content: markdown,
-      contentType: "markdown",
-    });
-    return fidelityParser.parse(editor.getMarkdown()) === fidelityParser.parse(markdown);
-  } catch {
-    // Refusing rich editing must leave the original source available.
-    return false;
-  } finally {
-    editor?.destroy();
-  }
 }

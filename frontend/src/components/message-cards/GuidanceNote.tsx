@@ -44,12 +44,20 @@ import { statusColours, type StatusColourName } from "@/styles/semanticColours";
 import classes from "./GuidanceNote.module.css";
 
 /** A link the note offers, drawn as a small outline button */
-export interface GuidanceNoteAction {
-  /** The button's words, such as "Check your profile" */
-  label: string;
-  /** Where the button goes, within the app */
-  to: string;
-}
+/** A button beneath the note: a link within the app, or an action run here. */
+export type GuidanceNoteAction =
+  | {
+      /** The button's words, such as "Check your profile" */
+      label: string;
+      /** Where the button goes, within the app */
+      to: string;
+    }
+  | {
+      /** The button's words, such as "Unlock to edit" */
+      label: string;
+      /** What the button does */
+      onClick: () => void;
+    };
 
 export interface GuidanceNoteProps {
   /** Tabler icon element, drawn small in the status colour */
@@ -60,8 +68,11 @@ export interface GuidanceNoteProps {
   description: ReactNode;
   /** Status colour for the stripe and the icon (defaults to "info") */
   colour?: StatusColourName;
-  /** An optional button beneath the text, for a nudge to go and check something */
-  action?: GuidanceNoteAction;
+  /**
+   * Optional buttons beneath the text: a nudge to go and check something,
+   * or the actions the note offers. One, or several side by side.
+   */
+  action?: GuidanceNoteAction | readonly GuidanceNoteAction[];
 }
 
 export default function GuidanceNote({
@@ -72,6 +83,8 @@ export default function GuidanceNote({
   action,
 }: GuidanceNoteProps) {
   const stripe = statusColours[colour].bg;
+  const actions: readonly GuidanceNoteAction[] =
+    action === undefined ? [] : "label" in action ? [action] : action;
 
   return (
     <BaseCard
@@ -86,12 +99,26 @@ export default function GuidanceNote({
         <Stack gap={4}>
           <BodyTextBold>{title}</BodyTextBold>
           <BodyTextInline>{description}</BodyTextInline>
-          {action && (
-            <Box mt="xs">
-              <Button component={Link} to={action.to} variant="outline" size="sm">
-                {action.label}
-              </Button>
-            </Box>
+          {actions.length > 0 && (
+            <Group mt="xs" gap="xs">
+              {actions.map((each) =>
+                "to" in each ? (
+                  <Button
+                    key={each.label}
+                    component={Link}
+                    to={each.to}
+                    variant="outline"
+                    size="sm"
+                  >
+                    {each.label}
+                  </Button>
+                ) : (
+                  <Button key={each.label} onClick={each.onClick} variant="outline" size="sm">
+                    {each.label}
+                  </Button>
+                ),
+              )}
+            </Group>
           )}
         </Stack>
       </Group>

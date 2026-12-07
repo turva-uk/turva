@@ -5,6 +5,7 @@
  * stripe in its status colour down the left edge.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, within } from "storybook/test";
 
 import { IconAlertTriangle, IconUser } from "@/components/icons/appIcons";
 import GuidanceNote from "./GuidanceNote";
@@ -46,5 +47,37 @@ export const WithAction: Story = {
 
 export const WithActionDarkMode: Story = {
   ...WithAction,
+  globals: { colorScheme: "dark" },
+};
+
+/**
+ * Buttons that act on the page rather than go somewhere, side by side, as
+ * on a part of a document the editor keeps locked.
+ */
+export const WithButtons: Story = {
+  args: {
+    title: "This part is locked",
+    description:
+      "Turva cannot edit its formatting safely, so it is kept exactly as it is. You can unlock it to edit it.",
+    action: [
+      { label: "Unlock to edit", onClick: fn() },
+      { label: "Delete this part", onClick: fn() },
+    ],
+  },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", { name: "Unlock to edit" }),
+    );
+
+    const [unlock] = Array.isArray(args.action) ? args.action : [];
+
+    await expect(unlock && "onClick" in unlock ? unlock.onClick : null).toHaveBeenCalledTimes(
+      1,
+    );
+  },
+};
+
+export const WithButtonsDarkMode: Story = {
+  ...WithButtons,
   globals: { colorScheme: "dark" },
 };

@@ -36,7 +36,11 @@ import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { BrandSpinner } from "@/components/loading-spinner";
 import { BodyText, BodyTextInline, ErrorMessage, Heading } from "@/components/typography";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
-import MarkdownEditor from "@/components/markdown-editor";
+import MarkdownEditor, {
+  focusUncheckedNarrative,
+  NARRATIVE_UNCHECKED,
+  UNCHECKED_ERROR,
+} from "@/components/markdown-editor";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import {
   blankHazard,
@@ -308,9 +312,11 @@ function EditableHazardForm({
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
   const [tried, setTried] = useState(false);
+  const [narrativeNeedsCheck, setNarrativeNeedsCheck] = useState(false);
 
   const problems = hazardProblems(value);
   if (!value.owner.trim()) problems.push("Give the email address of the hazard's owner.");
+  if (narrativeNeedsCheck) problems.push(NARRATIVE_UNCHECKED);
 
   const statuses = options.statuses.map((status) => ({
     value: status,
@@ -325,6 +331,7 @@ function EditableHazardForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
+    if (narrativeNeedsCheck) focusUncheckedNarrative(event.currentTarget);
     if (saving || readOnly || problems.length !== 0) return;
     const { severity: initialSeverity, likelihood: initialLikelihood } = value.initial;
     const { severity: residualSeverity, likelihood: residualLikelihood } = value.residual;
@@ -470,14 +477,17 @@ function EditableHazardForm({
               onChange={(event) => set("justification", event.currentTarget.value)}
               error={fieldErrors["justification"]}
             />
-            {/* A rich text editor that saves Markdown. Anything it cannot keep
-                exactly, such as a comment or an image, opens as plain Markdown
-                instead, so nothing is lost (TH-001). */}
+            {/* A rich text editor that saves Markdown. A narrative it cannot keep
+                exactly, such as one with a comment or an image, is locked
+                whole, and changed only by unlocking it and ticking that it
+                was checked, so nothing is lost unseen (TH-001). */}
             <MarkdownEditor
               label="Additional narrative"
               readOnly={readOnly}
               value={value.body}
               onChange={(markdown) => set("body", markdown)}
+              onNeedsCheckChange={setNarrativeNeedsCheck}
+              checkError={tried && narrativeNeedsCheck ? UNCHECKED_ERROR : undefined}
             />
             {fieldErrors["body"] && <ErrorMessage>{fieldErrors["body"]}</ErrorMessage>}
           </Stack>
