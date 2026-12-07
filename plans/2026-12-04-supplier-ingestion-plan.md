@@ -149,9 +149,9 @@ Once deployed, this phase's code writes review decisions, and hazards promoted f
 
 Split from Phase 11 on 7 December 2026, during the `/f` run: the decision controls and retaking two user stories from the running app were each the size of a whole phase.
 
-- [ ] Retake story 10's screenshots from the real pages, and change its steps from mock-ups to real pages.
-- [ ] Retake story 9's screenshots from the real supplier documents pages, and change its steps from mock-ups to real pages. Moved here from Phase 5, while #214 was not under this stack; #214 merged on 6 December 2026.
-- [ ] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out.
+- [x] Retake story 10's screenshots from the real pages, and change its steps from mock-ups to real pages. Taken by `frontend/e2e/user-stories/cso-checks-what-turva-read.spec.ts` in ten steps, from signing in to the added hazard in the log. The made-up views for stories 9 and 10 are gone.
+- [x] Retake story 9's screenshots from the real supplier documents pages, and change its steps from mock-ups to real pages. Moved here from Phase 5, while #214 was not under this stack; #214 merged on 6 December 2026. Taken by the new `cso-adds-the-suppliers-dcb0129.spec.ts`, named to run after story 8's spec, which adopts the demo file into its organisation, since a supplier document needs a file team. The made-up "a scan is refused" step became the real refusal of an old binary Word document: Turva keeps a scan, and says its hazards need copying by hand. Retaking it found that a refused first upload still committed the layout upgrade to version 3, so the next upload from the same page was refused as stale; `add_source` now makes the upgrade itself, with `enable_sources`, once every check on the upload has passed. Story 8's pictures were retaken too, since #243's supplier documents card moved the file page's layout.
+- [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 7 December 2026, in [#253](https://github.com/turva-uk/turva/pull/253). One fix, with failing tests first: checking the document first fixed only one refusal, and a first upload naming a document to supersede still left the upgrade committed. The upgrade moved into `add_source`, after all its checks, which fixes every refusal at once.
 
 ## Decisions
 

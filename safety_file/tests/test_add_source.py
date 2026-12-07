@@ -265,3 +265,38 @@ class TestReviewFindings:
         with pytest.raises(ValidationError, match="does not validate"):
             repo.enable_supplier_sources(author)
         assert repo.head_sha == head
+
+
+class TestPhase12Findings:
+    """A first upload makes the layout upgrade only once nothing can refuse it."""
+
+    @pytest.fixture
+    def v2(self, repo: SafetyFileRepository, author: Author) -> SafetyFileRepository:
+        repo.save_team(team(), author)
+        return repo
+
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"data": (FIXTURES / "renamed-legacy.docx").read_bytes()},
+            {"supersedes": "SRC-009"},
+        ],
+    )
+    def test_a_refused_first_upload_leaves_the_file_as_it_was(self, v2, store, author, changes):
+        head = v2.head_sha
+
+        with pytest.raises((ValidationError, UnacceptableDocumentError)):
+            add(v2, store, author, enable_sources=True, **changes)
+
+        assert v2.head_sha == head
+        assert not v2.supports_sources
+
+    def test_an_accepted_first_upload_upgrades_then_records(self, v2, store, author):
+        source = add(v2, store, author, enable_sources=True)
+
+        assert source.id == "SRC-001"
+        assert v2.supports_sources
+        assert [commit.subject for commit in v2.history(limit=2)][1] == (
+            "feat(sources): allow supplier sources in this safety file"
+        )
+        assert v2.validate() == []

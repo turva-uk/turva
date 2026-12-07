@@ -212,6 +212,7 @@ describe("the journey", () => {
     const inJourneyOrder = [
       "someone-signs-in.spec.ts",
       "cso-adds-a-colleague.spec.ts",
+      "cso-adds-the-suppliers-dcb0129.spec.ts",
       "cso-checks-what-turva-read.spec.ts",
       "cso-adds-a-hazard.spec.ts",
       "cso-adds-a-mitigation.spec.ts",

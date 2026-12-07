@@ -475,6 +475,7 @@ class SafetyFileRepository:
         supersedes: str | None = None,
         confirm_clash: bool = False,
         max_bytes: int = DEFAULT_MAX_BYTES,
+        enable_sources: bool = False,
     ) -> Source:
         """File a supplier document in the original store and record it in Git.
 
@@ -483,6 +484,11 @@ class SafetyFileRepository:
         can refuse an upload runs before anything is written, so a refused
         upload leaves no file, no commit and no used `SRC` number.
 
+        With `enable_sources`, a file that cannot hold supplier documents yet
+        is upgraded to layout version 3 first, in its own commit, but only
+        once every check on the upload has passed: a refused first upload
+        leaves the file as it was.
+
         Callers that opened an earlier version wrap this in
         `edit(expected_head=...)`, as for hazards (ADR 0004).
         """
@@ -490,13 +496,19 @@ class SafetyFileRepository:
         checksum = sha256_of(data)
 
         with self.edit():
-            if not self.supports_sources:
+            upgrade = not self.supports_sources
+            if upgrade and not enable_sources:
                 raise ValidationError(
                     "This safety file cannot hold supplier documents yet. Enable supplier "
                     "sources for it first."
                 )
+            if upgrade and supersedes is not None:
+                raise ValidationError(
+                    f"This safety file holds no supplier documents yet, so this one cannot "
+                    f"supersede {supersedes}. Nothing was written."
+                )
             self._refuse_invalid("adding a supplier document")
-            existing = self.sources()
+            existing = [] if upgrade else self.sources()
             for other in existing:
                 if other.original.sha256 == checksum:
                     raise DuplicateSourceError(other.id)
@@ -539,6 +551,9 @@ class SafetyFileRepository:
             for record in pending:
                 record.__post_init__()
             self._refuse_ignored(SOURCES_DIR / source.id / "source.yaml")
+            if upgrade:
+                # The explicit upgrade, only now that nothing can refuse the upload.
+                self.enable_supplier_sources(author)
 
             # Filed before the commit, so a committed source always has its
             # original. A failed commit leaves an unreferenced original, named
