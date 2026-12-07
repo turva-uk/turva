@@ -350,6 +350,27 @@ export interface SafetyDocumentDetail {
   blocks: OpenedBlock[] | null;
   /** Why the document cannot be edited, for somebody who may edit; otherwise null */
   editing_unavailable: string | null;
+  /**
+   * Who changed the document after the version given as `?since=`, for
+   * somebody who may edit. Null without `since`, and for a reader.
+   */
+  changed_since: SafetyDocumentChanges | null;
+}
+
+/** The saves after the version an editor opened, and who last changed each part. */
+export interface SafetyDocumentChanges {
+  /** The saves that changed the document after it was opened, oldest first */
+  commits: Commit[];
+  /**
+   * For each of the latest version's blocks, the index in `commits` of the
+   * save that last changed it, or null where it is as opened. Null when
+   * Turva cannot say, and `unavailable` says why.
+   */
+  blocks: (number | null)[] | null;
+  /** Each opened block no longer in the latest version, and the save that removed it */
+  deleted: { id: number; commit: number }[] | null;
+  /** Why `blocks` and `deleted` are null, or null */
+  unavailable: string | null;
 }
 
 /** A save of a document's parts, checked against the version that was opened. */
