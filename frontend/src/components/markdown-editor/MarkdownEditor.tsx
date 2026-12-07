@@ -11,24 +11,41 @@
  * Bold, italic, headings, lists, links and quotes, tables, and the notes
  * a template leaves as HTML comments, and nothing more: every extra
  * feature is another way for a file to carry something its Markdown
- * cannot round-trip. The list is in `extensions.ts`, and
- * A fidelity check runs before opening the rich editor. Unsupported content
- * stays in a source textarea, unchanged, rather than being silently dropped.
+ * cannot round-trip. The list is in `extensions.ts`.
+ *
+ * It edits one of two things, and never shows Markdown in either:
+ *
+ * - **A narrative**, one whole field, given as `value`. It opens as
+ *   formatted text only when `classifyField` proves the editor keeps it
+ *   exactly. Otherwise it is one locked part, changed only by unlocking it.
+ * - **A document**, given as the `blocks` the server sent. Each block
+ *   `classifyBlocks` proves safe opens as formatted text, and each other
+ *   block is a locked part, kept exactly as stored. `onDraftChange` hands
+ *   back what a save sends, built by `buildSave`.
  *
  * @example
  * ```tsx
  * <MarkdownEditor
- *   label="Clinical safety case report"
+ *   label="Additional narrative"
  *   value={text}
  *   onChange={setText}
  * />
  * ```
  */
 
-import { Alert, Stack, Textarea } from "@mantine/core";
+import { Alert, Stack } from "@mantine/core";
 import { RichTextEditor } from "@mantine/tiptap";
+import type { Content, Extensions } from "@tiptap/core";
 import { type Editor, useEditor, useEditorState } from "@tiptap/react";
-import { useLayoutEffect, useState, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 import Icon from "@/components/icons/Icon";
 import {
   IconColumnInsertLeft,
@@ -41,9 +58,37 @@ import {
 } from "@/components/icons/appIcons";
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
 import { BodyTextBold } from "@/components/typography";
-import { cleanedForPaste } from "./blocks";
-import { editorKeepsEverything, markdownEditorExtensions } from "./extensions";
+import { TextComparison } from "@/components/text-panel";
+import {
+  buildSave,
+  classifyBlocks,
+  classifyField,
+  cleanedForPaste,
+  invisibleNotice,
+  DocumentIntegrityError,
+  lostWords,
+  UncheckedPartsError,
+  unlockedContent,
+  unlockedMarkdown,
+  type OpenedBlock,
+  type SaveEntry,
+} from "./blocks";
+import EditorIntegrityAlert from "./EditorIntegrityAlert";
+import { markdownEditorExtensions } from "./extensions";
+import { LockedPartsContext, type LockedParts } from "./lockedParts";
 import classes from "./MarkdownEditor.module.css";
+import {
+  BlockIds,
+  editedParts,
+  LockedPartGuard,
+  openingDocument,
+  ProtectedBlock,
+  replaceLockedPart,
+  UnlockedBlock,
+} from "./protectedBlock";
+import ProtectedPart from "./ProtectedPart";
+import { structureOf } from "./structure";
+import { OriginalCopy } from "./UnlockedBlock";
 
 /** One of the table's controls: what it says, shows and does. */
 interface TableAction {
@@ -148,68 +193,370 @@ function TableControls({ editor }: { editor: Editor | null }) {
   );
 }
 
-export interface MarkdownEditorProps {
+interface CommonProps {
   /** What the text is, shown above the editor and read by a screen reader */
   label: string;
-  /** Initial Markdown for this mounted draft. Key/remount only when intentionally opening another document/version. */
-  value: string;
-  /** Called with the Markdown after every change */
-  onChange: (markdown: string) => void;
   /** Read-only, as for somebody who may read the file but not write it */
   readOnly?: boolean;
 }
 
+/** A narrative: one whole field of Markdown, such as a hazard's. */
+export interface NarrativeEditorProps extends CommonProps {
+  /** Initial Markdown for this mounted draft. Key/remount only when intentionally opening another document/version. */
+  value: string;
+  /** Called with the Markdown after every change */
+  onChange: (markdown: string) => void;
+  /**
+   * Called with true when the narrative is unlocked and its "I have
+   * checked this part" box is not ticked, and false once it is ticked or
+   * the original is put back. A form must not send the narrative while
+   * the last call said true.
+   */
+  onNeedsCheckChange?: (needsCheck: boolean) => void;
+  /** Shown beside the tick box, such as when a save was tried with it unticked */
+  checkError?: string;
+}
+
+/** What a document editor hands back after each change. */
+export interface DocumentDraft {
+  /** Whether anything has changed since the document opened */
+  changed: boolean;
+  /**
+   * The entries a save sends. Throws `UncheckedPartsError`, after showing
+   * an error beside each unticked box and moving to the first, or
+   * `DocumentIntegrityError` when the save cannot be proven right.
+   */
+  prepareSave: () => SaveEntry[];
+}
+
+/** A document, opened as the blocks the server sent. */
+export interface DocumentEditorProps extends CommonProps {
+  /** The blocks the server sent, or null when it cannot open the document for editing */
+  blocks: readonly OpenedBlock[] | null;
+  /** Called once the document opens, and after every change */
+  onDraftChange: (draft: DocumentDraft) => void;
+}
+
+export type MarkdownEditorProps = NarrativeEditorProps | DocumentEditorProps;
+
 export default function MarkdownEditor(props: MarkdownEditorProps) {
+  return "blocks" in props ? <DocumentEditor {...props} /> : <NarrativeEditor {...props} />;
+}
+
+/** The narrative as it opened, and whether the editor may show it formatted. */
+function NarrativeEditor(props: NarrativeEditorProps) {
+  const { label, onChange, onNeedsCheckChange, checkError, readOnly = false } = props;
   // A parent acknowledging onChange must not reopen/reparse the draft on each
   // keystroke, reset undo history or replace a retained clinical judgement.
   const [opened] = useState(() => ({
     source: props.value,
-    rich: editorKeepsEverything(props.value),
+    editable: classifyField(props.value).editable,
   }));
-  return opened.rich ? (
-    <RichMarkdownEditor {...props} value={opened.source} />
-  ) : (
-    <SourceMarkdownEditor {...props} value={opened.source} />
+  const [unlocked, setUnlocked] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
+  const reading = useMemo(() => structureOf(opened.source), [opened.source]);
+  const lost = useMemo(
+    () => (unlocked === null ? [] : lostWords(opened.source, reading)),
+    [unlocked, opened.source, reading],
   );
-}
 
-function SourceMarkdownEditor({
-  label,
-  value,
-  onChange,
-  readOnly = false,
-}: MarkdownEditorProps) {
-  const [draft, setDraft] = useState(value);
-  return (
-    <Stack gap="xs">
-      <Alert role="alert" color="yellow" title="Markdown source retained">
-        Rich-text editing cannot preserve all of this content. The source is shown unchanged;
-        review it before saving.
-      </Alert>
-      <Textarea
+  if (opened.editable) {
+    return (
+      <RichMarkdownEditor
         label={label}
-        value={draft}
+        value={opened.source}
+        onChange={onChange}
         readOnly={readOnly}
-        aria-readonly={readOnly}
-        autosize
-        minRows={8}
-        onChange={(event) => {
-          if (readOnly) return;
-          const next = event.currentTarget.value;
-          setDraft(next);
-          onChange(next);
+      />
+    );
+  }
+
+  if (unlocked === null) {
+    return (
+      <Stack gap="xs">
+        <BodyTextBold>{label}</BodyTextBold>
+        <ProtectedPart
+          text={opened.source}
+          reading={reading}
+          readOnly={readOnly}
+          onUnlock={() => {
+            // What the editor holds is what is saved: the converted copy,
+            // from the moment it is shown, not the stored text.
+            const written = unlockedMarkdown(opened.source);
+
+            setUnlocked(written);
+            setChecked(false);
+            onChange(written);
+            onNeedsCheckChange?.(true);
+          }}
+        />
+      </Stack>
+    );
+  }
+
+  return (
+    <Stack gap="xs" data-unlocked-narrative="">
+      <BodyTextBold>{label}</BodyTextBold>
+      <TextComparison
+        original={<OriginalCopy text={opened.source} lost={lost} />}
+        edited={
+          <RichMarkdownEditor
+            label={label}
+            value={unlocked}
+            onChange={onChange}
+            readOnly={readOnly}
+            hideLabel
+            autofocus
+          />
+        }
+        checked={checked}
+        readOnly={readOnly}
+        required
+        onCheckedChange={(next) => {
+          setChecked(next);
+          onNeedsCheckChange?.(!next);
+        }}
+        error={checkError}
+        onPutBack={() => {
+          setUnlocked(null);
+          setChecked(false);
+          onChange(opened.source);
+          onNeedsCheckChange?.(false);
         }}
       />
     </Stack>
   );
 }
 
-function RichMarkdownEditor({ label, value, onChange, readOnly = false }: MarkdownEditorProps) {
-  const [clipboardNotice, setClipboardNotice] = useState("");
-  const editor = useEditor({
-    extensions: markdownEditorExtensions(),
+/** A document opened block by block. */
+function DocumentEditor({ blocks, ...props }: DocumentEditorProps) {
+  if (blocks === null) return <EditorIntegrityAlert failure={{ kind: "cannot-open" }} />;
+
+  return <OpenedDocumentEditor blocks={blocks} {...props} />;
+}
+
+const DOCUMENT_EXTENSIONS: Extensions = [
+  BlockIds,
+  ProtectedBlock,
+  UnlockedBlock,
+  LockedPartGuard,
+];
+
+function OpenedDocumentEditor({
+  label,
+  blocks,
+  onDraftChange,
+  readOnly = false,
+}: DocumentEditorProps & { blocks: readonly OpenedBlock[] }) {
+  // Proven once, as the document opens. Classifying changes no byte.
+  const [classified] = useState(() => classifyBlocks(blocks));
+  const [opening] = useState(() => openingDocument(classified));
+  const byId = useMemo(
+    () => new Map(classified.map((each) => [each.block.id, each])),
+    [classified],
+  );
+  const [checked, setCheckedParts] = useState<ReadonlySet<number>>(new Set());
+  const [errors, setErrors] = useState<ReadonlySet<number>>(new Set());
+  const checkedRef = useRef(checked);
+  const deleted = useRef(new Set<number>());
+  const changed = useRef(false);
+  const editorRef = useRef<Editor | null>(null);
+  // The latest callback, so a parent passing a new one on every render
+  // is not told again, and does not render again, because of it.
+  const onDraftChangeRef = useRef(onDraftChange);
+
+  useLayoutEffect(() => {
+    onDraftChangeRef.current = onDraftChange;
+  }, [onDraftChange]);
+
+  const report = useCallback(() => {
+    onDraftChangeRef.current({
+      changed: changed.current,
+      prepareSave: () => {
+        const editor = editorRef.current;
+
+        if (!editor) {
+          throw new DocumentIntegrityError("Nothing was saved. The editor has not opened.");
+        }
+
+        try {
+          return buildSave(classified, {
+            parts: editedParts(editor.getJSON(), checkedRef.current),
+            deleted: [...deleted.current],
+          });
+        } catch (error) {
+          if (error instanceof UncheckedPartsError) {
+            setErrors(new Set(error.blocks));
+            focusFirstUnchecked(editor, error.blocks);
+          }
+          throw error;
+        }
+      },
+    });
+  }, [classified]);
+
+  const editor = useMarkdownEditor({
+    label,
+    readOnly,
+    content: opening,
+    contentType: "json",
+    extensions: DOCUMENT_EXTENSIONS,
+    onUpdate: () => {
+      changed.current = true;
+      report();
+    },
+  });
+
+  useLayoutEffect(() => {
+    editorRef.current = editor.editor;
+  }, [editor.editor]);
+
+  useEffect(() => {
+    report();
+  }, [report]);
+
+  const setChecked = useCallback(
+    (id: number, next: boolean) => {
+      if (readOnly) return;
+
+      const updated = new Set(checkedRef.current);
+
+      if (next) updated.add(id);
+      else updated.delete(id);
+      checkedRef.current = updated;
+      setCheckedParts(updated);
+      if (next) {
+        setErrors((current) => new Set([...current].filter((each) => each !== id)));
+      }
+      report();
+    },
+    [readOnly, report],
+  );
+
+  const parts = useMemo<LockedParts>(
+    () => ({
+      readOnly,
+      block: (id) => byId.get(id),
+      checked,
+      errors,
+      unlock: (id) => {
+        const from = byId.get(id);
+
+        if (!editor.editor || !from || readOnly) return;
+        changed.current = true;
+
+        const at = replaceLockedPart(editor.editor, id, {
+          type: "unlockedBlock",
+          attrs: { blockId: id },
+          content: unlockedContent(from.block.text),
+        });
+
+        // Into the edited copy: the button that was pressed has gone.
+        // One step into the part, and one into its first block. It is
+        // already where the person was looking, so nothing scrolls.
+        if (at !== null) editor.editor.commands.focus(at + 2, { scrollIntoView: false });
+      },
+      remove: (id) => {
+        if (!editor.editor || readOnly) return;
+        changed.current = true;
+        deleted.current.add(id);
+        replaceLockedPart(editor.editor, id, null);
+      },
+      putBack: (id) => {
+        if (!editor.editor || readOnly) return;
+        setChecked(id, false);
+        setErrors((current) => new Set([...current].filter((each) => each !== id)));
+        replaceLockedPart(editor.editor, id, {
+          type: "protectedBlock",
+          attrs: { blockId: id },
+        });
+      },
+      setChecked,
+    }),
+    [readOnly, byId, checked, errors, editor.editor, setChecked],
+  );
+
+  return (
+    <LockedPartsContext.Provider value={parts}>
+      <EditorFrame label={label} readOnly={readOnly} {...editor} />
+    </LockedPartsContext.Provider>
+  );
+}
+
+/** Move to the first unticked box, as a form moves to its first error. */
+function focusFirstUnchecked(editor: Editor, ids: readonly number[]): void {
+  const [first] = ids;
+
+  if (first === undefined) return;
+
+  editor.view.dom
+    .querySelector<HTMLInputElement>(
+      `[data-unlocked-part="${String(first)}"] input[type="checkbox"]`,
+    )
+    ?.focus();
+}
+
+interface RichMarkdownEditorProps {
+  label: string;
+  value: string;
+  onChange: (markdown: string) => void;
+  readOnly?: boolean;
+  /** The label is shown elsewhere, such as above an unlocked narrative */
+  hideLabel?: boolean;
+  /** Take focus as it opens, as an unlocked narrative does: the button pressed has gone */
+  autofocus?: boolean;
+}
+
+function RichMarkdownEditor({
+  label,
+  value,
+  onChange,
+  readOnly = false,
+  hideLabel = false,
+  autofocus = false,
+}: RichMarkdownEditorProps) {
+  const editor = useMarkdownEditor({
+    label,
+    readOnly,
     content: value,
     contentType: "markdown",
+    extensions: [],
+    onUpdate: (changed) => onChange(changed.getMarkdown()),
+  });
+  const opened = editor.editor;
+
+  useEffect(() => {
+    // Once, as it opens: the editor is where the person was looking.
+    if (autofocus) opened?.commands.focus("start", { scrollIntoView: false });
+  }, [autofocus, opened]);
+
+  return <EditorFrame label={label} readOnly={readOnly} hideLabel={hideLabel} {...editor} />;
+}
+
+interface MarkdownEditorOptions {
+  label: string;
+  readOnly: boolean;
+  content: Content;
+  contentType: "markdown" | "json";
+  /** Added to the editor's own, for a document's locked parts */
+  extensions: Extensions;
+  onUpdate: (editor: Editor) => void;
+}
+
+/** The editor itself, with its guards on pasting and dropping. */
+function useMarkdownEditor({
+  label,
+  readOnly,
+  content,
+  contentType,
+  extensions,
+  onUpdate,
+}: MarkdownEditorOptions): { editor: Editor | null; clipboardNotice: ClipboardNotice | null } {
+  const [clipboardNotice, setClipboardNotice] = useState<ClipboardNotice | null>(null);
+  const editor = useEditor({
+    extensions: [...markdownEditorExtensions(), ...extensions],
+    content,
+    contentType,
     editable: !readOnly,
     editorProps: {
       attributes: {
@@ -267,7 +614,7 @@ function RichMarkdownEditor({ label, value, onChange, readOnly = false }: Markdo
       },
     },
     onUpdate: ({ editor: changed }) => {
-      if (!readOnly && changed.isEditable) onChange(changed.getMarkdown());
+      if (!readOnly && changed.isEditable) onUpdate(changed);
     },
   });
 
@@ -277,9 +624,41 @@ function RichMarkdownEditor({ label, value, onChange, readOnly = false }: Markdo
     editor?.setEditable(!readOnly, false);
   }, [editor, readOnly]);
 
+  return { editor, clipboardNotice };
+}
+
+/** What a paste or drop did, said beside the editor: what happened, then why or what next. */
+interface ClipboardNotice {
+  /** What happened, in a few words */
+  title: string;
+  /** Why, or what to do next */
+  description: string;
+}
+
+/** Sentences joined into one explanation, leaving out any that are missing. */
+function sentences(...parts: (string | null)[]): string {
+  return parts.filter((part): part is string => part !== null && part !== "").join(" ");
+}
+
+interface EditorFrameProps {
+  label: string;
+  readOnly: boolean;
+  hideLabel?: boolean;
+  editor: Editor | null;
+  clipboardNotice: ClipboardNotice | null;
+}
+
+/** The label, any notice about a paste, the toolbar and the editor. */
+function EditorFrame({
+  label,
+  readOnly,
+  hideLabel = false,
+  editor,
+  clipboardNotice,
+}: EditorFrameProps) {
   return (
     <Stack gap="xs">
-      <BodyTextBold>{label}</BodyTextBold>
+      {!hideLabel && <BodyTextBold>{label}</BodyTextBold>}
       {clipboardNotice && (
         <Alert role="status" color="yellow">
           {clipboardNotice}

@@ -6,10 +6,11 @@
  * with a thin stripe in its status colour down the left edge, a small
  * icon, a bold title and the text in the page's own colours.
  *
- * It can carry one outline button, for a nudge such as "check your
- * profile": the note says why, the button goes there. It stays an outline
- * button so the page's own main action keeps the filled one, and stands as
- * tall as every other button.
+ * It can carry outline buttons: a link for a nudge such as "check your
+ * profile", where the note says why and the button goes there, or actions
+ * run on the page, such as "Unlock to edit". They stay outline buttons so
+ * the page's own main action keeps the filled one, and stand as tall as
+ * every other button.
  *
  * Quieter than `StateMessage` on purpose. `StateMessage` fills the card
  * with colour, which says something has gone wrong; use it for an error,
@@ -44,13 +45,20 @@ import { BodyTextBold, BodyTextInline } from "@/components/typography";
 import { statusColours, type StatusColourName } from "@/styles/semanticColours";
 import classes from "./GuidanceNote.module.css";
 
-/** A link the note offers, drawn as an outline button */
-export interface GuidanceNoteAction {
-  /** The button's words, such as "Check your profile" */
-  label: string;
-  /** Where the button goes, within the app */
-  to: string;
-}
+/** A button beneath the note, drawn as an outline button: a link within the app, or an action run here. */
+export type GuidanceNoteAction =
+  | {
+      /** The button's words, such as "Check your profile" */
+      label: string;
+      /** Where the button goes, within the app */
+      to: string;
+    }
+  | {
+      /** The button's words, such as "Unlock to edit" */
+      label: string;
+      /** What the button does */
+      onClick: () => void;
+    };
 
 export interface GuidanceNoteProps {
   /** Tabler icon element, drawn small in the status colour */
@@ -61,8 +69,11 @@ export interface GuidanceNoteProps {
   description: ReactNode;
   /** Status colour for the stripe and the icon (defaults to "info") */
   colour?: StatusColourName;
-  /** An optional button beneath the text, for a nudge to go and check something */
-  action?: GuidanceNoteAction;
+  /**
+   * Optional buttons beneath the text: a nudge to go and check something,
+   * or the actions the note offers. One, or several side by side.
+   */
+  action?: GuidanceNoteAction | readonly GuidanceNoteAction[];
 }
 
 export default function GuidanceNote({
@@ -73,6 +84,8 @@ export default function GuidanceNote({
   action,
 }: GuidanceNoteProps) {
   const stripe = statusColours[colour].bg;
+  const actions: readonly GuidanceNoteAction[] =
+    action === undefined ? [] : "label" in action ? [action] : action;
 
   return (
     <BaseCard
@@ -87,18 +100,33 @@ export default function GuidanceNote({
         <Stack gap={4}>
           <BodyTextBold>{title}</BodyTextBold>
           <BodyTextInline>{description}</BodyTextInline>
-          {action && (
-            <Box mt="xs">
-              <Button
-                component={Link}
-                to={action.to}
-                variant="outline"
-                size="md"
-                classNames={{ root: classes.action, label: classes.actionLabel }}
-              >
-                {action.label}
-              </Button>
-            </Box>
+          {actions.length > 0 && (
+            <Group mt="xs" gap="xs">
+              {actions.map((each) =>
+                "to" in each ? (
+                  <Button
+                    key={each.label}
+                    component={Link}
+                    to={each.to}
+                    variant="outline"
+                    size="md"
+                    classNames={{ root: classes.action, label: classes.actionLabel }}
+                  >
+                    {each.label}
+                  </Button>
+                ) : (
+                  <Button
+                    key={each.label}
+                    onClick={each.onClick}
+                    variant="outline"
+                    size="md"
+                    classNames={{ root: classes.action, label: classes.actionLabel }}
+                  >
+                    {each.label}
+                  </Button>
+                ),
+              )}
+            </Group>
           )}
         </Stack>
       </Group>

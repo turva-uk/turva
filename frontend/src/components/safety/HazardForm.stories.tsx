@@ -187,9 +187,9 @@ export const RetainedDraftAfterRevocation: Story = {
     await waitFor(() => expect(title).toHaveAttribute("readonly"));
     await userEvent.type(title, " unwanted change");
     await expect(title).toHaveValue(`${MITIGATED_HAZARD.title} retained draft`);
-    await expect(canvas.getByRole("textbox", { name: "Additional narrative" })).toHaveAttribute(
-      "readonly",
-    );
+    // The narrative is locked whole, and read-only now offers no unlocking.
+    await expect(canvas.getByText("This part is locked")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Unlock to edit" })).toBeNull();
     const severity = within(
       canvas.getByRole("group", { name: "Initial assessment" }),
     ).getByRole("combobox", { name: /^Severity/ });

@@ -9,9 +9,29 @@ import { Editor, type JSONContent } from "@tiptap/core";
 import fc from "fast-check";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { editorKeepsEverything, markdownEditorExtensions } from "./extensions";
-import { structureOf } from "./structure";
+import { markdownEditorExtensions } from "./extensions";
+import { fidelityParser, structureOf } from "./structure";
 import { generatedDocument, paragraph } from "./generatedDocuments";
+
+/**
+ * Whether a whole document reads the same after the editor has read it and
+ * written it out. Looser than `classifyField`, which also asks that nothing
+ * is written differently: this checks only that nothing a reader sees, the
+ * template's tables and notes above all, is lost on the way through.
+ */
+function keepsTheReading(markdown: string): boolean {
+  const editor = new Editor({
+    extensions: markdownEditorExtensions(),
+    content: markdown,
+    contentType: "markdown",
+  });
+
+  try {
+    return fidelityParser.parse(editor.getMarkdown()) === fidelityParser.parse(markdown);
+  } finally {
+    editor.destroy();
+  }
+}
 
 /**
  * The Clinical Risk Management Plan as a new file has it: the template,
@@ -169,22 +189,22 @@ describe("the editor's Markdown", () => {
     });
   });
 
-  describe("editorKeepsEverything", () => {
+  describe("keepsTheReading", () => {
     it("is true of the template's documents, tables and notes included", () => {
-      expect(editorKeepsEverything(OFFICER)).toBe(true);
+      expect(keepsTheReading(OFFICER)).toBe(true);
       expect(
-        editorKeepsEverything("## Sign-off\n\n<!-- Completed at approval. -->\n\n---\n\nEnd."),
+        keepsTheReading("## Sign-off\n\n<!-- Completed at approval. -->\n\n---\n\nEnd."),
       ).toBe(true);
     });
 
     it("does not count formatting written another way", () => {
-      expect(editorKeepsEverything("* one\n* two\n\n__bold__ text")).toBe(true);
+      expect(keepsTheReading("* one\n* two\n\n__bold__ text")).toBe(true);
     });
 
     it("is false when the editor would lose words", () => {
       // A comment inside a paragraph, rather than on its own lines, is
       // not a note the editor holds: it would be dropped.
-      expect(editorKeepsEverything("Some text <!-- a note in the line --> more.")).toBe(false);
+      expect(keepsTheReading("Some text <!-- a note in the line --> more.")).toBe(false);
     });
   });
 
@@ -267,7 +287,7 @@ describe("the editor's Markdown", () => {
 
   describe("the plan as a new file has it", () => {
     it("opens: the editor keeps every word, the address and & included", () => {
-      expect(editorKeepsEverything(filledPlan())).toBe(true);
+      expect(keepsTheReading(filledPlan())).toBe(true);
     });
 
     it("comes back the same a second time, so saving twice changes nothing", () => {
@@ -301,7 +321,7 @@ describe("the editor's Markdown", () => {
       });
 
       expect(rows(back)).toHaveLength(3);
-      expect(editorKeepsEverything(back)).toBe(true);
+      expect(keepsTheReading(back)).toBe(true);
     });
 
     it("saves an added column, and opens again keeping it", () => {
@@ -310,7 +330,7 @@ describe("the editor's Markdown", () => {
       });
 
       expect(rows(back).every((row) => row.length === 3)).toBe(true);
-      expect(editorKeepsEverything(back)).toBe(true);
+      expect(keepsTheReading(back)).toBe(true);
     });
 
     it("saves a deleted row", () => {
