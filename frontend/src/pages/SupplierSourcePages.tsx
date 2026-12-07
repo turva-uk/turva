@@ -8,20 +8,33 @@
  * rather than added to a version nobody has seen.
  */
 
-import { Box, Stack } from "@mantine/core";
+import { Box, Group, Stack } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
-import type { SupplierSource, SupplierSourceDetail, SupplierSourceList } from "../api/types";
-import { ExtraButton } from "../components/button";
+import type {
+  ExtractionSummary,
+  SupplierSource,
+  SupplierSourceDetail,
+  SupplierSourceList,
+} from "../api/types";
+import ActionCard from "../components/action-card";
+import { ExtraButton, IconTextButton } from "../components/button";
+import ConfirmModal from "../components/confirm-modal/ConfirmModal";
 import { FormStatus } from "../components/form/Form";
-import { IconAlertCircle, IconAlertTriangle, IconUpload } from "../components/icons/appIcons";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconTablePlus,
+  IconUpload,
+} from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import SupplierSourceDetailView from "../components/safety/SupplierSourceDetail";
+import { readerText } from "../components/safety/extractionText";
 import { fileKind } from "../components/safety/supplierSource";
 import SupplierSourceForm from "../components/safety/SupplierSourceForm";
 import { DataTable } from "../components/tables";
@@ -76,6 +89,22 @@ const columns: Column<SupplierSource>[] = [
       source.original_available === false
         ? "Not available"
         : fileKind(source.original.media_type),
+    width: "10rem",
+  },
+];
+
+const readingColumns: Column<ExtractionSummary>[] = [
+  { header: "Extraction", render: (reading) => reading.id, width: "7.5rem" },
+  { header: "Extracted by", render: (reading) => readerText(reading.extractor) },
+  { header: "Rows", render: (reading) => String(reading.counts.rows_seen), width: "6rem" },
+  {
+    header: "Extracted",
+    render: (reading) => String(reading.counts.candidates),
+    width: "6rem",
+  },
+  {
+    header: "Could not be read",
+    render: (reading) => String(reading.counts.unreadable),
     width: "10rem",
   },
 ];
@@ -202,6 +231,9 @@ function OpenedUpload({ slug }: { slug: string }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [clashWith, setClashWith] = useState<string[]>([]);
+  // One upload at a time, however quickly the form is sent: set before the
+  // first await, where the saving state is not yet drawn.
+  const pending = useRef(false);
   const filePath = `/safety-files/${slug}`;
 
   usePageSublink(
@@ -253,12 +285,16 @@ function OpenedUpload({ slug }: { slug: string }) {
 
   async function upload(input: SupplierSourceInput, file: File, confirmClash: boolean) {
     // The version the page opened goes with the upload, retries included.
+    if (pending.current) return;
+    pending.current = true;
     setSaving(true);
     setFailure(null);
     setFieldErrors({});
     try {
       const saved = await addSource(slug, input, file, head, confirmClash);
-      void navigate(`${filePath}/sources/${saved.source.id}`);
+      // Straight on to reading its hazard table. That page saves nothing
+      // until the CSO confirms which column is which.
+      void navigate(`${filePath}/sources/${saved.source.id}/read`);
     } catch (reason) {
       if (!(reason instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was uploaded; try again.");
@@ -277,6 +313,7 @@ function OpenedUpload({ slug }: { slug: string }) {
         ),
       );
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   }
@@ -353,12 +390,41 @@ function OpenedSource({ slug, sourceId }: { slug: string; sourceId: string }) {
 }
 
 function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
+  const navigate = useNavigate();
   const { source, safety_file: file } = data;
   const filePath = `/safety-files/${slug}`;
+  // Reading needs the team, a document in use, and its original whole.
+  const canRead =
+    data.can_edit && source.status === "active" && source.original_available !== false;
   const pending = useRef(false);
   const objectUrl = useRef<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [askingToReadAgain, setAskingToReadAgain] = useState(false);
+  const readPath = `${filePath}/sources/${source.id}/read`;
+  // A new reading starts its review afresh and does not show what was
+  // decided on any reading before it, so reading again asks first once
+  // there may be anything decided to lose track of. The page knows only how
+  // the latest reading's review stands, so an earlier reading counts as
+  // possibly decided.
+  const latest = data.extractions.find((reading) => reading.id === data.review.extraction);
+  const latestItems = latest ? latest.counts.candidates + latest.counts.unreadable : 0;
+  const hasDecisions =
+    data.extractions.length > 1 ||
+    (data.review.extraction !== null && data.review.outstanding.length < latestItems);
+  const decidedOn =
+    data.extractions.length > 1
+      ? "its earlier extractions"
+      : (data.review.extraction ?? "the last extraction");
+
+  function readAgain() {
+    if (hasDecisions) {
+      setAskingToReadAgain(true);
+      return;
+    }
+
+    void navigate(readPath);
+  }
 
   usePageSublink([
     { parent: "/safety-files", to: filePath, label: file.name },
@@ -417,6 +483,64 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
           onDownload={data.can_edit ? () => void download() : undefined}
           downloading={downloading}
         />
+        <Stack gap="xs">
+          <Heading>What Turva extracted</Heading>
+          <BodyText>
+            Turva extracts the hazard table in the document, and each row waits for a CSO&apos;s
+            decision. Each extraction is numbered EXT-001 onwards. Extracting again adds a new
+            one, and every extraction is kept.
+          </BodyText>
+          {canRead && data.extractions.length === 0 ? (
+            // Nothing read yet: the first reading is the next step, so it is
+            // a card to press, not an icon in an empty table's bar.
+            <ActionCard
+              icon={<IconTablePlus />}
+              title="Review the hazard extraction"
+              subtitle="Each row of the supplier's hazard table is copied for you to check against the document. Nothing enters the hazard log until you decide."
+              buttonLabel="Review the hazard extraction"
+              onClick={() => void navigate(readPath)}
+            />
+          ) : (
+            <DataTable
+              data={data.extractions}
+              columns={readingColumns}
+              getRowKey={(reading) => reading.id}
+              onRowClick={(reading) =>
+                void navigate(`${filePath}/sources/${source.id}/extractions/${reading.id}`)
+              }
+              emptyMessage="Nothing has been extracted from this document yet."
+              label="Extractions of this document"
+            />
+          )}
+          {canRead && data.extractions.length > 0 && (
+            <>
+              <BodyText>
+                Extract it again only if the column choices were wrong, or Turva has been
+                updated since. Every row of a new extraction needs a decision again.
+              </BodyText>
+              <Group justify="flex-end">
+                <IconTextButton
+                  icon="refresh"
+                  label="Extract it again"
+                  variant="outline"
+                  onClick={readAgain}
+                />
+              </Group>
+              <ConfirmModal
+                opened={askingToReadAgain}
+                onClose={() => setAskingToReadAgain(false)}
+                onAccept={() => void navigate(readPath)}
+                title="Extract from this document again?"
+                acceptLabel="Extract it again"
+                cancelLabel="Keep this extraction"
+                destructive={false}
+                icon={<IconAlertTriangle />}
+              >
+                {`Your decisions on ${decidedOn} stay as they are. Nothing is saved until you save the new extraction. Every row of it needs a decision, and it does not show what you decided before, so a hazard you have already added could be added twice.`}
+              </ConfirmModal>
+            </>
+          )}
+        </Stack>
         <Stack gap="xs">
           <Heading>Document history</Heading>
           <AuditTrailTable history={data.history} label="Supplier document history" />

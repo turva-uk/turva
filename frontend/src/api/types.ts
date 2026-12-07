@@ -388,10 +388,107 @@ export interface SupplierSourceDetail {
   source: SupplierSource;
   /** Newest first: the last entry is the upload. */
   history: Commit[];
+  /** Every reading of the document, oldest first, by its counts. */
+  extractions: ExtractionSummary[];
   head_sha: string;
 }
 
 export interface SupplierSourceWrite {
   source: SupplierSource;
+  head_sha: string;
+}
+
+/** The fields a column of a supplier's table can feed, in the specification's order. */
+export const EXTRACTION_FIELDS = [
+  "supplier_id",
+  "title",
+  "cause",
+  "effect",
+  "harm",
+  "controls",
+  "severity",
+  "likelihood",
+] as const;
+
+export type ExtractionField = (typeof EXTRACTION_FIELDS)[number];
+
+/** Which column, from 0, feeds which field; null for none. */
+export type ColumnMap = Record<ExtractionField, number | null>;
+
+/** Where in the supplier's document an item was read, each counted from 1. */
+export interface ItemLocation {
+  page?: number;
+  table?: number;
+  row?: number;
+}
+
+/**
+ * One row read from the supplier's table: a proposal, not a reading.
+ * Every field is a copy of a cell, never rewritten. The supplier's scores
+ * are kept only when a cell held exactly 1 to 5.
+ */
+export interface ExtractionCandidate {
+  id: string;
+  location: ItemLocation;
+  /** Every cell of the row, verbatim, in the table's column order */
+  cells: string[];
+  supplier_id: string;
+  title: string;
+  cause: string;
+  effect: string;
+  harm: string;
+  controls: string;
+  supplier_assessment: { severity: number | null; likelihood: number | null };
+  /** What Turva could not take from the row, such as a score that is not 1 to 5 */
+  problems: string[];
+}
+
+/** Why Turva could not read an item, as the storage layer records it. */
+export type UnreadableReason =
+  "merged_cells" | "image_only" | "no_text_layer" | "unsupported_construct" | "outside_table";
+
+/** Content Turva could not read, kept so it is never passed over. */
+export interface UnreadableItem {
+  id: string;
+  location: ItemLocation;
+  reason: UnreadableReason;
+  /** What text Turva could see, verbatim; empty when there was none */
+  excerpt: string;
+}
+
+/** The counts that prove every row is accounted for: rows seen = candidates + unreadable. */
+export interface ExtractionCounts {
+  rows_seen: number;
+  candidates: number;
+  unreadable: number;
+}
+
+/** One reading of a supplier's document, as `extractions/EXT-00N.yaml` holds it. */
+export interface Extraction {
+  id: string;
+  source: string;
+  source_sha256: string;
+  extractor: { name: string; version: number };
+  table: { headers: string[]; locator: Record<string, unknown> };
+  column_map: ColumnMap;
+  counts: ExtractionCounts;
+  candidates: ExtractionCandidate[];
+  unreadable: UnreadableItem[];
+}
+
+/** A reading as listed: who read it how, and its counts, without its rows. */
+export type ExtractionSummary = Pick<Extraction, "id" | "extractor" | "column_map" | "counts">;
+
+export interface ExtractionDetail {
+  safety_file: SafetyFile;
+  can_edit: boolean;
+  source: SupplierSource;
+  extraction: Extraction;
+  head_sha: string;
+}
+
+/** A reading previewed or recorded, and the version it was made at. */
+export interface ExtractionWrite {
+  extraction: Extraction;
   head_sha: string;
 }

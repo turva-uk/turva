@@ -7,7 +7,7 @@
  * severity and likelihood; no type a request sends carries one (TH-008).
  *
  * Below the re-exports are the types for features Turva's API does not
- * have yet: documents, supplier extraction, the process, sign-off,
+ * have yet: documents, the process, sign-off,
  * assignments and workshops. The components ported from Quill show
  * these, and their stories say so. Each is written in Turva's naming
  * (`slug`, `head_sha`, `organisation`) and may change when its route is
@@ -36,7 +36,20 @@ export type {
   SupplierSourceDetail,
   SupplierSourceList,
   SupplierSourceWrite,
+  ColumnMap,
+  Extraction,
+  ExtractionCandidate,
+  ExtractionCounts,
+  ExtractionDetail,
+  ExtractionField,
+  ExtractionSummary,
+  ExtractionWrite,
+  ItemLocation,
+  UnreadableItem,
+  UnreadableReason,
 } from "@/api/types";
+
+export { EXTRACTION_FIELDS } from "@/api/types";
 
 /** What the CSO enters about a supplier document. Turva computes the rest from the file. */
 export interface SupplierSourceInput {
@@ -209,51 +222,6 @@ export interface HazardSource {
 export interface SafetySource {
   name: string;
   path: string;
-}
-
-/** The fields a column of a supplier's table can feed. Not yet in Turva's API. */
-export const EXTRACTION_FIELDS = [
-  "supplier_id",
-  "title",
-  "cause",
-  "effect",
-  "harm",
-  "controls",
-  "severity",
-  "likelihood",
-] as const;
-
-export type ExtractionField = (typeof EXTRACTION_FIELDS)[number];
-
-/** Which column, from 0, feeds which field; null for none. Not yet in Turva's API. */
-export type ColumnMap = Record<ExtractionField, number | null>;
-
-/**
- * One row of a supplier's table, and the hazard it would become. Not
- * yet in Turva's API. Its assessment, when it has one, is the server's,
- * so the level is derived there as everywhere else.
- */
-export interface ExtractionRow {
-  row: number;
-  cells: string[];
-  supplier_id: string;
-  title: string;
-  cause: string;
-  effect: string;
-  harm: string;
-  controls: string;
-  severity: number | null;
-  likelihood: number | null;
-  /** Why it cannot be imported as it stands; empty if it can. */
-  problems: string[];
-}
-
-/** A supplier's table, as read under a column map. Not yet in Turva's API. */
-export interface Extraction {
-  source: string;
-  headers: string[];
-  column_map: ColumnMap;
-  rows: ExtractionRow[];
 }
 
 /** A safety post in the file's organisation, and who holds it. Not yet in Turva's API. */

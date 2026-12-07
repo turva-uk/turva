@@ -450,10 +450,15 @@ class TestReading:
         assert [run["id"] for run in listing["extractions"]] == ["EXT-001"]
         assert "candidates" not in listing["extractions"][0]
 
+        # The document's own page lists the same runs, by their counts.
+        source = owner_client.get(url("source-detail", adopted, source_id="SRC-001")).json()
+        assert source["extractions"] == listing["extractions"]
+
         detail = owner_client.get(
             url("extraction-detail", adopted, source_id="SRC-001", extraction_id="EXT-001")
         ).json()
         assert [item["id"] for item in detail["extraction"]["unreadable"]] == ["U-001"]
+        assert detail["safety_file"]["slug"] == adopted["file"].slug
         assert detail["extraction"]["candidates"][0]["cells"][0] == "H-01"
 
     def test_a_stale_recording_is_refused(self, adopted, owner_client, uploaded):

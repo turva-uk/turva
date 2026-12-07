@@ -220,6 +220,9 @@ class SourceDetailView(SourceRouteView):
                     "history": CommitSerializer(
                         repository.history(f"sources/{source_id}/source.yaml"), many=True
                     ).data,
+                    # Read at the same version as the record, so the page
+                    # never lists a run its source does not yet show.
+                    "extractions": [_summary(run) for run in repository.extractions(source_id)],
                     "head_sha": repository.head_sha,
                 }
             )
@@ -354,6 +357,7 @@ class ExtractionDetailView(SourceRouteView):
                 raise Http404
             return Response(
                 {
+                    "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": can_edit(safety_file, request.user, repository),
                     "source": SourceSerializer(repository.source(source_id)).data,
                     "extraction": run.to_dict(),

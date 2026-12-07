@@ -8,8 +8,8 @@
  * implemented and checked, not merely when a route name exists.
  *
  * ```tsx
- * const meta: Meta<typeof ExtractionReview> = {
- *   decorators: [aheadOfTheApi("supplier extraction")],
+ * const meta: Meta<typeof SignOffPanel> = {
+ *   decorators: [aheadOfTheApi("sign-off")],
  * };
  * ```
  */

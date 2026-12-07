@@ -2,7 +2,7 @@
  * The risk level the server derives from a severity and likelihood,
  * asked as they are chosen.
  *
- * Shared by `HazardForm` and `ExtractionReview`, which both show a level
+ * Shared by `HazardForm` and `ExtractionItem`, which both show a level
  * before anything is saved. The browser never works the level out: it
  * asks `previewAssessment`, so the server's matrix is the only one
  * (TH-008).
