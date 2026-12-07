@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
 import type { SaveEntry } from "@/components/markdown-editor/blocks";
+import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
 import {
   SAMPLE_DOCUMENT_BLOCKS,
   SAMPLE_HTML_PART,
@@ -403,6 +404,12 @@ describe("review: a save's answer, and the draft while it is sent", () => {
       });
     },
   );
+
+  it("says beside Save, not at the top, that carried-over changes need a decision", () => {
+    // Shown beside Save with the draft's live count once the page opens a
+    // conflict; here, the refusal is told apart from a refused save.
+    expect(refusalOf(new UndecidedChangesError(2))).toEqual({ kind: "undecided" });
+  });
 
   it("shows the alert for an unexpected failure while the save is prepared", () => {
     expect(refusalOf(new TypeError("Cannot read properties of undefined"))).toEqual({

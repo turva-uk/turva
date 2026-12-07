@@ -1,0 +1,11 @@
+/*
+ * ConflictPartViews styles
+ *
+ * After a conflict, each change stands apart from the text round it, so
+ * the text after a change is never read as part of it. Padding, since
+ * the editor's own wrapper round each part stops margins reaching out.
+ */
+
+.part {
+  padding-block: 0.75rem;
+}

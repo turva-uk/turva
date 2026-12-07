@@ -140,7 +140,14 @@ export type EditedPart =
    */
   | { id: number; markdown: { text: string; checked: boolean } }
   /** A block the person added. */
-  | { content: JSONContent };
+  | { content: JSONContent }
+  /**
+   * A change carried over from a save that met a newer version, kept as
+   * the person sent it. Its `entries` are sent as they are, each kept part
+   * named by the newer version's id, and `covers` are the ids of the newer
+   * version's blocks it replaces.
+   */
+  | { carried: { entries: readonly SaveEntry[]; covers: readonly number[] } };
 
 /** What the editor holds when a person saves. */
 export interface Edited {
@@ -430,6 +437,31 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
 
   try {
     for (const part of edited.parts) {
+      if ("carried" in part) {
+        for (const entry of part.carried.entries) {
+          if ("kept" in entry) {
+            const block = byId.get(entry.kept)?.block;
+
+            if (
+              block?.sha256 !== entry.hash ||
+              kept.has(entry.kept) ||
+              entry.kept <= lastKept
+            ) {
+              throw new DocumentIntegrityError(
+                "Nothing was saved. A change carried over from your draft does not fit the newer version.",
+                [entry.kept],
+              );
+            }
+            kept.add(entry.kept);
+            lastKept = entry.kept;
+          }
+          entries.push(entry);
+        }
+        // Replaced on purpose, as an unlocked part is.
+        for (const id of part.carried.covers) if (!kept.has(id)) unlocked.add(id);
+        continue;
+      }
+
       const from = "id" in part ? byId.get(part.id) : undefined;
 
       if ("id" in part && from === undefined) {

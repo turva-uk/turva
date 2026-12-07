@@ -29,6 +29,11 @@ export type EditorIntegrityFailure =
   /** The server, or the browser, would not open the document for editing. */
   | { kind: "cannot-open" }
   /**
+   * After a save met a newer version, Turva cannot show the newer version
+   * with the person's changes carried over. `detail` says why.
+   */
+  | { kind: "cannot-compare"; detail: string }
+  /**
    * A save was refused, by `buildSave()` in the browser or by the server.
    * `detail` is its reason, and `parts` names the parts concerned, such as
    * "Part 3", when it named any.
@@ -59,6 +64,16 @@ export default function EditorIntegrityAlert({ failure }: EditorIntegrityAlertPr
         variant="error"
         title="This document cannot be edited"
         description={CANNOT_OPEN}
+      />
+    );
+  }
+
+  if (failure.kind === "cannot-compare") {
+    return (
+      <FormStatus
+        variant="error"
+        title="Turva cannot show what changed"
+        description={failure.detail}
       />
     );
   }

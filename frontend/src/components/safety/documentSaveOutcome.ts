@@ -16,6 +16,7 @@ import {
   DocumentIntegrityError,
   UncheckedPartsError,
 } from "@/components/markdown-editor/blocks";
+import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
 
 /** How the last save went, and so what the person is told. */
 export type Outcome =
@@ -27,6 +28,11 @@ export type Outcome =
   | { kind: "revoked"; detail: string }
   /** Turva could not prove the save right: nothing saved */
   | { kind: "refused"; failure: EditorIntegrityFailure }
+  /**
+   * After a conflict, some carried-over changes have no decision yet:
+   * nothing saved, and the editor has moved to the first of them
+   */
+  | { kind: "undecided" }
   /** The save may or may not have happened */
   | { kind: "uncertain"; detail: string }
   /** The server refused the request before writing, and said why */
@@ -74,6 +80,7 @@ export function outcomeOf(error: unknown): Outcome {
  */
 export function refusalOf(error: unknown): Outcome {
   if (error instanceof UncheckedPartsError) return { kind: "none" };
+  if (error instanceof UndecidedChangesError) return { kind: "undecided" };
   if (error instanceof DocumentIntegrityError) {
     return { kind: "refused", failure: { kind: "not-saved", detail: error.message } };
   }
