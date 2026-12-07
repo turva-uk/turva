@@ -317,7 +317,18 @@ def record_extraction(
 
 
 #: What the CSO writes when promoting a supplier item: their own words and scores.
-PROMOTION_FIELDS = {"title", "owner", "cause", "effect", "harm", "body", "initial", "residual"}
+PROMOTION_FIELDS = {
+    "title",
+    "status",
+    "owner",
+    "cause",
+    "effect",
+    "harm",
+    "justification",
+    "body",
+    "initial",
+    "residual",
+}
 
 
 def _promoted_hazard(values: dict, hazard_id: str) -> Hazard:
@@ -337,12 +348,12 @@ def _promoted_hazard(values: dict, hazard_id: str) -> Hazard:
                 f"A promoted hazard needs the CSO's own {field} severity and likelihood."
             )
 
-    data = dict(values)
+    data = {"status": "open", **values}
     data["initial"] = Assessment.from_dict(values["initial"], "initial")
     data["residual"] = Assessment.from_dict(values["residual"], "residual")
     today = timezone.localdate()
 
-    return Hazard(id=hazard_id, status="open", created=today, updated=today, **data)
+    return Hazard(id=hazard_id, created=today, updated=today, **data)
 
 
 def record_supplier_decision(

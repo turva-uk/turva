@@ -11,7 +11,14 @@
  */
 
 import { isRiskScore } from "./risk";
-import type { Assessment, AssessmentInput, Hazard, HazardDraft, HazardInput } from "./types";
+import type {
+  Assessment,
+  AssessmentInput,
+  ExtractionCandidate,
+  Hazard,
+  HazardDraft,
+  HazardInput,
+} from "./types";
 import { isHazardStatus } from "./types";
 
 /** What a new hazard starts as. */
@@ -27,6 +34,29 @@ export function blankHazard(owner = ""): HazardDraft {
     residual: { severity: null, likelihood: null },
     justification: "",
     body: "",
+  };
+}
+
+/** The parts of a supplier's row a new hazard is drafted from: the hazard itself. */
+type SupplierHazard = Pick<ExtractionCandidate, "title" | "cause" | "effect" | "harm">;
+
+/**
+ * A new hazard drafted from a supplier's row: the supplier's hazard as
+ * Turva read it, for the CSO to check and correct before saving.
+ *
+ * Only the hazard is taken: its title, cause, effect and harm. The
+ * supplier's controls are not, since Turva ingests hazards only, and the
+ * narrative starts empty. The scores start empty too: the supplier's are
+ * shown beside the form for comparison and never carried over (ADR 0010,
+ * rejected case 9).
+ */
+export function hazardFromSupplierRow(row: SupplierHazard, owner = ""): HazardDraft {
+  return {
+    ...blankHazard(owner),
+    title: row.title.replace(/\s+/g, " ").trim(),
+    cause: row.cause.trim(),
+    effect: row.effect.trim(),
+    harm: row.harm.trim(),
   };
 }
 

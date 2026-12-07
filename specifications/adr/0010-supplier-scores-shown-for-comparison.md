@@ -1,8 +1,8 @@
 # ADR 0010: The supplier's scores are shown for comparison
 
-- **Status**: Accepted; implemented on the reading pages
+- **Status**: Accepted; implemented on the reading pages and the add-hazard form
 - **Date**: 2026-12-07
-- **Decision-maker**: Mark Bailey, as CSO, recorded on [#248](https://github.com/turva-uk/turva/issues/248)
+- **Decision-maker**: Mark Bailey, as CSO, recorded on [#248](https://github.com/turva-uk/turva/issues/248) and [#227](https://github.com/turva-uk/turva/issues/227)
 - **Amends**: [supplier-input-storage.md](../supplier-input-storage.md), which said Turva never derives a risk level from supplier scores
 - **Related**: TH-008 and TH-010 in [SAFETY.md](../../SAFETY.md), [ADR 0009](0009-supplier-originals-outside-git.md)
 
@@ -17,7 +17,8 @@ In use, a CSO checking a supplier's table wants to see at a glance which rows th
 1. **Turva shows the supplier's severity, likelihood and risk as the supplier wrote them.** The supplier's own risk column is shown in the row's cells, unchanged.
 2. **Turva also shows a risk level worked out from the supplier's severity and likelihood**, labelled "for comparison only". The server works it out with Turva's own matrix, through the same preview the hazard form uses, so the browser never computes a level (TH-008).
 3. **The level is never stored and never entered.** It is not written to the extraction record, the review record or any hazard. A missing or unreadable score gives no level, and no score is assumed.
-4. **The supplier's scores are never copied into a hazard.** A hazard's `initial` and `residual` scores are entered by the CSO, and the service refuses a promotion without them (rejected case 9).
+4. **The add-hazard form shows the supplier's scores read only, above the CSO's empty score boxes**, with the comparison level, when a supplier's row is added to the hazard log. The CSO compares while scoring, without leaving the form.
+5. **The supplier's scores are never copied into a hazard.** A hazard's `initial` and `residual` scores are entered by the CSO, and the service refuses a promotion without them (rejected case 9).
 
 ## Consequences
 

@@ -20,8 +20,10 @@ import type {
   SafetyFileExtras,
   Commit,
   DocumentRef,
+  DecisionEntry,
   Extraction,
   ExtractionCandidate,
+  ExtractionDecisions,
   SafetyDocumentContent,
   Hazard,
   HazardOptions,
@@ -31,6 +33,7 @@ import type {
   SafetyFile,
   SafetyFileDetail,
   SafetyProcess,
+  ReviewStatus,
   SupplierSource,
   UnreadableItem,
 } from "@/lib/safety";
@@ -330,6 +333,41 @@ export const SAMPLE_EXTRACTION: Extraction = {
     },
   ],
   unreadable: [SAMPLE_UNREADABLE],
+};
+
+/** A fictional hazard a CSO added from the sample reading's first row, in their own words. */
+export const PROMOTED_HAZARD: Hazard = {
+  ...MITIGATED_HAZARD,
+  id: "HAZ-004",
+  title: "Wrong centile shown for a preterm infant",
+  mitigations: [],
+  source: [{ ref: "SRC-001/EXT-001/C-001", supplier_id: "dGC-49" }],
+};
+
+/** Review of the sample reading before any decision: every item outstanding. */
+export const SAMPLE_REVIEW: ReviewStatus = {
+  extraction: "EXT-001",
+  outstanding: ["C-001", "C-002", "U-001"],
+  complete: false,
+};
+
+/** The sample reading before any decision. */
+export const NO_DECISIONS: ExtractionDecisions = { entries: [], standing: {}, history: [] };
+
+/** A fictional exclusion of the sample reading's note row. */
+export const SAMPLE_EXCLUSION: DecisionEntry = {
+  item: "C-002",
+  decision: "excluded",
+  reason: "A note between rows, not a hazard.",
+  opened_version: "d".repeat(40),
+};
+
+/** A fictional promotion of the sample reading's first row, as HAZ-004. */
+export const SAMPLE_PROMOTION: DecisionEntry = {
+  item: "C-001",
+  decision: "promoted",
+  hazard: "HAZ-004",
+  opened_version: "d".repeat(40),
 };
 
 /** A fictional scanned document: one item saying its hazards need checking by hand. */

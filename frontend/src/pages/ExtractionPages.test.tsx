@@ -8,20 +8,31 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import type { ExtractionDetail, ExtractionWrite, SupplierSourceDetail } from "../api/types";
 import type { RiskScore } from "../lib/safety";
+import { SessionProvider } from "../auth/SessionProvider";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 import {
+  MITIGATED_HAZARD,
+  NO_DECISIONS,
+  SAMPLE_HAZARD_OPTIONS,
   SAMPLE_EXTRACTION,
   SAMPLE_FILE,
+  SAMPLE_EXCLUSION,
   SAMPLE_HEAD,
+  SAMPLE_REVIEW,
   SAMPLE_SOURCE,
   SAMPLE_SOURCE_HISTORY,
   SCANNED_EXTRACTION,
   WITHDRAWN_SOURCE,
   samplePreview,
 } from "../test/safetyFile";
-import { ExtractionItemPage, ExtractionPage, ExtractionReadPage } from "./ExtractionPages";
+import {
+  ExtractionItemPage,
+  ExtractionPage,
+  ExtractionPromotePage,
+  ExtractionReadPage,
+} from "./ExtractionPages";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -33,6 +44,7 @@ const SOURCE: SupplierSourceDetail = {
   source: SAMPLE_SOURCE,
   history: SAMPLE_SOURCE_HISTORY,
   extractions: [],
+  review: { extraction: null, outstanding: [], complete: false },
   head_sha: SAMPLE_HEAD,
 };
 
@@ -43,6 +55,8 @@ const DETAIL: ExtractionDetail = {
   can_edit: false,
   source: SAMPLE_SOURCE,
   extraction: SAMPLE_EXTRACTION,
+  decisions: NO_DECISIONS,
+  review: SAMPLE_REVIEW,
   head_sha: SAMPLE_HEAD,
 };
 
@@ -52,24 +66,30 @@ function show(path: string) {
   render(
     <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} env="test">
       <MemoryRouter initialEntries={[path]}>
-        <NavSublinkProvider>
-          <SideNav onSignOut={() => undefined} />
-          <Routes>
-            <Route
-              path="/safety-files/:slug/sources/:sourceId/read"
-              element={<ExtractionReadPage />}
-            />
-            <Route
-              path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId"
-              element={<ExtractionItemPage />}
-            />
-            <Route
-              path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId"
-              element={<ExtractionPage />}
-            />
-            <Route path="*" element={<p>Opened elsewhere</p>} />
-          </Routes>
-        </NavSublinkProvider>
+        <SessionProvider>
+          <NavSublinkProvider>
+            <SideNav onSignOut={() => undefined} />
+            <Routes>
+              <Route
+                path="/safety-files/:slug/sources/:sourceId/read"
+                element={<ExtractionReadPage />}
+              />
+              <Route
+                path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId/add"
+                element={<ExtractionPromotePage />}
+              />
+              <Route
+                path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId"
+                element={<ExtractionItemPage />}
+              />
+              <Route
+                path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId"
+                element={<ExtractionPage />}
+              />
+              <Route path="*" element={<p>Opened elsewhere</p>} />
+            </Routes>
+          </NavSublinkProvider>
+        </SessionProvider>
       </MemoryRouter>
     </MantineProvider>,
   );
@@ -295,11 +315,22 @@ it("lists every row of a reading, the one Turva could not read included", async 
       .slice(1)
       .map((row) => row.textContent),
   ).toEqual([
-    "C-001Table 1, row 1dGC-49 The API returns an incorrect centileRead",
-    "C-002Table 1, row 2Note Rows below are still being triaged.Read",
-    "U-001Table 1, row 3dGC-51 | Chart axis mislabelled for preterm infantsCould not be read: Merged cells",
+    "C-001Table 1, row 1dGC-49 The API returns an incorrect centileExtracted, not yet imported",
+    "C-002Table 1, row 2Note Rows below are still being triaged.Extracted, not yet imported",
+    "U-001Table 1, row 3dGC-51 | Chart axis mislabelled for preterm infantsCould not be read (merged cells), not yet decided",
   ]);
-  expect(screen.getByText(/3 rows: 2 read, 1 could not be read\./)).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /3 rows: 2 extracted, 1 could not be read\. Select each one below to decide how the hazard is imported\.$/,
+    ),
+  ).toBeInTheDocument();
+  // Which table was read, counted as Turva counts them, so it is not
+  // mistaken for the supplier's own caption number.
+  expect(
+    screen.getByText(
+      /^Extraction EXT-001\. The 1st table in the Word document was read\. 3 rows: 2 extracted/,
+    ),
+  ).toBeInTheDocument();
   await waitFor(() => expect(trail()).toEqual([...DOCUMENT_TRAIL, ["EXT-001", RUN]]));
 });
 
@@ -342,7 +373,7 @@ it("says a missing reading does not exist, without a request for a malformed one
   show("/safety-files/bp-at-home/sources/SRC-001/extractions/EXT-1");
 
   expect(await screen.findByText(/does not exist/)).toBeInTheDocument();
-  expect(get).not.toHaveBeenCalled();
+  expect(get.mock.calls.filter(([path]) => path.includes("/extractions/"))).toEqual([]);
 });
 
 /* One row beside its source */
@@ -369,4 +400,333 @@ it("says an item not in the reading does not exist", async () => {
   show(`${RUN}/C-099`);
 
   expect(await screen.findByText(/does not exist/)).toBeInTheDocument();
+});
+
+/* Deciding */
+
+const TEAM_DETAIL: ExtractionDetail = { ...DETAIL, can_edit: true };
+
+const SIGNED_IN = {
+  authenticated: true,
+  user: { id: 1, email: "anita@riverbank.example.nhs.uk", email_verified: true },
+};
+
+const FILE = {
+  safety_file: SAMPLE_FILE,
+  can_edit: true,
+  repository_missing: false,
+  hazards: [MITIGATED_HAZARD],
+  head_sha: SAMPLE_HEAD,
+};
+
+/** Answers the reading, the file's hazard log, the hazard options and any level asked for. */
+function answerTheTeam(detail: ExtractionDetail = TEAM_DETAIL) {
+  return vi.spyOn(api, "get").mockImplementation((path: string) => {
+    if (path === "/auth/session/") return Promise.resolve(SIGNED_IN);
+    if (/\/extractions\/EXT-[0-9]{3}\/$/.test(path)) return Promise.resolve(detail);
+    if (path.startsWith("/hazard-options/")) return Promise.resolve(SAMPLE_HAZARD_OPTIONS);
+    const scores = /severity=(\d)&likelihood=(\d)/.exec(path);
+    if (scores) {
+      return samplePreview(Number(scores[1]) as RiskScore, Number(scores[2]) as RiskScore);
+    }
+    return Promise.resolve(FILE);
+  });
+}
+
+/** The list's message about a saved decision, found from its title. */
+function savedMessage(title: HTMLElement): HTMLElement {
+  const message = title.closest<HTMLElement>('[role="status"]');
+  if (!message) throw new Error("The title is not inside a status message");
+  return message;
+}
+
+it("records a decision at the version the row opened, then says so back on the list", async () => {
+  const get = answerTheTeam();
+  const post = vi.spyOn(api, "post").mockImplementation(() => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        /\/extractions\//.test(path)
+          ? {
+              ...TEAM_DETAIL,
+              decisions: { ...NO_DECISIONS, standing: { "C-002": SAMPLE_EXCLUSION } },
+              head_sha: "e".repeat(40),
+            }
+          : FILE,
+      ),
+    );
+    return Promise.resolve({
+      decision: SAMPLE_EXCLUSION,
+      hazard: null,
+      head_sha: "e".repeat(40),
+    });
+  });
+  show(`${RUN}/C-002`);
+
+  await userEvent.click(await screen.findByLabelText("Leave it out, with a reason"));
+  await userEvent.type(
+    screen.getByLabelText("Why it does not apply to this deployment"),
+    "A note between rows, not a hazard.",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    `/safety-files/bp-at-home/sources/SRC-001/extractions/EXT-001/decisions/`,
+    {
+      expected_head: SAMPLE_HEAD,
+      item: "C-002",
+      decision: "excluded",
+      reason: "A note between rows, not a hazard.",
+    },
+  );
+  // Back on the list, which says what was saved directly below its title
+  const saved = savedMessage(await screen.findByText("Decision saved"));
+  expect(saved).toHaveTextContent("C-002 was not imported. It was left out of the hazard log.");
+  expect(screen.getByRole("heading", { level: 1, name: "Supplier extractions" })).toBeVisible();
+  expectDirectlyBelowTitle(saved);
+});
+
+it("says a row linked to a hazard already in the log was imported into it", async () => {
+  const linked = {
+    item: "C-002",
+    decision: "linked" as const,
+    hazard: "HAZ-001",
+    opened_version: "d".repeat(40),
+  };
+  const get = answerTheTeam();
+  vi.spyOn(api, "post").mockImplementation(() => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        /\/extractions\//.test(path)
+          ? {
+              ...TEAM_DETAIL,
+              decisions: { ...NO_DECISIONS, standing: { "C-002": linked } },
+              head_sha: "e".repeat(40),
+            }
+          : FILE,
+      ),
+    );
+    return Promise.resolve({ decision: linked, hazard: null, head_sha: "e".repeat(40) });
+  });
+  show(`${RUN}/C-002`);
+
+  await userEvent.click(await screen.findByLabelText("Link it to a hazard already in the log"));
+  await userEvent.click(
+    await screen.findByRole("combobox", { name: "The hazard that covers it" }),
+  );
+  await userEvent.click(await screen.findByRole("option", { name: /^HAZ-001/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+
+  const saved = savedMessage(await screen.findByText("Decision saved"));
+  expect(saved).toHaveTextContent(
+    "C-002 was imported into pre-existing HAZ-001, already in the hazard log.",
+  );
+  expect(saved).not.toHaveTextContent(/not imported/);
+  expect(within(saved).queryByRole("link")).toBeNull();
+  expect(
+    await screen.findByText("Extracted and imported into pre-existing HAZ-001"),
+  ).toBeInTheDocument();
+});
+
+it("stays on the row after revoking, ready to decide it again", async () => {
+  const decided = {
+    ...TEAM_DETAIL,
+    decisions: { ...NO_DECISIONS, standing: { "C-002": SAMPLE_EXCLUSION } },
+  };
+  const get = answerTheTeam(decided);
+  vi.spyOn(api, "post").mockImplementation(() => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        /\/extractions\//.test(path) ? { ...TEAM_DETAIL, head_sha: "e".repeat(40) } : FILE,
+      ),
+    );
+    return Promise.resolve({
+      decision: { ...SAMPLE_EXCLUSION, decision: "revoked", reason: "It is a hazard." },
+      hazard: null,
+      head_sha: "e".repeat(40),
+    });
+  });
+  show(`${RUN}/C-002`);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Change this decision" }));
+  await userEvent.type(
+    screen.getByLabelText("Why you are changing this decision"),
+    "It is a hazard.",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Revoke this decision" }));
+
+  expect(await screen.findByLabelText("Leave it out, with a reason")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 1, name: "Supplier extractions" })).toBeNull();
+});
+
+it("keeps the CSO's draft, and says why below the title, when the file moved on", async () => {
+  answerTheTeam();
+  vi.spyOn(api, "post").mockRejectedValue(new ApiError(409, "Stale", {}));
+  show(`${RUN}/C-002`);
+
+  await userEvent.click(await screen.findByLabelText("Leave it out, with a reason"));
+  const reason = screen.getByLabelText("Why it does not apply to this deployment");
+  await userEvent.type(reason, "Drafted before somebody else decided.");
+  await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+
+  const message = await screen.findByText(/your decision was not saved/);
+  expectDirectlyBelowTitle(failureAround(message));
+  expect(screen.getByLabelText("Why it does not apply to this deployment")).toHaveValue(
+    "Drafted before somebody else decided.",
+  );
+});
+
+it("shows a reader the decision on a row, with nothing to decide", async () => {
+  // A row whose scores were not read asks for no level.
+  vi.spyOn(api, "get").mockResolvedValue({
+    ...DETAIL,
+    decisions: { ...NO_DECISIONS, standing: { "C-002": SAMPLE_EXCLUSION } },
+  });
+  show(`${RUN}/C-002`);
+
+  expect(await screen.findByText(/Left out of the hazard log/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Change this decision" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Revoke this decision" })).toBeNull();
+});
+
+it("adds a row to the hazard log drafted from the supplier's words, with scores the CSO chose", async () => {
+  answerTheTeam();
+  const post = vi.spyOn(api, "post").mockResolvedValue({
+    decision: { ...SAMPLE_EXCLUSION, item: "C-001", decision: "promoted", hazard: "HAZ-002" },
+    hazard: { id: "HAZ-002", title: "Wrong centile shown" },
+    head_sha: "e".repeat(40),
+  });
+  show(`${RUN}/C-001/add`);
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Add it to the hazard log" }),
+  ).toBeVisible();
+  // The supplier's scores, 4 and 1, are shown read only for comparison (ADR 0010),
+  // with the level the server gives them, and never filled in.
+  const supplier = screen.getByRole("group", { name: "The supplier's scores, for comparison" });
+  expect(within(supplier).getByTestId("supplier-score-severity")).toHaveTextContent(
+    /^Severity:\s*4$/,
+  );
+  expect(within(supplier).getByTestId("supplier-score-likelihood")).toHaveTextContent(
+    /^Likelihood:\s*1$/,
+  );
+  expect(
+    await within(within(supplier).getByTestId("supplier-level-C-001")).findByText("2"),
+  ).toBeVisible();
+  const scores = screen.getAllByRole("combobox", { name: /^(Severity|Likelihood) - / });
+  expect(scores).toHaveLength(4);
+  for (const score of scores) expect(score).toHaveValue("");
+  // The add form stops at the item it adds from.
+  expect(trail()).toEqual([...DOCUMENT_TRAIL, ["C-001", `${RUN}/C-001`]]);
+
+  // The supplier's words are filled in, for the CSO to check and correct.
+  const title = screen.getByLabelText(/^Hazard title/);
+  expect(title).toHaveValue("The API returns an incorrect centile");
+  expect(screen.getByLabelText(/^Cause/)).toHaveValue("A fault in the calculation library.");
+  await userEvent.clear(title);
+  await userEvent.type(title, "Wrong centile shown");
+  await userEvent.type(
+    screen.getByLabelText(/^Effect on the care pathway/),
+    "Growth misjudged.",
+  );
+  await userEvent.type(screen.getByLabelText(/^Potential harm/), "Delayed referral.");
+  const owner = screen.getByLabelText(/^Responsible email address/);
+  await userEvent.clear(owner);
+  await userEvent.type(owner, "anita@riverbank.example.nhs.uk");
+  // Initial severity and likelihood, then residual: the CSO's own choices.
+  const chosen = ["3", "2", "3", "1"];
+  for (const [index, field] of scores.entries()) {
+    await userEvent.click(field);
+    await userEvent.click(
+      await screen.findByRole("option", { name: new RegExp(`^${chosen[index] ?? ""}`) }),
+    );
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  const [path, body] = post.mock.calls[0] ?? [];
+  expect(path).toBe("/safety-files/bp-at-home/sources/SRC-001/extractions/EXT-001/decisions/");
+  expect(body).toMatchObject({
+    expected_head: SAMPLE_HEAD,
+    item: "C-001",
+    decision: "promoted",
+    new_hazard: {
+      title: "Wrong centile shown",
+      cause: "A fault in the calculation library.",
+      effect: "Growth misjudged.",
+      harm: "Delayed referral.",
+      body: "",
+      initial: { severity: 3, likelihood: 2 },
+      residual: { severity: 3, likelihood: 1 },
+    },
+  });
+  expect(JSON.stringify(body)).not.toMatch(/risk_level|supplier_assessment/);
+
+  // Back on the list, naming the hazard it was imported as, in plain text:
+  // a link's colour cannot be read on the message's green
+  const saved = savedMessage(await screen.findByText("Hazard imported"));
+  expect(saved).toHaveTextContent("C-001 was imported into the hazard log as HAZ-002.");
+  expect(within(saved).queryByRole("link")).toBeNull();
+  // Typing into every field of the hazard form takes longer than the default five seconds.
+}, 20_000);
+
+it("offers no add form for a row that is already decided", async () => {
+  answerTheTeam({
+    ...TEAM_DETAIL,
+    decisions: {
+      ...NO_DECISIONS,
+      standing: { "C-001": { ...SAMPLE_EXCLUSION, item: "C-001" } },
+    },
+  });
+  show(`${RUN}/C-001/add`);
+
+  expect(await screen.findByText(/C-001 is already decided/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+});
+
+describe("found in the Phase 11 review", () => {
+  it("says the hazard log could not be loaded, never that it is empty", async () => {
+    const get = answerTheTeam();
+    const answer = get.getMockImplementation();
+    get.mockImplementation((path: string, signal?: AbortSignal) =>
+      path === "/safety-files/bp-at-home/"
+        ? Promise.reject(new ApiError(503, "Storage is unavailable.", {}))
+        : (answer?.(path, signal) ?? Promise.reject(new Error("unexpected"))),
+    );
+    show(`${RUN}/C-002`);
+
+    await userEvent.click(
+      await screen.findByLabelText("Link it to a hazard already in the log"),
+    );
+
+    expect(await screen.findByText(/could not load the hazard log/i)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("The hazard log is empty")).toBeNull();
+  });
+
+  it("sends nothing more while the saved decision is being read back", async () => {
+    const get = answerTheTeam();
+    const post = vi.spyOn(api, "post").mockImplementation(() => {
+      // The reading is read again after the save, and that answer has not come yet.
+      get.mockImplementation((path: string) =>
+        /\/extractions\//.test(path) ? new Promise(() => undefined) : Promise.resolve(FILE),
+      );
+      return Promise.resolve({
+        decision: SAMPLE_EXCLUSION,
+        hazard: null,
+        head_sha: "e".repeat(40),
+      });
+    });
+    show(`${RUN}/C-002`);
+
+    await userEvent.click(await screen.findByLabelText("Leave it out, with a reason"));
+    await userEvent.type(
+      screen.getByLabelText("Why it does not apply to this deployment"),
+      "A note between rows, not a hazard.",
+    );
+    const button = screen.getByRole("button", { name: "Save this decision" });
+    await userEvent.click(button);
+    await waitFor(() => expect(post).toHaveBeenCalledOnce());
+    await userEvent.click(button);
+
+    expect(post).toHaveBeenCalledOnce();
+  });
 });

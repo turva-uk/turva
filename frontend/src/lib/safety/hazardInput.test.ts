@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import type { Hazard } from "@/api/types";
 
-import { blankHazard, hazardInputFrom, hazardProblems } from "./hazardInput";
+import { SAMPLE_CANDIDATE } from "@/test/safetyFile";
+
+import {
+  blankHazard,
+  hazardFromSupplierRow,
+  hazardInputFrom,
+  hazardProblems,
+} from "./hazardInput";
 import { isRiskScore, RISK_SCORES } from "./risk";
 
 const HAZARD: Hazard = {
@@ -35,6 +42,45 @@ describe("blankHazard", () => {
 
   it("has nothing to say about risk level", () => {
     expect(JSON.stringify(blankHazard())).not.toMatch(/risk_/);
+  });
+});
+
+describe("hazardFromSupplierRow", () => {
+  const ROW = {
+    ...SAMPLE_CANDIDATE,
+    title: "  Wrong patient\n record shown ",
+    effect: "A clinician reads another patient's results.",
+    harm: "Treatment based on the wrong results.",
+    controls: "NHS number shown on every screen.\n\n  Banner turns amber on a mismatch.  ",
+  };
+
+  it("fills in the supplier's words for the CSO to check, with the owner given", () => {
+    const draft = hazardFromSupplierRow(ROW, "cso@example.nhs.uk");
+
+    expect(draft).toMatchObject({
+      title: "Wrong patient record shown",
+      status: "open",
+      owner: "cso@example.nhs.uk",
+      cause: "A fault in the calculation library.",
+      effect: "A clinician reads another patient's results.",
+      harm: "Treatment based on the wrong results.",
+      justification: "",
+    });
+  });
+
+  it("takes the hazard only, leaving the supplier's reference and controls behind", () => {
+    const draft = hazardFromSupplierRow(ROW);
+
+    expect(draft.body).toBe("");
+    expect(JSON.stringify(draft)).not.toMatch(/dGC-49|NHS number|Banner turns amber/);
+  });
+
+  it("never carries the supplier's scores over, however they scored it", () => {
+    const draft = hazardFromSupplierRow(ROW);
+
+    expect(ROW.supplier_assessment).toEqual({ severity: 4, likelihood: 1 });
+    expect(draft.initial).toEqual({ severity: null, likelihood: null });
+    expect(draft.residual).toEqual({ severity: null, likelihood: null });
   });
 });
 

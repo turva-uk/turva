@@ -354,6 +354,11 @@ class AssessmentSerializer(serializers.Serializer):
         return risk_level_label(assessment.risk_level)
 
 
+class SupplierReferenceSerializer(serializers.Serializer):
+    ref = serializers.CharField(read_only=True)
+    supplier_id = serializers.CharField(read_only=True)
+
+
 class HazardSerializer(serializers.Serializer):
     id = serializers.CharField(read_only=True)
     title = serializers.CharField(read_only=True)
@@ -369,6 +374,8 @@ class HazardSerializer(serializers.Serializer):
     justification = serializers.CharField(read_only=True)
     mitigations = serializers.ListField(child=serializers.CharField(), read_only=True)
     requires_elimination = serializers.BooleanField(read_only=True)
+    #: The supplier items this hazard came from, such as SRC-001/EXT-001/C-001.
+    source = SupplierReferenceSerializer(many=True, read_only=True)
     body = serializers.CharField(read_only=True)
 
 

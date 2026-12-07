@@ -67,7 +67,7 @@ export const NewHazard: Story = {
     }
     await userEvent.click(canvas.getByRole("button", { name: "Save hazard" }));
     await expect(args.onSubmit).not.toHaveBeenCalled();
-    for (const name of ["Initial assessment", "Residual assessment"]) {
+    for (const name of ["Your initial assessment", "Your residual assessment"]) {
       const group = within(canvas.getByRole("group", { name }));
       await userEvent.click(group.getByRole("combobox", { name: /^Severity/ }));
       await userEvent.click(
@@ -191,7 +191,7 @@ export const RetainedDraftAfterRevocation: Story = {
       "readonly",
     );
     const severity = within(
-      canvas.getByRole("group", { name: "Initial assessment" }),
+      canvas.getByRole("group", { name: "Your initial assessment" }),
     ).getByRole("combobox", { name: /^Severity/ });
     const recordedSeverity = severity.getAttribute("value");
     await userEvent.click(severity);

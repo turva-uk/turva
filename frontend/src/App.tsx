@@ -33,6 +33,7 @@ import { PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/Pass
 import {
   ExtractionItemPage,
   ExtractionPage,
+  ExtractionPromotePage,
   ExtractionReadPage,
 } from "./pages/ExtractionPages";
 import {
@@ -281,6 +282,14 @@ export function App() {
             element={
               <RequireSession verified>
                 <ExtractionReadPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId/add"
+            element={
+              <RequireSession verified>
+                <ExtractionPromotePage />
               </RequireSession>
             }
           />

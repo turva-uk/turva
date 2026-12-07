@@ -81,6 +81,22 @@ class TestDeciding:
         commit = read["file"].repository().history()[0]
         assert commit.author_email == read["owner"].email
 
+    def test_the_promoted_hazard_names_its_source_wherever_it_is_read(self, read, owner_client):
+        promoted = decide(
+            owner_client,
+            read,
+            item="C-001",
+            decision="promoted",
+            new_hazard=in_cso_words(read, status="open", justification=""),
+        ).json()["hazard"]["id"]
+
+        hazard = owner_client.get(url("hazard-detail", read, hazard_id=promoted)).json()["hazard"]
+
+        assert hazard["source"] == [
+            {"ref": "SRC-001/EXT-001/C-001", "supplier_id": hazard["source"][0]["supplier_id"]}
+        ]
+        assert hazard["source"][0]["supplier_id"]
+
     def test_rejected_case_9_a_promotion_without_the_cso_s_scores_is_refused(
         self, read, owner_client
     ):
@@ -100,7 +116,7 @@ class TestDeciding:
         assert "own words" in str(response.json())
 
     def test_a_promoted_hazard_cannot_set_its_own_identity_or_source(self, read, owner_client):
-        for field, value in [("id", "HAZ-050"), ("source", []), ("status", "closed")]:
+        for field, value in [("id", "HAZ-050"), ("source", []), ("mitigations", ["MIT-001"])]:
             response = decide(
                 owner_client,
                 read,

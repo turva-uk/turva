@@ -5,7 +5,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import HazardTable from "./HazardTable";
-import { SAMPLE_HAZARDS } from "@/test/safetyFile";
+import { PROMOTED_HAZARD, SAMPLE_HAZARDS } from "@/test/safetyFile";
 
 const meta: Meta<typeof HazardTable> = {
   title: "Safety/Hazard table",
@@ -21,6 +21,10 @@ export const Default: Story = {
 };
 
 export const Empty: Story = { args: { hazards: [] } };
+
+export const FromASupplier: Story = {
+  args: { hazards: [...SAMPLE_HAZARDS, PROMOTED_HAZARD] },
+};
 
 export const DarkMode: Story = {
   ...Default,

@@ -21,6 +21,7 @@ import {
   mitigationOptions,
   previewAssessment,
   previewExtraction,
+  recordDecision,
   recordExtraction,
   updateHazard,
   updateMitigation,
@@ -382,6 +383,28 @@ describe("supplier readings", () => {
       method: "POST",
     });
     expect(sent().body).toEqual({ expected_head: HEAD, column_map: MAP });
+  });
+
+  it("records a decision at the version the page opened", async () => {
+    respond(201, {});
+    await recordDecision(
+      "ward-list",
+      "SRC-001",
+      "EXT-001",
+      { item: "C-002", decision: "excluded", reason: "Not enabled here." },
+      HEAD,
+    );
+
+    expect(sent()).toMatchObject({
+      url: "/api/v1/safety-files/ward-list/sources/SRC-001/extractions/EXT-001/decisions/",
+      method: "POST",
+    });
+    expect(sent().body).toEqual({
+      expected_head: HEAD,
+      item: "C-002",
+      decision: "excluded",
+      reason: "Not enabled here.",
+    });
   });
 
   it("reads one recorded reading", async () => {

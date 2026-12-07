@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "@/test/test-utils";
-import { MITIGATED_HAZARD, SAMPLE_HAZARDS } from "@/test/safetyFile";
+import { MITIGATED_HAZARD, PROMOTED_HAZARD, SAMPLE_HAZARDS } from "@/test/safetyFile";
 import HazardTable from "./HazardTable";
 
 describe("HazardTable", () => {
@@ -124,5 +124,12 @@ describe("HazardTable", () => {
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows[0]).toHaveTextContent("HAZ-101");
     expect(rows[1]).toHaveTextContent("HAZ-102");
+  });
+
+  it("names the supplier's row a hazard came from beneath its title", () => {
+    renderWithRouter(<HazardTable hazards={[MITIGATED_HAZARD, PROMOTED_HAZARD]} />);
+
+    expect(screen.getByText("From a supplier: dGC-49")).toBeInTheDocument();
+    expect(screen.getAllByText(/^From a supplier/)).toHaveLength(1);
   });
 });

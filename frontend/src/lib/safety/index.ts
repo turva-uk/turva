@@ -28,11 +28,17 @@ export {
   mitigationOptions,
   previewAssessment,
   previewExtraction,
+  recordDecision,
   recordExtraction,
   updateHazard,
   updateMitigation,
 } from "./api";
-export { blankHazard, hazardInputFrom, hazardProblems } from "./hazardInput";
+export {
+  blankHazard,
+  hazardFromSupplierRow,
+  hazardInputFrom,
+  hazardProblems,
+} from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
 export {
   blankMitigation,
@@ -109,5 +115,12 @@ export type {
   ItemLocation,
   UnreadableItem,
   UnreadableReason,
+  Decision,
+  DecisionEntry,
+  DecisionInput,
+  DecisionWrite,
+  ExtractionDecisions,
+  ReviewStatus,
+  SupplierReference,
   WorkshopInput,
 } from "./types";
