@@ -20,7 +20,7 @@
  * The document page opens it in place of the document, under the title.
  */
 
-import { Stack } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { UNSAFE_DataRouterContext, useBlocker, useInRouterContext } from "react-router";
 
@@ -32,6 +32,8 @@ import MarkdownEditor, {
   type DocumentDraft,
 } from "@/components/markdown-editor";
 import type { OpenedBlock, SaveEntry } from "@/components/markdown-editor/blocks";
+import { undecidedText } from "@/components/markdown-editor/conflictEditing";
+import { ErrorMessage } from "@/components/typography";
 import DirtyFormNavigation from "@/components/warnings";
 
 import {
@@ -155,11 +157,20 @@ export default function SafetyDocumentEditor({
       <OutcomeStatus outcome={outcome} title={title} latestHref={latestHref} />
       <MarkdownEditor
         label={title}
+        // The page's title already names the document.
+        hideLabel
         blocks={blocks}
         readOnly={locked}
         onDraftChange={setDraft}
         autofocus={autofocus}
       />
+      {!readOnly && outcome.kind === "undecided" && (draft?.undecided ?? 0) > 0 && (
+        // Beside Save, which it is about, and with the live count, so it
+        // goes once the last decision is made.
+        <Group justify="flex-end">
+          <ErrorMessage>{undecidedText(draft?.undecided ?? 0)}</ErrorMessage>
+        </Group>
+      )}
       {!readOnly && (
         <ButtonPair
           acceptLabel="Save"
@@ -230,6 +241,9 @@ function OutcomeStatus({
       );
     case "refused":
       return <EditorIntegrityAlert failure={outcome.failure} />;
+    case "undecided":
+      // Said beside Save, which it is about; the editor has moved to the part.
+      return null;
     case "uncertain":
       return (
         <FormStatus

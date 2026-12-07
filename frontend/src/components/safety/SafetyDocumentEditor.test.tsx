@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
 import { DocumentIntegrityError, type SaveEntry } from "@/components/markdown-editor/blocks";
+import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
 import {
   SAMPLE_DOCUMENT_BLOCKS,
   SAMPLE_HTML_PART,
@@ -114,6 +115,16 @@ function failing(status: number, message: string): Save {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("the editor's name", () => {
+  it("is not shown above the editor, since the page's title names the document", async () => {
+    editor();
+    await lockedPart(SAMPLE_HTML_PART);
+
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(screen.getByRole("textbox", { name: TITLE })).toBeInTheDocument();
+  });
 });
 
 describe("saving", () => {
@@ -411,6 +422,12 @@ describe("review: a save's answer, and the draft while it is sent", () => {
       });
     },
   );
+
+  it("says beside Save, not at the top, that carried-over changes need a decision", () => {
+    // Shown beside Save with the draft's live count once the page opens a
+    // conflict; here, the refusal is told apart from a refused save.
+    expect(refusalOf(new UndecidedChangesError(2))).toEqual({ kind: "undecided" });
+  });
 
   it("carries whether the browser's refusal already says how to put it right", () => {
     const says = new DocumentIntegrityError("Nothing was saved. Remove it.", [], {
