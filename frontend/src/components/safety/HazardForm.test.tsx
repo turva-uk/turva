@@ -65,6 +65,17 @@ describe("HazardForm", () => {
     expect(heading.closest("legend")?.parentElement).toBe(group);
   });
 
+  it.each(["Your initial assessment", "Your residual assessment"])(
+    "heads the %s card with an h2 that also names its group",
+    (title) => {
+      renderForm();
+
+      const heading = screen.getByRole("heading", { name: title, level: 2 });
+
+      expect(screen.getByRole("group", { name: title })).toContainElement(heading);
+    },
+  );
+
   it("puts its fields in HazardDetail's order", async () => {
     renderForm();
     await screen.findByRole("textbox", { name: "Additional narrative" });
@@ -105,6 +116,33 @@ describe("HazardForm", () => {
 
     expect(screen.getByText(words)).toBeInTheDocument();
     expect(screen.queryByText(/^Version|reference/i)).not.toBeInTheDocument();
+  });
+
+  it("shows scores to compare with just above the initial assessment, without filling them in", () => {
+    renderWithMantine(
+      <HazardForm
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={samplePreview}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        comparison={<p>The supplier scored this 4 and 1</p>}
+      />,
+    );
+
+    const comparison = screen.getByText("The supplier scored this 4 and 1");
+    const [initialSeverity] = screen.getAllByRole("combobox", { name: /^Severity/ });
+    const harm = screen.getByRole("textbox", { name: "Potential harm" });
+
+    expect(
+      harm.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      comparison.compareDocumentPosition(initialSeverity as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    for (const score of screen.getAllByRole("combobox", { name: /^(Severity|Likelihood)/ })) {
+      expect(score).toHaveValue("");
+    }
   });
 
   describe("the level shown", () => {

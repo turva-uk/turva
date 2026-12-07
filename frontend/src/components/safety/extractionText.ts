@@ -7,6 +7,8 @@
  */
 
 import type {
+  ColumnMap,
+  DecisionEntry,
   Extraction,
   ExtractionCandidate,
   ItemLocation,
@@ -215,4 +217,108 @@ export function readingSummary(extraction: Extraction): SummaryPart[] {
     { bold: `could not copy ${counts.unreadable}` },
     ".",
   ];
+}
+
+/** A hazard list in words: "HAZ-005", "HAZ-005 and HAZ-006", "HAZ-004, HAZ-005 and HAZ-006". */
+export function hazardList(ids: string[]): string {
+  if (ids.length <= 1) return ids.join("");
+  return `${ids.slice(0, -1).join(", ")} and ${ids.at(-1) ?? ""}`;
+}
+
+/**
+ * What has happened to a row so far, for the table's "Progress" cell: whether
+ * Turva extracted it, then whether it went into the hazard log. A row decided
+ * another way is "not imported", with no "yet", since it will not be. A row
+ * Turva could not read gives the reason in brackets, then its decision.
+ */
+export function processLabel(
+  item: ExtractionItemData,
+  entry: DecisionEntry | undefined,
+): string {
+  const decision = entry?.decision === "revoked" ? undefined : entry;
+
+  if (!isCandidate(item)) {
+    const unread = `Could not be read (${UNREADABLE_LABEL[item.reason].toLowerCase()})`;
+    if (decision?.decision !== "acknowledged") return `${unread}, not yet decided`;
+    return decision.hazards?.length
+      ? `${unread}, imported by hand as ${hazardList(decision.hazards)}`
+      : `${unread}, not imported`;
+  }
+
+  switch (decision?.decision) {
+    case "promoted":
+      return `Extracted and imported as ${decision.hazard ?? "a new hazard"}`;
+    case "linked":
+      return `Extracted and imported into pre-existing ${decision.hazard ?? "hazard"}`;
+    case "excluded":
+      return "Extracted, not imported: left out";
+    default:
+      return "Extracted, not yet imported";
+  }
+}
+
+/** An item's standing decision in a sentence, with its reason. */
+export function decisionText(entry: DecisionEntry): string {
+  const reason = entry.reason?.trim();
+
+  switch (entry.decision) {
+    case "promoted":
+      return `Added to the hazard log as ${entry.hazard ?? "a new hazard"}, checked and scored by the CSO.`;
+    case "linked":
+      return `Imported into pre-existing ${entry.hazard ?? "hazard"}, already in the hazard log.`;
+    case "excluded":
+      return `Left out of the hazard log. Why: ${reason ?? ""}`;
+    case "acknowledged": {
+      const transcribed = entry.hazards?.length
+        ? ` Transcribed by hand as ${hazardList(entry.hazards)}.`
+        : "";
+      return `Acknowledged. What was checked: ${reason ?? ""}${transcribed}`;
+    }
+    case "revoked":
+      return "Not yet decided.";
+  }
+}
+
+/**
+ * What each of the reader's problem codes means, as a badge in the score's
+ * place: `severity_not_mapped` is "Not set", because no column was chosen.
+ */
+const UNREAD: Record<string, string> = {
+  not_mapped: "Not set",
+  missing: "Empty",
+  not_integer: "Cannot read",
+};
+
+/**
+ * Why Turva holds no score for one of the supplier's scores, in sentence
+ * case, such as "Not set"; null when it read a score.
+ */
+export function unreadScore(
+  item: ExtractionCandidate,
+  key: "severity" | "likelihood",
+): string | null {
+  if (item.supplier_assessment[key] !== null) return null;
+
+  const problem = item.problems.find((code) => code.startsWith(`${key}_`));
+  const reason = problem ? UNREAD[problem.slice(key.length + 1)] : undefined;
+
+  return reason ?? "Cannot read";
+}
+
+/**
+ * The supplier's own risk column: one no field reads, whose heading names
+ * a risk, such as "Risk" or "Risk rating". Null when the table has none.
+ */
+export function supplierRisk(
+  item: ExtractionCandidate,
+  headers: string[],
+  columnMap: ColumnMap,
+): { heading: string; cell: string } | null {
+  const used = new Set(Object.values(columnMap));
+  const column = headers.findIndex(
+    (heading, index) => !used.has(index) && /\brisk\b/i.test(heading),
+  );
+
+  if (column < 0) return null;
+  return { heading: headers[column] ?? "", cell: item.cells[column] ?? "" };
 }

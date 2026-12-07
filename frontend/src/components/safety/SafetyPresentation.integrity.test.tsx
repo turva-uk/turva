@@ -193,7 +193,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(preview).not.toHaveBeenCalled();
-    for (const name of ["Initial assessment", "Residual assessment"]) {
+    for (const name of ["Your initial assessment", "Your residual assessment"]) {
       const group = within(screen.getByRole("group", { name }));
       await userEvent.click(group.getByRole("combobox", { name: /^Severity/ }));
       await userEvent.click(await screen.findByRole("option", { name: "4 - Major" }));

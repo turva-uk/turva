@@ -47,6 +47,12 @@ export type {
   ItemLocation,
   UnreadableItem,
   UnreadableReason,
+  Decision,
+  DecisionEntry,
+  DecisionWrite,
+  ExtractionDecisions,
+  ReviewStatus,
+  SupplierReference,
 } from "@/api/types";
 
 export { EXTRACTION_FIELDS } from "@/api/types";
@@ -148,6 +154,18 @@ export interface HazardInput {
   justification: string;
   body: string;
 }
+
+/**
+ * One decision the CSO sends about one item of a reading. A promotion
+ * carries the hazard in the CSO's own words, with their own scores; it never
+ * carries the supplier's, or a risk level (TH-008, TH-010).
+ */
+export type DecisionInput =
+  | { item: string; decision: "promoted"; new_hazard: HazardInput }
+  | { item: string; decision: "linked"; hazard: string }
+  | { item: string; decision: "excluded"; reason: string }
+  | { item: string; decision: "acknowledged"; reason: string; hazards: string[] }
+  | { item: string; decision: "revoked"; reason: string };
 
 /** An opened form may have unchosen scores; these are never a valid write input. */
 export type AssessmentDraft = { severity: RiskScore | null; likelihood: RiskScore | null };

@@ -490,6 +490,13 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
             decision. Each extraction is numbered EXT-001 onwards. Extracting again adds a new
             one, and every extraction is kept.
           </BodyText>
+          {data.review.extraction && (
+            <BodyText>
+              {data.review.complete
+                ? `Review of ${data.review.extraction} is complete: every row has a decision. That does not prove Turva found every hazard in the document.`
+                : `Review of ${data.review.extraction}: ${data.review.outstanding.length} of its items still to decide.`}
+            </BodyText>
+          )}
           {canRead && data.extractions.length === 0 ? (
             // Nothing read yet: the first reading is the next step, so it is
             // a card to press, not an icon in an empty table's bar.

@@ -60,7 +60,9 @@ import {
   itemTitle,
   locationText,
   UNREADABLE_REASON,
+  unreadScore,
   type ExtractionItemData,
+  supplierRisk,
 } from "./extractionText";
 import { useAssessmentPreview, type PreviewAssessment } from "./useAssessmentPreview";
 
@@ -110,28 +112,8 @@ type Compared = {
   read: Field | null;
 };
 
-/**
- * What each of the reader's problem codes means, as a badge in the score's
- * place: `severity_not_mapped` is "Not set", because no column was chosen.
- */
-const UNREAD: Record<string, string> = {
-  not_mapped: "Not set",
-  missing: "Empty",
-  not_integer: "Cannot read",
-};
-
-/** Why Turva holds no score, in sentence case, or null when it read one. */
-function unreadScore(item: ExtractionCandidate, key: "severity" | "likelihood"): string | null {
-  if (item.supplier_assessment[key] !== null) return null;
-
-  const problem = item.problems.find((code) => code.startsWith(`${key}_`));
-  const reason = problem ? UNREAD[problem.slice(key.length + 1)] : undefined;
-
-  return reason ?? "Cannot read";
-}
-
 /** A badge, in sentence case, saying why Turva holds no value, such as "Not set". */
-function NotReadBadge({ children, reason }: { children: string; reason?: string }) {
+export function NotReadBadge({ children, reason }: { children: string; reason?: string }) {
   if (!reason) {
     return (
       <Badge
@@ -377,32 +359,17 @@ function asRead(item: ExtractionCandidate): Field[] {
 function SupplierLevel({
   item,
   preview,
-  label,
 }: {
   item: ExtractionCandidate;
   preview: PreviewAssessment;
-  /**
-   * Show the level as a line of the supplier's scores, under this label,
-   * with its words inside the badge. It is then a line of their list.
-   */
-  label?: string;
 }) {
   const { severity, likelihood } = item.supplier_assessment;
   const level = useAssessmentPreview(scoreOf(severity), scoreOf(likelihood), preview);
 
-  if (level.state === "ready") {
-    const badge = <RiskScoreBadge assessment={level.assessment} wordsInside={Boolean(label)} />;
-    if (!label) return badge;
-
-    return (
-      <ScoreRow label={label} testId={`supplier-level-${item.id}`}>
-        {badge}
-      </ScoreRow>
-    );
-  }
-
   let shown: ReactNode;
-  if (level.state === "failed") {
+  if (level.state === "ready") {
+    shown = <ScoreBadge>{String(level.assessment.risk_level)}</ScoreBadge>;
+  } else if (level.state === "failed") {
     shown = (
       <Alert role="alert" color="red" title="Risk level unavailable">
         The risk level could not be worked out just now.
@@ -410,23 +377,64 @@ function SupplierLevel({
     );
   } else if (level.state === "working") {
     shown = <BrandSpinner label={`Working out the risk level for ${item.id}`} size="2rem" />;
-  } else if (label) {
-    // As a line of the supplier's scores, the same badge as a score Turva could not read.
-    shown = <NotReadBadge reason={NO_OVERALL_RISK}>Cannot read</NotReadBadge>;
   } else {
-    shown = (
-      <Alert role="alert" color="yellow" title="No risk level">
-        The supplier&apos;s scores are missing or not 1 to 5, so no level is worked out. No
-        scores have been assumed.
-      </Alert>
-    );
+    // The same badge as a score Turva could not read.
+    shown = <NotReadBadge reason={NO_OVERALL_RISK}>Cannot read</NotReadBadge>;
   }
-  if (!label) return shown;
 
   return (
-    <ScoreRow label={label} testId={`supplier-level-${item.id}`}>
+    <ScoreRow label="Overall risk:" testId={`supplier-level-${item.id}`}>
       {shown}
     </ScoreRow>
+  );
+}
+
+/**
+ * The supplier's scores for one row, as a list: each score as a badge, or
+ * a badge saying why Turva has none, and the overall risk the server works
+ * out from them. The reading pages and the add form both show it, so the
+ * supplier's scores look the same wherever a CSO meets them.
+ */
+export function SupplierScoreList({
+  item,
+  headers,
+  columnMap,
+  preview,
+  withRiskColumn = false,
+}: {
+  item: ExtractionCandidate;
+  headers: string[];
+  columnMap: ColumnMap;
+  preview: PreviewAssessment;
+  /**
+   * Add the supplier's own risk column, when no field reads it, as a line
+   * of the list. The reading pages show it in the row's table instead.
+   */
+  withRiskColumn?: boolean;
+}) {
+  const risk = withRiskColumn ? supplierRisk(item, headers, columnMap) : null;
+
+  return (
+    <dl className={classes.scores}>
+      <ScoreLine
+        item={item}
+        which="severity"
+        label="Severity:"
+        source={sourceOf(item, headers, columnMap.severity)}
+      />
+      <ScoreLine
+        item={item}
+        which="likelihood"
+        label="Likelihood:"
+        source={sourceOf(item, headers, columnMap.likelihood)}
+      />
+      {risk && (
+        <ScoreRow label={`${risk.heading}:`} testId="supplier-risk-column">
+          <BodyText>{risk.cell.trim() || "(empty)"}</BodyText>
+        </ScoreRow>
+      )}
+      <SupplierLevel item={item} preview={preview} />
+    </dl>
   );
 }
 
@@ -468,21 +476,12 @@ function CandidateComparison({
 
         <Stack gap="sm">
           <PartTitle>The supplier&apos;s scores</PartTitle>
-          <dl className={classes.scores}>
-            <ScoreLine
-              item={item}
-              which="severity"
-              label="Severity:"
-              source={sourceOf(item, headers, columnMap.severity)}
-            />
-            <ScoreLine
-              item={item}
-              which="likelihood"
-              label="Likelihood:"
-              source={sourceOf(item, headers, columnMap.likelihood)}
-            />
-            <SupplierLevel item={item} preview={preview} label="Overall risk:" />
-          </dl>
+          <SupplierScoreList
+            item={item}
+            headers={headers}
+            columnMap={columnMap}
+            preview={preview}
+          />
         </Stack>
       </Stack>
     </BaseCard>

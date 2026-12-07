@@ -28,7 +28,7 @@
  */
 
 import { Alert, Button, Fieldset, Stack } from "@mantine/core";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import ButtonPair from "@/components/button/ButtonPair";
@@ -81,7 +81,7 @@ function AssessmentFields({
   /** The server's messages for this assessment's scores */
   errors: { severity?: string; likelihood?: string };
 }) {
-  const title = stage === "initial" ? "Initial assessment" : "Residual assessment";
+  const title = stage === "initial" ? "Your initial assessment" : "Your residual assessment";
   const level = useAssessmentPreview(value.severity, value.likelihood, preview);
 
   function score(next: string | null): RiskScore | null {
@@ -92,7 +92,7 @@ function AssessmentFields({
 
   return (
     <BaseCard>
-      <Fieldset legend={<BodyTextInline bold>{title}</BodyTextInline>} variant="unstyled">
+      <Fieldset legend={<Heading>{title}</Heading>} variant="unstyled">
         <Stack gap="sm">
           <SelectField
             label={`Severity - ${stage}`}
@@ -189,6 +189,12 @@ export interface HazardFormProps {
   reference?: string;
   /** The mitigations the recorded hazard relies on, which this form does not change. Leave out for a new hazard. */
   linkedMitigations?: readonly string[];
+  /**
+   * Read-only scores to compare with, shown just above the initial
+   * assessment, such as the supplier's scores for a row being added
+   * (ADR 0010). They are never copied into the form's own scores.
+   */
+  comparison?: ReactNode;
 }
 
 type OpenedHazard =
@@ -305,6 +311,7 @@ function EditableHazardForm({
   version,
   reference,
   linkedMitigations,
+  comparison,
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
   const [tried, setTried] = useState(false);
@@ -354,7 +361,6 @@ function EditableHazardForm({
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Do not enter patient data"
-          description="This is a draft record, not clinical approval."
         />
         <Fieldset variant="unstyled" legend={<Heading>Hazard details</Heading>}>
           <Stack gap="lg">
@@ -430,6 +436,7 @@ function EditableHazardForm({
               onChange={(event) => set("harm", event.currentTarget.value)}
               error={fieldErrors["harm"]}
             />
+            {comparison}
             <AssessmentFields
               stage="initial"
               value={value.initial}
