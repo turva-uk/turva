@@ -20,7 +20,7 @@ One production system does keep untouched text exactly: Wikipedia's visual edito
 
 ## Decision
 
-People edit safety documents as formatted text, and see no Markdown unless they choose "Edit Markdown" on one block.
+People edit safety documents as formatted text, and never see or edit Markdown.
 
 **One guarantee, in two parts.**
 
@@ -36,7 +36,7 @@ The rules that follow from it:
 - **The boundaries are claims to check.** Before a document opens for editing, the blocks, the gaps between them and the ends of the file must add up to the stored file byte for byte.
 - **A save names the blocks left alone and sends only the ones that changed.** The server builds the new document itself, copying every untouched block and every gap from the version that was opened.
 - **A block is locked unless it is proven safe.** Content the editor cannot prove it shows faithfully is a protected block, kept byte for byte and never passed through the editor's writer.
-- **A locked block is changed by unlocking it.** Turva warns first and names any word that would be lost, shows the old copy above the new while the person edits, and saves nothing until they tick that they have checked it. The result is an ordinary changed block, under every check. "Edit Markdown", from a "More" menu, is the technical user's route.
+- **A locked block is changed by unlocking it.** Turva warns first and names any word that would be lost, shows the old copy above the new while the person edits, and saves nothing until they tick that they have checked it. The result is an ordinary changed block, under every check.
 - **Every save is checked before it is written, in the dialect the site reads.** Each changed block must read the way the person saw it, and no kept block may read differently because of a change elsewhere. After writing, the commit is read back and compared.
 - **A changed block is written out again whole**, in the one form both dialects read the same way. Editing one cell rewrites that table's source; editing one item rewrites that list's.
 - **Saves stay explicit and whole-document, against the opened version**, as [ADR 0004](0004-serialised-safety-file-saves.md) requires. Nothing merges, refreshes to a newer version or resets the repository.
@@ -53,6 +53,10 @@ The rules that follow from it:
 ### Amended on 9 December 2026: one way of reading
 
 A new safety file's `mkdocs.yml` now names only the Markdown extensions the PDF is built with, so its site, its PDF and Turva's reader read a document the same way. Zensical's defaults turned "1/2" into a fraction, "(c)" into a symbol and "1st" into a superscript, so ordinary clinical text was refused, and the site did not show what was written. Mark Bailey, the Clinical Safety Officer, decided that nothing typed may be changed by any output. Older safety files keep their settings until someone changes them, and Turva checks each file against the settings it names.
+
+### Amended on 9 December 2026: no Markdown editing
+
+"Edit Markdown", a text box for one locked block's Markdown offered from a "More" menu, is removed. Mark Bailey, the Clinical Safety Officer, decided that Turva offers no Markdown editing for now: a locked block is changed by unlocking it, or deleted. Markdown editing may return after the build funded for the Christmas delivery, as issue [#284](https://github.com/turva-uk/turva/issues/284) proposes. The save request keeps its form for a block's text sent without a formatted reading, because a conflict can still send a locked block's own stored text, unchanged, and the server checks it as before.
 
 ## Evidence and review triggers
 

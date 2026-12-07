@@ -12,7 +12,12 @@ import { Stack } from "@mantine/core";
 
 import { StoryNote } from "@/stories/variants";
 import MarkdownEditor, { type DocumentEditorProps } from "./MarkdownEditor";
-import { SAMPLE_DOCUMENT_BLOCKS, SAMPLE_HTML_PART, SAMPLE_PLAIN_PART } from "./sampleDocument";
+import {
+  SAMPLE_CALLOUT_BLOCKS,
+  SAMPLE_DOCUMENT_BLOCKS,
+  SAMPLE_HTML_PART,
+  SAMPLE_PLAIN_PART,
+} from "./sampleDocument";
 
 /** The editor holding a document, the form these stories show. */
 function DocumentMarkdownEditor(props: DocumentEditorProps) {
@@ -119,6 +124,20 @@ export const UnlockedPart: Story = {
   },
 };
 
+/** Callouts of each type, drawn as boxes: the title shown, the body edited as text. */
+export const Callouts: Story = {
+  args: { blocks: SAMPLE_CALLOUT_BLOCKS },
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll("[data-callout]")).toHaveLength(6),
+    );
+    await expect(within(canvasElement).queryByText("This part is locked")).toBeNull();
+    await expect(canvasElement).toHaveTextContent(
+      "How risk is derived (folded on the published page)",
+    );
+  },
+};
+
 /** A document the server cannot open for editing: the loud failure, and no editor. */
 export const CannotOpen: Story = {
   args: { blocks: null },
@@ -151,3 +170,5 @@ export const UnlockedPartDarkMode: Story = {
   ...UnlockedPart,
   globals: { colorScheme: "dark" },
 };
+
+export const CalloutsDarkMode: Story = { ...Callouts, globals: { colorScheme: "dark" } };

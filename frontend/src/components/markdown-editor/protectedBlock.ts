@@ -33,6 +33,7 @@ const BLOCK_TYPES = [
   "horizontalRule",
   "table",
   "htmlComment",
+  "callout",
 ];
 
 /**

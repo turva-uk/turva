@@ -10,6 +10,7 @@
 
 import { Link } from "@mantine/tiptap";
 import {
+  Extension,
   type Extensions,
   type JSONContent,
   type MarkdownParseResult,
@@ -17,11 +18,15 @@ import {
   type MarkdownToken,
   type RenderContext,
   Node as EditorNode,
+  wrappingInputRule,
 } from "@tiptap/core";
+import CodeBlock from "@tiptap/extension-code-block";
 import { BulletList, OrderedList } from "@tiptap/extension-list";
+import Paragraph from "@tiptap/extension-paragraph";
 import { Table, TableKit } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { Callout } from "./callout";
 import { HtmlComment } from "./htmlComment";
 import { SourceLineEndings } from "./sourceLineEndings";
 
@@ -34,6 +39,43 @@ import { SourceLineEndings } from "./sourceLineEndings";
  * Python-Markdown needs four spaces to nest, and reads no other line break.
  */
 const INDENT = "    ";
+/**
+ * How a line of words may not start, as written, because a reader would
+ * take it for a heading, a quote, a bullet or a rule rather than words: a
+ * hash or an angle bracket, or a dash or plus before a space, another dash
+ * or nothing. The editor's own escapes cover the rest, such as `*`.
+ */
+const OPENS_A_BLOCK = /^([#>]|[-+](?=[\s-]|$))/;
+/**
+ * A number and a bracket typed at the start of a line, then a space: the
+ * way many people number steps, so it starts a numbered list as `1. ` does.
+ * The list is written `1.`, since the file's readers take `1)` for words.
+ */
+const NUMBERED_WITH_A_BRACKET = /^(\d+)\)\s$/;
+/** A number, then a full stop or bracket before a space or nothing: a numbered item. */
+const OPENS_A_NUMBERED_ITEM = /^(\d+)([.)])(?=\s|$)/;
+/**
+ * Three exclamation marks or question marks at the start of a line, which
+ * the PDF reads as the start of a box when words that look like a type
+ * follow: `??? Help me` is a folded box titled "Help", and "me" is lost.
+ */
+const OPENS_A_BOX = /^(?:!(?=!!)|\?(?=\?\?))/;
+/**
+ * A line of nothing but equals signs, which every reader takes as the
+ * underline of a heading when it follows a line of words, so the words
+ * above become a heading and the line is lost. Or three equals signs at the
+ * start of a line, which a safety file's website with the older settings
+ * reads as a tab.
+ */
+const UNDERLINES_A_HEADING = /^=(?:(?==*\s*$)|(?===))/;
+/**
+ * How the first mark of either is stored: as a character reference, which
+ * every reader shows as the mark alone. A backslash will not do.
+ * Python-Markdown has no escape for a question mark or an equals sign, so
+ * it would show the backslash, and the editor's own reader takes `\!!!`
+ * for the start of a box after a line break.
+ */
+const AS_TYPED: Record<string, string> = { "!": "&#33;", "?": "&#63;", "=": "&#61;" };
 const BULLETS = ["-", "*", "+"];
 /**
  * What an empty item of a nested list holds when written, as the library
@@ -171,13 +213,132 @@ function writeList(
 }
 
 /**
+ * A paragraph's Markdown with each line's opening escaped where a reader
+ * would otherwise take it for something other than words, so `1) Check
+ * the dose` is stored as `1\) Check the dose` and shown as typed, and
+ * `??? Help me` as `&#63;?? Help me`. Every reader of the file, the
+ * editor's and Python-Markdown, reads each of these as the character
+ * alone. A line after a line break is protected too, since a list can
+ * start there.
+
+ */
+export function protectLineStarts(written: string): string {
+  return written
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(OPENS_A_BLOCK, "\\$1")
+        .replace(OPENS_A_NUMBERED_ITEM, "$1\\$2")
+        .replace(OPENS_A_BOX, (mark) => AS_TYPED[mark] ?? mark)
+        .replace(UNDERLINES_A_HEADING, (mark) => AS_TYPED[mark] ?? mark),
+    )
+    .join("\n");
+}
+
+/** Escape each curly bracket that opens, `{`, as `\{`. */
+export function escapeBraces(text: string): string {
+  return text.replace(/\{/g, "\\{");
+}
+
+/**
+ * Write each tilde the library escaped, `\~`, as the character reference
+ * `&#126;` instead. Python-Markdown, which Turva and the PDF read with, has
+ * no escape for a tilde, so `\~` would show its backslash there; every
+ * reader shows `&#126;` as the tilde alone. A tilde typed as words always
+ * reaches here escaped, and a typed `&` is already `&amp;`, so nothing a
+ * person typed can turn into a reference.
+ */
+export function tildesAsReferences(text: string): string {
+  return text.replace(/\\~/g, "&#126;");
+}
+
+/** The Markdown writer's escape for the words of a text, which code never reaches. */
+interface TextEscape {
+  escapeMarkdownSyntax: (text: string) => string;
+}
+
+function hasTextEscape(manager: unknown): manager is TextEscape {
+  return (
+    typeof manager === "object" &&
+    manager !== null &&
+    "escapeMarkdownSyntax" in manager &&
+    typeof manager.escapeMarkdownSyntax === "function"
+  );
+}
+
+/**
+ * Curly brackets typed as words are stored escaped, so `Approved by the
+ * board {: .hidden }` or `{{ name }}` is shown as typed, and a tilde as
+ * `&#126;`, so `~small~` is too. A safety file's
+ * website, with its older settings, reads `{: .hidden }` after a heading,
+ * bold words or a link, or on a line of its own, as styling that can hide
+ * text. Every reader shows `\{` as the bracket alone.
+ *
+ * The library keeps its escape for words private, so it is reached
+ * through `hasTextEscape`, and the editor fails to open rather than write
+ * a bracket unescaped if a later version drops it. The library calls that
+ * escape for words only, never for code, so code is stored as typed. This
+ * comes after `Markdown`, whose set-up makes the writer.
+ */
+const EscapedForEveryReader = Extension.create({
+  name: "escapedForEveryReader",
+
+  onBeforeCreate() {
+    const manager: unknown = this.editor.markdown;
+    if (!hasTextEscape(manager)) {
+      throw new Error("The Markdown writer's escape for words is unavailable");
+    }
+
+    const escapeWords = manager.escapeMarkdownSyntax.bind(manager);
+    manager.escapeMarkdownSyntax = (text: string) =>
+      escapeBraces(tildesAsReferences(escapeWords(text)));
+  },
+});
+
+/**
  * Prose, tables and the notes left as HTML comments. A table's columns
  * are not resizable: a width set by dragging could not be written to
  * Markdown, so it would be lost on the next save.
  */
+/** The shortcut that turns a line into a code sample. */
+const CREATES_A_CODE_SAMPLE = "Mod-Alt-c";
+
 export function markdownEditorExtensions(): Extensions {
   return [
-    StarterKit.configure({ link: false, bulletList: false, orderedList: false }),
+    StarterKit.configure({
+      link: false,
+      bulletList: false,
+      orderedList: false,
+      paragraph: false,
+      codeBlock: false,
+    }),
+    // A code sample a document already holds opens and saves as it is,
+    // but nobody makes a new one: three backticks and a space, or
+    // Ctrl+Alt+C, turned a paragraph into one by accident, and a safety
+    // document has no need of one.
+    CodeBlock.extend({
+      addInputRules() {
+        return [];
+      },
+      addKeyboardShortcuts() {
+        const shortcuts = this.parent?.() ?? {};
+
+        return Object.fromEntries(
+          Object.entries(shortcuts).filter(([keys]) => keys !== CREATES_A_CODE_SAMPLE),
+        );
+      },
+    }),
+    // Words typed at the start of a line, such as `1) Check the dose` or
+    // `#1 priority`, are stored as typed rather than read back as a list
+    // or a heading.
+    Paragraph.extend({
+      renderMarkdown(node, helpers, context) {
+        // A missing writer must never write a paragraph as nothing.
+        if (!this.parent) throw new Error("The paragraph Markdown serializer is unavailable");
+
+        return protectLineStarts(this.parent(node, helpers, context));
+      },
+    }),
     BulletList.extend({
       addAttributes() {
         return { ...this.parent?.(), ...listAttributes() };
@@ -207,6 +368,18 @@ export function markdownEditorExtensions(): Extensions {
         return withListAttributes(list, token);
       },
       renderMarkdown: writeList,
+      addInputRules() {
+        const withABracket = wrappingInputRule({
+          find: NUMBERED_WITH_A_BRACKET,
+          type: this.type,
+          getAttributes: (match) => ({ start: Number(match[1]) }),
+          // Joins the list just above when the number carries it on, as `1. ` does.
+          joinPredicate: (match, node) =>
+            node.childCount + Number(node.attrs["start"]) === Number(match[1]),
+        });
+
+        return [...(this.parent?.() ?? []), withABracket];
+      },
     }),
     // A link is always written in full, as `[words](address)`, even when
     // its words are its own address. Written bare, the address is a link to
@@ -225,7 +398,9 @@ export function markdownEditorExtensions(): Extensions {
       },
     }).configure({ resizable: false }),
     HtmlComment,
+    Callout,
     SourceLineEndings,
     Markdown.configure({ indentation: { style: "space", size: INDENT.length } }),
+    EscapedForEveryReader,
   ];
 }

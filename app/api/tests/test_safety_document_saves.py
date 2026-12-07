@@ -162,7 +162,8 @@ class TestSaving:
         assert stored(file) == b"One.\n\nThree.\n\nFour.\n"
 
     def test_a_part_written_as_markdown_is_saved_without_a_structure(self, client, owner, file):
-        with_document(file, "One.\n\n!!! note\n    Old.\n")
+        # Content tabs have no formatted form in the editor, so are locked.
+        with_document(file, 'One.\n\n=== "Tab"\n    Old.\n')
         client.force_login(owner)
         one, note = opened(client, file)["blocks"]
         assert not note["editable"]
