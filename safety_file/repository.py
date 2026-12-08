@@ -27,6 +27,7 @@ from typing import Any, Self
 import yaml
 
 from . import frontmatter, git
+from .confidentiality import Confidentiality
 from .errors import (
     DirtyRepositoryError,
     DuplicateSourceError,
@@ -52,6 +53,8 @@ from .team import FileTeam
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
 TEAM_PATH = Path(".turva") / "team.yaml"
+#: The NDA setting (ADR 0011). Absent until a CSO first sets it.
+CONFIDENTIALITY_PATH = Path(".turva") / "confidentiality.yaml"
 DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
@@ -182,6 +185,7 @@ class SafetyFileRepository:
                     f"{HAZARDS_DIR}/HAZ-*.md",
                     f"{MITIGATIONS_DIR}/MIT-*.md",
                     str(TEAM_PATH),
+                    str(CONFIDENTIALITY_PATH),
                     str(MANIFEST_PATH),
                 ],
                 cwd=self.root,
@@ -322,6 +326,63 @@ class SafetyFileRepository:
             )
             return git.commit_all(
                 self.root, "feat(team): record named CSOs and accountability", author=author
+            )
+
+    def confidentiality(self) -> Confidentiality | None:
+        """The file's NDA setting, or None when it has never been set (ADR 0011).
+
+        Only a file with a team can hold one, since only a CSO named on the
+        team may set it.
+        """
+        path = self.root / CONFIDENTIALITY_PATH
+        if not path.exists() and not path.is_symlink():
+            return None
+        if self.manifest.schema_version == 1:
+            raise ValidationError("A version-1 file cannot record an NDA setting")
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(".turva/confidentiality.yaml must be a file")
+        try:
+            return Confidentiality.from_dict(yaml.safe_load(path.read_text(encoding="utf-8")))
+        except yaml.YAMLError as exc:
+            raise ValidationError("The NDA setting YAML could not be read") from exc
+
+    @property
+    def under_nda(self) -> bool:
+        """Whether the file is held under an NDA, and so must never be shared."""
+        setting = self.confidentiality()
+        return setting is not None and setting.under_nda
+
+    def set_confidentiality(self, *, under_nda: bool, reason: str, author: Author) -> str | None:
+        """Turn the NDA setting on, or off with a reason, in one attributable commit.
+
+        Who may is the application's decision: a CSO named on the file's team.
+        Turning it off never removes a supplier document already in history.
+        """
+        setting = Confidentiality(under_nda=under_nda, reason="" if under_nda else reason)
+        with self.edit():
+            if self.manifest.schema_version == 1:
+                raise ValidationError(
+                    "Adopt this safety file into an organisation with a file team before "
+                    "marking it as under an NDA."
+                )
+            self._refuse_invalid("changing the NDA setting")
+            if self.under_nda == under_nda:
+                raise ValidationError(
+                    "This safety file is already under an NDA."
+                    if under_nda
+                    else "This safety file is not under an NDA."
+                )
+            self._refuse_ignored(CONFIDENTIALITY_PATH)
+            (self.root / CONFIDENTIALITY_PATH).write_text(
+                yaml.safe_dump(setting.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            return git.commit_all(
+                self.root,
+                "feat(confidentiality): mark this safety file as under an NDA"
+                if under_nda
+                else f"feat(confidentiality): this safety file is no longer under an NDA: {_one_line(reason)}",
+                author=author,
             )
 
     @property
@@ -1217,6 +1278,10 @@ class SafetyFileRepository:
                         )
 
         problems.extend(self._validate_sources(hazards))
+        try:
+            self.confidentiality()
+        except ValidationError as exc:
+            problems.append(str(exc))
         return problems
 
     def _validate_sources(self, hazards: list[Hazard]) -> list[str]:

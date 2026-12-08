@@ -89,6 +89,17 @@ def test_the_demo_pdf_names_each_source_by_checksum_without_supplier_text(settin
     assert repository.is_clean
 
 
+def test_a_file_under_an_nda_says_so_on_its_cover(settings):
+    """ADR 0011: a printed copy of a file under an NDA carries the warning."""
+    repository = with_a_source(build_demo(settings.SAFETY_FILE_ROOT / "nda-demo"))
+    assert "non-disclosure agreement" not in pdf_text(repository)
+
+    repository.set_confidentiality(under_nda=True, reason="", author=AUTHOR)
+    cover = pdf_text(repository).split("Controlled contents")[0].replace("\n", " ")
+
+    assert "Under a non-disclosure agreement (NDA): not to be shared" in cover
+
+
 def test_a_file_without_sources_has_no_provenance_appendix():
     assert provenance([]) == ""
 

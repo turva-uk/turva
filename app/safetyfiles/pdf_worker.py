@@ -250,10 +250,19 @@ def document_html(job: dict, site: Path) -> str:
         team_scope += (
             "<li>Supplier source provenance: identifiers and checksums, no supplier text</li>"
         )
+    # ADR 0011: a file under an NDA says so on its cover, so a printed copy
+    # carries the warning with it.
+    nda = (
+        '<p class="warning">Under a non-disclosure agreement (NDA): not to be shared outside '
+        "the organisation named on its file team.</p>"
+        if job.get("under_nda")
+        else ""
+    )
     cover = (
         f'<section class="cover"><h1 class="cover-title">{name}</h1>'
         "<h2>DCB0160 clinical safety management file</h2>"
         '<p class="warning">DRAFT - not approval to deploy. Pre-release export for review.</p>'
+        f"{nda}"
         f'<p>Source version:</p><p class="commit">{html.escape(job["head"])}</p>'
         f"<p>Committed {html.escape(job['committed_at'])}</p>"
         f"<p>By {html.escape(job['author_name'])} &lt;{html.escape(job['author_email'])}&gt;</p>"

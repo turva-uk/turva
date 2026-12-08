@@ -10,7 +10,8 @@ This document is the contract between the storage layer, the document pipeline, 
 <repository root>/
 ├── .turva/
 │   ├── manifest.yaml              # Schema version, identity, template provenance
-│   └── team.yaml                  # Required from version 2; absent in owner-only version 1
+│   ├── team.yaml                  # Required from version 2; absent in owner-only version 1
+│   └── confidentiality.yaml       # The NDA setting, from version 2; absent until first set
 ├── mkdocs.yml                     # Zensical site configuration
 ├── sources/                       # Version 3 only: supplier input, never published
 │   └── SRC-001/
@@ -150,6 +151,10 @@ This record preserves named accountability but cannot prove current authority. C
 Version 3 is a version-2 file-team file whose layout also allows supplier sources: the `sources/` tree and the hazard `source` field. A CSO's first supplier document makes the explicit upgrade from version 2, in its own attributable commit; it is never automatic. A version-1 file adopts a team first. Below version 3, a `sources/` directory or a hazard `source` field is refused. Saving a file team keeps the version a file already has.
 
 The supplier's document is committed in the repository ([ADR 0011](adr/0011-supplier-documents-in-git-and-the-nda-setting.md), which supersedes [ADR 0009](adr/0009-supplier-originals-outside-git.md)). `sources/SRC-nnn/` holds `original.docx` or `original.pdf`, the document itself, named by its media type; `source.yaml`, with the original's checksum, size, media type and the supplier's stated details; `extractions/`, one immutable record per extraction run; and `reviews/`, the CSO's decisions, appended one per commit. The extracted rows are the supplier's own words and are published with a public safety file. The shapes of each record are set out in [supplier-input-storage.md](supplier-input-storage.md).
+
+### The NDA setting
+
+`.turva/confidentiality.yaml` records whether the file is held under a non-disclosure agreement (NDA), as [ADR 0011](adr/0011-supplier-documents-in-git-and-the-nda-setting.md) sets out. It contains exactly `under_nda`, true or false, and `reason`, why the setting was last turned off, which must be non-empty when `under_nda` is false. A file without it has never been under an NDA. Only a file with a team may hold it, and each change is one attributable commit; who changed it and when come from Git. While it is on, the application treats the file as private whatever its visibility says, and the PDF export's cover says it is not to be shared.
 
 Identifiers are `SRC-001` per source and `EXT-001` per run within a source, with `C-001` for a candidate and `U-001` for an unreadable item within a run. None is reused.
 

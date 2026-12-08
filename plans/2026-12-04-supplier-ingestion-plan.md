@@ -174,11 +174,11 @@ Decided on 8 December 2026 on [#233](https://github.com/turva-uk/turva/issues/23
 
 ## Phase 14: The NDA setting, stored and enforced
 
-- [ ] Record the setting in the safety file, in `.turva/confidentiality.yaml`, with who set it, when, and the reason for turning it off, each change one attributed commit. Index it in the database so access checks can read it, rebuildable from Git as the index is.
-- [ ] Only a CSO appointed on the file's team may turn it on, or off with a reason, through `POST /api/v1/safety-files/{slug}/confidentiality/`, under the opened-version check. Everyone else, an organisation administrator included, is refused.
-- [ ] While it is on, the file is never public: `can_read` treats it as private whatever its visibility says, the public list leaves it out, and the admin site refuses to make it public.
-- [ ] The PDF export's cover says the file is under an NDA and is not to be shared.
-- [ ] Test each refusal, a public file that turns the setting on, turning it off without a reason, and the PDF's cover.
+- [x] Record the setting in the safety file, in `.turva/confidentiality.yaml`, with who set it, when, and the reason for turning it off, each change one attributed commit. Built as `Confidentiality` in `safety_file/confidentiality.py`, and `SafetyFileRepository.confidentiality`, `under_nda` and `set_confidentiality`; validation reports a damaged record. Departed from the plan: the setting is not indexed in the database. Every access decision reads it from Git, as file teams are read, because `visible_to` already refuses to trust the index for access, and the serializer reads it without the lock for display.
+- [x] Only a CSO appointed on the file's team may turn it on, or off with a reason, through `POST /api/v1/safety-files/{slug}/confidentiality/`, under the opened-version check. Everyone else, an organisation administrator included, is refused. `can_set_confidentiality` in `app/safetyfiles/access.py` asks for a named membership with a live appointment; a file without a team is refused.
+- [x] While it is on, the file is never public: `can_read` treats it as private whatever its visibility says, the public list leaves it out, and the admin site refuses to make it public. `is_public` in `app/safetyfiles/access.py` reads the setting from Git. The admin site already makes visibility read-only for a file with a team, and only a file with a team can hold the setting, so it needed no change.
+- [x] The PDF export's cover says the file is under an NDA and is not to be shared.
+- [x] Test each refusal, a public file that turns the setting on, turning it off without a reason, and the PDF's cover. In `safety_file/tests/test_confidentiality.py`, `app/api/tests/test_confidentiality.py` and `app/safetyfiles/tests/test_supplier_provenance.py`.
 
 ## Phase 15: The NDA setting in the pages
 
