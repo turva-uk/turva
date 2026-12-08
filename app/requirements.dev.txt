@@ -97,7 +97,9 @@ pymdown-extensions==13.1.2
 pypdf==7.2.0
     # via -r app/requirements.dev.in
 pypdfium2==5.15.2
-    # via pdfplumber
+    # via
+    #   -r app/../safety_file/requirements.in
+    #   pdfplumber
 pyphen==0.18.1
     # via weasyprint
 pytest==9.2.0

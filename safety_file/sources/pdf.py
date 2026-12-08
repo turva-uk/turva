@@ -10,6 +10,11 @@ A log split across pages that repeats its headings is read as one, its rows
 numbered on from page to page, so none is passed over. Each row's location
 names its page as well as its table.
 
+Each row, and each table read, also records its box: where it sits on its
+page, as fractions of the page as it is shown, so the reading pages can
+outline it on a picture of the page. A rotated page records no boxes,
+rather than boxes in the wrong place.
+
 The document is untrusted. `detect_media_type` bounds its size and refuses
 an encrypted or incomplete PDF before `pdfplumber` opens it, and only text
 and ruling lines are read: no script runs and nothing is fetched.
@@ -19,7 +24,8 @@ from __future__ import annotations
 
 import io
 from collections.abc import Mapping
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Protocol
 
 import pdfplumber
 from pdfminer.psparser import PSException
@@ -43,7 +49,8 @@ from .reading import (
 
 EXTRACTOR_NAME = "turva-pdf-table"
 #: Bump when what this reads, or how, changes. Each run records it.
-EXTRACTOR_VERSION = 1
+#: Version 2 records where each table and row sits on its page.
+EXTRACTOR_VERSION = 2
 
 #: More pages than this is refused rather than read, to bound the work.
 MAX_PAGES = 500
@@ -54,6 +61,20 @@ NO_TEXT = (
 )
 
 Table = list[list[str | None]]
+Box = list[float]
+
+
+@dataclass(frozen=True)
+class FoundTable:
+    """One table `pdfplumber` rebuilt, with where it and its rows sit."""
+
+    page: int
+    number: int
+    rows: Table
+    #: The table's box, or None on a page whose boxes Turva does not record.
+    box: Box | None
+    #: Each row's box, in the same order as `rows`, or None.
+    row_boxes: list[Box | None]
 
 
 def _text(cell: str | None) -> str:
@@ -99,17 +120,18 @@ def read_pdf(
     if not pieces:
         return nothing_read(NO_TABLE.format(count=tables_text(len(found))), "outside_table", run)
 
-    headers = [_text(cell) for cell in pieces[0][2][0]]
+    headers = [_text(cell) for cell in pieces[0].rows[0]]
     mapping = dict(column_map) if column_map is not None else guess_column_map(headers)
     rows: list[RowRead] = []
 
-    for page_number, table_number, table in pieces:
-        for cells in table[1:]:
+    for piece in pieces:
+        for cells, box in zip(piece.rows[1:], piece.row_boxes[1:], strict=True):
             rows.append(
                 RowRead(
                     cells=[_text(cell) for cell in cells],
-                    location={"page": page_number, "table": table_number, "row": len(rows) + 1},
+                    location={"page": piece.page, "table": piece.number, "row": len(rows) + 1},
                     unreadable_because=_unreadable_reason(cells, len(headers)),
+                    box=box,
                 )
             )
 
@@ -117,15 +139,56 @@ def read_pdf(
         return nothing_read(EMPTY_TABLE, "outside_table", run)
 
     locator: dict[str, Any] = {
-        "pages": sorted({page for page, _, _ in pieces}),
-        "tables": [number for _, number, _ in pieces],
+        "pages": sorted({piece.page for piece in pieces}),
+        "tables": [piece.number for piece in pieces],
     }
+    boxes = [{"page": piece.page, "box": piece.box} for piece in pieces if piece.box is not None]
+    if boxes:
+        locator["boxes"] = boxes
     return extraction(rows, headers=headers, column_map=mapping, locator=locator, run=run)
 
 
-def _tables_in(data: bytes) -> list[tuple[int, int, Table]] | None:
+class _Shown(Protocol):
+    """What `_box_on` needs of a page: which way up it is, and what is shown of it."""
+
+    @property
+    def rotation(self) -> int: ...
+
+    @property
+    def cropbox(self) -> tuple[float, float, float, float]: ...
+
+
+def _box_on(page: _Shown, bbox: tuple[float, float, float, float]) -> Box | None:
+    """`bbox` as fractions of the page as it is shown, or None if Turva cannot place it.
+
+    A picture of the page shows its crop box, so the box is measured from
+    that. A rotated page is not placed: `pdfplumber` and the picture would
+    disagree about which way is up.
+    """
+    if page.rotation:
+        return None
+    left, top, right, bottom = page.cropbox
+    width, height = right - left, bottom - top
+    if width <= 0 or height <= 0:
+        return None
+
+    def share(value: float, start: float, size: float) -> float:
+        return round(min(max((value - start) / size, 0.0), 1.0), 4)
+
+    box = [
+        share(bbox[0], left, width),
+        share(bbox[1], top, height),
+        share(bbox[2], left, width),
+        share(bbox[3], top, height),
+    ]
+    if box[0] >= box[2] or box[1] >= box[3]:
+        return None
+    return box
+
+
+def _tables_in(data: bytes) -> list[FoundTable] | None:
     """Every table on every page, numbered through the document; None for no text."""
-    found: list[tuple[int, int, Table]] = []
+    found: list[FoundTable] = []
 
     with pdfplumber.open(io.BytesIO(data)) as document:
         if len(document.pages) > MAX_PAGES:
@@ -136,8 +199,18 @@ def _tables_in(data: bytes) -> list[tuple[int, int, Table]] | None:
             return None
 
         for page_number, page in enumerate(document.pages, start=1):
-            for table in page.extract_tables():
-                found.append((page_number, len(found) + 1, table))
+            # `extract_tables` is `extract` over `find_tables`: the same
+            # tables, with where each one and its rows sit.
+            for table in page.find_tables():
+                found.append(
+                    FoundTable(
+                        page=page_number,
+                        number=len(found) + 1,
+                        rows=table.extract(),
+                        box=_box_on(page, table.bbox),
+                        row_boxes=[_box_on(page, row.bbox) for row in table.rows],
+                    )
+                )
 
     return found
 
@@ -155,20 +228,20 @@ def _unreadable_reason(cells: list[str | None], width: int) -> str | None:
     return None
 
 
-def _hazard_tables(found: list[tuple[int, int, Table]]) -> list[tuple[int, int, Table]]:
+def _hazard_tables(found: list[FoundTable]) -> list[FoundTable]:
     """The first hazard log table and any later one repeating its headings."""
-    pieces: list[tuple[int, int, Table]] = []
+    pieces: list[FoundTable] = []
     headings: list[str] | None = None
 
-    for page_number, table_number, table in found:
-        if not table:
+    for table in found:
+        if not table.rows:
             continue
-        these = [heading(_text(cell)) for cell in table[0]]
+        these = [heading(_text(cell)) for cell in table.rows[0]]
         if headings is None:
             if is_hazard_table(guess_column_map(these)):
                 headings = these
-                pieces.append((page_number, table_number, table))
+                pieces.append(table)
         elif these == headings:
-            pieces.append((page_number, table_number, table))
+            pieces.append(table)
 
     return pieces

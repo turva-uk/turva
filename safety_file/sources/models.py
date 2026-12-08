@@ -220,6 +220,45 @@ class Source:
         )
 
 
+def _box(value: Any, name: str) -> list[float]:
+    """Where a row or table sits on its PDF page, as fractions of the page.
+
+    Four numbers, left, top, right and bottom, each from 0 to 1, measured
+    from the page's top left corner as it is shown, so the frame can draw
+    it on a picture of the page at any size.
+    """
+    _require(
+        isinstance(value, list)
+        and len(value) == 4
+        and all(type(number) in (int, float) and 0 <= number <= 1 for number in value),
+        f"{name} must be four numbers from 0 to 1: left, top, right and bottom",
+    )
+    left, top, right, bottom = (float(number) for number in value)
+    _require(left < right and top < bottom, f"{name} must be wider and taller than nothing")
+    return [left, top, right, bottom]
+
+
+def _item_box(value: Any, location: dict[str, int], name: str) -> list[float] | None:
+    if value is None:
+        return None
+    _require("page" in location, f"{name}.box needs the page it is on")
+    return _box(value, f"{name}.box")
+
+
+def _table_boxes(locator: Any, name: str) -> None:
+    """A PDF reading's table boxes, each on a numbered page, when it has them."""
+    if not isinstance(locator, dict) or "boxes" not in locator:
+        return
+    boxes = locator["boxes"]
+    _require(isinstance(boxes, list), f"{name} must be a list")
+    for place, entry in enumerate(boxes):
+        here = f"{name}[{place}]"
+        _require(isinstance(entry, dict), f"{here} must be a mapping")
+        _known_fields(entry, {"page", "box"}, here)
+        _whole_number(entry.get("page"), f"{here}.page", minimum=1)
+        _box(entry.get("box"), f"{here}.box")
+
+
 def _location(data: Any, name: str) -> dict[str, int]:
     _require(isinstance(data, dict) and bool(data), f"{name}.location must be a mapping")
     _known_fields(data, {"table", "row", "page"}, f"{name}.location")
@@ -254,10 +293,13 @@ class Candidate:
     severity: int | None
     likelihood: int | None
     problems: list[str] = field(default_factory=list)
+    #: Where the row sits on its PDF page, when the reader recorded it.
+    box: list[float] | None = None
 
     def __post_init__(self) -> None:
         _identifier(self.id, CANDIDATE_ID_PATTERN, "candidate id")
         self.location = _location(self.location, self.id)
+        self.box = _item_box(self.box, self.location, self.id)
         _require(
             isinstance(self.cells, list) and all(isinstance(cell, str) for cell in self.cells),
             f"{self.id}.cells must be a list of text",
@@ -287,6 +329,8 @@ class Candidate:
             data[name] = getattr(self, name)
         data["supplier_assessment"] = {"severity": self.severity, "likelihood": self.likelihood}
         data["problems"] = list(self.problems)
+        if self.box is not None:
+            data["box"] = list(self.box)
         return data
 
     @classmethod
@@ -295,7 +339,7 @@ class Candidate:
         required = {"id", "location", "cells", *TEXT_FIELDS, "supplier_assessment", "problems"}
         missing = required - set(data)
         _require(not missing, f"candidate is missing: {', '.join(sorted(missing))}")
-        _known_fields(data, required, str(data.get("id", "candidate")))
+        _known_fields(data, required | {"box"}, str(data.get("id", "candidate")))
         assessment = data["supplier_assessment"]
         _require(isinstance(assessment, dict), "supplier_assessment must be a mapping")
         _known_fields(assessment, {"severity", "likelihood"}, "supplier_assessment")
@@ -312,6 +356,7 @@ class Candidate:
             severity=assessment.get("severity"),
             likelihood=assessment.get("likelihood"),
             problems=data["problems"],
+            box=data.get("box"),
         )
 
 
@@ -323,10 +368,13 @@ class Unreadable:
     location: dict[str, int]
     reason: str
     excerpt: str = ""
+    #: Where the row sits on its PDF page, when the reader recorded it.
+    box: list[float] | None = None
 
     def __post_init__(self) -> None:
         _identifier(self.id, UNREADABLE_ID_PATTERN, "unreadable item id")
         self.location = _location(self.location, self.id)
+        self.box = _item_box(self.box, self.location, self.id)
         _require(
             self.reason in UNREADABLE_REASONS,
             f"{self.id}: reason must be one of {', '.join(UNREADABLE_REASONS)}",
@@ -340,12 +388,15 @@ class Unreadable:
         return self.location.get("row")
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "id": self.id,
             "location": dict(self.location),
             "reason": self.reason,
             "excerpt": self.excerpt,
         }
+        if self.box is not None:
+            data["box"] = list(self.box)
+        return data
 
     @classmethod
     def from_dict(cls, data: Any) -> Unreadable:
@@ -353,7 +404,7 @@ class Unreadable:
         required = {"id", "location", "reason"}
         missing = required - set(data)
         _require(not missing, f"unreadable item is missing: {', '.join(sorted(missing))}")
-        _known_fields(data, required | {"excerpt"}, str(data.get("id", "unreadable item")))
+        _known_fields(data, required | {"excerpt", "box"}, str(data.get("id", "unreadable item")))
         return cls(**data)
 
 
@@ -384,6 +435,7 @@ class Extraction:
         _whole_number(self.extractor_version, f"{self.id}.extractor.version", minimum=1)
         _require(isinstance(self.table, dict), f"{self.id}.table must be a mapping")
         _known_fields(self.table, {"locator", "headers"}, f"{self.id}.table")
+        _table_boxes(self.table.get("locator"), f"{self.id}.table.locator.boxes")
         headers = self.table.get("headers", [])
         _require(
             isinstance(headers, list) and all(isinstance(header, str) for header in headers),

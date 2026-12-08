@@ -122,6 +122,8 @@ class RowRead:
     location: dict[str, int]
     #: Why the reader could not read it whole, or None if it could.
     unreadable_because: str | None = None
+    #: Where it sits on its PDF page, as fractions of the page, if known.
+    box: list[float] | None = None
 
 
 def _score(cells: list[str], index: int | None, name: str, problems: list[str]) -> int | None:
@@ -181,6 +183,7 @@ def extraction(
                     location=row.location,
                     reason=reason,
                     excerpt=" / ".join(cell for cell in row.cells if cell.strip())[:500],
+                    box=row.box,
                 )
             )
             continue
@@ -202,6 +205,7 @@ def extraction(
                 severity=severity,
                 likelihood=likelihood,
                 problems=problems,
+                box=row.box,
             )
         )
 

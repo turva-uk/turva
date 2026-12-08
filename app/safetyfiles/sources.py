@@ -9,9 +9,15 @@ opened-version check, and never to a database row.
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess  # nosec B404 - runs Turva's own page worker, never a supplied command
+import sys
+import tempfile
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import yaml
@@ -197,6 +203,113 @@ def read_supplier_document(
     from the original committed at `version`, and nothing is saved.
     """
     return walk_word(_word_original(safety_file, actor, source_id, version))
+
+
+class PagePictureError(Exception):
+    """Turva could not draw a page of a supplier's PDF: the worker failed or ran out of time."""
+
+
+#: The page worker's whole run, in seconds, on top of its own CPU limit.
+PAGE_WORKER_SECONDS = 30
+#: A page drawn larger than this is not sent: the worker bounds its size well below it.
+MAX_PAGE_PICTURE_BYTES = 25 * 1024**2
+
+
+def _pdf_original(safety_file: SafetyFile, actor: User, source_id: str, version: str) -> bytes:
+    original = read_original(safety_file, actor, source_id, version)
+    if original.source.original.media_type != "application/pdf":
+        raise ValidationError("Turva draws the pages of a PDF only.")
+    return original.data
+
+
+def _run_page_worker(data: bytes, *arguments: str) -> bytes | None:
+    """Run `app.safetyfiles.page_worker` over `data`, sealed, and hand back what it wrote.
+
+    None means the document has no such page. A refusal, such as a damaged
+    PDF, is a ValidationError with the worker's reason. Anything else is a
+    PagePictureError, with nothing of the worker's output passed on.
+    """
+    with tempfile.TemporaryDirectory(prefix="turva-pages-") as folder:
+        directory = Path(folder)
+        input_path = directory / "original.pdf"
+        output_path = directory / "output"
+        input_path.write_bytes(data)
+        try:
+            subprocess.run(  # noqa: S603 - fixed Python module, server-made paths  # nosec B603
+                [
+                    sys.executable,
+                    "-m",
+                    "app.safetyfiles.page_worker",
+                    str(input_path),
+                    str(output_path),
+                    *arguments,
+                ],
+                cwd=settings.BASE_DIR,
+                # Nothing of the app's passes to the worker: no database
+                # credentials, Django secret or API key. It needs only Python.
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                    "HOME": str(directory),
+                    "LANG": "C.UTF-8",
+                },
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=PAGE_WORKER_SECONDS,
+            )
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode == 3:
+                return None
+            if exc.returncode == 2:
+                try:
+                    detail = json.loads(exc.stdout)["detail"]
+                except ValueError, KeyError, TypeError:
+                    detail = "Turva could not draw this PDF."
+                raise ValidationError(str(detail)) from None
+            raise PagePictureError("Turva could not draw this page of the PDF.") from None
+        except subprocess.TimeoutExpired:
+            raise PagePictureError("Drawing this page of the PDF took too long.") from None
+
+        if not output_path.is_file() or output_path.stat().st_size > MAX_PAGE_PICTURE_BYTES:
+            raise PagePictureError("Turva could not draw this page of the PDF.")
+        return output_path.read_bytes()
+
+
+def read_supplier_pages(
+    safety_file: SafetyFile, actor: User, source_id: str, version: str
+) -> list[dict[str, float | int]]:
+    """Every page's size in the supplier's PDF, as shown, for the reading pages.
+
+    Only those who may download the original may see it: a current member
+    of the file's team. Nothing is saved.
+    """
+    data = _pdf_original(safety_file, actor, source_id, version)
+    written = _run_page_worker(data, "pages")
+    if written is None:
+        raise PagePictureError("Turva could not draw this PDF.")
+
+    sizes = json.loads(written)
+    if not isinstance(sizes, list) or not all(_page_size(size) for size in sizes):
+        raise PagePictureError("Turva could not draw this PDF.")
+    return sizes
+
+
+def _page_size(size: object) -> bool:
+    """Whether the worker gave one page's number, width and height, and nothing else."""
+    return (
+        isinstance(size, dict)
+        and set(size) == {"number", "width", "height"}
+        and type(size["number"]) is int
+        and all(type(size[key]) in (int, float) and size[key] > 0 for key in ("width", "height"))
+    )
+
+
+def read_supplier_page(
+    safety_file: SafetyFile, actor: User, source_id: str, version: str, number: int
+) -> bytes | None:
+    """Page `number` of the supplier's PDF, drawn as a fresh PNG, or None if it has no such page."""
+    data = _pdf_original(safety_file, actor, source_id, version)
+    return _run_page_worker(data, "page", str(number))
 
 
 def read_supplier_picture(

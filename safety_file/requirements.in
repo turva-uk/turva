@@ -22,3 +22,10 @@ pdfplumber
 # opened, never EPS, which would run Ghostscript, and the size is checked from
 # the header before any pixels are decoded.
 pillow
+
+# Draws each page of a supplier's PDF as a fresh PNG for the reading pages
+# (pypdfium2, BSD-3-Clause or Apache-2.0, binding PDFium). pdfplumber already
+# brings it; it is named here because Turva now calls it directly. Forms and
+# scripts are never started, and the app runs it in a separate process with
+# limits on memory and time.
+pypdfium2
