@@ -25,6 +25,7 @@ from rest_framework import serializers
 from app.accounts.forms import ProfileForm, RegistrationForm
 from app.accounts.models import Regulator, User
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
+from safety_file.errors import SafetyFileError
 from safety_file.models import CONTROL_TYPES, HAZARD_STATUSES, MITIGATION_STATUSES
 from safety_file.risk import risk_level_label
 
@@ -196,6 +197,7 @@ class SafetyFileSerializer(serializers.ModelSerializer):
     standard_display = serializers.CharField(source="get_standard_display", read_only=True)
     url = serializers.CharField(source="get_absolute_url", read_only=True)
     exists_on_disk = serializers.BooleanField(read_only=True)
+    under_nda = serializers.SerializerMethodField()
 
     class Meta:
         model = SafetyFile
@@ -208,12 +210,24 @@ class SafetyFileSerializer(serializers.ModelSerializer):
             "organisation",
             "owner_name",
             "visibility",
+            "under_nda",
             "url",
             "exists_on_disk",
             "created_at",
             "updated_at",
         )
         read_only_fields = fields
+
+    def get_under_nda(self, safety_file: SafetyFile) -> bool | None:
+        """Whether the file is under an NDA, read from Git as access is (ADR 0011).
+
+        Read without the repository lock, since a response may be built while
+        a write holds it. None when the repository cannot be read.
+        """
+        try:
+            return safety_file.repository().under_nda
+        except SafetyFileError, OSError:
+            return None
 
 
 class SafetyFileCreateSerializer(serializers.Serializer):

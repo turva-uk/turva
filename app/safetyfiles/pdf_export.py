@@ -159,6 +159,9 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             "hazards": [{**h.to_frontmatter(), "body": h.body} for h in hazards],
             "mitigations": [{**m.to_frontmatter(), "body": m.body} for m in mitigations],
             "team": repository.team().to_dict() if repository.team() else None,
+            # The NDA setting at this version (ADR 0011), so the cover says the
+            # copy is not to be shared.
+            "under_nda": repository.under_nda,
             # Provenance only: what identifies each supplier document, never
             # the supplier's own text, which stays out of every export.
             "sources": [
