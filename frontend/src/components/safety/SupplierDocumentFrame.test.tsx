@@ -2,7 +2,8 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import SupplierDocumentFrame, { FRAME_LABEL, HIGHLIGHT_NOTE } from "./SupplierDocumentFrame";
-import { SAMPLE_SUPPLIER_DOCUMENT } from "@/test/safetyFile";
+import type { PlacedBox } from "./supplierDocument";
+import { SAMPLE_SUPPLIER_DOCUMENT, SAMPLE_SUPPLIER_PDF } from "@/test/safetyFile";
 import { renderWithMantine } from "@/test/test-utils";
 
 const pictureUrl = (picture: number) => `/pictures/${picture}`;
@@ -246,5 +247,103 @@ describe("SupplierDocumentFrame", () => {
       />,
     );
     expect(screen.queryByText(HIGHLIGHT_NOTE)).toBeNull();
+  });
+
+  describe("a PDF", () => {
+    const tableBox: PlacedBox = { page: 2, box: [0.05, 0.2, 0.95, 0.52] };
+
+    it("shows every page as a picture the server drew, each named for a screen reader", () => {
+      renderWithMantine(
+        <SupplierDocumentFrame
+          document={SAMPLE_SUPPLIER_PDF}
+          highlight={null}
+          pictureUrl={pictureUrl}
+        />,
+      );
+
+      const pages = within(frame()).getAllByRole("img");
+      expect(pages.map((page) => page.getAttribute("src"))).toEqual([
+        "/pictures/1",
+        "/pictures/2",
+        "/pictures/3",
+      ]);
+      expect(pages[1]).toHaveAccessibleName("Page 2 of 3");
+      // Each page keeps its shape before it loads, so the frame opens in the right place.
+      expect(pages[1]).toHaveAttribute("width", "842");
+      expect(pages[1]).toHaveAttribute("height", "595");
+      // Turva writes nothing on the pages.
+      expect(frame().textContent).toBe("");
+    });
+
+    it("outlines what Turva read on its own page, and nowhere else", () => {
+      renderWithMantine(
+        <SupplierDocumentFrame
+          document={SAMPLE_SUPPLIER_PDF}
+          highlight={{ boxes: [tableBox] }}
+          pictureUrl={pictureUrl}
+        />,
+      );
+
+      const marked = frame().querySelectorAll("[data-opens-here]");
+      expect(marked).toHaveLength(1);
+      expect(screen.getByText(HIGHLIGHT_NOTE)).toBeVisible();
+      const page = marked[0]?.parentElement;
+      expect(page?.querySelector("img")).toHaveAttribute("src", "/pictures/2");
+      expect(marked[0]).toHaveAttribute("aria-hidden", "true");
+    });
+
+    it("opens scrolled to the first box", () => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const top =
+          this.getAttribute("role") === "region"
+            ? 100
+            : this.hasAttribute("data-opens-here")
+              ? 900
+              : 0;
+        return { top } as DOMRect;
+      });
+
+      renderWithMantine(
+        <SupplierDocumentFrame
+          document={SAMPLE_SUPPLIER_PDF}
+          highlight={{ boxes: [tableBox] }}
+          pictureUrl={pictureUrl}
+        />,
+      );
+
+      expect(frame().scrollTop).toBe(784);
+    });
+
+    it("draws an older reading's pages with no highlight, open at the first", () => {
+      renderWithMantine(
+        <SupplierDocumentFrame
+          document={SAMPLE_SUPPLIER_PDF}
+          highlight={{ tables: [1] }}
+          pictureUrl={pictureUrl}
+        />,
+      );
+
+      expect(frame().querySelector("[data-opens-here]")).toBeNull();
+      expect(frame().scrollTop).toBe(0);
+      expect(screen.queryByText(HIGHLIGHT_NOTE)).toBeNull();
+    });
+
+    it("keeps a page the server could not draw as an empty page of its shape", () => {
+      renderWithMantine(
+        <SupplierDocumentFrame
+          document={SAMPLE_SUPPLIER_PDF}
+          highlight={null}
+          pictureUrl={pictureUrl}
+        />,
+      );
+
+      const second = frame().querySelector('img[src="/pictures/2"]');
+      fireEvent.error(second as Element);
+
+      expect(frame().querySelector('img[src="/pictures/2"]')).toBeNull();
+      expect(frame().querySelector("svg")).toHaveAttribute("viewBox", "0 0 842 595");
+    });
   });
 });

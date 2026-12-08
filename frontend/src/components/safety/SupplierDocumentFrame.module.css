@@ -154,3 +154,42 @@ tr.read {
   border: 1px dashed var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-xs);
 }
+
+/* A PDF: its pages one beneath another, each a picture the server drew. */
+.pages {
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  gap: 1rem;
+}
+
+/*
+ * About a page's printed size at its narrowest, so its text stays readable
+ * on a phone, where the frame scrolls across, as it does for a wide table.
+ */
+.page {
+  position: relative;
+  width: 100%;
+  min-width: 56rem;
+  max-width: 62rem;
+  border: 1px solid var(--mantine-color-default-border);
+}
+
+.pageImage,
+.missingPage {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.missingPage {
+  border: 1px dashed var(--mantine-color-default-border);
+}
+
+/* What Turva read on the page: the logo yellow, as a wash and an outline, with no words. */
+.pageBox {
+  outline: 0.2rem solid var(--brand-secondary);
+  outline-offset: 0.1rem;
+  background: color-mix(in srgb, var(--brand-secondary) 22%, transparent);
+  pointer-events: none;
+}

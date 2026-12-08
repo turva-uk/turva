@@ -1,6 +1,6 @@
 # ADR 0012: A supplier's PDF pages are shown in place, drawn sealed
 
-- **Status**: Proposed, for Mark Bailey to accept in review of [#274](https://github.com/turva-uk/turva/pull/274). He decided, as CSO on 8 December 2026, that a PDF is shown in the same frame; the sealing and the limits here are for him to accept. The server half is implemented, and the reading pages show it in the next unit
+- **Status**: Proposed, for Mark Bailey to accept in review of [#274](https://github.com/turva-uk/turva/pull/274). He decided, as CSO on 8 December 2026, that a PDF is shown in the same frame; the sealing and the limits here are for him to accept. Implemented: the three reading pages show a PDF's pages this way
 - **Date**: 2026-12-08
 - **Decision-maker**: Mark Bailey
 - **Related**: [ADR 0005](0005-controlled-pdf-exports.md), [ADR 0011](0011-supplier-documents-in-git-and-the-nda-setting.md), [supplier-input-storage.md](../supplier-input-storage.md), TH-010 in [SAFETY.md](../../SAFETY.md)

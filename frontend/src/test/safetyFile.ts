@@ -37,7 +37,13 @@ import type {
   SupplierSource,
   UnreadableItem,
 } from "@/lib/safety";
-import type { FileTeam, SupplierCell, SupplierDocument, SupplierParagraph } from "@/api/types";
+import type {
+  FileTeam,
+  SupplierCell,
+  SupplierDocument,
+  SupplierParagraph,
+  SupplierPdf,
+} from "@/api/types";
 
 /**
  * Turva's risk matrix, copied for sample data only: rows are likelihood
@@ -810,6 +816,63 @@ export const WITHDRAWN_SOURCE: SupplierSource = {
   },
   withdrawn_reason: "Uploaded in error: the wrong release.",
   original_available: false,
+};
+
+/** The sample supplier document as a text PDF, read by Turva's PDF reader. */
+export const PDF_SOURCE: SupplierSource = {
+  ...SAMPLE_SOURCE,
+  original: {
+    ...SAMPLE_SOURCE.original,
+    media_type: "application/pdf",
+    supplied_filename: "EXR CSCR v3.1 FINAL.pdf",
+  },
+};
+
+/**
+ * The sample reading as Turva's PDF reader records it: each row on page 2,
+ * with its box, and the table's box, so the reading pages can outline them.
+ */
+export const PDF_EXTRACTION: Extraction = {
+  ...SAMPLE_EXTRACTION,
+  extractor: { name: "turva-pdf-table", version: 2 },
+  table: {
+    ...SAMPLE_EXTRACTION.table,
+    locator: { pages: [2], tables: [1], boxes: [{ page: 2, box: [0.05, 0.2, 0.95, 0.52] }] },
+  },
+  candidates: SAMPLE_EXTRACTION.candidates.map((candidate, index) => ({
+    ...candidate,
+    location: { ...candidate.location, page: 2 },
+    box: [0.05, 0.28 + index * 0.08, 0.95, 0.36 + index * 0.08],
+  })),
+  unreadable: SAMPLE_EXTRACTION.unreadable.map((item) => ({
+    ...item,
+    location: { ...item.location, page: 2 },
+    box: [0.05, 0.44, 0.95, 0.52],
+  })),
+};
+
+/** The same reading recorded before Turva's PDF reader kept boxes: no highlight. */
+export const PDF_EXTRACTION_WITHOUT_BOXES: Extraction = {
+  ...PDF_EXTRACTION,
+  extractor: { name: "turva-pdf-table", version: 1 },
+  table: { ...PDF_EXTRACTION.table, locator: { pages: [2], tables: [1] } },
+  candidates: SAMPLE_EXTRACTION.candidates.map((candidate) => ({
+    ...candidate,
+    location: { ...candidate.location, page: 2 },
+  })),
+  unreadable: SAMPLE_EXTRACTION.unreadable.map((item) => ({
+    ...item,
+    location: { ...item.location, page: 2 },
+  })),
+};
+
+/** The sample PDF's pages, A4 landscape, as the server sends them. */
+export const SAMPLE_SUPPLIER_PDF: SupplierPdf = {
+  pages: [
+    { number: 1, width: 842, height: 595 },
+    { number: 2, width: 842, height: 595 },
+    { number: 3, width: 842, height: 595 },
+  ],
 };
 
 /** SRC-001's history, newest first: the upload is the last entry. */

@@ -222,9 +222,9 @@ Decided by Mark Bailey on 8 December 2026: a PDF uses the same frame as Phase 17
 
 ## Phase 19: Show the supplier's PDF in place
 
-- [ ] Show the pages in Phase 17's frame, opening at the page and the box of the highlighted table or row, scrolling through every page of the document.
-- [ ] Update TH-010 for the PDF frame, drafted for Mark Bailey to approve in review.
-- [ ] Test an older reading without positions, the frame on the three pages, and their accessibility in light and dark.
+- [x] Show the pages in Phase 17's frame, opening at the page and the box of the highlighted table or row, scrolling through every page of the document. `SupplierDocumentFrame` takes a PDF's page list as well as a Word walk, and draws each page as a picture beneath the last, each keeping its shape before it loads, so the frame opens in the right place. The boxes are drawn on their pages in the logo yellow, as for Word, with no words. Each page has a screen reader name, "Page 2 of 3", and nothing is written on the pages. A page the server cannot draw is an empty outlined page of its shape. Found while rendering: a landscape page shrank to fit a phone and its text could not be read, so each page is at least about its printed size and the frame scrolls across, as it does for a wide Word table. The pages ask for the PDF's pages for a PDF, and Turva's drawing for a Word document, by the document's type.
+- [x] Update TH-010 for the PDF frame, drafted for Mark Bailey to approve in review. Drafted at the end of the TH-010 paragraph, with its residual risk: an outline is where `pdfplumber` found the row, not proof of what it says.
+- [x] Test an older reading without positions, the frame on the three pages, and their accessibility in light and dark. In `SupplierDocumentFrame.test.tsx`, `supplierDocument.test.ts` and `ExtractionPages.test.tsx`, and five PDF stories, each checked for accessibility in light and dark. Rendered on a throwaway fictional safety file holding the fixture PDF, not on the demo or test-1.
 
 ## Decisions
 

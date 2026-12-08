@@ -15,7 +15,7 @@ One file per decision, numbered, never rewritten once accepted. A decision that 
 - [0009: Supplier originals are kept outside Git](0009-supplier-originals-outside-git.md) - Superseded by 0011, 2026-12-08
 - [0010: The supplier's scores are shown for comparison](0010-supplier-scores-shown-for-comparison.md) - Accepted; implemented on the reading pages and the add-hazard form, 2026-12-07
 - [0011: Supplier documents are kept in Git, with an NDA setting](0011-supplier-documents-in-git-and-the-nda-setting.md) - Accepted; implemented, 2026-12-08
-- [0012: A supplier's PDF pages are shown in place, drawn sealed](0012-supplier-pdf-pages-shown-in-place.md) - Proposed; the server half implemented, 2026-12-08
+- [0012: A supplier's PDF pages are shown in place, drawn sealed](0012-supplier-pdf-pages-shown-in-place.md) - Proposed; implemented on the reading pages, 2026-12-08
 
 0002 and 0003 are a matched pair, and reading them together is more use than reading either alone: 0002 withdrew the API and named the condition under which it should come back, and 0003 is that condition being met. The constraint 0002 offered as reassurance - that an HTTP layer over the core cannot weaken the safety rules, because the core holds them - is the main design instruction in 0003.
 
