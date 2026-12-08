@@ -25,7 +25,6 @@ from django.db import transaction
 from app.accounts.models import User
 from app.organisations.models import Organisation
 from app.safetyfiles.models import SafetyFile
-from app.safetyfiles.sources import originals_available
 from safety_file import SafetyFileRepository
 from safety_file.errors import SafetyFileError
 
@@ -61,9 +60,6 @@ class Command(BaseCommand):
                 raise CommandError(f"No user with email {options['owner']}") from exc
 
         adopted, updated, skipped, missing = [], [], [], []
-        # A restore can bring back a safety file without the supplier
-        # originals it records (ADR 0009). Reported, never assumed present.
-        originals_missing: list[tuple[str, str, str]] = []
 
         for path in sorted(p for p in root.iterdir() if p.is_dir()):
             try:
@@ -74,23 +70,6 @@ class Command(BaseCommand):
             except SafetyFileError as exc:
                 skipped.append((path.name, str(exc)))
                 continue
-
-            # Separate from the index rebuild: a damaged source record is
-            # reported, and never stops the file itself being indexed.
-            try:
-                with repository.snapshot():
-                    sources = repository.sources() if repository.supports_sources else []
-            except SafetyFileError as exc:
-                originals_missing.append(
-                    (path.name, "", f"could not check its supplier originals: {exc}")
-                )
-                sources = []
-            available = originals_available(sources)
-            originals_missing.extend(
-                (path.name, source.id, source.original.sha256)
-                for source in sources
-                if not available[source.id]
-            )
 
             existing = (
                 SafetyFile.objects.select_related("organisation_unit")
@@ -170,13 +149,9 @@ class Command(BaseCommand):
             if not row.exists_on_disk:
                 missing.append((row.slug, str(row.repository_path)))
 
-        self._report(
-            adopted, updated, skipped, missing, originals_missing, dry_run=options["dry_run"]
-        )
+        self._report(adopted, updated, skipped, missing, dry_run=options["dry_run"])
 
-    def _report(
-        self, adopted, updated, skipped, missing, originals_missing, *, dry_run: bool
-    ) -> None:
+    def _report(self, adopted, updated, skipped, missing, *, dry_run: bool) -> None:
         verb = "Would adopt" if dry_run else "Adopted"
         for name, title in adopted:
             self.stdout.write(self.style.SUCCESS(f"{verb} {name}: {title}"))
@@ -198,22 +173,9 @@ class Command(BaseCommand):
                 )
             )
 
-        for slug, source_id, detail in originals_missing:
-            if not source_id:
-                self.stdout.write(self.style.ERROR(f"{slug} {detail}"))
-                continue
-            self.stdout.write(
-                self.style.ERROR(
-                    f"Supplier original missing: {slug} {source_id} (SHA-256 {detail}). "
-                    "Restore it to the original store from the same backup; Turva "
-                    "reports this source's original as unavailable until then."
-                )
-            )
-
         self.stdout.write(
             f"\n{len(adopted)} adopted, {len(updated)} updated, "
-            f"{len(skipped)} skipped, {len(missing)} missing from disk, "
-            f"{len(originals_missing)} supplier originals missing."
+            f"{len(skipped)} skipped, {len(missing)} missing from disk."
             + (" Dry run: nothing was written." if dry_run else "")
         )
 

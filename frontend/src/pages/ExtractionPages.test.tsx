@@ -246,11 +246,13 @@ it("never asks to read the original for someone outside the team", async () => {
 it("reports a missing original rather than an empty reading", async () => {
   answerGets(SOURCE);
   vi.spyOn(api, "post").mockRejectedValue(
-    new ApiError(503, "Ask an administrator to restore it.", {}),
+    new ApiError(503, "Ask an administrator to inspect the file.", {}),
   );
   show("/safety-files/bp-at-home/sources/SRC-001/read");
 
-  expect(await screen.findByText("Ask an administrator to restore it.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Ask an administrator to inspect the file."),
+  ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Save this extraction" })).toBeNull();
 });
 

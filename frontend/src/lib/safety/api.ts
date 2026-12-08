@@ -276,7 +276,6 @@ export function addSource(
   form.append("supplier_reference", input.supplier_reference);
   form.append("supplier_version", input.supplier_version);
   if (input.supplier_date) form.append("supplier_date", input.supplier_date);
-  form.append("reason", input.reason);
   form.append("no_patient_data", input.no_patient_data ? "true" : "false");
   if (confirmClash) form.append("confirm_clash", "true");
 

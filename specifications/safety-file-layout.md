@@ -14,7 +14,8 @@ This document is the contract between the storage layer, the document pipeline, 
 ├── mkdocs.yml                     # Zensical site configuration
 ├── sources/                       # Version 3 only: supplier input, never published
 │   └── SRC-001/
-│       ├── source.yaml            # Checksum and supplier-stated details; no original
+│       ├── original.docx          # The supplier's document, or original.pdf (ADR 0011)
+│       ├── source.yaml            # Checksum and supplier-stated details
 │       ├── extractions/EXT-001.yaml
 │       └── reviews/EXT-001.yaml   # Append-only CSO decisions
 └── docs/
@@ -148,7 +149,7 @@ This record preserves named accountability but cannot prove current authority. C
 
 Version 3 is a version-2 file-team file whose layout also allows supplier sources: the `sources/` tree and the hazard `source` field. A CSO's first supplier document makes the explicit upgrade from version 2, in its own attributable commit; it is never automatic. A version-1 file adopts a team first. Below version 3, a `sources/` directory or a hazard `source` field is refused. Saving a file team keeps the version a file already has.
 
-The supplier's document itself is never in the repository ([ADR 0009](adr/0009-supplier-originals-outside-git.md)). `sources/SRC-nnn/` holds only `source.yaml`, with the original's checksum, size, media type and the supplier's stated details; `extractions/`, one immutable record per extraction run; and `reviews/`, the CSO's decisions, appended one per commit. The extracted rows are the supplier's own words and are published with a public safety file. The shapes of each record are set out in [supplier-input-storage.md](supplier-input-storage.md).
+The supplier's document is committed in the repository ([ADR 0011](adr/0011-supplier-documents-in-git-and-the-nda-setting.md), which supersedes [ADR 0009](adr/0009-supplier-originals-outside-git.md)). `sources/SRC-nnn/` holds `original.docx` or `original.pdf`, the document itself, named by its media type; `source.yaml`, with the original's checksum, size, media type and the supplier's stated details; `extractions/`, one immutable record per extraction run; and `reviews/`, the CSO's decisions, appended one per commit. The extracted rows are the supplier's own words and are published with a public safety file. The shapes of each record are set out in [supplier-input-storage.md](supplier-input-storage.md).
 
 Identifiers are `SRC-001` per source and `EXT-001` per run within a source, with `C-001` for a candidate and `U-001` for an unreadable item within a run. None is reused.
 
@@ -176,7 +177,7 @@ The storage layer enforces these on read and on write, and refuses to write an i
 6. `residual` severity and likelihood are each no greater than `initial` - a mitigation that increases risk is a modelling error, and if risk genuinely rose, that is a new assessment, not an edit
 7. A hazard with `status: closed` has a non-empty `justification`
 8. `schema_version` in the manifest is one this version of Turva understands
-9. A source directory holds only its record, extractions and reviews, never an original, and a source's recorded checksum, size and media type never change after its first commit
+9. A source directory holds its record, extractions, reviews and exactly one original, named by its media type, whose bytes match the recorded checksum; and a source's recorded checksum, size and media type never change after its first commit
 10. Every extraction's `source_sha256` matches its source, and its counts and row indices satisfy the completeness invariant: every row of the table is a candidate or an unreadable item, exactly once
 11. Extraction records and earlier review entries are never modified; reviews change only by appending
 12. Every hazard `source` reference resolves, and the standing decision it resolves to names that hazard, in both directions

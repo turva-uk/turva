@@ -77,7 +77,6 @@ class SourceSerializer(serializers.Serializer):
     supplier_version = serializers.CharField(read_only=True)
     supplier_date = serializers.DateField(read_only=True, allow_null=True)
     original = OriginalSerializer(read_only=True)
-    reason = serializers.CharField(read_only=True)
     supersedes = serializers.CharField(read_only=True, allow_null=True)
     superseded_by = serializers.CharField(read_only=True, allow_null=True)
     withdrawn_reason = serializers.CharField(read_only=True)
@@ -96,7 +95,6 @@ class SourceUploadSerializer(StrictWriteSerializer):
     supplier_reference = serializers.CharField(max_length=100, allow_blank=True, default="")
     supplier_version = serializers.CharField(max_length=50, allow_blank=True, default="")
     supplier_date = serializers.DateField(required=False, allow_null=True, default=None)
-    reason = serializers.CharField(max_length=2000)
     no_patient_data = serializers.BooleanField()
     supersedes = serializers.RegexField(r"^SRC-[0-9]{3}$", required=False, allow_null=True)
     confirm_clash = serializers.BooleanField(default=False)
@@ -169,8 +167,8 @@ class SourceRouteView(RepositoryView):
 
     def handle_exception(self, exc):
         if isinstance(exc, UnacceptableDocumentError):
-            # `refused_because`, not `reason`: the upload form has a `reason`
-            # field of its own, and a page shows each key beside its field.
+            # `refused_because`, a name no form field uses: a page shows each
+            # key beside the field of the same name.
             return Response({"file": [str(exc)], "refused_because": exc.reason}, status=400)
         if isinstance(exc, DuplicateSourceError):
             return Response({"detail": str(exc), "existing": [exc.existing]}, status=409)
@@ -206,7 +204,9 @@ class SourceListView(SourceRouteView):
                     # it only then: a file without a team refuses it.
                     "can_upload": editable and takes_uploads(repository),
                     "sources": SourceSerializer(
-                        sources, many=True, context={"available": originals_available(sources)}
+                        sources,
+                        many=True,
+                        context={"available": originals_available(repository, sources)},
                     ).data,
                     "head_sha": repository.head_sha,
                 }
@@ -231,7 +231,6 @@ class SourceListView(SourceRouteView):
                 supplier_reference=values["supplier_reference"],
                 supplier_version=values["supplier_version"],
                 supplier_date=values["supplier_date"],
-                reason=values["reason"],
             ),
             supplied_filename=upload.name or "",
             expected_head=values["expected_head"],
@@ -257,7 +256,7 @@ class SourceDetailView(SourceRouteView):
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": can_edit(safety_file, request.user, repository),
                     "source": SourceSerializer(
-                        source, context={"available": originals_available([source])}
+                        source, context={"available": originals_available(repository, [source])}
                     ).data,
                     "history": CommitSerializer(
                         repository.history(f"sources/{source_id}/source.yaml"), many=True
@@ -288,7 +287,7 @@ class SourceWithdrawView(SourceRouteView):
 
 
 class ReadsTheOriginal(SourceRouteView):
-    """A route that reads the supplier's original from the original store."""
+    """A route that reads the supplier's original from the safety file's history."""
 
     def handle_exception(self, exc):
         # Only on a route that reads the original does a missing or changed
@@ -297,8 +296,8 @@ class ReadsTheOriginal(SourceRouteView):
             return Response(
                 {
                     "detail": (
-                        "Turva could not find this supplier's original whole in the original "
-                        "store, so it is not shown. Ask an administrator to restore it."
+                        "Turva could not find this supplier's original whole in the safety "
+                        "file, so it is not shown. Ask an administrator to inspect the file."
                     )
                 },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,

@@ -673,7 +673,6 @@ export const SAMPLE_SOURCE: SupplierSource = {
     sha256: "9f2c0e1d7b4a6c8e5f3a2b1d0c9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e",
     supplied_filename: "EXR CSCR v3.1 FINAL.docx",
   },
-  reason: "Supplier's DCB0129 for the release being deployed, received by email.",
   supersedes: null,
   superseded_by: null,
   withdrawn_reason: "",

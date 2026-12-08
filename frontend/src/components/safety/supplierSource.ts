@@ -26,7 +26,6 @@ export function supplierSourceProblems(
 
   if (!input.title.trim()) problems.title = "Give the document's title.";
   if (!input.supplier.trim()) problems.supplier = "Name the supplier.";
-  if (!input.reason.trim()) problems.reason = "Say why the document is in this file.";
   if (!file) problems.file = "Choose the document to upload.";
   if (!input.no_patient_data) {
     problems.no_patient_data = "Confirm the document holds no patient data.";

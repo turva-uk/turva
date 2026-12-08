@@ -111,7 +111,7 @@ main() {
 	# leave it unwritable by the container's uid 1000. Global, so the trap
 	# can still find it once main has returned.
 	data_dir="$(mktemp -d -t turva-user-stories.XXXXXX)"
-	mkdir -p "${data_dir}/safety-files" "${data_dir}/supplier-originals"
+	mkdir -p "${data_dir}/safety-files"
 	trap take_down EXIT
 
 	export COMPOSE_PROJECT_NAME="turva-user-stories-$$"

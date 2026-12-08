@@ -16,7 +16,6 @@ async function fillIn(container: HTMLElement) {
     screen.getByRole("textbox", { name: /^Supplier$/ }),
     "Example Supplier Ltd (fictional)",
   );
-  await userEvent.type(screen.getByLabelText(/Why it is in this file/), "For the release.");
   const input = container.querySelector('input[type="file"]');
   if (!(input instanceof HTMLInputElement)) throw new Error("No file input");
   Object.defineProperty(input, "files", { value: [WORD] });
@@ -54,6 +53,8 @@ describe("SupplierSourceForm", () => {
       supplier: "Example Supplier Ltd (fictional)",
       no_patient_data: true,
     });
+    // The upload no longer asks why the document is in the file.
+    expect(input).not.toHaveProperty("reason");
     expect(file).toBe(WORD);
     expect(confirmClash).toBe(false);
   });
@@ -101,13 +102,12 @@ describe("SupplierSourceForm", () => {
             supplier_reference: "",
             supplier_version: "",
             supplier_date: "",
-            reason: "",
             no_patient_data: false,
           },
           null,
         ),
       ).sort(),
-    ).toEqual(["file", "no_patient_data", "reason", "supplier", "title"]);
+    ).toEqual(["file", "no_patient_data", "supplier", "title"]);
   });
 
   it("keeps the drop zone's label short, naming a long file on its own line", async () => {

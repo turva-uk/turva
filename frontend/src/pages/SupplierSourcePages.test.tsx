@@ -209,7 +209,7 @@ it("says a failed download directly below the title", async () => {
   vi.spyOn(api, "download").mockRejectedValue(
     new ApiError(
       503,
-      "Turva could not find this supplier's original whole in the original store.",
+      "Turva could not find this supplier's original whole in the safety file.",
     ),
   );
   show("/safety-files/bp-at-home/sources/SRC-001");
@@ -227,7 +227,6 @@ async function fillIn() {
     screen.getByRole("textbox", { name: /^Supplier$/ }),
     "Example Supplier Ltd",
   );
-  await userEvent.type(screen.getByLabelText(/Why it is in this file/), "For the release.");
   await userEvent.click(screen.getByLabelText("This document holds no patient data"));
   const input = document.querySelector('input[type="file"]');
   if (!(input instanceof HTMLInputElement)) throw new Error("No file input");

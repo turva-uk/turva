@@ -295,24 +295,6 @@ else:
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": _staticfiles_backend},
-    # Supplier originals: each supplier DCB0129 a CSO uploads, filed under its
-    # SHA-256. ADR 0009 keeps them out of Git, so this private folder is
-    # evidence too and must be backed up with the safety files. Keep it outside
-    # every safety file's repository, and never serve it as static or media.
-    # An installation could point this at a django-storages bucket backend
-    # instead; that is not built or tested.
-    "supplier_originals": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
-        "OPTIONS": {
-            "location": env_str(
-                "SUPPLIER_ORIGINALS_ROOT", str(BASE_DIR / ".turva-data" / "supplier-originals")
-            ),
-            # Not served: a file system storage with no URL.
-            "base_url": None,
-            "file_permissions_mode": 0o600,
-            "directory_permissions_mode": 0o700,
-        },
-    },
 }
 
 # --------------------------------------------------------------------- email
@@ -366,9 +348,6 @@ SAFETY_FILE_EXPORT_ROOT = Path(
 
 #: Templates a new safety file is scaffolded from.
 SAFETY_FILE_TEMPLATE_ROOT = BASE_DIR / "safety-file-templates"
-
-#: Supplier originals live in STORAGES["supplier_originals"], above, in the
-#: folder the SUPPLIER_ORIGINALS_ROOT environment variable names.
 
 #: The largest supplier document an upload may be, in bytes. 25 MB by default.
 SUPPLIER_UPLOAD_MAX_BYTES = env_int("SUPPLIER_UPLOAD_MAX_BYTES", 25 * 1024 * 1024)

@@ -40,11 +40,6 @@ whitenoise[brotli]
 # WSGI server for deployment.
 gunicorn
 
-# Storage backends for supplier originals, kept outside Git (ADR 0009). Every
-# installation uses Django's own file system storage on a private folder; this
-# package is what lets one switch to a bucket later through settings alone.
-django-storages
-
 # The framework-free storage layer is used at runtime, not only by tests.
 -r ../safety_file/requirements.in
 

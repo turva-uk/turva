@@ -65,7 +65,6 @@ export interface SupplierSourceInput {
   supplier_version: string;
   /** An ISO date, or empty when the document gives none. */
   supplier_date: string;
-  reason: string;
   /** The CSO confirms the document holds no patient data. Nothing uploads without it. */
   no_patient_data: boolean;
 }
