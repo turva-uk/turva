@@ -37,13 +37,13 @@ djangorestframework==3.18.3
     # via -r app/requirements.in
 fonttools==4.68.0
     # via weasyprint
-gunicorn==26.2.0
+gunicorn==27.0.1
     # via -r app/requirements.in
 jinja2==3.1.6
     # via
     #   -r app/../safety_file/requirements.in
     #   zensical
-markdown==3.11.3
+markdown==3.11.4
     # via
     #   -r app/requirements.in
     #   pymdown-extensions

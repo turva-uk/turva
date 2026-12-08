@@ -45,10 +45,18 @@ updates:
   # Note on pip: these pull requests are **notifications, not merges**.
   #
   # Dependabot regenerates the lock with its own resolver, which formats extras
-  # differently from ours, so the `locks` CI job will fail on them by design -
-  # the repository keeps one canonical lock format, produced by `s/lock`. When
-  # one of these appears, run `./s/lock --upgrade` on main, review the resolved
-  # diff, commit, and close the pull request.
+  # differently from ours, so its pull requests fail CI by design - the
+  # repository keeps one canonical lock format, produced by `s/lock`. Expect
+  # these checks to fail on them:
+  #
+  #  - `locks`, because `s/lock` produces a different file;
+  #  - every job that installs PyYAML with `-c app/requirements.txt`, because
+  #    pip refuses a constraints file that names extras, such as
+  #    `psycopg[binary]`.
+  #
+  # When one of these appears, bump the same packages on a branch of their own
+  # with `./s/lock --upgrade-package <name>`, once per package, review the
+  # resolved diff, open a pull request, and close Dependabot's.
   #
   # The alternative - relaxing the CI check to ignore formatting - was
   # considered and rejected: it would let the lock oscillate between two tools'
