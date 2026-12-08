@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MAX_BYTES = 8 * 1024 * 1024
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 HOOKS = (
-    ("bandit", "bandit-lines"),
+    ("bandit-source", "bandit-lines"),
+    ("bandit-tests", "bandit-test-lines"),
     ("mypy", "mypy-files"),
     ("cspell", "cspell-files"),
     ("zizmor", "zizmor-files"),
@@ -28,7 +29,8 @@ def hook_report(pre_commit: str, hook: str) -> list[str]:
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
         environment.pop(key, None)
     with tempfile.TemporaryFile() as stream:
-        result = subprocess.run(
+        # A named pre-commit executable and fixed hook arguments; no shell.
+        result = subprocess.run(  # nosec B603
             [pre_commit, "run", hook, "--all-files", "--verbose", "--color=never"],
             cwd=ROOT,
             env=environment,
@@ -62,11 +64,11 @@ def numbers(lines: list[str], hook: str, prefix: str, pattern: str) -> list[int]
 
 
 def count(hook: str, lines: list[str]) -> int:
-    if hook == "bandit":
+    if hook in ("bandit-source", "bandit-tests"):
         totals = numbers(lines, hook, "Total lines of code:", r"Total lines of code: ([0-9]+)")
         skipped = numbers(lines, hook, "Files skipped", r"Files skipped \(([0-9]+)\):")
         if len(totals) != len(skipped):
-            raise ReportError("The bandit report is missing a per-batch skip or line count.")
+            raise ReportError(f"The {hook} report is missing a per-batch skip or line count.")
         if sum(skipped):
             raise ReportError(
                 f"Bandit could not read {sum(skipped)} files; no complete count is claimed."

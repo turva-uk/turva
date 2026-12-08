@@ -35,7 +35,8 @@ except RepositoryBusyError:
 else:
     print('acquired')
 """
-    return subprocess.check_output([sys.executable, "-c", code, str(root), mode], text=True).strip()
+    # Fixed interpreter and constant child code; arguments are isolated test fixtures.
+    return subprocess.check_output([sys.executable, "-c", code, str(root), mode], text=True).strip()  # nosec B603
 
 
 def test_an_edit_excludes_other_process_readers_and_writers(repo):

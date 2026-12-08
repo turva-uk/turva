@@ -287,7 +287,7 @@ def test_invitation_cannot_be_used_by_wrong_or_revoked_identity(client, team_con
             == 200
         )
     elif failure == "bad-token":
-        token = "wrong"
+        token = "wrong"  # nosec B105 - deliberately invalid invitation token fixture.
     elif failure == "issuer-revoked":
         Membership.objects.filter(pk=invitation.issuer_id).update(active=False)
     client.force_login(invitee)
@@ -330,7 +330,7 @@ def test_invitation_preview_names_nothing_for_an_unusable_invitation(team_contex
     invitation, token = invite(Client(), team_context)
     invitation_id = invitation.pk
     if failure == "bad-token":
-        token = "wrong"
+        token = "wrong"  # nosec B105 - deliberately invalid invitation token fixture.
     elif failure == "unknown":
         invitation_id = uuid4()
     elif failure == "expired":

@@ -28,7 +28,7 @@ class TestUserCreation:
     def test_create_user_normalises_the_email_domain(self):
         user = User.objects.create_user(
             email="A.Patel@RIVERBANK.EXAMPLE.NHS.UK",
-            password="correct-horse-battery-7",
+            password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
             first_name="Anita",
             last_name="Patel",
         )
@@ -40,7 +40,7 @@ class TestUserCreation:
     def test_password_is_hashed_with_argon2(self):
         user = User.objects.create_user(
             email="a@riverbank.example.nhs.uk",
-            password="correct-horse-battery-7",
+            password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
             first_name="A",
             last_name="B",
         )
@@ -50,11 +50,14 @@ class TestUserCreation:
 
     def test_email_is_required(self):
         with pytest.raises(ValueError, match="email address is required"):
-            User.objects.create_user(email="", password="x", first_name="A", last_name="B")
+            User.objects.create_user(email="", password="x", first_name="A", last_name="B")  # nosec B106 - invalid registration fixture.
 
     def test_new_users_are_unverified(self):
         user = User.objects.create_user(
-            email="a@riverbank.example.nhs.uk", password="x", first_name="A", last_name="B"
+            email="a@riverbank.example.nhs.uk",
+            password="x",
+            first_name="A",
+            last_name="B",  # nosec B106 - fictional account fixture.
         )
         assert user.is_verified is False
         assert user.is_active is True
@@ -69,14 +72,17 @@ class TestUserCreation:
         import uuid
 
         user = User.objects.create_user(
-            email="a@riverbank.example.nhs.uk", password="x", first_name="A", last_name="B"
+            email="a@riverbank.example.nhs.uk",
+            password="x",
+            first_name="A",
+            last_name="B",  # nosec B106 - fictional account fixture.
         )
         assert isinstance(user.pk, uuid.UUID)
 
     def test_superuser_is_created_verified_and_staff(self):
         user = User.objects.create_superuser(
             email="admin@riverbank.example.nhs.uk",
-            password="correct-horse-battery-7",
+            password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
             first_name="Ad",
             last_name="Min",
         )
@@ -95,7 +101,7 @@ class TestUserCreation:
 def user(db) -> User:
     return User.objects.create_user(
         email="a.patel@riverbank.example.nhs.uk",
-        password="correct-horse-battery-7",
+        password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
         first_name="Anita",
         last_name="Patel",
     )
@@ -206,7 +212,7 @@ class TestVerifyingEmail:
         token = user.issue_verification_token()
         user.verify_email(token)
         user.refresh_from_db()
-        assert user.verification_token == ""
+        assert user.verification_token == ""  # nosec B105 - asserts that the token was cleared.
         assert user.verification_token_created_at is None
 
     def test_replaying_a_spent_token_does_not_fail_loudly(self, user):

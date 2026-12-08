@@ -79,7 +79,8 @@ def launch(tmp_path: Path) -> Callable:
             **overrides,
         }
         try:
-            result = subprocess.run(
+            # Fixed Bash and copied launcher; PATH contains only test stubs/system tools.
+            result = subprocess.run(  # nosec B603, B607
                 ["bash", str(scripts / "up"), *args],
                 cwd=tmp_path,  # The launcher must find its own checkout.
                 env=environment,

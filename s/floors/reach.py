@@ -37,6 +37,8 @@ MAX_INVENTORY_BYTES = 4 * 1024 * 1024
 BINARY_SNIFF_BYTES = 8000
 
 SHELL_SHEBANG = re.compile(rb"^#!.*\b(ba|da)?sh\b|^#!.*\bbats\b")
+PYTHON_SHEBANG = re.compile(rb"^#![^\n]*\bpython(?:[0-9]+(?:\.[0-9]+)*)?\b")
+PYTHON_TEST = re.compile(r"(^|/)(tests/|conftest\.py$|test_[^/]+\.py$|[^/]+_test\.py$)")
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,24 @@ def shell_script(path: str) -> bool:
     return path.endswith((".sh", ".bash", ".bats")) or has_shell_shebang(path)
 
 
+def python_source(path: str) -> bool:
+    """Independent source inventory, including extensionless Python commands."""
+    if path.startswith("specifications/archive/"):
+        return False
+    if path.endswith((".py", ".pyw")):
+        return True
+    with open(path, "rb") as file:
+        return bool(PYTHON_SHEBANG.match(file.readline(512)))
+
+
+def bandit_source(path: str) -> bool:
+    return python_source(path) and not PYTHON_TEST.search(path)
+
+
+def bandit_test(path: str) -> bool:
+    return python_source(path) and bool(PYTHON_TEST.search(path))
+
+
 # Each exception below matches an `exclude:` in .pre-commit-config.yaml and
 # says why, so a new one has to be argued for here as well as there.
 RULES = [
@@ -120,12 +140,13 @@ RULES = [
         matches(r"^\.github/(workflows/.*\.ya?ml|dependabot\.ya?ml)$"),
     ),
     Rule("mypy", "every Python file in safety_file/", matches(r"^safety_file/.*\.pyi?$")),
-    # pytest is built from assert, which bandit reports as B101.
+    # Only pytest fixtures/tests get the B101 assertion exemption.
     Rule(
-        "bandit",
-        "every non-test Python file in app/, safety_file/ and demo/",
-        matches(r"^(app|safety_file|demo)/.*\.py$", r"(^|/)(tests/|conftest\.py$)"),
+        "bandit-source",
+        "every non-test Python source outside specifications/archive/",
+        bandit_source,
     ),
+    Rule("bandit-tests", "every Python test outside specifications/archive/", bandit_test),
     Rule("ruff-check", "every Python file", matches(r"\.pyi?$")),
     Rule("ruff-format", "every Python file", matches(r"\.pyi?$")),
     Rule("shellcheck", "every shell script and bats test", shell_script),
@@ -144,7 +165,8 @@ def tracked_files() -> list[str]:
     environment = os.environ.copy()
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
         environment.pop(key, None)
-    listing = subprocess.run(
+    # Fixed Git inventory command, no shell; checkout ownership/PATH are trusted.
+    listing = subprocess.run(  # nosec B603, B607
         ["git", "ls-files", "-z"], cwd=ROOT, env=environment, capture_output=True, check=True
     )
     if not listing.stdout or not listing.stdout.endswith(b"\0"):
@@ -171,10 +193,11 @@ def files_from_pre_commit(files: list[str]):
     metadata = {}
 
     for hook in all_hooks(config, Store()):
-        if hook.id in received:
+        identity = hook.alias or hook.id
+        if identity in received:
             raise ValueError("duplicate configured hook identity")
-        received[hook.id] = set(classifier.filenames_for_hook(hook))
-        metadata[hook.id] = {
+        received[identity] = set(classifier.filenames_for_hook(hook))
+        metadata[identity] = {
             "entry": hook.entry,
             "args": list(hook.args),
             "pass_filenames": hook.pass_filenames,
@@ -219,7 +242,7 @@ def files_from_json(path: str):
     return {hook_id: set(paths) for hook_id, paths in listing.items()}, metadata
 
 
-def special_policies(received, metadata) -> list[str]:
+def special_policies(received, metadata, files: list[str]) -> list[str]:
     found = [
         f"{hook_id}: no explicit reach policy"
         for hook_id in sorted(set(received) - {rule.hook_id for rule in RULES})
@@ -234,6 +257,21 @@ def special_policies(received, metadata) -> list[str]:
         or native.get("args") != []
     ):
         found.append("gitleaks: native filename-free staged-scan policy is missing or changed")
+    for identity, wanted, arguments in (
+        ("bandit-source", bandit_source, []),
+        ("bandit-tests", bandit_test, ["--tests"]),
+    ):
+        policy = metadata.get(identity)
+        if (
+            not isinstance(policy, dict)
+            or policy.get("pass_filenames") is not True
+            or policy.get("entry") != "python s/utils/bandit-check.py"
+            or policy.get("args") != arguments
+        ):
+            found.append(f"{identity}: fixed scanner policy is missing or changed")
+        allowed = {path for path in files if wanted(path)}
+        if received.get(identity, set()) - allowed:
+            found.append(f"{identity}: receives a file outside its policy")
     return found
 
 
@@ -321,7 +359,7 @@ def main(arguments: list[str]) -> int:
 
     found = (
         problems(RULES, files, received)
-        + special_policies(received, metadata)
+        + special_policies(received, metadata, files)
         + frontend_policies()
     )
     if any(not paths <= set(files) for paths in received.values()):

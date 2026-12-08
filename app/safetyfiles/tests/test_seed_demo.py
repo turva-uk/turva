@@ -112,11 +112,11 @@ class TestTheAccount:
 
     def test_can_sign_in(self, debug, demo_repository, client):
         seed()
-        assert client.login(username=CSO_EMAIL, password="turva-demo-local")
+        assert client.login(username=CSO_EMAIL, password="turva-demo-local")  # nosec B106 - documented fictional demo credential.
 
     def test_the_password_can_be_set(self, debug, demo_repository, client):
-        seed(password="something-else-entirely")
-        assert client.login(username=CSO_EMAIL, password="something-else-entirely")
+        seed(password="something-else-entirely")  # nosec B106 - fictional password-override fixture.
+        assert client.login(username=CSO_EMAIL, password="something-else-entirely")  # nosec B106 - fictional password-override fixture.
 
     def test_is_verified_so_the_demo_does_not_open_on_a_confirmation_notice(
         self, debug, demo_repository
@@ -178,7 +178,7 @@ class TestTheIndex:
     def test_the_demo_is_reachable_through_the_interface(self, debug, demo_repository, client):
         """The point of the command: a demo you can click through."""
         seed()
-        client.login(username=CSO_EMAIL, password="turva-demo-local")
+        client.login(username=CSO_EMAIL, password="turva-demo-local")  # nosec B106 - documented fictional demo credential.
         response = client.get("/safety-files/")
         assert b"BP@Home remote blood pressure monitoring" in response.content
 

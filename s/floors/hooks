@@ -18,7 +18,7 @@ main() {
 	local options=("$@")
 	local failed=0
 	local counts="" measured=0
-	local keys=(bandit-lines mypy-files cspell-files zizmor-files dev-details-files)
+	local keys=(bandit-lines bandit-test-lines mypy-files cspell-files zizmor-files dev-details-files)
 
 	if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --raise ]; }; then
 		echo 'Usage: s/floors/hooks [--raise]' >&2

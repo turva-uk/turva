@@ -12,7 +12,7 @@ setup() {
 
 	unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 	export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-	mkdir -p "${repo}/s/floors" "${repo}/s/tests" "${repo}/frontend/public/user-stories/story" "${repo}/app/tests" "${repo}/safety_file" "${repo}/.github/workflows" "${repo}/frontend/tests" "${repo}/terraform/github"
+	mkdir -p "${repo}/s/floors" "${repo}/s/tests" "${repo}/frontend/public/user-stories/story" "${repo}/app/tests" "${repo}/safety_file" "${repo}/.github/workflows" "${repo}/frontend/tests" "${repo}/terraform/github" "${repo}/tools"
 	git -C "${repo}" init -q
 	git -C "${repo}" config commit.gpgsign false
 
@@ -23,6 +23,11 @@ setup() {
 	echo "x = 1" >"${repo}/app/models.py"
 	echo "x = 1" >"${repo}/app/tests/test_models.py"
 	echo "x = 1" >"${repo}/safety_file/team.py"
+	local python_path
+	for python_path in manage.py s/tool.py tools/future.py app/conftest.py tools/test_future.py app/models_test.py; do
+		echo "x = 1" >"${repo}/${python_path}"
+	done
+	printf '#!/usr/bin/env python3\nvalue = 1\n' >"${repo}/tools/runner"
 	cp "${BATS_TEST_DIRNAME}/../../.github/workflows/ci.yml" "${repo}/.github/workflows/ci.yml"
 	cp "${BATS_TEST_DIRNAME}/../../frontend/package.json" "${repo}/frontend/package.json"
 	echo '// Synthetic routing fixture, not executed tooling tests.' >"${repo}/frontend/tests/tooling.test.mjs"
@@ -60,7 +65,8 @@ write_received() {
 	"zizmor": [".github/workflows/ci.yml", ".github/dependabot.yml"],
 	"check-user-story-screenshot-size": ["frontend/public/user-stories/story/01-step.png"],
 	"mypy": ["safety_file/team.py"],
-	"bandit": ["app/models.py", "safety_file/team.py"],
+	"bandit-source": ["app/models.py", "safety_file/team.py"],
+	"bandit-tests": ["app/tests/test_models.py"],
 	"ruff-check": ["app/models.py", "app/tests/test_models.py", "safety_file/team.py"],
 	"ruff-format": ["app/models.py", "app/tests/test_models.py", "safety_file/team.py"],
 	"shellcheck": ["s/up", "s/tests/up.bats"],
@@ -75,14 +81,23 @@ from pathlib import Path
 import json, subprocess, sys
 path = Path(sys.argv[1])
 data = json.loads(path.read_text())
-extra = ['frontend/package.json', 'frontend/tests/tooling.test.mjs', 'terraform/github/main.tf']
+python_sources = ['manage.py', 's/tool.py', 'tools/future.py', 'app/conftest.py', 'tools/test_future.py', 'app/models_test.py']
+extra = ['frontend/package.json', 'frontend/tests/tooling.test.mjs', 'terraform/github/main.tf', *python_sources, 'tools/runner']
 for hook in ['trailing-whitespace', 'end-of-file-fixer', 'check-merge-conflict', 'check-added-large-files', 'check-dev-details']:
     data[hook] += extra
 for hook in ['check-json', 'prettier']:
     data[hook].append('frontend/package.json')
 data['terraform-fmt'] = ['terraform/github/main.tf']
+data['bandit-source'] += ['manage.py', 's/tool.py', 'tools/future.py', 'tools/runner']
+data['bandit-tests'] += ['app/conftest.py', 'tools/test_future.py', 'app/models_test.py']
+for hook in ['ruff-check', 'ruff-format']:
+    data[hook] += python_sources
 data['gitleaks'] = subprocess.check_output(['git', '-C', sys.argv[2], 'ls-files', '-z']).decode().strip('\0').split('\0')
-data['_metadata'] = {'gitleaks': {'pass_filenames': False, 'args': [], 'entry': 'gitleaks git --pre-commit --redact --staged --verbose'}}
+data['_metadata'] = {
+    'gitleaks': {'pass_filenames': False, 'args': [], 'entry': 'gitleaks git --pre-commit --redact --staged --verbose'},
+    'bandit-source': {'pass_filenames': True, 'args': [], 'entry': 'python s/utils/bandit-check.py'},
+    'bandit-tests': {'pass_filenames': True, 'args': ['--tests'], 'entry': 'python s/utils/bandit-check.py'},
+}
 path.write_text(json.dumps(data))
 PY
 }
@@ -103,8 +118,7 @@ with open(received_file, "w") as file:
 EOF
 }
 
-# bandit is not given app/tests/test_models.py and check-json is not given
-# frontend/tsconfig.json, so this also shows the two exclusions are allowed.
+# Bandit has disjoint source/test policies; check-json excludes JSONC tsconfig.
 @test "passes when every hook is given what it should check" {
 	write_received
 
@@ -126,12 +140,62 @@ EOF
 
 @test "fails when bandit is not given an application file" {
 	write_received
-	withhold bandit app/models.py
+	withhold bandit-source app/models.py
 
 	run bash "${repo}/s/floors/reach" --hook-files "${received}"
 
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"bandit: is not given app/models.py"* ]]
+	[[ "$output" == *"bandit-source: is not given app/models.py"* ]]
+}
+
+@test "Bandit coverage includes the entry point tooling future folders and Python shebangs" {
+	local path
+	for path in manage.py s/tool.py tools/future.py tools/runner; do
+		write_received
+		withhold bandit-source "${path}"
+		run bash "${repo}/s/floors/reach" --hook-files "${received}"
+		[ "$status" -eq 1 ]
+		[[ "$output" == *"bandit-source: is not given ${path}"* ]]
+	done
+}
+
+@test "Bandit test coverage includes test folders conftest and standalone pytest names" {
+	local path
+	for path in app/tests/test_models.py app/conftest.py tools/test_future.py app/models_test.py; do
+		write_received
+		withhold bandit-tests "${path}"
+		run bash "${repo}/s/floors/reach" --hook-files "${received}"
+		[ "$status" -eq 1 ]
+		[[ "$output" == *"bandit-tests: is not given ${path}"* ]]
+	done
+}
+
+@test "Bandit test exemptions cannot receive production sources" {
+	write_received
+	python3 - "${received}" <<'PY'
+from pathlib import Path
+import json, sys
+path = Path(sys.argv[1]); data = json.loads(path.read_text())
+data['bandit-tests'].append('app/models.py')
+path.write_text(json.dumps(data))
+PY
+	run bash "${repo}/s/floors/reach" --hook-files "${received}"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"bandit-tests: receives a file outside its policy"* ]]
+}
+
+@test "Bandit scanner policy entries and test-only arguments cannot be weakened" {
+	write_received
+	python3 - "${received}" <<'PY'
+from pathlib import Path
+import json, sys
+path = Path(sys.argv[1]); data = json.loads(path.read_text())
+data['_metadata']['bandit-source']['args'] = ['--tests']
+path.write_text(json.dumps(data))
+PY
+	run bash "${repo}/s/floors/reach" --hook-files "${received}"
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"bandit-source: fixed scanner policy is missing or changed"* ]]
 }
 
 @test "fails when ShellCheck is not given a script without an extension" {

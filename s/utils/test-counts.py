@@ -76,7 +76,8 @@ def report(suite: str) -> bytes:
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
         environment.pop(key, None)
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-        result = subprocess.run(
+        # command() builds fixed tool/collection arguments; no shell or test input.
+        result = subprocess.run(  # nosec B603
             arguments,
             cwd=directory,
             env=environment,

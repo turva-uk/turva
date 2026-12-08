@@ -13,6 +13,7 @@ setup() {
 	cat >"${minimums}" <<'EOF'
 # Synthetic floors.
 bandit-lines 900
+bandit-test-lines 900
 mypy-files 18
 cspell-files 44
 zizmor-files 4
@@ -26,6 +27,7 @@ EOF
 	cat >"${repo}/s/floors/hook-counts" <<'EOF'
 #!/usr/bin/env bash
 printf 'bandit-lines 2005\nmypy-files 21\ncspell-files 50\nzizmor-files 5\n'
+if [ "${COUNT_MODE}" != missing-tests ]; then printf 'bandit-test-lines 1000\n'; fi
 if [ "${COUNT_MODE}" != missing ]; then printf 'dev-details-files 500\n'; fi
 exit "${COUNT_STATUS}"
 EOF
@@ -69,6 +71,16 @@ EOF
 @test "a successful but incomplete measurement stream is rejected before mutation" {
 	export COUNT_MODE=missing
 	run "${repo}/s/floors/hooks" --raise
+	[ "$status" -eq 1 ]
+	cmp "${minimums}" "${BATS_TEST_TMPDIR}/before"
+}
+
+@test "a missing Bandit test measurement prevents hook and refresh floor updates" {
+	export COUNT_MODE=missing-tests
+	run "${repo}/s/floors/hooks" --raise
+	[ "$status" -eq 1 ]
+	cmp "${minimums}" "${BATS_TEST_TMPDIR}/before"
+	run "${repo}/s/floors/refresh"
 	[ "$status" -eq 1 ]
 	cmp "${minimums}" "${BATS_TEST_TMPDIR}/before"
 }

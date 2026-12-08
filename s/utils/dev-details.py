@@ -39,7 +39,8 @@ def tracked_files() -> list[str]:
     environment = os.environ.copy()
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
         environment.pop(key, None)
-    result = subprocess.run(
+    # Fixed Git inventory command, no shell; checkout ownership/PATH are trusted.
+    result = subprocess.run(  # nosec B603, B607
         ["git", "ls-files", "-z"], cwd=ROOT, env=environment, capture_output=True, check=False
     )
     if result.returncode or (result.stdout and not result.stdout.endswith(b"\0")):

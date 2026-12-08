@@ -32,11 +32,17 @@ EOF
 
 	# Reports as each hook prints them with --verbose. bandit and cspell
 	# come in two batches, as pre-commit splits a long file list.
-	cat >"${reports}/bandit" <<'EOF'
+	cat >"${reports}/bandit-source" <<'EOF'
 bandit...................................................................Passed
 	Total lines of code: 4000
 Files skipped (0):
 	Total lines of code: 2219
+Files skipped (0):
+EOF
+	cat >"${reports}/bandit-tests" <<'EOF'
+Total lines of code: 3000
+Files skipped (0):
+Total lines of code: 1500
 Files skipped (0):
 EOF
 
@@ -66,6 +72,7 @@ EOF
 
 	[ "$status" -eq 0 ]
 	[ "$output" = "bandit-lines 6219
+bandit-test-lines 4500
 mypy-files 21
 cspell-files 49
 zizmor-files 2
@@ -82,7 +89,7 @@ dev-details-files 360" ]
 }
 
 @test "fails when Bandit skipped a file it could not read" {
-	cat >"${reports}/bandit" <<'EOF'
+	cat >"${reports}/bandit-source" <<'EOF'
 	Total lines of code: 6000
 Files skipped (1):
 	app/new.py (syntax error while parsing AST from file)
@@ -95,12 +102,12 @@ EOF
 }
 
 @test "fails when a hook does not report a count" {
-	echo "bandit.......................................(no files to check)Skipped" >"${reports}/bandit"
+	echo "bandit.......................................(no files to check)Skipped" >"${reports}/bandit-source"
 
 	run bash "${repo}/s/floors/hook-counts"
 
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"The bandit hook did not say how much it checked"* ]]
+	[[ "$output" == *"The bandit-source hook did not say how much it checked"* ]]
 }
 
 @test "fails when Zizmor audited nothing" {
@@ -142,7 +149,19 @@ EOF
 }
 
 @test "missing per-batch Bandit skip evidence is not silently treated as zero" {
-	printf 'Total lines of code: 4000\nFiles skipped (0):\nTotal lines of code: 2219\n' >"${reports}/bandit"
+	printf 'Total lines of code: 4000\nFiles skipped (0):\nTotal lines of code: 2219\n' >"${reports}/bandit-source"
+	run --separate-stderr bash "${repo}/s/floors/hook-counts"
+	[ "$status" -eq 1 ]
+	[ -z "${output}" ]
+}
+
+@test "the separate Bandit test scan must succeed and provide complete counts" {
+	export FAILING_HOOK=bandit-tests
+	run --separate-stderr bash "${repo}/s/floors/hook-counts"
+	[ "$status" -eq 1 ]
+	[ -z "${output}" ]
+	unset FAILING_HOOK
+	printf 'Total lines of code: 4500\n' >"${reports}/bandit-tests"
 	run --separate-stderr bash "${repo}/s/floors/hook-counts"
 	[ "$status" -eq 1 ]
 	[ -z "${output}" ]

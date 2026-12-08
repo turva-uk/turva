@@ -18,7 +18,7 @@ from app.accounts.models import Regulator, User
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "correct-horse-battery-7"
+PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
 
 BASE = {
     "first_name": "Anita",

@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_REPORT_BYTES = 16 * 1024 * 1024
+TEST_SOURCE = re.compile(r"(^|/)(tests/|conftest\.py$|test_[^/]+\.py$|[^/]+_test\.py$)")
 
 
 def unique_keys(pairs):
@@ -77,21 +78,29 @@ def complete_report(report: object, expected: set[Path], status: int):
     return total, diagnostics
 
 
-def scan(files: list[str]):
+def scan(files: list[str], *, tests: bool = False):
     if not files:
         raise ValueError("no source files requested")
     expected = {source_path(name) for name in files}
     if len(expected) != len(files):
         raise ValueError("duplicate requested source identity")
+    for path in expected:
+        relative = path.relative_to(ROOT).as_posix()
+        if (
+            relative.startswith("specifications/archive/")
+            or bool(TEST_SOURCE.search(relative)) != tests
+        ):
+            raise ValueError("requested source does not belong to this scanner policy")
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-        result = subprocess.run(
+        # Fixed interpreter/module and filename arguments; no shell is invoked.
+        result = subprocess.run(  # nosec B603
             [
                 sys.executable,
                 "-m",
                 "bandit",
                 "--quiet",
                 "--skip",
-                "B404",
+                "B101,B404" if tests else "B404",
                 "--format",
                 "json",
                 "--",
@@ -114,7 +123,9 @@ def scan(files: list[str]):
 
 def main() -> int:
     try:
-        total, findings = scan(sys.argv[1:])
+        files = sys.argv[1:]
+        tests = files[:1] == ["--tests"]
+        total, findings = scan(files[1:] if tests else files, tests=tests)
     except (OSError, ValueError, TypeError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(
             f"Bandit could not prove a complete scan ({type(error).__name__}); no clean result is claimed.",

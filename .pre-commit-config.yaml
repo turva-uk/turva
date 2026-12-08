@@ -65,25 +65,34 @@ repos:
           - pytest==9.2.0
           - types-PyYAML==6.0.12.20261122
 
-  # A security linter for Python: shell commands, unsafe YAML loading, weak
-  # hashes and the like. It scans app/, safety_file/ and demo/, without the
-  # tests: pytest is built from assert, which bandit reports everywhere as
-  # B101, and application code is still checked for it. The tests are left
-  # out here, because bandit's own exclude_dirs is ignored for files that
-  # pre-commit names one by one. The wrapper rejects skipped files and
-  # incomplete reports even when Bandit itself returns success.
+  # Every Python source, including root entry points, tooling and new folders.
+  # Only tests may skip B101 (pytest assertions); every other check stays on.
+  # Both aliases share one upstream pin/environment. `run bandit` runs both;
+  # counts use the aliases separately so neither scope is counted twice.
+  # The wrapper refuses mixed policies, skipped files and incomplete reports.
   - repo: https://github.com/PyCQA/bandit
     rev: 1.9.4
     hooks:
       - id: bandit
-        files: ^(app|safety_file|demo)/
-        exclude: (^|/)(tests/|conftest\.py$)
+        alias: bandit-source
+        name: Bandit (Python source)
+        types: [python]
+        exclude: ^specifications/archive/|(^|/)(tests/|conftest\.py$|test_[^/]+\.py$|[^/]+_test\.py$)
         language_version: python3.14
         entry: python s/utils/bandit-check.py
         # B404 flags every `import subprocess`. Each call is checked on its
         # own as B603, which is where a real problem would show.
         # That fixed policy lives in the wrapper; its arguments are filenames.
         args: []
+      - id: bandit
+        alias: bandit-tests
+        name: Bandit (Python tests)
+        types: [python]
+        files: (^|/)(tests/|conftest\.py$|test_[^/]+\.py$|[^/]+_test\.py$)
+        exclude: ^specifications/archive/
+        language_version: python3.14
+        entry: python s/utils/bandit-check.py
+        args: [--tests]
 
   # ShellCheck finds the mistakes that are easy to make in shell: an unquoted
   # variable, a failure nobody notices, a cd that may not happen. It checks
