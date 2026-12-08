@@ -36,7 +36,7 @@ DETAILS = SafetyFileDetails(
 def cso(db) -> User:
     user = User.objects.create_user(
         email="a.patel@riverbank.example.nhs.uk",
-        password="correct-horse-battery-7",
+        password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
         first_name="Anita",
         last_name="Patel",
     )
@@ -178,7 +178,10 @@ class TestAuthorIdentity:
     def test_falls_back_to_the_email_when_no_name_is_recorded(self, db):
         """A commit must always name someone. Never a service account - TH-004."""
         nameless = User.objects.create_user(
-            email="nobody@riverbank.example.nhs.uk", password="x", first_name="", last_name=""
+            email="nobody@riverbank.example.nhs.uk",
+            password="x",
+            first_name="",
+            last_name="",  # nosec B106 - nameless-account fixture.
         )
         assert author_for(nameless).name == "nobody@riverbank.example.nhs.uk"
 

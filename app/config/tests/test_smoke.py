@@ -112,7 +112,7 @@ class TestAdmin:
     def test_staff_user_reaches_the_admin(self, client, django_user_model):
         admin = django_user_model.objects.create_superuser(
             email="admin@riverbank.example.nhs.uk",
-            password="correct-horse-battery-7",
+            password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
             first_name="Ad",
             last_name="Min",
         )
@@ -152,7 +152,7 @@ class TestTemplatesDoNotLeakComments:
     def test_no_rendered_page_contains_template_comment_syntax(self, client, django_user_model):
         user = django_user_model.objects.create_user(
             email="reader@riverbank.example.nhs.uk",
-            password="correct-horse-battery-7",
+            password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
             first_name="Read",
             last_name="Er",
         )

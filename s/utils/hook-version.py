@@ -57,7 +57,8 @@ def release(repository: str) -> str:
         content = stream.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
         raise ValueError("manifest is oversized")
-    manifest = yaml.load(content, Loader=PinLoader)
+    # PinLoader subclasses SafeLoader and adds bounded, duplicate-key validation.
+    manifest = yaml.load(content, Loader=PinLoader)  # nosec B506
     if not isinstance(manifest, dict) or not isinstance(manifest.get("repos"), list):
         raise ValueError("manifest needs a repos list")
     records = manifest["repos"]

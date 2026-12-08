@@ -20,7 +20,7 @@ from app.safetyfiles.services import SafetyFileDetails, create_safety_file
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "correct-horse-battery-7"
+PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
 
 FORM = {
     "name": "BP@Home remote blood pressure monitoring",

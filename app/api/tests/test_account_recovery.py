@@ -16,8 +16,8 @@ from django.utils.http import urlsafe_base64_encode
 from app.accounts.models import VERIFICATION_TOKEN_COOLDOWN, VERIFICATION_TOKEN_LIFETIME, User
 
 pytestmark = pytest.mark.django_db
-PASSWORD = "correct-horse-battery-7"
-NEW_PASSWORD = "fictional-password-for-recovery-82"
+PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
+NEW_PASSWORD = "fictional-password-for-recovery-82"  # nosec B105 - fictional reset fixture.
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ class TestVerification:
         )
         person.refresh_from_db()
         assert person.is_verified is True
-        assert person.verification_token == ""
+        assert person.verification_token == ""  # nosec B105 - asserts that the token was cleared.
         assert person.verification_last_sent_at is None
         assert "_auth_user_id" not in client.session
 
@@ -86,7 +86,7 @@ class TestVerification:
             if kind == "expired":
                 traveller.shift(VERIFICATION_TOKEN_LIFETIME + timedelta(seconds=1))
             if kind == "wrong":
-                token = "wrong-token"
+                token = "wrong-token"  # nosec B105 - deliberately invalid token fixture.
             if kind == "inactive":
                 person.is_active = False
                 person.save()
@@ -167,7 +167,7 @@ class TestPasswordReset:
             if kind == "bad_uid":
                 data["uid"] = "not-an-encoded-uuid"
             if kind == "bad_token":
-                data["token"] = "wrong"
+                data["token"] = "wrong"  # nosec B105 - deliberately invalid token fixture.
             if kind == "expired":
                 traveller.shift(timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT + 1))
             if kind == "inactive":
@@ -204,7 +204,7 @@ def test_registration_validates_password_similarity_against_the_proposed_user(cl
             "email": "verylongsurname@example.org",
             "first_name": "A",
             "last_name": "Verylongsurname",
-            "password": "Verylongsurname",
+            "password": "Verylongsurname",  # nosec B105 - intentionally similar password rejection fixture.
         },
     )
     assert response.status_code == 400

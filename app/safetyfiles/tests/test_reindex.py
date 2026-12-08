@@ -39,7 +39,7 @@ DETAILS = SafetyFileDetails(
 def cso(db) -> User:
     user = User.objects.create_user(
         email="a.patel@riverbank.example.nhs.uk",
-        password="correct-horse-battery-7",
+        password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
         first_name="Anita",
         last_name="Patel",
     )

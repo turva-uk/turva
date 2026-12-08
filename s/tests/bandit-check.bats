@@ -10,10 +10,11 @@ setup() {
 	repo="${BATS_TEST_TMPDIR}/repo"
 	module="${BATS_TEST_TMPDIR}/module"
 	script="${repo}/s/utils/bandit-check.py"
-	mkdir -p "${repo}/s/utils" "${repo}/app" "${module}"
+	mkdir -p "${repo}/s/utils" "${repo}/app/tests" "${module}"
 	cp "${BATS_TEST_DIRNAME}/../utils/bandit-check.py" "${script}"
 	printf 'value = 1\n' >"${repo}/app/source.py"
 	printf 'other = 2\n' >"${repo}/app/other.py"
+	printf 'assert True\n' >"${repo}/app/tests/test_sample.py"
 	cat >"${module}/bandit.py" <<'PY'
 import json, os, sys
 from pathlib import Path
@@ -30,12 +31,13 @@ if mode == 'boolean-count': report['metrics']['_totals']['loc'] = True
 if mode == 'missing-total': del report['metrics']['_totals']
 if mode == 'extra-source': report['metrics']['app/other.py'] = {'loc': 1}
 if mode == 'duplicate-source': report['metrics']['./' + files[0]] = {'loc': 1}
-if mode in ('finding', 'finding-success', 'wrong-rule', 'wrong-line', 'outside-finding'):
+if mode in ('finding', 'finding-success', 'wrong-rule', 'wrong-line', 'outside-finding', 'unsafe-test'):
     report['results'] = [{'filename': files[0], 'test_id': 'B101', 'line_number': 1,
                           'code': 'synthetic-private-source-must-not-be-printed'}]
 if mode == 'wrong-rule': report['results'][0]['test_id'] = 'INJECTED\nRULE'
 if mode == 'wrong-line': report['results'][0]['line_number'] = True
 if mode == 'outside-finding': report['results'][0]['filename'] = 'app/other.py'
+if mode == 'unsafe-test': report['results'][0]['test_id'] = 'B602'
 if mode == 'empty-file':
     report['metrics'][files[0]]['loc'] = 0
     report['metrics']['_totals']['loc'] = 0
@@ -47,7 +49,7 @@ if mode == 'duplicate-key': content = content.replace('"errors": []', '"errors":
 if mode == 'oversized': content = ' ' * (16 * 1024 * 1024 + 1)
 print(content)
 print('synthetic-private-scanner-error-must-not-be-printed', file=sys.stderr)
-sys.exit(1 if mode in ('finding', 'wrong-rule', 'wrong-line', 'outside-finding', 'error-status') else 2 if mode == 'tool-error' else 0)
+sys.exit(1 if mode in ('finding', 'wrong-rule', 'wrong-line', 'outside-finding', 'error-status', 'unsafe-test') else 2 if mode == 'tool-error' else 0)
 PY
 	export PYTHONPATH="${module}" REPORT_MODE=valid CALLS="${BATS_TEST_TMPDIR}/calls.json"
 }
@@ -69,6 +71,47 @@ from pathlib import Path
 assert json.loads(Path(sys.argv[1]).read_text()) == ['--quiet', '--skip', 'B404', '--format', 'json', '--', 'app/source.py']
 PY
 	[ "$status" -eq 0 ]
+}
+
+@test "test mode skips only assertions and subprocess imports" {
+	run python3 "${script}" --tests app/tests/test_sample.py
+	[ "$status" -eq 0 ]
+	run python3 - "${CALLS}" <<'PY'
+import json, sys
+from pathlib import Path
+assert json.loads(Path(sys.argv[1]).read_text()) == ['--quiet', '--skip', 'B101,B404', '--format', 'json', '--', 'app/tests/test_sample.py']
+PY
+	[ "$status" -eq 0 ]
+}
+
+@test "the assertion exemption cannot be applied to production or mixed input" {
+	run python3 "${script}" --tests app/source.py
+	[ "$status" -eq 2 ]
+	[ ! -e "${CALLS}" ]
+	run python3 "${script}" --tests app/tests/test_sample.py app/source.py
+	[ "$status" -eq 2 ]
+	[ ! -e "${CALLS}" ]
+}
+
+@test "test files must use the explicitly named test policy" {
+	run python3 "${script}" app/tests/test_sample.py
+	[ "$status" -eq 2 ]
+	[ ! -e "${CALLS}" ]
+}
+
+@test "test findings other than assertions still fail and identify their rule" {
+	export REPORT_MODE=unsafe-test
+	run python3 "${script}" --tests app/tests/test_sample.py
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"app/tests/test_sample.py:1: bandit B602"* ]]
+	[[ "$output" != *synthetic-private* ]]
+}
+
+@test "test mode still rejects incomplete scanner coverage" {
+	export REPORT_MODE=missing-source
+	run python3 "${script}" --tests app/tests/test_sample.py
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"no clean result is claimed"* ]]
 }
 
 @test "syntax-skipped inputs fail even when the scanner exits successfully" {

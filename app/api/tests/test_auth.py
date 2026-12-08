@@ -20,7 +20,7 @@ from app.accounts.models import User
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "correct-horse-battery-7"
+PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ class TestLogin:
     def test_a_wrong_password_is_rejected(self, client, user):
         response = client.post(
             reverse("v1:login"),
-            {"email": user.email, "password": "not-the-password"},
+            {"email": user.email, "password": "not-the-password"},  # nosec B105 - deliberately invalid login fixture.
             content_type="application/json",
         )
         assert response.status_code == 400
@@ -89,8 +89,8 @@ class TestLogin:
                 reverse("v1:login"), payload, content_type="application/json"
             ).json()["detail"]
 
-        unknown = message({"email": "nobody@riverbank.example.nhs.uk", "password": "x"})
-        wrong = message({"email": user.email, "password": "definitely-wrong"})
+        unknown = message({"email": "nobody@riverbank.example.nhs.uk", "password": "x"})  # nosec B105 - unknown-account login fixture.
+        wrong = message({"email": user.email, "password": "definitely-wrong"})  # nosec B105 - deliberately invalid login fixture.
         assert unknown == wrong
 
     def test_an_unverified_user_may_still_sign_in(self, client, db):
@@ -249,7 +249,7 @@ class TestRegistration:
         rather than offering a second opinion."""
         response = client.post(
             reverse("v1:register"),
-            {**self.PAYLOAD, "password": "short1!"},
+            {**self.PAYLOAD, "password": "short1!"},  # nosec B105 - weak-password rejection fixture.
             content_type="application/json",
         )
         assert response.status_code == 400

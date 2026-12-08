@@ -19,7 +19,7 @@ from app.accounts.models import User
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "correct-horse-battery-7"
+PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
 
 REGISTRATION = {
     "email": "a.patel@riverbank.example.nhs.uk",
@@ -231,7 +231,7 @@ class TestLogin:
     def test_wrong_password_is_refused(self, client, verified_user):
         response = client.post(
             reverse("accounts:login"),
-            {"username": verified_user.email, "password": "wrong-password-entirely"},
+            {"username": verified_user.email, "password": "wrong-password-entirely"},  # nosec B105 - deliberately invalid login fixture.
         )
         assert response.status_code == 200
         assert not response.wsgi_request.user.is_authenticated
@@ -242,11 +242,11 @@ class TestLogin:
         """Account enumeration: the two cases must be indistinguishable."""
         wrong_password = client.post(
             reverse("accounts:login"),
-            {"username": verified_user.email, "password": "wrong-password-entirely"},
+            {"username": verified_user.email, "password": "wrong-password-entirely"},  # nosec B105 - deliberately invalid login fixture.
         )
         no_account = client.post(
             reverse("accounts:login"),
-            {"username": "nobody@riverbank.example.nhs.uk", "password": "wrong-password-entirely"},
+            {"username": "nobody@riverbank.example.nhs.uk", "password": "wrong-password-entirely"},  # nosec B105 - unknown-account login fixture.
         )
         assert wrong_password.status_code == no_account.status_code
         assert (
@@ -307,7 +307,7 @@ class TestEmailVerification:
         import uuid
 
         response = client.get(
-            reverse("accounts:verify", kwargs={"user_id": uuid.uuid4(), "token": "x"})
+            reverse("accounts:verify", kwargs={"user_id": uuid.uuid4(), "token": "x"})  # nosec B105 - deliberately invalid token fixture.
         )
         assert response.status_code == 404
 
@@ -420,7 +420,7 @@ class TestPasswordReset:
         # Following the link redirects to a URL with the token moved into the
         # session, which is the form that accepts a POST.
         form_response = client.get(link, follow=True)
-        new_password = "a-completely-different-23"
+        new_password = "a-completely-different-23"  # nosec B105 - fictional reset fixture.
         client.post(
             form_response.redirect_chain[-1][0],
             {"new_password1": new_password, "new_password2": new_password},
