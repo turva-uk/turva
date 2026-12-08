@@ -65,6 +65,7 @@ pdfplumber==0.11.11
     # via -r app/../safety_file/requirements.in
 pillow==13.0.0
     # via
+    #   -r app/../safety_file/requirements.in
     #   pdfplumber
     #   weasyprint
 psycopg==3.3.9

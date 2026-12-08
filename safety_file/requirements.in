@@ -16,3 +16,9 @@ python-docx
 # MIT, on pdfminer.six). It reads text and ruling lines only: no scripts are
 # run, nothing is fetched, and OCR is out of scope.
 pdfplumber
+
+# Redraws each picture in a supplier's Word document as a fresh PNG before a
+# reading page shows it (Pillow, MIT-CMU). Only plain raster formats are
+# opened, never EPS, which would run Ghostscript, and the size is checked from
+# the header before any pixels are decoded.
+pillow
