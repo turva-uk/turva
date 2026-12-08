@@ -39,7 +39,7 @@ import { fileKind } from "../components/safety/supplierSource";
 import SupplierSourceForm from "../components/safety/SupplierSourceForm";
 import { DataTable } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
-import { BodyText, Heading, PageHeader } from "../components/typography";
+import { BodyText, Heading, PageHeader, TextLink } from "../components/typography";
 import {
   addSource,
   downloadSource,
@@ -332,7 +332,13 @@ function OpenedUpload({ slug }: { slug: string }) {
         )}
         <BodyText>
           Say whose document it is and which version, so anyone reading the file can find the
-          same document. Turva keeps the file exactly as you upload it, and never publishes it.
+          same document. The file is kept in the safety file&apos;s history exactly as you
+          upload it. It is never published.
+        </BodyText>
+        <BodyText>
+          If the supplier&apos;s terms need it, a CSO named on the file team can mark this file
+          as under a non-disclosure agreement in the{" "}
+          <TextLink to={`${filePath}/settings`}>safety file settings</TextLink>.
         </BodyText>
         <SupplierSourceForm
           onSubmit={(input, file, confirmClash) => void upload(input, file, confirmClash)}

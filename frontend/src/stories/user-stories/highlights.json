@@ -362,51 +362,45 @@
   "user-stories/cso-adds-the-suppliers-dcb0129/01-the-safety-file.png": [
     {
       "x": 0.232,
-      "y": 0.6899,
+      "y": 0.667,
       "width": 0.3469,
-      "height": 0.0294
+      "height": 0.0285
     }
   ],
   "user-stories/cso-adds-the-suppliers-dcb0129/02-describe-it.png": [
     {
       "x": 0.2156,
-      "y": 0.2355,
+      "y": 0.3102,
       "width": 0.625,
-      "height": 0.0296
+      "height": 0.0303
     },
     {
       "x": 0.2156,
-      "y": 0.3028,
+      "y": 0.379,
       "width": 0.625,
-      "height": 0.0296
+      "height": 0.0303
     },
     {
       "x": 0.2156,
-      "y": 0.6446,
-      "width": 0.625,
-      "height": 0.0521
-    },
-    {
-      "x": 0.2156,
-      "y": 0.8587,
+      "y": 0.8555,
       "width": 0.0188,
-      "height": 0.0169
+      "height": 0.0173
     }
   ],
   "user-stories/cso-adds-the-suppliers-dcb0129/03-refused.png": [
     {
       "x": 0.2813,
-      "y": 0.1079,
+      "y": 0.1422,
       "width": 0.5438,
-      "height": 0.0229
+      "height": 0.0234
     }
   ],
   "user-stories/cso-adds-the-suppliers-dcb0129/04-kept-as-received.png": [
     {
       "x": 0.7604,
-      "y": 0.4858,
+      "y": 0.4735,
       "width": 0.2052,
-      "height": 0.0252
+      "height": 0.0258
     }
   ],
   "user-stories/cso-adds-the-suppliers-dcb0129/05-in-the-audit-trail.png": [
@@ -428,15 +422,15 @@
   "user-stories/cso-checks-what-turva-read/02-the-suppliers-document.png": [
     {
       "x": 0.232,
-      "y": 0.7172,
+      "y": 0.7106,
       "width": 0.4303,
-      "height": 0.0252
+      "height": 0.0258
     }
   ],
   "user-stories/cso-checks-what-turva-read/03-which-column-is-which.png": [
     {
       "x": 0.232,
-      "y": 0.1287,
+      "y": 0.1356,
       "width": 0.7391,
       "height": 0.0103
     }

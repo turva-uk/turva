@@ -1,6 +1,6 @@
 # ADR 0011: Supplier documents are kept in Git, with an NDA setting
 
-- **Status**: Accepted; supplier documents in Git implemented. The NDA setting is the supplier ingestion plan's Phases 14 and 15.
+- **Status**: Accepted; implemented. Supplier documents are committed beside their records, and the NDA setting is stored, enforced and shown on the safety file settings page.
 - **Date**: 2026-12-08
 - **Decision-maker**: Mark Bailey, recorded on [#233](https://github.com/turva-uk/turva/issues/233)
 - **Supersedes**: [ADR 0009](0009-supplier-originals-outside-git.md), which kept supplier originals in a private store outside Git

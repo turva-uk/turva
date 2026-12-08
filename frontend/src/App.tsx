@@ -27,6 +27,7 @@ import { OrganisationsPage } from "./pages/OrganisationsPage";
 import { OrganisationPage } from "./pages/OrganisationPage";
 import { InvitationPage } from "./pages/InvitationPage";
 import { FileTeamPage } from "./pages/FileTeamPage";
+import { SafetyFileSettingsPage } from "./pages/SafetyFileSettingsPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { VerificationConfirmPage, VerificationNoticePage } from "./pages/VerificationPage";
 import { PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/PasswordResetPage";
@@ -112,6 +113,14 @@ export function App() {
             element={
               <RequireSession verified>
                 <FileTeamPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/settings"
+            element={
+              <RequireSession verified>
+                <SafetyFileSettingsPage />
               </RequireSession>
             }
           />
