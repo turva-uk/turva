@@ -9,9 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from safety_file.errors import OriginalMismatchError, UnacceptableDocumentError
+from safety_file.errors import UnacceptableDocumentError
 from safety_file.sources.intake import DOCX, PDF, detect_media_type
-from safety_file.sources.store import FolderOriginalStore, sha256_of
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "supplier"
 
@@ -151,45 +150,3 @@ class TestRefused:
     def test_a_nonsense_limit_is_a_programming_error(self, limit):
         with pytest.raises(ValueError):
             detect_media_type(b"%PDF-", max_bytes=limit)
-
-
-class TestFolderOriginalStore:
-    def test_put_get_and_check(self, tmp_path):
-        store = FolderOriginalStore(tmp_path)
-        data = fixture("example-dcb0129.pdf")
-        checksum = sha256_of(data)
-        store.put(checksum, data)
-        assert store.get(checksum) == data
-        assert store.check(checksum)
-        # Filing the same bytes again is not an error.
-        store.put(checksum, data)
-        assert not list(tmp_path.rglob(".incoming-*"))
-
-    def test_bytes_that_do_not_match_their_checksum_are_refused(self, tmp_path):
-        store = FolderOriginalStore(tmp_path)
-        with pytest.raises(OriginalMismatchError):
-            store.put("0" * 64, b"fictional")
-        assert not any(path.is_file() for path in tmp_path.rglob("*"))
-
-    def test_rejected_case_7_an_original_changed_in_the_store_is_not_served(self, tmp_path):
-        store = FolderOriginalStore(tmp_path)
-        data = fixture("example-dcb0129.pdf")
-        checksum = sha256_of(data)
-        store.put(checksum, data)
-        next(path for path in tmp_path.rglob(checksum)).write_bytes(data + b"altered")
-        with pytest.raises(OriginalMismatchError):
-            store.get(checksum)
-        assert not store.check(checksum)
-        with pytest.raises(OriginalMismatchError):
-            store.put(checksum, data)
-
-    def test_a_missing_original_is_reported_missing(self, tmp_path):
-        store = FolderOriginalStore(tmp_path)
-        assert not store.check("a" * 64)
-        with pytest.raises(FileNotFoundError):
-            store.get("a" * 64)
-
-    @pytest.mark.parametrize("name", ["", "../" + "a" * 61, "A" * 64, "a" * 63])
-    def test_only_a_checksum_becomes_a_path(self, tmp_path, name):
-        with pytest.raises(ValueError):
-            FolderOriginalStore(tmp_path).get(name)

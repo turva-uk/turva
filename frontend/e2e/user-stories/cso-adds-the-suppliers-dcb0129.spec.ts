@@ -43,7 +43,6 @@ test("CSO uploads the supplier's DCB0129", async ({ page }) => {
     highlight: [
       page.getByLabel(/^Document title/),
       page.getByRole("textbox", { name: "Supplier", exact: true }),
-      page.getByLabel(/^Why it is in this file/),
       page.getByLabel("This document holds no patient data"),
     ],
   });

@@ -10,14 +10,17 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
 
 from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import StaleVersionError, UnknownSupplierItemError, ValidationError
-from safety_file.models import Assessment, Hazard, SupplierReference
-from safety_file.sources.store import FolderOriginalStore, sha256_of
+from safety_file.models import Assessment, Hazard, Mitigation, SupplierReference
+from safety_file.repository import ReviewDecision
+from safety_file.sources import Extraction
+from safety_file.sources.originals import sha256_of
 from safety_file.sources.word import read_word
 from safety_file.team import FileTeam, TeamPerson
 
@@ -49,7 +52,6 @@ def unread(repo: SafetyFileRepository, author: Author, tmp_path: Path) -> Safety
     repo.enable_supplier_sources(author)
     repo.add_source(
         WORD,
-        store=FolderOriginalStore(tmp_path / "originals"),
         author=author,
         title="ExampleRecord clinical safety case report",
         supplier="Example Supplier Ltd (fictional)",
@@ -57,7 +59,6 @@ def unread(repo: SafetyFileRepository, author: Author, tmp_path: Path) -> Safety
         supplier_version="3.1",
         supplier_date=date(2026, 5, 1),
         supplied_filename="EXR CSCR v3.1 FINAL.docx",
-        reason="For the release.",
     )
     return repo
 
@@ -69,7 +70,7 @@ def read(unread: SafetyFileRepository, author: Author) -> SafetyFileRepository:
     return unread
 
 
-def reading():
+def reading() -> Extraction:
     return read_word(
         WORD, source_id="SRC-001", source_sha256=sha256_of(WORD), extraction_id="EXT-999"
     )
@@ -86,7 +87,9 @@ def in_cso_words(hazard: Hazard) -> Hazard:
     )
 
 
-def decide(repo: SafetyFileRepository, author: Author, item: str, decision: str, **options):
+def decide(
+    repo: SafetyFileRepository, author: Author, item: str, decision: str, **options: Any
+) -> ReviewDecision:
     return repo.record_decision(
         "SRC-001",
         "EXT-001",
@@ -103,7 +106,9 @@ def changed_by_last_commit(repo: SafetyFileRepository) -> list[str]:
 
 
 class TestPromoting:
-    def test_the_hazard_and_the_decision_are_one_attributed_commit(self, read, author, hazard):
+    def test_the_hazard_and_the_decision_are_one_attributed_commit(
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         recorded = decide(read, author, "C-001", "promoted", new_hazard=in_cso_words(hazard))
 
         assert recorded.hazard is not None
@@ -118,8 +123,8 @@ class TestPromoting:
         assert read.validate() == []
 
     def test_the_hazard_keeps_the_cso_s_words_and_scores_and_names_its_source(
-        self, read, author, hazard
-    ):
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         decide(read, author, "C-001", "promoted", new_hazard=in_cso_words(hazard))
         saved = read.hazard("HAZ-001")
 
@@ -132,20 +137,26 @@ class TestPromoting:
             )
         ]
 
-    def test_a_promotion_without_the_cso_s_hazard_is_refused(self, read, author):
+    def test_a_promotion_without_the_cso_s_hazard_is_refused(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         head = read.head_sha
         with pytest.raises(ValidationError, match="CSO's own words"):
             decide(read, author, "C-001", "promoted")
         assert read.head_sha == head
 
-    def test_a_new_hazard_cannot_bring_its_own_supplier_reference(self, read, author, hazard):
+    def test_a_new_hazard_cannot_bring_its_own_supplier_reference(
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         forged = replace(
             in_cso_words(hazard), source=[SupplierReference(ref="SRC-001/EXT-001/C-002")]
         )
         with pytest.raises(ValidationError, match="set by Turva"):
             decide(read, author, "C-001", "promoted", new_hazard=forged)
 
-    def test_an_unreadable_item_cannot_be_promoted(self, read, author, hazard):
+    def test_an_unreadable_item_cannot_be_promoted(
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         with pytest.raises(ValidationError, match="only a candidate"):
             decide(read, author, "U-001", "promoted", new_hazard=in_cso_words(hazard))
         assert read.hazards() == []
@@ -153,25 +164,33 @@ class TestPromoting:
 
 class TestLinkingExcludingAcknowledging:
     @pytest.fixture
-    def with_hazard(self, read, author, hazard):
+    def with_hazard(
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> SafetyFileRepository:
         read.save_hazard(hazard, author)
         return read
 
-    def test_a_link_adds_the_item_to_the_hazard_in_the_same_commit(self, with_hazard, author):
+    def test_a_link_adds_the_item_to_the_hazard_in_the_same_commit(
+        self, with_hazard: SafetyFileRepository, author: Author
+    ) -> None:
         decide(with_hazard, author, "C-002", "linked", hazard_id="HAZ-001")
 
         assert [r.ref for r in with_hazard.hazard("HAZ-001").source] == ["SRC-001/EXT-001/C-002"]
         assert REVIEWS in changed_by_last_commit(with_hazard)
         assert with_hazard.validate() == []
 
-    def test_an_exclusion_needs_a_reason_and_touches_no_hazard(self, read, author):
+    def test_an_exclusion_needs_a_reason_and_touches_no_hazard(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         with pytest.raises(ValidationError, match="needs a reason"):
             decide(read, author, "C-002", "excluded")
 
         decide(read, author, "C-002", "excluded", reason="Not enabled in this deployment.")
         assert changed_by_last_commit(read) == [REVIEWS]
 
-    def test_an_acknowledgement_names_the_hazards_transcribed_by_hand(self, with_hazard, author):
+    def test_an_acknowledgement_names_the_hazards_transcribed_by_hand(
+        self, with_hazard: SafetyFileRepository, author: Author
+    ) -> None:
         decide(
             with_hazard,
             author,
@@ -184,13 +203,17 @@ class TestLinkingExcludingAcknowledging:
         assert [r.ref for r in with_hazard.hazard("HAZ-001").source] == ["SRC-001/EXT-001/U-001"]
         assert with_hazard.validate() == []
 
-    def test_a_candidate_cannot_be_acknowledged_nor_an_unreadable_item_excluded(self, read, author):
+    def test_a_candidate_cannot_be_acknowledged_nor_an_unreadable_item_excluded(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         with pytest.raises(ValidationError, match="only an unreadable item"):
             decide(read, author, "C-001", "acknowledged", reason="Checked.")
         with pytest.raises(ValidationError, match="only a candidate"):
             decide(read, author, "U-001", "excluded", reason="Checked.")
 
-    def test_an_acknowledgement_names_each_hazard_once(self, with_hazard, author):
+    def test_an_acknowledgement_names_each_hazard_once(
+        self, with_hazard: SafetyFileRepository, author: Author
+    ) -> None:
         with pytest.raises(ValidationError, match="each hazard once"):
             decide(
                 with_hazard,
@@ -201,7 +224,9 @@ class TestLinkingExcludingAcknowledging:
                 hazards=["HAZ-001", "HAZ-001"],
             )
 
-    def test_a_link_to_a_hazard_that_does_not_exist_is_refused(self, read, author):
+    def test_a_link_to_a_hazard_that_does_not_exist_is_refused(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         head = read.head_sha
         with pytest.raises(ValidationError):
             decide(read, author, "C-001", "linked", hazard_id="HAZ-404")
@@ -210,8 +235,8 @@ class TestLinkingExcludingAcknowledging:
 
 class TestRevoking:
     def test_revoking_takes_the_item_off_the_hazard_and_never_deletes_it(
-        self, read, author, hazard
-    ):
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         decide(read, author, "C-001", "promoted", new_hazard=in_cso_words(hazard))
         decide(read, author, "C-001", "revoked", reason="Promoted from the wrong row.")
 
@@ -221,7 +246,9 @@ class TestRevoking:
         assert read.review_status("SRC-001").outstanding[0] == "C-001"
         assert read.validate() == []
 
-    def test_a_revoked_item_can_be_decided_again(self, read, author):
+    def test_a_revoked_item_can_be_decided_again(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         decide(read, author, "C-002", "excluded", reason="Not enabled here.")
         decide(read, author, "C-002", "revoked", reason="It is enabled after all.")
         decide(read, author, "C-002", "excluded", reason="Disabled again by the board.")
@@ -233,18 +260,24 @@ class TestRevoking:
         ]
         assert read.validate() == []
 
-    def test_only_a_standing_decision_can_be_revoked(self, read, author):
+    def test_only_a_standing_decision_can_be_revoked(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         with pytest.raises(ValidationError, match="no decision to revoke"):
             decide(read, author, "C-001", "revoked", reason="Changed my mind.")
 
 
 class TestRefusals:
-    def test_a_decided_item_is_revoked_before_it_is_decided_again(self, read, author):
+    def test_a_decided_item_is_revoked_before_it_is_decided_again(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         decide(read, author, "C-002", "excluded", reason="Not enabled here.")
         with pytest.raises(ValidationError, match="already excluded. Revoke"):
             decide(read, author, "C-002", "excluded", reason="Twice.")
 
-    def test_rejected_case_6_a_decision_on_an_older_version_is_refused(self, read, author):
+    def test_rejected_case_6_a_decision_on_an_older_version_is_refused(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         opened = read.head_sha
         decide(read, author, "C-002", "excluded", reason="Not enabled here.")
         head = read.head_sha
@@ -261,12 +294,16 @@ class TestRefusals:
             )
         assert read.head_sha == head
 
-    def test_only_the_latest_reading_is_decided(self, read, author):
+    def test_only_the_latest_reading_is_decided(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         read.add_extraction(reading(), author=author)
         with pytest.raises(ValidationError, match="not SRC-001's latest extraction, EXT-002"):
             decide(read, author, "C-002", "excluded", reason="Not enabled here.")
 
-    def test_a_withdrawn_source_s_items_are_not_decided_but_can_be_revoked(self, read, author):
+    def test_a_withdrawn_source_s_items_are_not_decided_but_can_be_revoked(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         decide(read, author, "C-002", "excluded", reason="Not enabled here.")
         read.withdraw_source("SRC-001", reason="Uploaded in error.", author=author)
 
@@ -275,7 +312,9 @@ class TestRefusals:
         decide(read, author, "C-002", "revoked", reason="The source was withdrawn.")
 
     @pytest.mark.parametrize(("extraction", "item"), [("EXT-009", "C-001"), ("EXT-001", "C-099")])
-    def test_an_unknown_reading_or_item_is_not_found(self, read, author, extraction, item):
+    def test_an_unknown_reading_or_item_is_not_found(
+        self, read: SafetyFileRepository, author: Author, extraction: str, item: str
+    ) -> None:
         with pytest.raises(UnknownSupplierItemError):
             read.record_decision(
                 "SRC-001",
@@ -289,7 +328,9 @@ class TestRefusals:
 
 
 class TestReviewStatus:
-    def test_review_is_complete_only_when_every_item_is_decided(self, read, author, hazard):
+    def test_review_is_complete_only_when_every_item_is_decided(
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         assert read.review_status("SRC-001").outstanding == ["C-001", "C-002", "U-001"]
         assert not read.review_status("SRC-001").complete
 
@@ -301,12 +342,14 @@ class TestReviewStatus:
         assert status.complete
         assert status.extraction == "EXT-001"
 
-    def test_a_source_not_yet_read_is_not_complete(self, unread):
+    def test_a_source_not_yet_read_is_not_complete(self, unread: SafetyFileRepository) -> None:
         status = unread.review_status("SRC-001")
         assert status.extraction is None
         assert not status.complete
 
-    def test_reading_again_reopens_review_for_the_new_reading(self, read, author):
+    def test_reading_again_reopens_review_for_the_new_reading(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         decide(read, author, "C-001", "excluded", reason="Not enabled here.")
         decide(read, author, "C-002", "excluded", reason="Not enabled here.")
         decide(read, author, "U-001", "acknowledged", reason="Checked by hand.")
@@ -318,7 +361,9 @@ class TestReviewStatus:
 
 
 class TestAppendOnly:
-    def test_an_earlier_decision_edited_by_hand_stops_every_later_one(self, read, author):
+    def test_an_earlier_decision_edited_by_hand_stops_every_later_one(
+        self, read: SafetyFileRepository, author: Author
+    ) -> None:
         decide(read, author, "C-002", "excluded", reason="Not enabled here.")
         path = read.root / REVIEWS
         path.write_text(
@@ -338,15 +383,15 @@ class TestPhase10ReviewFindings:
     """Found in the Phase 10 review."""
 
     def test_a_hazard_named_with_another_decision_is_refused_not_ignored(
-        self, read, author, hazard
-    ):
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         read.save_hazard(hazard, author)
         with pytest.raises(ValidationError, match="Only a link names"):
             decide(read, author, "C-002", "excluded", reason="Covered.", hazard_id="HAZ-001")
 
     def test_a_promoted_hazard_cannot_bring_a_one_sided_mitigation_link(
-        self, read, author, hazard, mitigation
-    ):
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard, mitigation: Mitigation
+    ) -> None:
         read.save_mitigation(replace(mitigation, hazards=[]), author)
         head = read.head_sha
 
@@ -361,8 +406,8 @@ class TestPhase10ReviewFindings:
         assert read.head_sha == head
 
     def test_linking_rewrites_a_hazard_whose_file_is_not_named_from_its_title(
-        self, read, author, hazard
-    ):
+        self, read: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         read.save_hazard(hazard, author)
         [original] = (read.root / "docs" / "hazards").glob("HAZ-001-*.md")
         renamed = original.with_name("HAZ-001-named-before-a-retitle.md")

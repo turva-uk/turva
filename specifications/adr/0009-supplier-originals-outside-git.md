@@ -1,6 +1,6 @@
 # ADR 0009: Supplier originals are kept outside Git
 
-- **Status**: Accepted; implemented in the storage layer, the API and the PDF provenance appendix, with the original store on Django's file system storage and in the backup instructions
+- **Status**: Superseded by [ADR 0011](0011-supplier-documents-in-git-and-the-nda-setting.md) on 2026-12-08. It was implemented in the storage layer, the API and the PDF provenance appendix, then replaced: supplier documents are now committed beside their records.
 - **Date**: 2026-12-06
 - **Decision-maker**: Mark Bailey, recorded on [#233](https://github.com/turva-uk/turva/issues/233)
 - **Amends**: [supplier-input-storage.md](../supplier-input-storage.md), accepted on 4 December 2026 ([#223](https://github.com/turva-uk/turva/issues/223)), which committed the supplier's original document into the safety file's repository

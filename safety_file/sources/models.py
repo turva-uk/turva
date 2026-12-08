@@ -80,7 +80,7 @@ def _whole_number(value: Any, name: str, *, minimum: int = 0) -> int:
 
 @dataclass
 class Original:
-    """What Turva computed from the uploaded bytes. The bytes are never stored in Git."""
+    """What Turva computed from the uploaded bytes, which are committed beside the record."""
 
     media_type: str
     size_bytes: int
@@ -130,7 +130,6 @@ class Source:
     supplier_version: str
     supplier_date: date | None
     original: Original
-    reason: str
     supersedes: str | None = None
     superseded_by: str | None = None
     withdrawn_reason: str = ""
@@ -147,7 +146,6 @@ class Source:
             _text(getattr(self, name), f"{self.id}.{name}")
         if self.supplier_date is not None:
             self.supplier_date = _coerce_date(self.supplier_date, f"{self.id}.supplier_date")
-        _text(self.reason, f"{self.id}.reason", required=True)
         for name in ("supersedes", "superseded_by"):
             value = getattr(self, name)
             if value is not None:
@@ -176,7 +174,6 @@ class Source:
             "supplier_date": self.supplier_date.isoformat() if self.supplier_date else None,
             "original": self.original.to_dict(),
             "supersedes": self.supersedes,
-            "reason": self.reason,
         }
         if self.superseded_by is not None:
             data["superseded_by"] = self.superseded_by
@@ -197,7 +194,6 @@ class Source:
             "supplier_version",
             "supplier_date",
             "original",
-            "reason",
         }
         missing = required - set(data)
         _require(not missing, f"source is missing: {', '.join(sorted(missing))}")
@@ -218,7 +214,6 @@ class Source:
             supplier_version=data["supplier_version"],
             supplier_date=data["supplier_date"],
             original=Original.from_dict(data["original"]),
-            reason=data["reason"],
             supersedes=data.get("supersedes"),
             superseded_by=data.get("superseded_by"),
             withdrawn_reason=data.get("withdrawn_reason", ""),

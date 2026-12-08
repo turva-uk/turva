@@ -375,11 +375,10 @@ export interface SupplierSource {
   supplier_version: string;
   supplier_date: string | null;
   original: SupplierOriginal;
-  reason: string;
   supersedes: string | null;
   superseded_by: string | null;
   withdrawn_reason: string;
-  /** Whether the original store holds the document whole. Absent after an upload. */
+  /** Whether the safety file holds the document whole, matching its checksum. Absent after an upload. */
   original_available: boolean | null;
 }
 

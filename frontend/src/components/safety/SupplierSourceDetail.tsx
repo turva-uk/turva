@@ -75,7 +75,7 @@ export default function SupplierSourceDetail({
             icon={<IconAlertCircle />}
             colour="alert"
             title="The original is not available"
-            description="Turva does not hold this document whole, so it cannot be downloaded or compared. Ask an administrator to restore it from the backup. The record below is unchanged."
+            description="The safety file does not hold this document whole, so it cannot be downloaded or compared. Ask an administrator to inspect the file. The record below is unchanged."
           />
         </Box>
       )}
@@ -102,7 +102,6 @@ export default function SupplierSourceDetail({
             <BodyText>Not recorded</BodyText>
           )}
         </Group>
-        <Detail label="Why it is in this file">{source.reason}</Detail>
       </Stack>
 
       <Stack gap="xs">

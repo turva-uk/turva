@@ -6,6 +6,7 @@ supplier document is ever written: the layout keeps only its checksum.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,9 @@ from safety_file.sources import (
 )
 from safety_file.team import FileTeam, TeamPerson
 
-SHA = "9f2c0e1d7b4a6c8e5f3a2b1d0c9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e"
+#: A fictional original, committed beside its record as ADR 0011 sets out.
+ORIGINAL = b"PK fictional supplier document"
+SHA = hashlib.sha256(ORIGINAL).hexdigest()
 OTHER_SHA = "0" * 64
 OPENED = "6f1e0c9b2a8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -46,12 +49,11 @@ def source_data(**changes: Any) -> dict[str, Any]:
         "supplier_date": "2026-05-01",
         "original": {
             "media_type": DOCX,
-            "size_bytes": 48213,
+            "size_bytes": len(ORIGINAL),
             "sha256": SHA,
             "supplied_filename": "EXR CSCR v3.1 FINAL.docx",
         },
         "supersedes": None,
-        "reason": "Supplier's DCB0129 for the release being deployed.",
     }
     data.update(changes)
     return data
@@ -129,6 +131,8 @@ def write(repo: SafetyFileRepository, path: str, data: Any, author: Author, mess
 @pytest.fixture
 def sourced(v3: SafetyFileRepository, author: Author, hazard: Hazard) -> SafetyFileRepository:
     """A version-3 file with one source, one run, and C-001 promoted to HAZ-001."""
+    (v3.root / "sources/SRC-001").mkdir(parents=True)
+    (v3.root / "sources/SRC-001/original.docx").write_bytes(ORIGINAL)
     write(v3, "sources/SRC-001/source.yaml", source_data(), author, "feat: add SRC-001")
     write(
         v3, "sources/SRC-001/extractions/EXT-001.yaml", extraction_data(), author, "feat: EXT-001"
@@ -151,10 +155,12 @@ def sourced(v3: SafetyFileRepository, author: Author, hazard: Hazard) -> SafetyF
 
 
 class TestSchemaVersion:
-    def test_turva_understands_version_three(self):
+    def test_turva_understands_version_three(self) -> None:
         assert Manifest.CURRENT_SCHEMA_VERSION == 3
 
-    def test_upgrade_from_two_is_one_attributable_commit(self, repo, author):
+    def test_upgrade_from_two_is_one_attributable_commit(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
         repo.save_team(team(), author)
         before = len(repo.history())
         repo.enable_supplier_sources(author)
@@ -164,33 +170,43 @@ class TestSchemaVersion:
         assert repo.history()[0].author_email == author.email
         assert repo.is_clean
 
-    def test_a_version_one_file_must_adopt_a_team_first(self, repo, author):
+    def test_a_version_one_file_must_adopt_a_team_first(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
         with pytest.raises(ValidationError, match="file team"):
             repo.enable_supplier_sources(author)
         assert repo.manifest.schema_version == 1
 
-    def test_the_upgrade_is_never_repeated(self, v3, author):
+    def test_the_upgrade_is_never_repeated(self, v3: SafetyFileRepository, author: Author) -> None:
         with pytest.raises(ValidationError, match="already"):
             v3.enable_supplier_sources(author)
 
-    def test_saving_a_team_never_lowers_the_version(self, v3, author):
-        v3.save_team(replace(v3.team(), reason="A fictional change of team."), author)
+    def test_saving_a_team_never_lowers_the_version(
+        self, v3: SafetyFileRepository, author: Author
+    ) -> None:
+        team = v3.team()
+        assert team is not None
+        v3.save_team(replace(team, reason="A fictional change of team."), author)
         assert v3.manifest.schema_version == 3
 
-    def test_creation_never_upgrades_automatically(self, repo):
+    def test_creation_never_upgrades_automatically(self, repo: SafetyFileRepository) -> None:
         assert repo.manifest.schema_version == 1
         assert not repo.supports_sources
 
 
 class TestBelowVersionThree:
-    def test_a_stray_sources_directory_is_refused(self, repo, author):
+    def test_a_stray_sources_directory_is_refused(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
         repo.save_team(team(), author)
         write(repo, "sources/SRC-001/source.yaml", source_data(), author, "stray")
         with pytest.raises(ValidationError, match="does not allow supplier sources"):
             repo.sources()
         assert any("sources/" in problem for problem in repo.validate())
 
-    def test_a_stray_hazard_source_field_is_refused(self, repo, author, hazard):
+    def test_a_stray_hazard_source_field_is_refused(
+        self, repo: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         repo.save_hazard(hazard, author)
         path = next((repo.root / "docs" / "hazards").glob("HAZ-001-*.md"))
         text = path.read_text(encoding="utf-8")
@@ -206,10 +222,10 @@ class TestBelowVersionThree:
 
 
 class TestReading:
-    def test_a_sound_file_validates(self, sourced):
+    def test_a_sound_file_validates(self, sourced: SafetyFileRepository) -> None:
         assert sourced.validate() == []
 
-    def test_sources_extractions_and_reviews_read_back(self, sourced):
+    def test_sources_extractions_and_reviews_read_back(self, sourced: SafetyFileRepository) -> None:
         [source] = sourced.sources()
         assert source.id == "SRC-001"
         assert source.original.sha256 == SHA
@@ -219,12 +235,12 @@ class TestReading:
         assert entry.decision == "promoted" and entry.hazard == "HAZ-001"
         assert sourced.hazard("HAZ-001").source[0].supplier_id == "H-01"
 
-    def test_a_hazard_source_round_trips_through_frontmatter(self, hazard):
+    def test_a_hazard_source_round_trips_through_frontmatter(self, hazard: Hazard) -> None:
         linked = replace(hazard, source=[SupplierReference(ref="SRC-001/EXT-001/U-002")])
         again = Hazard.from_frontmatter(linked.to_frontmatter(), linked.body)
         assert again.source == linked.source
 
-    def test_a_record_round_trips(self):
+    def test_a_record_round_trips(self) -> None:
         assert Source.from_dict(source_data()).to_dict()["original"]["sha256"] == SHA
         assert Extraction.from_dict(extraction_data()).to_dict() == extraction_data()
 
@@ -239,13 +255,14 @@ class TestModels:
             {"id": "SRC-1"},
             {"kind": "supplier-dcb0160"},
             {"status": "archived"},
-            {"reason": " "},
+            # The upload no longer asks why, so a reason is an unknown field.
+            {"reason": "For the release being deployed."},
             {"unexpected": "field"},
             {"status": "withdrawn"},
             {"status": "superseded"},
         ],
     )
-    def test_an_invalid_source_is_refused(self, changes):
+    def test_an_invalid_source_is_refused(self, changes: dict[str, Any]) -> None:
         with pytest.raises(ValidationError):
             Source.from_dict(source_data(**changes))
 
@@ -259,33 +276,33 @@ class TestModels:
             {"media_type": "application/msword"},
         ],
     )
-    def test_an_invalid_original_is_refused(self, original):
+    def test_an_invalid_original_is_refused(self, original: dict[str, Any]) -> None:
         data = source_data()
         data["original"] = {**data["original"], **original}
         with pytest.raises(ValidationError):
             Source.from_dict(data)
 
-    def test_withdrawal_and_supersession_carry_their_reason_or_reference(self):
+    def test_withdrawal_and_supersession_carry_their_reason_or_reference(self) -> None:
         assert Source.from_dict(
             source_data(status="withdrawn", withdrawn_reason="Uploaded in error.")
         )
         assert Source.from_dict(source_data(status="superseded", superseded_by="SRC-002"))
 
-    def test_a_supplier_score_is_kept_only_as_an_integer_one_to_five(self):
+    def test_a_supplier_score_is_kept_only_as_an_integer_one_to_five(self) -> None:
         data = candidate(1, 1)
         for bad in ("4", 6, 0, True, 2.0):
             data["supplier_assessment"] = {"severity": bad, "likelihood": None}
             with pytest.raises(ValidationError):
                 Candidate.from_dict(data)
 
-    def test_an_unreadable_row_must_name_its_row(self):
+    def test_an_unreadable_row_must_name_its_row(self) -> None:
         with pytest.raises(ValidationError, match="row"):
             Unreadable(id="U-001", location={"table": 4}, reason="merged_cells")
         assert Unreadable(id="U-001", location={"page": 1}, reason="no_text_layer")
 
 
 class TestCompleteness:
-    def test_rejected_case_8_a_silently_omitted_row_is_refused(self):
+    def test_rejected_case_8_a_silently_omitted_row_is_refused(self) -> None:
         with pytest.raises(ValidationError, match="rows_seen"):
             Extraction.from_dict(
                 extraction_data(
@@ -293,25 +310,25 @@ class TestCompleteness:
                 )
             )
 
-    def test_a_row_counted_twice_is_refused(self):
+    def test_a_row_counted_twice_is_refused(self) -> None:
         data = extraction_data()
         data["unreadable"][0]["location"]["row"] = 2
         with pytest.raises(ValidationError, match="more than once"):
             Extraction.from_dict(data)
 
-    def test_a_row_outside_the_table_is_refused(self):
+    def test_a_row_outside_the_table_is_refused(self) -> None:
         data = extraction_data()
         data["unreadable"][0]["location"]["row"] = 4
         with pytest.raises(ValidationError, match="outside"):
             Extraction.from_dict(data)
 
-    def test_recorded_counts_must_match_the_items(self):
+    def test_recorded_counts_must_match_the_items(self) -> None:
         with pytest.raises(ValidationError, match="counts"):
             Extraction.from_dict(
                 extraction_data(counts={"rows_seen": 3, "candidates": 3, "unreadable": 0})
             )
 
-    def test_a_document_with_no_table_is_one_unreadable_item(self):
+    def test_a_document_with_no_table_is_one_unreadable_item(self) -> None:
         run = Extraction.from_dict(
             extraction_data(
                 counts={"rows_seen": 1, "candidates": 0, "unreadable": 1},
@@ -321,7 +338,7 @@ class TestCompleteness:
         )
         assert run.rows_seen == 1
 
-    def test_an_item_without_a_row_cannot_sit_beside_candidates(self):
+    def test_an_item_without_a_row_cannot_sit_beside_candidates(self) -> None:
         data = extraction_data()
         data["unreadable"][0] = {"id": "U-001", "location": {"page": 1}, "reason": "outside_table"}
         with pytest.raises(ValidationError):
@@ -329,7 +346,7 @@ class TestCompleteness:
 
 
 class TestDecisions:
-    def test_rule_13_exclusion_acknowledgement_and_revocation_need_a_reason(self):
+    def test_rule_13_exclusion_acknowledgement_and_revocation_need_a_reason(self) -> None:
         for item, decision in (
             ("C-002", "excluded"),
             ("U-001", "acknowledged"),
@@ -338,19 +355,19 @@ class TestDecisions:
             with pytest.raises(ValidationError, match="reason"):
                 ReviewEntry(item=item, decision=decision, opened_version=OPENED)
 
-    def test_a_decision_applies_only_to_its_kind_of_item(self):
+    def test_a_decision_applies_only_to_its_kind_of_item(self) -> None:
         with pytest.raises(ValidationError):
             ReviewEntry(item="U-001", decision="promoted", hazard="HAZ-001", opened_version=OPENED)
         with pytest.raises(ValidationError):
             ReviewEntry(item="C-001", decision="acknowledged", reason="x", opened_version=OPENED)
 
-    def test_opened_version_is_a_full_commit(self):
+    def test_opened_version_is_a_full_commit(self) -> None:
         with pytest.raises(ValidationError, match="opened_version"):
             ReviewEntry(
                 item="C-001", decision="promoted", hazard="HAZ-001", opened_version="6f1e0c9"
             )
 
-    def test_a_revocation_leaves_the_item_outstanding(self):
+    def test_a_revocation_leaves_the_item_outstanding(self) -> None:
         entries = parse_reviews(
             [
                 {
@@ -379,12 +396,16 @@ def problems_after(repo: SafetyFileRepository, path: str, data: Any, author: Aut
 
 
 class TestValidation:
-    def test_rule_9_an_original_in_the_repository_is_refused(self, sourced, author):
+    def test_rule_9_an_original_in_the_repository_is_refused(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         (sourced.root / "sources/SRC-001/original.docx").write_bytes(b"PK fictional")
         git.commit_all(sourced.root, "add original", author=author)
         assert any("original.docx" in problem for problem in sourced.validate())
 
-    def test_rejected_case_7_a_changed_checksum_is_refused(self, sourced, author):
+    def test_rejected_case_7_a_changed_checksum_is_refused(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         data = source_data()
         data["original"]["sha256"] = OTHER_SHA
         problems = problems_after(sourced, "sources/SRC-001/source.yaml", data, author)
@@ -392,11 +413,15 @@ class TestValidation:
         # The run was read from the first bytes, so it no longer matches either.
         assert any("different bytes" in problem for problem in problems)
 
-    def test_a_status_change_keeps_the_checksum_and_validates(self, sourced, author):
+    def test_a_status_change_keeps_the_checksum_and_validates(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         data = source_data(status="withdrawn", withdrawn_reason="Uploaded in error.")
         assert problems_after(sourced, "sources/SRC-001/source.yaml", data, author) == []
 
-    def test_rule_10_a_run_of_other_bytes_is_refused(self, sourced, author):
+    def test_rule_10_a_run_of_other_bytes_is_refused(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         problems = problems_after(
             sourced,
             "sources/SRC-001/extractions/EXT-002.yaml",
@@ -405,18 +430,24 @@ class TestValidation:
         )
         assert any("EXT-002 was read from different bytes" in problem for problem in problems)
 
-    def test_rule_11_an_extraction_is_never_modified(self, sourced, author):
+    def test_rule_11_an_extraction_is_never_modified(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         data = extraction_data()
         data["candidates"][0]["title"] = "A quietly reworded title"
         problems = problems_after(sourced, "sources/SRC-001/extractions/EXT-001.yaml", data, author)
         assert any("never changed" in problem for problem in problems)
 
-    def test_rule_11_an_uncommitted_edit_to_an_extraction_is_refused(self, sourced):
+    def test_rule_11_an_uncommitted_edit_to_an_extraction_is_refused(
+        self, sourced: SafetyFileRepository
+    ) -> None:
         path = sourced.root / "sources/SRC-001/extractions/EXT-001.yaml"
         path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
         assert any("never changed" in problem for problem in sourced.validate())
 
-    def test_rule_11_an_earlier_decision_is_never_edited(self, sourced, author):
+    def test_rule_11_an_earlier_decision_is_never_edited(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         problems = problems_after(
             sourced,
             "sources/SRC-001/reviews/EXT-001.yaml",
@@ -432,7 +463,9 @@ class TestValidation:
         )
         assert any("reviews only append" in problem for problem in problems)
 
-    def test_rule_11_appending_a_decision_is_allowed(self, sourced, author):
+    def test_rule_11_appending_a_decision_is_allowed(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         entries = yaml.safe_load(
             (sourced.root / "sources/SRC-001/reviews/EXT-001.yaml").read_text(encoding="utf-8")
         )
@@ -448,7 +481,9 @@ class TestValidation:
             problems_after(sourced, "sources/SRC-001/reviews/EXT-001.yaml", entries, author) == []
         )
 
-    def test_rule_12_a_reference_to_an_unknown_item_is_refused(self, sourced, author, hazard):
+    def test_rule_12_a_reference_to_an_unknown_item_is_refused(
+        self, sourced: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         other = replace(
             hazard,
             id="HAZ-002",
@@ -458,7 +493,9 @@ class TestValidation:
         sourced.save_hazard(other, author)
         assert "HAZ-002 references unknown SRC-001/EXT-001/C-009" in sourced.validate()
 
-    def test_rule_12_a_reference_without_its_decision_is_refused(self, sourced, author, hazard):
+    def test_rule_12_a_reference_without_its_decision_is_refused(
+        self, sourced: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         other = replace(
             hazard,
             id="HAZ-002",
@@ -469,13 +506,15 @@ class TestValidation:
         assert any("no standing decision" in problem for problem in sourced.validate())
 
     def test_rule_12_a_decision_naming_a_hazard_that_does_not_reference_it_is_refused(
-        self, sourced, author
-    ):
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         hazard = sourced.hazard("HAZ-001")
         sourced.save_hazard(replace(hazard, source=[]), author)
         assert any("does not reference it" in problem for problem in sourced.validate())
 
-    def test_rule_12_a_revoked_decision_no_longer_supports_the_reference(self, sourced, author):
+    def test_rule_12_a_revoked_decision_no_longer_supports_the_reference(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         entries = yaml.safe_load(
             (sourced.root / "sources/SRC-001/reviews/EXT-001.yaml").read_text(encoding="utf-8")
         )
@@ -491,8 +530,8 @@ class TestValidation:
         assert any("no standing decision" in problem for problem in problems)
 
     def test_rule_12_an_acknowledgement_may_name_hand_transcribed_hazards(
-        self, sourced, author, hazard
-    ):
+        self, sourced: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         other = replace(
             hazard,
             id="HAZ-002",
@@ -516,7 +555,9 @@ class TestValidation:
             problems_after(sourced, "sources/SRC-001/reviews/EXT-001.yaml", entries, author) == []
         )
 
-    def test_a_decision_on_an_item_the_run_does_not_hold_is_refused(self, sourced, author):
+    def test_a_decision_on_an_item_the_run_does_not_hold_is_refused(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         entries = yaml.safe_load(
             (sourced.root / "sources/SRC-001/reviews/EXT-001.yaml").read_text(encoding="utf-8")
         )
@@ -526,18 +567,22 @@ class TestValidation:
         problems = problems_after(sourced, "sources/SRC-001/reviews/EXT-001.yaml", entries, author)
         assert any("C-007, which this run does not hold" in problem for problem in problems)
 
-    def test_rule_13_an_unreasoned_withdrawal_cannot_be_read(self, sourced, author):
+    def test_rule_13_an_unreasoned_withdrawal_cannot_be_read(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         problems = problems_after(
             sourced, "sources/SRC-001/source.yaml", source_data(status="withdrawn"), author
         )
         assert any("withdrawn_reason" in problem for problem in problems)
 
-    def test_a_directory_recording_another_identity_is_refused(self, sourced, author):
+    def test_a_directory_recording_another_identity_is_refused(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         problems = problems_after(sourced, "sources/SRC-002/source.yaml", source_data(), author)
         assert any("records the id SRC-001" in problem for problem in problems)
 
 
-def test_no_supplier_document_path_is_part_of_the_layout():
+def test_no_supplier_document_path_is_part_of_the_layout() -> None:
     """ADR 0009: the layout names no place for the document itself."""
     assert "path" not in Source.from_dict(source_data()).to_dict()["original"]
     assert not Path(__file__).with_name("original.docx").exists()
@@ -554,7 +599,9 @@ def unlink_hazard(repo: SafetyFileRepository) -> None:
 
 
 class TestReviewFindings:
-    def test_a_deleted_extraction_is_refused(self, sourced, author):
+    def test_a_deleted_extraction_is_refused(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         (sourced.root / "sources/SRC-001/extractions/EXT-001.yaml").unlink()
         (sourced.root / "sources/SRC-001/reviews/EXT-001.yaml").unlink()
         unlink_hazard(sourced)
@@ -562,7 +609,9 @@ class TestReviewFindings:
         problems = sourced.validate()
         assert any("EXT-001.yaml has been removed" in problem for problem in problems)
 
-    def test_a_deleted_source_is_refused(self, sourced, author):
+    def test_a_deleted_source_is_refused(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         for path in sorted((sourced.root / "sources/SRC-001").rglob("*"), reverse=True):
             path.unlink() if path.is_file() else path.rmdir()
         (sourced.root / "sources/SRC-001").rmdir()
@@ -579,14 +628,18 @@ class TestReviewFindings:
             "sources/SRC-001/reviews/original.pdf",
         ],
     )
-    def test_an_original_anywhere_under_sources_is_refused(self, sourced, author, path):
+    def test_an_original_anywhere_under_sources_is_refused(
+        self, sourced: SafetyFileRepository, author: Author, path: str
+    ) -> None:
         target = sourced.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"PK fictional")
         git.commit_all(sourced.root, "add original", author=author)
         assert any(Path(path).name in problem for problem in sourced.validate())
 
-    def test_decisions_about_a_run_that_does_not_exist_are_refused(self, sourced, author):
+    def test_decisions_about_a_run_that_does_not_exist_are_refused(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         problems = problems_after(
             sourced,
             "sources/SRC-001/reviews/EXT-009.yaml",
@@ -595,7 +648,7 @@ class TestReviewFindings:
         )
         assert any("EXT-009.yaml" in problem for problem in problems)
 
-    def test_an_empty_run_is_not_a_success(self):
+    def test_an_empty_run_is_not_a_success(self) -> None:
         with pytest.raises(ValidationError, match="at least one"):
             Extraction.from_dict(
                 extraction_data(
@@ -605,20 +658,26 @@ class TestReviewFindings:
                 )
             )
 
-    def test_a_supersession_must_name_a_source_that_exists(self, sourced, author):
+    def test_a_supersession_must_name_a_source_that_exists(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         data = source_data(status="superseded", superseded_by="SRC-007")
         problems = problems_after(sourced, "sources/SRC-001/source.yaml", data, author)
         assert any("SRC-007" in problem for problem in problems)
 
-    def test_a_supplier_version_is_kept_as_written(self):
+    def test_a_supplier_version_is_kept_as_written(self) -> None:
         with pytest.raises(ValidationError, match="supplier_version"):
             Source.from_dict(source_data(supplier_version=3.10))
 
-    def test_unreadable_review_history_is_reported_not_raised(self, sourced, author):
+    def test_unreadable_review_history_is_reported_not_raised(
+        self, sourced: SafetyFileRepository, author: Author
+    ) -> None:
         path = sourced.root / "sources/SRC-001/reviews/EXT-001.yaml"
         path.write_text("- item: [unclosed\n", encoding="utf-8")
         git.commit_all(sourced.root, "break the review file", author=author)
         assert any("EXT-001" in problem for problem in sourced.validate())
 
-    def test_a_version_three_file_with_no_sources_yet_validates(self, v3):
+    def test_a_version_three_file_with_no_sources_yet_validates(
+        self, v3: SafetyFileRepository
+    ) -> None:
         assert v3.validate() == []

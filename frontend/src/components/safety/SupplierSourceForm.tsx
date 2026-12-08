@@ -2,9 +2,9 @@
  * SupplierSourceForm Component
  *
  * Uploads a supplier's DCB0129 safety case to a safety file. The CSO says
- * whose document it is, which version and why it is in this file, chooses
- * a Word document or a PDF, and confirms it holds no patient data. Nothing
- * is uploaded without that confirmation.
+ * whose document it is and which version, chooses a Word document or a PDF,
+ * and confirms it holds no patient data. Nothing is uploaded without that
+ * confirmation.
  *
  * The supplier's details are what the document says about itself: Turva
  * records them as given and marks them as not verified. The file's type
@@ -31,7 +31,7 @@ import { Stack } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 
 import ButtonPair from "@/components/button/ButtonPair";
-import { CheckboxField, DateField, TextAreaField, TextField } from "@/components/form";
+import { CheckboxField, DateField, TextField } from "@/components/form";
 import MediaDropzone from "@/components/media-dropzone";
 import { BodyText, BodyTextBold, ErrorMessage } from "@/components/typography";
 import { SUPPLIER_DOCUMENT_TYPES, type SupplierSourceInput } from "@/lib/safety";
@@ -56,7 +56,6 @@ const BLANK: SupplierSourceInput = {
   supplier_reference: "",
   supplier_version: "",
   supplier_date: "",
-  reason: "",
   no_patient_data: false,
 };
 
@@ -131,16 +130,6 @@ export default function SupplierSourceForm({
           value={value.supplier_date || null}
           onChange={(next) => set("supplier_date", next ?? "")}
           error={fieldErrors["supplier_date"]}
-        />
-        <TextAreaField
-          label="Why it is in this file"
-          required
-          autosize
-          minRows={2}
-          maxLength={2000}
-          value={value.reason}
-          onChange={(event) => set("reason", event.currentTarget.value)}
-          error={shown("reason")}
         />
 
         <Stack gap="xs">

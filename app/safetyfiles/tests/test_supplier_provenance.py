@@ -1,8 +1,8 @@
 """TH-007/TH-010: supplier provenance in the PDF, and originals after a restore.
 
 The PDF names each supplier document by its checksum and stated details, with
-none of the supplier's own text. A restore that brings a safety file back
-without its originals reports them as missing rather than present.
+none of the supplier's own text. Each original is committed in the safety
+file's history (ADR 0011), so restoring the file restores its originals.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from django.core.files.storage import storages
 from django.core.management import call_command
 from pypdf import PdfReader
 
@@ -23,9 +22,9 @@ from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.pdf_export import safety_file_pdf
 from app.safetyfiles.pdf_worker import provenance
 from app.safetyfiles.services import SafetyFileDetails, create_safety_file
-from app.safetyfiles.sources import original_store, originals_available
+from app.safetyfiles.sources import originals_available
 from demo.build import build as build_demo
-from safety_file import Author, SafetyFileRepository, git
+from safety_file import Author, SafetyFileRepository
 from safety_file.team import FileTeam, TeamPerson
 
 FIXTURES = Path(storage_layer.__file__).resolve().parent / "tests" / "fixtures" / "supplier"
@@ -54,7 +53,6 @@ def with_a_source(repository: SafetyFileRepository) -> SafetyFileRepository:
     repository.enable_supplier_sources(AUTHOR)
     repository.add_source(
         WORD,
-        store=original_store(),
         author=AUTHOR,
         title="ExampleRecord clinical safety case report",
         supplier="Example Supplier Ltd (fictional)",
@@ -62,7 +60,6 @@ def with_a_source(repository: SafetyFileRepository) -> SafetyFileRepository:
         supplier_version="3.1",
         supplier_date=date(2026, 5, 1),
         supplied_filename="EXR CSCR v3.1 FINAL.docx",
-        reason="Supplier's DCB0129 for the release being deployed.",
     )
     return repository
 
@@ -116,9 +113,10 @@ def test_stated_details_are_escaped_and_blanks_are_named():
 
 
 @pytest.mark.django_db
-class TestRestoreWithoutOriginals:
-    @pytest.fixture
-    def restored(self, settings):
+class TestRestoreFromGitAlone:
+    """ADR 0011: the original is in the file's history, so a restored file has it."""
+
+    def test_a_reindexed_file_still_has_its_original(self):
         owner = User.objects.create_user(
             email="a.patel@riverbank.example.nhs.uk",
             password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
@@ -133,51 +131,12 @@ class TestRestoreWithoutOriginals:
             owner,
         )
         repository = with_a_source(file.repository())
-        [source] = repository.sources()
-        # The restore brought back the safety files and the database, but the
-        # original store came back empty.
-        sha = source.original.sha256
-        storages["supplier_originals"].delete(f"{sha[:2]}/{sha}")
-        return repository, source
-
-    def test_the_source_is_reported_without_its_original(self, restored):
-        repository, source = restored
-        assert originals_available(repository.sources()) == {source.id: False}
-
-    def test_reindex_lists_the_missing_original(self, restored):
-        repository, source = restored
-        out = StringIO()
-        call_command("reindex_safety_files", stdout=out)
-        assert f"Supplier original missing: {repository.root.name} {source.id}" in out.getvalue()
-        assert "1 supplier originals missing" in out.getvalue()
-
-    def test_a_restored_original_is_available_again(self, restored):
-        repository, source = restored
-        original_store().put(source.original.sha256, WORD)
-        assert originals_available(repository.sources()) == {source.id: True}
-        out = StringIO()
-        call_command("reindex_safety_files", stdout=out)
-        assert "0 supplier originals missing" in out.getvalue()
-
-    def test_a_broken_source_record_does_not_stop_the_file_being_indexed(self, restored):
-        repository, _ = restored
-        path = repository.root / "sources" / "SRC-001" / "source.yaml"
-        path.write_text("id: [unclosed\n", encoding="utf-8")
-        git.commit_all(repository.root, "a damaged source record", author=AUTHOR)
+        # The database came back empty; only the safety files were restored.
         SafetyFile.objects.all().delete()
-        owner = User.objects.get()
+
         out = StringIO()
         call_command("reindex_safety_files", owner=owner.email, stdout=out)
-        assert SafetyFile.objects.count() == 1, out.getvalue()
-        assert "could not check its supplier originals" in out.getvalue()
 
-    def test_an_unreadable_original_counts_as_unavailable(self, restored):
-        repository, source = restored
-        sha = source.original.sha256
-        original_store().put(sha, WORD)
-        path = Path(storages["supplier_originals"].path(f"{sha[:2]}/{sha}"))
-        path.chmod(0)
-        try:
-            assert originals_available(repository.sources()) == {source.id: False}
-        finally:
-            path.chmod(0o600)
+        assert SafetyFile.objects.count() == 1, out.getvalue()
+        assert repository.original("SRC-001") == WORD
+        assert originals_available(repository, repository.sources()) == {"SRC-001": True}

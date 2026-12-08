@@ -14,8 +14,8 @@ import pytest
 
 from safety_file.errors import UnacceptableDocumentError, ValidationError
 from safety_file.sources import Extraction
+from safety_file.sources.originals import sha256_of
 from safety_file.sources.pdf import EXTRACTOR_NAME, read_pdf
-from safety_file.sources.store import sha256_of
 from safety_file.sources.word import read_word
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "supplier"

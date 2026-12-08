@@ -31,6 +31,7 @@ from .errors import (
     DirtyRepositoryError,
     DuplicateSourceError,
     NotASafetyFileError,
+    OriginalMismatchError,
     SchemaVersionError,
     StaleVersionError,
     SupplierClashError,
@@ -46,7 +47,7 @@ from .render import render_hazard_log
 from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
 from .sources.intake import DEFAULT_MAX_BYTES, detect_media_type
 from .sources.models import Candidate, Decision, Original
-from .sources.store import OriginalStore, sha256_of
+from .sources.originals import original_name, sha256_of
 from .team import FileTeam
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
@@ -57,7 +58,8 @@ MITIGATIONS_DIR = DOCS_DIR / "mitigations"
 HAZARD_LOG_PATH = HAZARDS_DIR / "index.md"
 #: Supplier sources, outside docs/ so the site and the PDF never publish them.
 SOURCES_DIR = Path("sources")
-#: The only entries a source directory may hold. The original document is never stored.
+#: The entries a source directory holds beside its original, which is named by
+#: its media type, such as `original.pdf` (ADR 0011).
 SOURCE_ENTRIES = {"source.yaml", "extractions", "reviews"}
 SOURCE_DIRECTORY_PATTERN = re.compile(r"^SRC-\d{3}$")
 #: The only name a file in `extractions/` or `reviews/` may have.
@@ -415,6 +417,47 @@ class SafetyFileRepository:
             raise UnknownSourceError(f"There is no supplier source {source_id}")
         return self._read_source(directory)
 
+    def original_path(self, source: Source) -> Path:
+        """Where a source's original is committed, relative to the repository."""
+        return SOURCES_DIR / source.id / original_name(source.original.media_type)
+
+    def original(self, source_id: str, *, version: str | None = None) -> bytes:
+        """A source's original document, as committed at `version`, or as it is now.
+
+        Refused, never returned, when the bytes do not match the checksum the
+        source records at that version, so no one reads or compares against
+        different bytes. `FileNotFoundError` when it is not there at all.
+        """
+        if version is None:
+            source = self.source(source_id)
+            path = self.root / self.original_path(source)
+            if not path.is_file() or path.is_symlink():
+                raise FileNotFoundError(f"{source_id} has no original")
+            data = path.read_bytes()
+        else:
+            record = git.show(
+                self.root, version, f"{SOURCES_DIR.as_posix()}/{source_id}/source.yaml"
+            )
+            source = Source.from_dict(yaml.safe_load(record))
+            entry = git.tree_entry(self.root, version, self.original_path(source).as_posix())
+            if entry is None or entry[1] != "blob" or entry[0] not in ("100644", "100755"):
+                raise FileNotFoundError(f"{source_id} has no original at {version}")
+            data = git.blob_bytes(self.root, entry[2])
+        if sha256_of(data) != source.original.sha256:
+            raise OriginalMismatchError(
+                f"{source_id}'s original no longer matches its recorded checksum. "
+                "It is not shown, so no one compares against different bytes."
+            )
+        return data
+
+    def original_available(self, source: Source) -> bool:
+        """Whether a source's original is committed whole, matching its checksum."""
+        try:
+            self.original(source.id)
+        except OSError, OriginalMismatchError:
+            return False
+        return True
+
     def _read_source(self, directory: Path) -> Source:
         path = directory / "source.yaml"
         if not path.is_file() or path.is_symlink():
@@ -463,7 +506,6 @@ class SafetyFileRepository:
         self,
         data: bytes,
         *,
-        store: OriginalStore,
         author: Author,
         title: str,
         supplier: str,
@@ -471,16 +513,16 @@ class SafetyFileRepository:
         supplier_version: str,
         supplier_date: date | None,
         supplied_filename: str,
-        reason: str,
         supersedes: str | None = None,
         confirm_clash: bool = False,
         max_bytes: int = DEFAULT_MAX_BYTES,
         enable_sources: bool = False,
     ) -> Source:
-        """File a supplier document in the original store and record it in Git.
+        """Commit a supplier document and its record to the safety file.
 
-        The bytes go to `store`, filed under their SHA-256; only `source.yaml`
-        is committed, in one attributable commit (ADR 0009). Everything that
+        The bytes are committed as `sources/SRC-00N/original.docx` or
+        `original.pdf`, beside `source.yaml`, which records their SHA-256, in
+        one attributable commit (ADR 0011). Everything that
         can refuse an upload runs before anything is written, so a refused
         upload leaves no file, no commit and no used `SRC` number.
 
@@ -542,7 +584,6 @@ class SafetyFileRepository:
                     sha256=checksum,
                     supplied_filename=supplied_filename,
                 ),
-                reason=reason,
                 supersedes=supersedes,
             )
             pending = [source]
@@ -550,17 +591,16 @@ class SafetyFileRepository:
                 pending.append(replace(previous, status="superseded", superseded_by=source.id))
             for record in pending:
                 record.__post_init__()
+            original = SOURCES_DIR / source.id / original_name(media_type)
             self._refuse_ignored(SOURCES_DIR / source.id / "source.yaml")
+            self._refuse_ignored(original)
             if upgrade:
                 # The explicit upgrade, only now that nothing can refuse the upload.
                 self.enable_supplier_sources(author)
 
-            # Filed before the commit, so a committed source always has its
-            # original. A failed commit leaves an unreferenced original, named
-            # by its checksum, which a retry files again without harm.
-            store.put(checksum, data)
             for record in pending:
                 self._write_source(record)
+            (self.root / original).write_bytes(data)
             git.commit_all(
                 self.root,
                 f"feat({source.id}): add supplier document {_one_line(title)}",
@@ -571,9 +611,10 @@ class SafetyFileRepository:
     def withdraw_source(self, source_id: str, *, reason: str, author: Author) -> Source:
         """Withdraw a source with a reason, as a new commit. Nothing is unlinked or deleted.
 
-        Hazards promoted from it keep their reference. Removing the original
-        from the store, for a mistaken upload, is an administrator's separate
-        act, recorded as an incident (ADR 0009).
+        Hazards promoted from it keep their reference, and its original stays
+        in the file's history. Removing a mistaken upload means rewriting that
+        history, through the procedure outside Turva, recorded as an incident
+        (ADR 0011).
         """
         with self.edit():
             self._refuse_invalid("withdrawing a supplier document")
@@ -1203,7 +1244,7 @@ class SafetyFileRepository:
             except Exception as exc:  # noqa: BLE001
                 problems.append(f"{directory.name}: {exc}")
                 continue
-            problems.extend(self._validate_source_entries(directory))
+            problems.extend(self._validate_source_entries(directory, source))
             problems.extend(self._validate_checksum_unchanged(source))
             for name in ("supersedes", "superseded_by"):
                 other = getattr(source, name)
@@ -1266,7 +1307,7 @@ class SafetyFileRepository:
 
     def _validate_sources_root(self, directories: list[Path]) -> list[str]:
         # Rule 9: `sources/` holds source directories and nothing else, so an
-        # original cannot be kept beside them.
+        # original is always inside the source it belongs to.
         known = set(directories)
         problems = []
         for path in sorted((self.root / SOURCES_DIR).iterdir()):
@@ -1277,14 +1318,21 @@ class SafetyFileRepository:
             problems.append(f"sources/ holds {names}, outside any source directory")
         return problems
 
-    def _validate_source_entries(self, directory: Path) -> list[str]:
-        # Rule 9 and ADR 0009: a source directory holds only its record, its
-        # extractions and its reviews. The supplier's document is never in Git.
+    def _validate_source_entries(self, directory: Path, source: Source) -> list[str]:
+        # Rule 9 and ADR 0011: a source directory holds its record, its
+        # extractions, its reviews and exactly one original, named by its media
+        # type, whose bytes match the checksum the record holds.
+        name = original_name(source.original.media_type)
         problems = [
             f"{directory.name} holds {path.name}, which a source must not contain"
             for path in sorted(directory.iterdir())
-            if path.name not in SOURCE_ENTRIES
+            if path.name not in SOURCE_ENTRIES | {name}
         ]
+        original = directory / name
+        if not original.is_file() or original.is_symlink():
+            problems.append(f"{directory.name} has no {name}")
+        elif sha256_of(original.read_bytes()) != source.original.sha256:
+            problems.append(f"{directory.name}/{name} does not match its recorded checksum")
         runs: set[str] = set()
         for folder in ("extractions", "reviews"):
             path = directory / folder

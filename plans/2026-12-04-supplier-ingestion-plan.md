@@ -30,6 +30,14 @@ The work is a stack keyed `supplier`, on top of `feature/supplier-accept-storage
 
 - [x] **Does the "What Turva found" page show a risk level worked out from the supplier's severity and likelihood?** Raised during the `/f` run, which stopped before Phase 9: `ExtractionReview` shows one, and the accepted storage specification says Turva never derives one from supplier scores. - Yes, for now: keep it, beside the supplier's own risks, harms and scores. Decided by Mark Bailey, as CSO, 7 December 2026, and recorded on [#248](https://github.com/turva-uk/turva/issues/248) and in ADR 0010.
 
+- [x] **Is the supplier's document kept in Git after all?** Raised again on 8 December 2026, on [#233](https://github.com/turva-uk/turva/issues/233). - Yes: the supplier's DCB0129 is committed into the safety file's `sources/SRC-00N/` folder, beside its record, readings and decisions, replacing ADR 0009's private original store and its checksum-only pointer. Confidentiality is handled by a new NDA (non-disclosure agreement) setting on the safety file instead. Decided by Mark Bailey, 8 December 2026. Phase 13 builds it.
+- [x] **Must the NDA setting be on before a supplier document is uploaded?** - No. The CSO should have thought about it before uploading, but since the file's appointed CSO can turn it on or off at any time, Turva does not gate the upload on it. The upload page says, quietly, that the setting exists. Decided by Mark Bailey, 8 December 2026.
+- [x] **Can the NDA setting be turned off again?** - Yes, with a reason, recorded in the safety file. Git still holds every supplier document committed while it was on. Decided by Mark Bailey, 8 December 2026.
+- [x] **Who may change the NDA setting?** - Only a CSO appointed on the file's team, as an attributed commit. An organisation administrator with no named authority is refused, as ADR 0006 sets out. Decided by Mark Bailey, 8 December 2026.
+- [x] **What does "not shareable" do?** - The file is never public: Turva treats it as private whatever its visibility says, and the admin site refuses to make it public. The file's page and the safety files list show that it is under an NDA, and the PDF export's cover says it is not to be shared. Adoption into another organisation is not refused, since ADR 0006 already allows no transfer. Decided by Mark Bailey, 8 December 2026.
+- [x] **Where does the NDA setting live in the pages, so it is there when needed but not advertised?** - The CSO does not want its use encouraged. My reading, for review: a quiet "Confidentiality" section at the foot of the file team page, where the appointed CSO turns it on, or off with a reason, and one plain sentence on the upload page pointing there. Recorded on 8 December 2026; Mark Bailey reviews it in the pull request.
+- [x] **Does the upload form ask why the document is in the file?** Raised while walking through the upload on 8 December 2026. - No: the field is dropped from the form, the API, `source.yaml` and the specification. The supplier's details already say which document and version it is, and the commit says who uploaded it and when. A supplier clash is still accepted only with explicit confirmation. Mark Bailey decided as CSO, 8 December 2026.
+
 ## Before running /f
 
 - [x] **Tell Marcus about the decision on [#233](https://github.com/turva-uk/turva/issues/233)**, since it changes the storage specification he wrote and that #226 accepts as it stood: the supplier's document never goes in Git, only its checksum, and the original lives in a private folder on a persistent volume, outside Git. Waived by Mark Bailey on 6 December 2026: not needed before the run.
@@ -152,6 +160,32 @@ Split from Phase 11 on 7 December 2026, during the `/f` run: the decision contro
 - [x] Retake story 10's screenshots from the real pages, and change its steps from mock-ups to real pages. Taken by `frontend/e2e/user-stories/cso-checks-what-turva-read.spec.ts` in ten steps, from signing in to the added hazard in the log. The made-up views for stories 9 and 10 are gone.
 - [x] Retake story 9's screenshots from the real supplier documents pages, and change its steps from mock-ups to real pages. Moved here from Phase 5, while #214 was not under this stack; #214 merged on 6 December 2026. Taken by the new `cso-adds-the-suppliers-dcb0129.spec.ts`, named to run after story 8's spec, which adopts the demo file into its organisation, since a supplier document needs a file team. The made-up "a scan is refused" step became the real refusal of an old binary Word document: Turva keeps a scan, and says its hazards need copying by hand. Retaking it found that a refused first upload still committed the layout upgrade to version 3, so the next upload from the same page was refused as stale; `add_source` now makes the upgrade itself, with `enable_sources`, once every check on the upload has passed. Story 8's pictures were retaken too, since #243's supplier documents card moved the file page's layout.
 - [x] Review this phase's branch as `/r fix` does, once `/crpd draft` has landed it, and fold any fixes into its commit, as the Decisions set out. Reviewed on 7 December 2026, in [#253](https://github.com/turva-uk/turva/pull/253). One fix, with failing tests first: checking the document first fixed only one refusal, and a first upload naming a document to supersede still left the upgrade committed. The upgrade moved into `add_source`, after all its checks, which fixes every refusal at once.
+
+## Phase 13: Keep the supplier's document in Git
+
+Decided on 8 December 2026 on [#233](https://github.com/turva-uk/turva/issues/233), after Phases 1 to 12 were built: the supplier's DCB0129 goes back into the safety file's history, and ADR 0009's private original store is retired. Built as a new commit on top of Phase 12, since it changes the storage under every phase.
+
+- [x] Write ADR 0011, superseding ADR 0009: the original is committed as `sources/SRC-00N/original.docx` or `original.pdf`, beside `source.yaml`, and a safety file gains an NDA setting that marks it not shareable. Mark ADR 0009 superseded, and amend `specifications/supplier-input-storage.md` and `specifications/safety-file-layout.md` to match: rule 9 now requires exactly one original, named by its media type, whose bytes match the recorded checksum.
+- [x] In the storage layer, `add_source` writes the original into the source folder and commits it with `source.yaml`, in one attributed commit. A new `SafetyFileRepository.original` reads the bytes as committed at a version, and refuses bytes that do not match the checksum. `FolderOriginalStore` and the `OriginalStore` interface are deleted.
+- [x] In the app, the upload, the download and the readings read the original from Git at the opened version. `StorageOriginalStore`, `STORAGES["supplier_originals"]`, `SUPPLIER_ORIGINALS_ROOT`, the Compose bind mount, the folder `s/up` made, and `django-storages` are removed. `reindex_safety_files` no longer lists missing originals, since an original can only be missing from a file that fails validation.
+- [x] Rewrite `docs/docs/supplier-originals.md`: originals are backed up with the safety files, and removing a mistaken upload means rewriting the file's history through the procedure outside Turva, recorded as an incident.
+- [x] Update TH-010 in `SAFETY.md` for originals kept in Git, drafted for Mark Bailey to approve in review.
+- [x] Test the new rule 9 cases, reading an original at an older version, a damaged original, and every route that served from the store. In `TestTheOriginalInGit` in `safety_file/tests/test_add_source.py`, and in `app/api/tests/test_sources.py`, whose tests now change the committed original rather than the store. `TestRestoreFromGitAlone` in `app/safetyfiles/tests/test_supplier_provenance.py` checks a file rebuilt from its repository alone still has its original. The `django-storages` lock entries go with the package.
+
+## Phase 14: The NDA setting, stored and enforced
+
+- [ ] Record the setting in the safety file, in `.turva/confidentiality.yaml`, with who set it, when, and the reason for turning it off, each change one attributed commit. Index it in the database so access checks can read it, rebuildable from Git as the index is.
+- [ ] Only a CSO appointed on the file's team may turn it on, or off with a reason, through `POST /api/v1/safety-files/{slug}/confidentiality/`, under the opened-version check. Everyone else, an organisation administrator included, is refused.
+- [ ] While it is on, the file is never public: `can_read` treats it as private whatever its visibility says, the public list leaves it out, and the admin site refuses to make it public.
+- [ ] The PDF export's cover says the file is under an NDA and is not to be shared.
+- [ ] Test each refusal, a public file that turns the setting on, turning it off without a reason, and the PDF's cover.
+
+## Phase 15: The NDA setting in the pages
+
+- [ ] A quiet "Confidentiality" section at the foot of the file team page: the appointed CSO turns the setting on, or off with a reason. Everyone else sees whether it is on.
+- [ ] A badge, "Under NDA: not shareable", on the file's page and in the safety files list.
+- [ ] One plain sentence on the upload page pointing to the setting, without pressing anyone to use it.
+- [ ] Test the pages, their stories and their accessibility in light and dark.
 
 ## Decisions
 

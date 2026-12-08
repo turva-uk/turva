@@ -11,7 +11,6 @@ import io
 from pathlib import Path
 
 import pytest
-from django.core.files.storage import storages
 from django.core.files.uploadedfile import InMemoryUploadedFile, SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
@@ -47,7 +46,6 @@ def upload(client, context, data=WORD, **changes):
         "supplier_reference": "EXR-CSCR-0042",
         "supplier_version": "3.1",
         "supplier_date": "2026-05-01",
-        "reason": "Supplier's DCB0129 for the release being deployed.",
         "no_patient_data": "true",
         **changes,
     }
@@ -74,6 +72,21 @@ def uploaded(adopted, owner_client):
     return response.json()
 
 
+def change_original(context, data: bytes | None) -> None:
+    """Change or remove SRC-001's committed original outside Turva, as a commit."""
+    repository = context["file"].repository()
+    path = repository.root / "sources/SRC-001/original.docx"
+    if data is None:
+        path.unlink()
+    else:
+        path.write_bytes(data)
+    git.commit_all(
+        repository.root,
+        "an original changed outside Turva",
+        author=storage_layer.Author(name="Fictional Intruder", email="intruder@example.org"),
+    )
+
+
 def download(client, context, source_id="SRC-001", version=None):
     return client.get(
         url("source-original", context, source_id=source_id),
@@ -82,7 +95,7 @@ def download(client, context, source_id="SRC-001", version=None):
 
 
 class TestUpload:
-    def test_the_first_upload_enables_sources_and_commits_only_the_record(
+    def test_the_first_upload_enables_sources_and_commits_the_original_with_its_record(
         self, adopted, owner_client
     ):
         before = head(adopted)
@@ -95,11 +108,13 @@ class TestUpload:
         repository = adopted["file"].repository()
         assert repository.manifest.schema_version == 3
         changed = git.run(["diff", "--name-only", before, "HEAD"], cwd=repository.root).split()
-        assert sorted(changed) == [".turva/manifest.yaml", "sources/SRC-001/source.yaml"]
+        assert sorted(changed) == [
+            ".turva/manifest.yaml",
+            "sources/SRC-001/original.docx",
+            "sources/SRC-001/source.yaml",
+        ]
         assert repository.history()[0].author_email == adopted["owner"].email
-        assert storages["supplier_originals"].exists(
-            f"{source['original']['sha256'][:2]}/{source['original']['sha256']}"
-        )
+        assert repository.original("SRC-001") == WORD
         assert response.json()["head_sha"] == repository.head_sha
 
     def test_the_no_patient_data_confirmation_is_required(self, adopted, owner_client):
@@ -146,6 +161,12 @@ class TestUpload:
     def test_unknown_fields_are_refused(self, adopted, owner_client):
         response = upload(owner_client, adopted, media_type="application/pdf")
         assert response.status_code == 400
+
+    def test_a_reason_for_the_upload_is_no_longer_taken(self, adopted, owner_client):
+        response = upload(owner_client, adopted, reason="For the release being deployed.")
+
+        assert response.status_code == 400
+        assert response.json()["reason"] == ["This field cannot be set."]
 
     def test_the_size_limit_is_set_per_installation(self, adopted, owner_client, settings):
         settings.SUPPLIER_UPLOAD_MAX_BYTES = len(WORD) - 1
@@ -281,19 +302,16 @@ class TestDownload:
     def test_rejected_case_7_a_changed_original_is_not_served(
         self, adopted, owner_client, uploaded
     ):
-        sha = uploaded["source"]["original"]["sha256"]
-        path = Path(storages["supplier_originals"].path(f"{sha[:2]}/{sha}"))
-        path.write_bytes(WORD + b"altered")
+        change_original(adopted, WORD + b"altered")
         response = download(owner_client, adopted)
         assert response.status_code == 503
         assert response.content != WORD
 
     def test_a_missing_original_is_reported_not_hidden(self, adopted, owner_client, uploaded):
-        sha = uploaded["source"]["original"]["sha256"]
-        storages["supplier_originals"].delete(f"{sha[:2]}/{sha}")
+        change_original(adopted, None)
         response = download(owner_client, adopted)
         assert response.status_code == 503
-        assert "restore" in response.json()["detail"]
+        assert "inspect the file" in response.json()["detail"]
 
 
 class TestRejectedCase4:
@@ -381,8 +399,7 @@ class TestOriginalAvailability:
         listing = owner_client.get(url("source-list", adopted)).json()
         assert listing["sources"][0]["original_available"] is True
 
-        sha = uploaded["source"]["original"]["sha256"]
-        storages["supplier_originals"].delete(f"{sha[:2]}/{sha}")
+        change_original(adopted, None)
 
         listing = owner_client.get(url("source-list", adopted)).json()
         assert listing["sources"][0]["original_available"] is False
@@ -467,11 +484,10 @@ class TestReading:
         assert response.status_code == 409
 
     def test_a_missing_original_cannot_be_read(self, adopted, owner_client, uploaded):
-        sha = uploaded["source"]["original"]["sha256"]
-        storages["supplier_originals"].delete(f"{sha[:2]}/{sha}")
+        change_original(adopted, None)
         response = self.preview(owner_client, adopted)
         assert response.status_code == 503
-        assert "restore" in response.json()["detail"]
+        assert "inspect the file" in response.json()["detail"]
 
     @pytest.mark.parametrize("who", ["admin", "unnamed"])
     def test_rejected_case_4_others_cannot_read_or_record(self, adopted, uploaded, who):

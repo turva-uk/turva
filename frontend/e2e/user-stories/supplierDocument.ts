@@ -16,7 +16,6 @@ export const SUPPLIER_DOCUMENT = {
   supplier: "Example Supplier Ltd",
   reference: "EXR-CSCR-0042",
   version: "3.1",
-  reason: "The supplier's DCB0129 for the release BP@Home is deploying.",
 } as const;
 
 /** The path of one fictional supplier fixture. Playwright runs from `frontend/`. */
@@ -32,7 +31,6 @@ export async function fillUpload(page: Page, file: string): Promise<void> {
     .fill(SUPPLIER_DOCUMENT.supplier);
   await page.getByLabel(/^Document reference/).fill(SUPPLIER_DOCUMENT.reference);
   await page.getByLabel(/^Version/).fill(SUPPLIER_DOCUMENT.version);
-  await page.getByLabel(/^Why it is in this file/).fill(SUPPLIER_DOCUMENT.reason);
   await page.getByLabel("This document holds no patient data").check();
   await page.locator('input[type="file"]').setInputFiles(file);
 }
