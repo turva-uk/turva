@@ -31,6 +31,8 @@ import type {
   SafetyFile,
   SafetyFileDetail,
   SupplierDocument,
+  SupplierPage,
+  SupplierPdf,
   SupplierSourceDetail,
   SupplierSourceList,
   SupplierSourceWrite,
@@ -309,6 +311,58 @@ export async function getSupplierDocument(
     throw new Error("Turva sent the supplier's document in a form this page cannot show.");
   }
   return response.document;
+}
+
+/** A supplier's PDF at `headSha`: every page's size, each drawn by the server as a picture. */
+export async function getSupplierPdf(
+  slug: string,
+  sourceId: string,
+  headSha: string,
+  signal?: AbortSignal,
+): Promise<SupplierPdf> {
+  const response = await api.get<unknown>(
+    `${sourcePath(slug, sourceId)}document/pages/?version=${encodeURIComponent(headSha)}`,
+    signal,
+  );
+  if (!hasSupplierPages(response)) {
+    throw new Error("Turva sent the supplier's PDF in a form this page cannot show.");
+  }
+  return { pages: response.pages };
+}
+
+/** Whether a response lists a PDF's pages, each with a whole number and a size. */
+function hasSupplierPages(value: unknown): value is { pages: SupplierPage[] } {
+  if (typeof value !== "object" || value === null || !("pages" in value)) return false;
+  const pages = value.pages;
+  return (
+    Array.isArray(pages) &&
+    pages.every(
+      (page: unknown) =>
+        typeof page === "object" &&
+        page !== null &&
+        "number" in page &&
+        Number.isInteger(page.number) &&
+        "width" in page &&
+        typeof page.width === "number" &&
+        page.width > 0 &&
+        "height" in page &&
+        typeof page.height === "number" &&
+        page.height > 0,
+    )
+  );
+}
+
+/** Where page `number` of the supplier's PDF is served, drawn as a PNG. */
+export function supplierPageUrl(
+  slug: string,
+  sourceId: string,
+  headSha: string,
+  number: number,
+): string {
+  if (!Number.isInteger(number) || number < 1) throw new Error("Invalid page number.");
+  return apiUrl(
+    `${sourcePath(slug, sourceId)}document/pages/${number}/?version=${encodeURIComponent(headSha)}`,
+  );
 }
 
 /** Whether a response carries a supplier document the frame can draw. */

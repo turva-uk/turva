@@ -471,7 +471,15 @@ export interface ExtractionCandidate {
   supplier_assessment: { severity: number | null; likelihood: number | null };
   /** What Turva could not take from the row, such as a score that is not 1 to 5 */
   problems: string[];
+  /** Where the row sits on its PDF page, when the reader recorded it */
+  box?: PageBox;
 }
+
+/**
+ * Where a row or table sits on its PDF page: left, top, right and bottom,
+ * each a fraction of the page as it is shown, from its top left corner.
+ */
+export type PageBox = [number, number, number, number];
 
 /** Why Turva could not read an item, as the storage layer records it. */
 export type UnreadableReason =
@@ -484,6 +492,8 @@ export interface UnreadableItem {
   reason: UnreadableReason;
   /** What text Turva could see, verbatim; empty when there was none */
   excerpt: string;
+  /** Where the row sits on its PDF page, when the reader recorded it */
+  box?: PageBox;
 }
 
 /** The counts that prove every row is accounted for: rows seen = candidates + unreadable. */
@@ -548,6 +558,18 @@ export type SupplierBlock = SupplierParagraph | SupplierTable | SupplierBreak;
 export interface SupplierDocument {
   walk_version: number;
   blocks: SupplierBlock[];
+}
+
+/** One page of a supplier's PDF, its size as it is shown, in points. */
+export interface SupplierPage {
+  number: number;
+  width: number;
+  height: number;
+}
+
+/** A supplier's PDF, for the reading pages: every page, each drawn as a picture by the server. */
+export interface SupplierPdf {
+  pages: SupplierPage[];
 }
 
 /** One reading of a supplier's document, as `extractions/EXT-00N.yaml` holds it. */

@@ -24,6 +24,10 @@ import {
   SAMPLE_SOURCE,
   SAMPLE_SOURCE_HISTORY,
   SAMPLE_SUPPLIER_DOCUMENT,
+  SAMPLE_SUPPLIER_PDF,
+  PDF_EXTRACTION,
+  PDF_EXTRACTION_WITHOUT_BOXES,
+  PDF_SOURCE,
   SCANNED_EXTRACTION,
   WITHDRAWN_SOURCE,
   samplePreview,
@@ -430,6 +434,7 @@ function answerTheTeam(detail: ExtractionDetail = TEAM_DETAIL) {
     if (path === "/auth/session/") return Promise.resolve(SIGNED_IN);
     if (path.includes("/document/?"))
       return Promise.resolve({ document: SAMPLE_SUPPLIER_DOCUMENT });
+    if (path.includes("/document/pages/?")) return Promise.resolve(SAMPLE_SUPPLIER_PDF);
     if (/\/extractions\/EXT-[0-9]{3}\/$/.test(path)) return Promise.resolve(detail);
     if (path.startsWith("/hazard-options/")) return Promise.resolve(SAMPLE_HAZARD_OPTIONS);
     const scores = /severity=(\d)&likelihood=(\d)/.exec(path);
@@ -740,7 +745,7 @@ describe("found in the Phase 11 review", () => {
 
 /* The supplier's document, in place */
 
-const DOCUMENT_REQUEST = /\/sources\/SRC-001\/document\/\?version=/;
+const DOCUMENT_REQUEST = /\/sources\/SRC-001\/document\/(pages\/)?\?version=/;
 
 function frame() {
   return screen.findByRole("region", { name: "Supplier's documentation" });
@@ -812,16 +817,41 @@ describe("the supplier's document, shown where Turva read it", () => {
     expect(screen.queryByRole("region", { name: "Supplier's documentation" })).toBeNull();
   });
 
-  it("asks nothing for a PDF, which is not shown this way yet", async () => {
-    const pdf = {
-      ...SAMPLE_SOURCE,
-      original: { ...SAMPLE_SOURCE.original, media_type: "application/pdf" },
-    };
-    const get = answerTheTeam({ ...TEAM_DETAIL, source: pdf });
+  it("shows a PDF's own pages, with the row outlined on its page", async () => {
+    const get = answerTheTeam({
+      ...TEAM_DETAIL,
+      source: PDF_SOURCE,
+      extraction: PDF_EXTRACTION,
+    });
+    show(`${RUN}/C-001`);
+
+    const shown = await frame();
+    const pages = await within(shown).findAllByRole("img");
+    expect(pages).toHaveLength(3);
+    expect(pages[1]).toHaveAttribute(
+      "src",
+      `/api/v1/safety-files/bp-at-home/sources/SRC-001/document/pages/2/?version=${SAMPLE_HEAD}`,
+    );
+    const marked = shown.querySelector("[data-opens-here]");
+    expect(marked?.parentElement?.querySelector("img")).toBe(pages[1]);
+    // The PDF's pages, never Turva's drawing of a Word document.
+    const asked = documentRequests(get).map(([path]) => String(path));
+    expect(asked).toEqual([
+      `/safety-files/bp-at-home/sources/SRC-001/document/pages/?version=${SAMPLE_HEAD}`,
+    ]);
+  });
+
+  it("shows an older PDF reading's pages with nothing outlined", async () => {
+    answerTheTeam({
+      ...TEAM_DETAIL,
+      source: PDF_SOURCE,
+      extraction: PDF_EXTRACTION_WITHOUT_BOXES,
+    });
     show(RUN);
 
-    expect(await screen.findByText("3 items are still to decide.")).toBeInTheDocument();
-    expect(documentRequests(get)).toEqual([]);
+    const shown = await frame();
+    expect(await within(shown).findAllByRole("img")).toHaveLength(3);
+    expect(shown.querySelector("[data-opens-here]")).toBeNull();
   });
 
   it("says in place when the document could not be shown, and keeps the page", async () => {

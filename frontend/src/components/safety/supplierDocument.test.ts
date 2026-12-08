@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { findRow, readingHighlight, readTables } from "./supplierDocument";
+import {
+  findRow,
+  isPageBox,
+  itemHighlight,
+  readBoxes,
+  readingHighlight,
+} from "./supplierDocument";
+import { readTables } from "./extractionText";
 import type { SupplierDocument, SupplierRow, SupplierTable } from "@/lib/safety";
 import {
+  PDF_EXTRACTION,
+  PDF_EXTRACTION_WITHOUT_BOXES,
   SAMPLE_CANDIDATE,
   SAMPLE_EXTRACTION,
   SAMPLE_SUPPLIER_DOCUMENT,
+  SAMPLE_SUPPLIER_PDF,
   SAMPLE_UNREADABLE,
 } from "@/test/safetyFile";
 
@@ -96,5 +106,59 @@ describe("readingHighlight", () => {
   it("highlights the tables a reading read, or nothing", () => {
     expect(readingHighlight({ table: 1 })).toEqual({ tables: [1] });
     expect(readingHighlight({})).toBeNull();
+  });
+});
+
+describe("boxes on a PDF's pages", () => {
+  it("takes four fractions of the page, wider and taller than nothing", () => {
+    expect(isPageBox([0, 0, 1, 1])).toBe(true);
+    expect(isPageBox([0.5, 0.2, 0.4, 0.3])).toBe(false);
+    expect(isPageBox([0, 0, 1.2, 1])).toBe(false);
+    expect(isPageBox([0, 0, 1])).toBe(false);
+    expect(isPageBox(["0", 0, 1, 1])).toBe(false);
+  });
+
+  it("reads a PDF reading's table boxes, and none from an older one", () => {
+    expect(readBoxes(PDF_EXTRACTION.table.locator)).toEqual([
+      { page: 2, box: [0.05, 0.2, 0.95, 0.52] },
+    ]);
+    expect(readBoxes(PDF_EXTRACTION_WITHOUT_BOXES.table.locator)).toEqual([]);
+    expect(
+      readBoxes({
+        boxes: [
+          { page: 0, box: [0, 0, 1, 1] },
+          { page: 1, box: "x" },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it("highlights a PDF reading's boxes over its table numbers", () => {
+    expect(readingHighlight(PDF_EXTRACTION.table.locator)).toEqual({
+      boxes: [{ page: 2, box: [0.05, 0.2, 0.95, 0.52] }],
+    });
+  });
+
+  it("highlights a PDF row's own box, or its reading's tables without one", () => {
+    const [first] = PDF_EXTRACTION.candidates;
+    const [older] = PDF_EXTRACTION_WITHOUT_BOXES.candidates;
+    if (!first || !older) throw new Error("The PDF samples have candidates.");
+
+    expect(itemHighlight(SAMPLE_SUPPLIER_PDF, PDF_EXTRACTION.table.locator, first)).toEqual({
+      boxes: [{ page: 2, box: first.box }],
+    });
+    expect(
+      itemHighlight(SAMPLE_SUPPLIER_PDF, PDF_EXTRACTION_WITHOUT_BOXES.table.locator, older),
+    ).toEqual({ tables: [1] });
+  });
+
+  it("highlights a Word row by the walk, as before", () => {
+    expect(
+      itemHighlight(
+        SAMPLE_SUPPLIER_DOCUMENT,
+        SAMPLE_EXTRACTION.table.locator,
+        SAMPLE_CANDIDATE,
+      ),
+    ).toEqual({ table: 1, row: 1 });
   });
 });

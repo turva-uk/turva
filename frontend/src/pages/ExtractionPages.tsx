@@ -54,7 +54,7 @@ import SupplierScores from "../components/safety/SupplierScores";
 import ExtractionReview from "../components/safety/ExtractionReview";
 import SupplierDocumentFrame from "../components/safety/SupplierDocumentFrame";
 import {
-  findRow,
+  itemHighlight,
   readingHighlight,
   type DocumentHighlight,
 } from "../components/safety/supplierDocument";
@@ -80,6 +80,7 @@ import {
   getFile,
   getSource,
   getSupplierDocument,
+  getSupplierPdf,
   hazardOptions,
   isConflict,
   isNotFound,
@@ -87,10 +88,12 @@ import {
   recordDecision,
   recordExtraction,
   SUPPLIER_DOCUMENT_TYPES,
+  supplierPageUrl,
   supplierPictureUrl,
   type DecisionInput,
   type HazardInput,
   type SupplierDocument,
+  type SupplierPdf,
 } from "../lib/safety";
 
 const NOT_FOUND =
@@ -161,25 +164,38 @@ function LoadFailure({ title, error }: { title: string; error: string }) {
   );
 }
 
-/** Whether Turva can show this document in place: a Word document, for now. */
-function showsInPlace(source: SupplierSource): boolean {
-  return source.original.media_type === SUPPLIER_DOCUMENT_TYPES[0];
+type DocumentKind = "word" | "pdf";
+
+/** How Turva shows this document in place: its drawing of a Word document, or a PDF's pages. */
+function kindOf(source: SupplierSource): DocumentKind | null {
+  if (source.original.media_type === SUPPLIER_DOCUMENT_TYPES[0]) return "word";
+  if (source.original.media_type === SUPPLIER_DOCUMENT_TYPES[1]) return "pdf";
+  return null;
+}
+
+/** What to ask for: the document's kind, at the version the page opened. */
+interface DocumentRequest {
+  kind: DocumentKind;
+  version: string;
 }
 
 /**
- * The supplier's whole document, as Turva read it, at `version`. Asked for
- * only when `version` is given: for the file's team, on a Word document.
- * Nothing else in Turva asks for it.
+ * The supplier's whole document, as Turva read it, at the version asked
+ * for. Asked for only when there is a request: for the file's team. Nothing
+ * else in Turva asks for it.
  */
-function useSupplierDocument(slug: string, sourceId: string, version: string | null) {
-  const [document, setDocument] = useState<SupplierDocument | null>(null);
+function useSupplierDocument(slug: string, sourceId: string, request: DocumentRequest | null) {
+  const [document, setDocument] = useState<SupplierDocument | SupplierPdf | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const kind = request?.kind ?? null;
+  const version = request?.version ?? null;
 
   useEffect(() => {
-    if (version === null) return;
+    if (kind === null || version === null) return;
     const controller = new AbortController();
+    const load = kind === "pdf" ? getSupplierPdf : getSupplierDocument;
 
-    getSupplierDocument(slug, sourceId, version, controller.signal)
+    load(slug, sourceId, version, controller.signal)
       .then((loaded) => {
         if (controller.signal.aborted) return;
         setDocument(loaded);
@@ -193,7 +209,7 @@ function useSupplierDocument(slug: string, sourceId: string, version: string | n
       });
 
     return () => controller.abort();
-  }, [slug, sourceId, version]);
+  }, [slug, sourceId, kind, version]);
 
   return { document, error };
 }
@@ -202,22 +218,24 @@ function useSupplierDocument(slug: string, sourceId: string, version: string | n
 function DocumentFrame({
   slug,
   sourceId,
-  version,
+  request,
   loaded,
   highlight,
 }: {
   slug: string;
   sourceId: string;
-  version: string;
-  loaded: { document: SupplierDocument | null; error: string | null };
+  request: DocumentRequest;
+  loaded: { document: SupplierDocument | SupplierPdf | null; error: string | null };
   highlight: DocumentHighlight | null;
 }) {
+  const url = request.kind === "pdf" ? supplierPageUrl : supplierPictureUrl;
+
   return (
     <SupplierDocumentFrame
       document={loaded.document}
       error={loaded.error}
       highlight={highlight}
-      pictureUrl={(picture) => supplierPictureUrl(slug, sourceId, version, picture)}
+      pictureUrl={(picture) => url(slug, sourceId, request.version, picture)}
     />
   );
 }
@@ -291,11 +309,9 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
   }, [slug, sourceId]);
 
   useDocumentTrail(opened?.file ?? null, slug, opened?.source ?? null);
-  const inPlace = useSupplierDocument(
-    slug,
-    sourceId,
-    opened?.reading && showsInPlace(opened.source) ? opened.head : null,
-  );
+  const kind = opened?.reading ? kindOf(opened.source) : null;
+  const request = kind && opened ? { kind, version: opened.head } : null;
+  const inPlace = useSupplierDocument(slug, sourceId, request);
 
   if (error) return <LoadFailure title={READ_TITLE} error={error} />;
   if (!opened) return <PageSpinner label="Reading the supplier's document" />;
@@ -379,11 +395,11 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
           onColumnMapChange={(columnMap) => void readAgain(columnMap)}
           disabled={working}
           documentView={
-            showsInPlace(opened.source) && (
+            request && (
               <DocumentFrame
                 slug={slug}
                 sourceId={sourceId}
-                version={head}
+                request={request}
                 loaded={inPlace}
                 highlight={readingHighlight(reading.table.locator)}
               />
@@ -432,12 +448,12 @@ function useExtraction(slug: string, sourceId: string, extractionId: string) {
 }
 
 /**
- * The version to show the supplier's document at, for a recorded reading:
- * only for the file's team, who may read the original, and only for a Word
- * document. Null asks for nothing.
+ * What to ask for to show the supplier's document, for a recorded reading:
+ * only for the file's team, who may read the original. Null asks for nothing.
  */
-function documentVersion(data: ExtractionDetail | null): string | null {
-  return data && data.can_edit && showsInPlace(data.source) ? data.head_sha : null;
+function documentRequest(data: ExtractionDetail | null): DocumentRequest | null {
+  const kind = data?.can_edit ? kindOf(data.source) : null;
+  return data && kind ? { kind, version: data.head_sha } : null;
 }
 
 /**
@@ -583,7 +599,8 @@ function OpenedExtraction({
   useEffect(() => {
     if (decided) void navigate(location.pathname, { replace: true, state: null });
   }, [decided, navigate, location.pathname]);
-  const inPlace = useSupplierDocument(slug, sourceId, documentVersion(data));
+  const request = documentRequest(data);
+  const inPlace = useSupplierDocument(slug, sourceId, request);
 
   useDocumentTrail(data?.safety_file ?? null, slug, data?.source ?? null, {
     to: runPath,
@@ -605,11 +622,11 @@ function OpenedExtraction({
           title="This list is a proposal, not a decision"
           description="Each row was copied from the supplier's table. Nothing enters the hazard log until a CSO has checked it against the supplier's own words and decided."
         />
-        {documentVersion(data) !== null && (
+        {request && (
           <DocumentFrame
             slug={slug}
             sourceId={sourceId}
-            version={data.head_sha}
+            request={request}
             loaded={inPlace}
             highlight={readingHighlight(extraction.table.locator)}
           />
@@ -695,7 +712,8 @@ function OpenedItem({
   // The version a decision was saved at. Until the reading comes back at a
   // newer one, the form it was sent from is held, so it cannot send it again.
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const inPlace = useSupplierDocument(slug, sourceId, documentVersion(data));
+  const request = documentRequest(data);
+  const inPlace = useSupplierDocument(slug, sourceId, request);
 
   useDocumentTrail(data?.safety_file ?? null, slug, data?.source ?? null, {
     to: itemPath,
@@ -774,17 +792,16 @@ function OpenedItem({
           headers={extraction.table.headers}
           columnMap={extraction.column_map}
         />
-        {documentVersion(data) !== null && (
+        {request && (
           <DocumentFrame
             slug={slug}
             sourceId={sourceId}
-            version={data.head_sha}
+            request={request}
             loaded={inPlace}
-            // The row itself, or the table it came from if the row cannot be found.
+            // The row itself, or the table it came from if the row cannot be placed.
             highlight={
               inPlace.document &&
-              (findRow(inPlace.document, extraction.table.locator, item.location) ??
-                readingHighlight(extraction.table.locator))
+              itemHighlight(inPlace.document, extraction.table.locator, item)
             }
           />
         )}

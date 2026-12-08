@@ -25,6 +25,12 @@
  * It shows the document as Turva read it, so a character Turva dropped is
  * missing here too. It does not replace the CSO's own copy.
  *
+ * A PDF is shown as pictures of its own pages, each drawn by the server as
+ * a fresh PNG (`safety_file/sources/pdf_pages.py`), one beneath another,
+ * with the table or row Turva read outlined on its page. Each page keeps
+ * its shape before its picture loads, so the frame opens in the right
+ * place. A page the server cannot draw is an empty outlined page.
+ *
  * @example
  * ```tsx
  * <SupplierDocumentFrame
@@ -44,13 +50,15 @@ import type {
   SupplierBlock,
   SupplierCell,
   SupplierDocument,
+  SupplierPage,
   SupplierParagraph,
+  SupplierPdf,
   SupplierPicture,
   SupplierTable,
 } from "@/lib/safety";
 
 import classes from "./SupplierDocumentFrame.module.css";
-import type { DocumentHighlight } from "./supplierDocument";
+import { isPdf, type DocumentHighlight, type PlacedBox } from "./supplierDocument";
 
 /** The heading above the frame, and the frame's accessible name, so both say the same. */
 export const FRAME_LABEL = "Supplier's documentation";
@@ -59,13 +67,13 @@ export const FRAME_LABEL = "Supplier's documentation";
 export const HIGHLIGHT_NOTE = "Extracted information is highlighted";
 
 export interface SupplierDocumentFrameProps {
-  /** The document, or null while it loads */
-  document: SupplierDocument | null;
+  /** A Word document's walk or a PDF's pages, or null while it loads */
+  document: SupplierDocument | SupplierPdf | null;
   /** Why it could not be loaded, shown in place of the document */
   error?: string | null;
-  /** What Turva read: the tables of a reading, or one row of them */
+  /** What Turva read: the tables of a reading, or one row of them, or their boxes on a PDF */
   highlight: DocumentHighlight | null;
-  /** Where picture `n` is served */
+  /** Where picture `n` is served: a Word document's picture, or a PDF's page */
   pictureUrl: (picture: number) => string;
 }
 
@@ -271,6 +279,102 @@ function Block({
   return <Paragraph paragraph={block} pictureUrl={pictureUrl} />;
 }
 
+function boxesOn(page: number, highlight: DocumentHighlight | null): PlacedBox[] {
+  if (highlight === null || !("boxes" in highlight)) return [];
+  return highlight.boxes.filter((placed) => placed.page === page);
+}
+
+/** A percentage of the page, for placing a box on its picture. */
+function share(fraction: number): string {
+  return `${(fraction * 100).toFixed(2)}%`;
+}
+
+function PdfPage({
+  page,
+  count,
+  url,
+  boxes,
+  opensAtFirstBox,
+}: {
+  page: SupplierPage;
+  count: number;
+  url: string;
+  boxes: PlacedBox[];
+  opensAtFirstBox: boolean;
+}) {
+  const [missing, setMissing] = useState(false);
+
+  return (
+    <div className={classes.page}>
+      {missing ? (
+        // A page the server could not draw: its shape, outlined, with no words.
+        <svg
+          className={classes.missingPage}
+          viewBox={`0 0 ${page.width} ${page.height}`}
+          aria-hidden
+          focusable="false"
+        />
+      ) : (
+        <img
+          className={classes.pageImage}
+          src={url}
+          // Read by a screen reader only: nothing is written on the page.
+          alt={`Page ${page.number} of ${count}`}
+          // The page keeps its shape before it loads, so the frame opens in the right place.
+          width={page.width}
+          height={page.height}
+          loading="lazy"
+          onError={() => setMissing(true)}
+        />
+      )}
+      {boxes.map((placed, index) => {
+        const [left, top, right, bottom] = placed.box;
+        return (
+          <Box
+            key={index}
+            className={classes.pageBox}
+            aria-hidden
+            pos="absolute"
+            left={share(left)}
+            top={share(top)}
+            w={share(right - left)}
+            h={share(bottom - top)}
+            data-opens-here={(opensAtFirstBox && index === 0) || undefined}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function PdfPages({
+  pdf,
+  highlight,
+  pictureUrl,
+}: {
+  pdf: SupplierPdf;
+  highlight: DocumentHighlight | null;
+  pictureUrl: (picture: number) => string;
+}) {
+  // The frame opens at the first box Turva read, on whichever page it is.
+  const first = highlight !== null && "boxes" in highlight ? highlight.boxes[0] : undefined;
+
+  return (
+    <div className={classes.pages}>
+      {pdf.pages.map((page) => (
+        <PdfPage
+          key={page.number}
+          page={page}
+          count={pdf.pages.length}
+          url={pictureUrl(page.number)}
+          boxes={boxesOn(page.number, highlight)}
+          opensAtFirstBox={first?.page === page.number}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function SupplierDocumentFrame({
   document,
   error = null,
@@ -304,9 +408,14 @@ export default function SupplierDocumentFrame({
     );
   }
 
-  const opening = document === null ? null : openingPlace(document, highlight);
-  // Said only when it is true: a row not found has no highlight.
-  const highlighted = opening !== null;
+  const opening =
+    document === null || isPdf(document) ? null : openingPlace(document, highlight);
+  // Said only when it is true: an older PDF reading, or a row not found, has no highlight.
+  const highlighted =
+    document !== null &&
+    (isPdf(document)
+      ? highlight !== null && "boxes" in highlight && highlight.boxes.length > 0
+      : opening !== null);
 
   return (
     <Stack gap="sm">
@@ -323,6 +432,8 @@ export default function SupplierDocumentFrame({
       >
         {document === null ? (
           <BrandSpinner label="Loading the supplier's document" />
+        ) : isPdf(document) ? (
+          <PdfPages pdf={document} highlight={highlight} pictureUrl={pictureUrl} />
         ) : (
           <div className={classes.document}>
             {document.blocks.map((block, index) => (
