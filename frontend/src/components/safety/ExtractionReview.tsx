@@ -22,6 +22,7 @@
  */
 
 import { Alert, List, SimpleGrid, Stack } from "@mantine/core";
+import type { ReactNode } from "react";
 import BaseCard from "@/components/base-card/BaseCard";
 import { IconAlertCircle } from "@/components/icons/appIcons";
 import { GuidanceNote } from "@/components/message-cards";
@@ -68,6 +69,8 @@ export interface ExtractionReviewProps {
   onColumnMapChange?: (columnMap: ColumnMap) => void;
   /** Disables the controls while a request is in flight */
   disabled?: boolean;
+  /** Shown straight below the note: the supplier's document, where Turva read it */
+  documentView?: ReactNode;
 }
 
 /** The column a field is read from: a heading, none, or one the table does not have. */
@@ -219,6 +222,7 @@ export default function ExtractionReview({
   previewAssessment,
   onColumnMapChange,
   disabled = false,
+  documentView,
 }: ExtractionReviewProps) {
   const items = itemsInOrder(extraction);
   // The rows read, then the parts that could not be, each in the supplier's order.
@@ -270,6 +274,7 @@ export default function ExtractionReview({
           </List>
         }
       />
+      {documentView}
       {items.length === 0 && (
         <Alert role="alert" color="yellow" title="Nothing read">
           This reading has no rows. That does not show the document holds no hazards.

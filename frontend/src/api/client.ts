@@ -21,6 +21,11 @@
 
 const API_ROOT = import.meta.env.VITE_API_ROOT ?? "/api/v1";
 
+/** The full address of an API path, for an element that fetches it itself, such as an image. */
+export function apiUrl(path: string): string {
+  return `${API_ROOT}${path}`;
+}
+
 /** A field-keyed map of validation messages, as DRF returns them. */
 export type FieldErrors = Record<string, string[]>;
 

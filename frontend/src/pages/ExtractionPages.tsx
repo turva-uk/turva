@@ -52,6 +52,12 @@ import HazardForm from "../components/safety/HazardForm";
 import ItemDecision, { type HazardChoice } from "../components/safety/ItemDecision";
 import SupplierScores from "../components/safety/SupplierScores";
 import ExtractionReview from "../components/safety/ExtractionReview";
+import SupplierDocumentFrame from "../components/safety/SupplierDocumentFrame";
+import {
+  findRow,
+  readingHighlight,
+  type DocumentHighlight,
+} from "../components/safety/supplierDocument";
 import {
   countsText,
   tableReadText,
@@ -73,14 +79,18 @@ import {
   getExtraction,
   getFile,
   getSource,
+  getSupplierDocument,
   hazardOptions,
   isConflict,
   isNotFound,
   previewExtraction,
   recordDecision,
   recordExtraction,
+  SUPPLIER_DOCUMENT_TYPES,
+  supplierPictureUrl,
   type DecisionInput,
   type HazardInput,
+  type SupplierDocument,
 } from "../lib/safety";
 
 const NOT_FOUND =
@@ -148,6 +158,67 @@ function LoadFailure({ title, error }: { title: string; error: string }) {
         />
       </Box>
     </Stack>
+  );
+}
+
+/** Whether Turva can show this document in place: a Word document, for now. */
+function showsInPlace(source: SupplierSource): boolean {
+  return source.original.media_type === SUPPLIER_DOCUMENT_TYPES[0];
+}
+
+/**
+ * The supplier's whole document, as Turva read it, at `version`. Asked for
+ * only when `version` is given: for the file's team, on a Word document.
+ * Nothing else in Turva asks for it.
+ */
+function useSupplierDocument(slug: string, sourceId: string, version: string | null) {
+  const [document, setDocument] = useState<SupplierDocument | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (version === null) return;
+    const controller = new AbortController();
+
+    getSupplierDocument(slug, sourceId, version, controller.signal)
+      .then((loaded) => {
+        if (controller.signal.aborted) return;
+        setDocument(loaded);
+        setError(null);
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(
+          `The supplier's document could not be shown here. ${asSentence(message(reason))} Open your own copy.`,
+        );
+      });
+
+    return () => controller.abort();
+  }, [slug, sourceId, version]);
+
+  return { document, error };
+}
+
+/** The frame on a reading page, with its pictures from the version the page opened. */
+function DocumentFrame({
+  slug,
+  sourceId,
+  version,
+  loaded,
+  highlight,
+}: {
+  slug: string;
+  sourceId: string;
+  version: string;
+  loaded: { document: SupplierDocument | null; error: string | null };
+  highlight: DocumentHighlight | null;
+}) {
+  return (
+    <SupplierDocumentFrame
+      document={loaded.document}
+      error={loaded.error}
+      highlight={highlight}
+      pictureUrl={(picture) => supplierPictureUrl(slug, sourceId, version, picture)}
+    />
   );
 }
 
@@ -220,6 +291,11 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
   }, [slug, sourceId]);
 
   useDocumentTrail(opened?.file ?? null, slug, opened?.source ?? null);
+  const inPlace = useSupplierDocument(
+    slug,
+    sourceId,
+    opened?.reading && showsInPlace(opened.source) ? opened.head : null,
+  );
 
   if (error) return <LoadFailure title={READ_TITLE} error={error} />;
   if (!opened) return <PageSpinner label="Reading the supplier's document" />;
@@ -302,6 +378,17 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
           extraction={reading}
           onColumnMapChange={(columnMap) => void readAgain(columnMap)}
           disabled={working}
+          documentView={
+            showsInPlace(opened.source) && (
+              <DocumentFrame
+                slug={slug}
+                sourceId={sourceId}
+                version={head}
+                loaded={inPlace}
+                highlight={readingHighlight(reading.table.locator)}
+              />
+            )
+          }
         />
         <ButtonPair
           acceptLabel="Save this extraction"
@@ -342,6 +429,15 @@ function useExtraction(slug: string, sourceId: string, extractionId: string) {
   }, [slug, sourceId, extractionId, reads]);
 
   return { data, error, readAgain: () => setReads((count) => count + 1) };
+}
+
+/**
+ * The version to show the supplier's document at, for a recorded reading:
+ * only for the file's team, who may read the original, and only for a Word
+ * document. Null asks for nothing.
+ */
+function documentVersion(data: ExtractionDetail | null): string | null {
+  return data && data.can_edit && showsInPlace(data.source) ? data.head_sha : null;
 }
 
 /**
@@ -487,6 +583,7 @@ function OpenedExtraction({
   useEffect(() => {
     if (decided) void navigate(location.pathname, { replace: true, state: null });
   }, [decided, navigate, location.pathname]);
+  const inPlace = useSupplierDocument(slug, sourceId, documentVersion(data));
 
   useDocumentTrail(data?.safety_file ?? null, slug, data?.source ?? null, {
     to: runPath,
@@ -508,6 +605,15 @@ function OpenedExtraction({
           title="This list is a proposal, not a decision"
           description="Each row was copied from the supplier's table. Nothing enters the hazard log until a CSO has checked it against the supplier's own words and decided."
         />
+        {documentVersion(data) !== null && (
+          <DocumentFrame
+            slug={slug}
+            sourceId={sourceId}
+            version={data.head_sha}
+            loaded={inPlace}
+            highlight={readingHighlight(extraction.table.locator)}
+          />
+        )}
         <BodyText>
           {[`Extraction ${extraction.id}.`, tableReadText(extraction), countsText(extraction)]
             .filter(Boolean)
@@ -589,6 +695,7 @@ function OpenedItem({
   // The version a decision was saved at. Until the reading comes back at a
   // newer one, the form it was sent from is held, so it cannot send it again.
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const inPlace = useSupplierDocument(slug, sourceId, documentVersion(data));
 
   useDocumentTrail(data?.safety_file ?? null, slug, data?.source ?? null, {
     to: itemPath,
@@ -667,6 +774,20 @@ function OpenedItem({
           headers={extraction.table.headers}
           columnMap={extraction.column_map}
         />
+        {documentVersion(data) !== null && (
+          <DocumentFrame
+            slug={slug}
+            sourceId={sourceId}
+            version={data.head_sha}
+            loaded={inPlace}
+            // The row itself, or the table it came from if the row cannot be found.
+            highlight={
+              inPlace.document &&
+              (findRow(inPlace.document, extraction.table.locator, item.location) ??
+                readingHighlight(extraction.table.locator))
+            }
+          />
+        )}
         <ItemDecision
           // A new version means a fresh form: a saved decision never leaves its draft behind.
           key={head}

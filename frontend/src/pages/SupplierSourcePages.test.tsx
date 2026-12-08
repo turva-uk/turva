@@ -328,6 +328,19 @@ it("lists the document's readings, and opens one", async () => {
   expect(await screen.findByText("Opened page")).toBeInTheDocument();
 });
 
+it("never asks for the supplier's whole document, which only the reading pages show", async () => {
+  const { id, extractor, column_map, counts } = SAMPLE_EXTRACTION;
+  const summary: ExtractionSummary = { id, extractor, column_map, counts };
+  const get = vi.spyOn(api, "get").mockResolvedValue({ ...DETAIL, extractions: [summary] });
+  show("/safety-files/bp-at-home/sources/SRC-001");
+
+  expect(
+    await screen.findByRole("table", { name: "Extractions of this document" }),
+  ).toBeVisible();
+  expect(get.mock.calls.filter(([path]) => path.includes("/document/"))).toEqual([]);
+  expect(screen.queryByRole("region", { name: "Supplier's documentation" })).toBeNull();
+});
+
 it("offers the team a first reading as a card, not an empty table", async () => {
   vi.spyOn(api, "get").mockResolvedValue(DETAIL);
   show("/safety-files/bp-at-home/sources/SRC-001");
