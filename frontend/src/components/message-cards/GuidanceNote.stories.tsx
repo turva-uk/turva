@@ -5,6 +5,7 @@
  * stripe in its status colour down the left edge.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
 
 import { IconAlertTriangle, IconUser } from "@/components/icons/appIcons";
 import GuidanceNote from "./GuidanceNote";
@@ -30,8 +31,25 @@ type Story = StoryObj<typeof GuidanceNote>;
 export const Warning: Story = {};
 
 /**
+ * The height Turva's other buttons stand at, `md`, read from Mantine's own
+ * sizes. Mantine defines them on each button, so it is measured inside one.
+ */
+function standardButtonHeight(button: HTMLElement): number {
+  const probe = button.ownerDocument.createElement("div");
+  probe.style.position = "absolute";
+  probe.style.height = "var(--button-height-md)";
+  button.append(probe);
+
+  const height = probe.getBoundingClientRect().height;
+  probe.remove();
+
+  return height;
+}
+
+/**
  * A nudge with a button: the note says why, the button goes there. The
  * button is an outline one, so the page's main action keeps the filled one.
+ * It stands as tall as every other button.
  */
 export const WithAction: Story = {
   args: {
@@ -41,6 +59,21 @@ export const WithAction: Story = {
     description:
       "The first version is attributed to you. Check your profile and CSO declaration are right before creating it.",
     action: { label: "Check your profile", to: "/settings/profile" },
+  },
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole("link", { name: "Check your profile" });
+    const height = button.getBoundingClientRect().height;
+    const standard = standardButtonHeight(button);
+
+    await expect(standard).toBeGreaterThan(0);
+    await expect(height).toBeCloseTo(standard, 0);
+
+    // A link does not centre its words the way a <button> does, so check it
+    const box = button.getBoundingClientRect();
+    const words = within(button).getByText("Check your profile").getBoundingClientRect();
+    await expect(
+      Math.abs(words.top - box.top - (box.bottom - words.bottom)),
+    ).toBeLessThanOrEqual(1);
   },
 };
 

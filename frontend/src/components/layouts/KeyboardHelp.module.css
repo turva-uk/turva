@@ -1,0 +1,20 @@
+/* The same box as the inbox's envelope beside it, so the two ribbon buttons
+   stand the same height. */
+.button {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.25rem;
+}
+
+/* The keyboard is drawn 12 units tall in its 24-unit square, and the
+   envelope 14, so at the same size the keyboard looks shorter. Drawing it
+   at 14/12 of the envelope's 36px (2.25rem) makes the two outlines the
+   same height. Its lines are thinned by the same 12/14, from Tabler's 2
+   units to 2 x 12 / 14, so they draw as thick as the envelope's. */
+.glyph {
+  width: calc(2.25rem * 14 / 12);
+  height: calc(2.25rem * 14 / 12);
+  stroke-width: 1.7143;
+}
