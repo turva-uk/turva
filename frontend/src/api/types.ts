@@ -53,6 +53,12 @@ export interface SafetyFile {
   organisation: string;
   owner_name: string;
   visibility: "public" | "private";
+  /**
+   * Whether the file is under a non-disclosure agreement (ADR 0011), read
+   * from Git. While it is, the file is private whatever its visibility says.
+   * Null when the repository could not be read.
+   */
+  under_nda?: boolean | null;
   url: string;
   exists_on_disk: boolean;
   created_at: string;
@@ -233,6 +239,19 @@ export interface FileTeamDetail {
   head_sha: string;
   can_manage: boolean;
   choices: { id: string; name: string; csos: OrganisationMember[] }[];
+}
+
+/** The safety file settings page: the NDA setting (ADR 0011). */
+export interface SafetyFileSettings {
+  file_name: string;
+  slug: string;
+  /** Only a file with a team may be marked as under an NDA */
+  has_team: boolean;
+  /** Whether the file is under a non-disclosure agreement */
+  under_nda: boolean;
+  /** Whether this person may change that: a CSO named on the file's team */
+  can_set_nda: boolean;
+  head_sha: string;
 }
 
 export interface HazardDetail {

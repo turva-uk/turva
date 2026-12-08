@@ -89,6 +89,45 @@ class TestChangingTheSetting:
 
         assert owner_client.get(detail).json()["safety_file"]["under_nda"] is True
 
+    def test_the_settings_page_says_who_may_change_it(self, adopted, owner_client):
+        settings = url("safety-file-confidentiality", adopted)
+        set_nda(owner_client, adopted, True)
+
+        mine = owner_client.get(settings).json()
+        administrator = signed_in(adopted["admin"]).get(settings).json()
+
+        assert mine == {
+            "file_name": adopted["file"].name,
+            "slug": adopted["file"].slug,
+            "has_team": True,
+            "under_nda": True,
+            "can_set_nda": True,
+            "head_sha": head(adopted),
+        }
+        # An administrator may manage the team, but not the NDA setting.
+        assert (administrator["under_nda"], administrator["can_set_nda"]) == (True, False)
+
+    def test_someone_who_cannot_read_the_file_is_not_told(self, adopted):
+        response = signed_in(adopted["unnamed"]).get(url("safety-file-confidentiality", adopted))
+
+        assert response.status_code == 404
+
+    def test_a_file_without_a_team_has_no_setting_to_change(self, team_context):
+        response = signed_in(team_context["owner"]).get(
+            url("safety-file-confidentiality", team_context)
+        )
+
+        assert response.json()["has_team"] is False
+        assert response.json()["can_set_nda"] is False
+
+    def test_the_team_page_no_longer_carries_the_setting(self, adopted, owner_client):
+        team = reverse("v1:safety-file-team", kwargs={"slug": adopted["file"].slug})
+
+        detail = owner_client.get(team).json()
+
+        assert "under_nda" not in detail
+        assert "can_set_nda" not in detail
+
     @pytest.mark.parametrize("who", ["admin", "unnamed", "ended"])
     def test_rejected_case_4_no_one_else_may_change_it(self, adopted, who):
         if who == "ended":

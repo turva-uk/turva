@@ -23,6 +23,7 @@ import {
   IconAlertTriangle,
   IconCheck,
   IconClock,
+  IconSettings,
   IconFileText,
   IconShieldCheck,
   IconShieldPlus,
@@ -46,6 +47,7 @@ import {
 } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
+import NdaBadge from "../components/safety/NdaBadge";
 import { documentPath, getFile, isNotFound } from "../lib/safety";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
@@ -335,6 +337,8 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
       <PageHeader
         title={file.name}
         subtitle={`${file.standard_display} · ${file.organisation}`}
+        action={file.under_nda ? <NdaBadge /> : undefined}
+        actionAlign="center"
       />
 
       {pdfFailure && (
@@ -435,6 +439,18 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
                 head={detail.head_sha}
                 onFailure={setPdfFailure}
                 onPrepared={setPdfPrepared}
+              />
+            )}
+            {/* Last, and saying only what the page is for: the NDA setting
+                is there when needed, but its use is not encouraged
+                (ADR 0011). Only a file with a team has a setting to change. */}
+            {team && (
+              <ActionCard
+                icon={<IconSettings />}
+                title="Safety file settings"
+                subtitle="Whether this file may be shared outside its team."
+                buttonLabel="Open settings"
+                onClick={() => void navigate(`${path}/settings`)}
               />
             )}
           </>

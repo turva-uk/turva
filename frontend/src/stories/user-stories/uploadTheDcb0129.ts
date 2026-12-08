@@ -25,9 +25,9 @@ export const UPLOAD_THE_DCB0129_STEPS: readonly Step[] = [
   {
     title: "Say whose document it is",
     caption:
-      "The CSO says whose document it is, which version, and why it belongs in this file, confirms it holds no patient data, and chooses the file.",
+      "The CSO says whose document it is and which version, confirms it holds no patient data, and chooses the file.",
     image: `${UPLOAD}/02-describe-it.png`,
-    highlight: [{ label: "Fill these in" }, {}, {}, {}],
+    highlight: [{ label: "Fill these in" }, {}, {}],
   },
   {
     title: "An old Word document is refused",

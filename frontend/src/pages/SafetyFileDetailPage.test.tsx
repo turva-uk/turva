@@ -143,6 +143,56 @@ describe("the safety file overview", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("marks a file under an NDA beside its title, and no other", async () => {
+    show({
+      ...SAMPLE_FILE_DETAIL,
+      safety_file: { ...SAMPLE_FILE_DETAIL.safety_file, under_nda: true },
+    });
+
+    expect(await screen.findByText("Under NDA: not shareable")).toBeVisible();
+  });
+
+  it("shows no NDA mark on a file that is not under one", async () => {
+    show(SAMPLE_FILE_DETAIL);
+
+    expect(await screen.findByRole("heading", { level: 1, name })).toBeVisible();
+    expect(screen.queryByText("Under NDA: not shareable")).toBeNull();
+  });
+
+  it("offers the safety file settings as the last card, on a file with a team", async () => {
+    const { actor, router } = show({ ...SAMPLE_FILE_DETAIL, team: SAMPLE_TEAM });
+
+    await screen.findByRole("heading", { name: "Safety file settings" });
+    const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
+
+    expect(headings.at(-1)).toBe("Safety file settings");
+    // It says what the page is for, without inviting the NDA's use.
+    expect(screen.getByText("Whether this file may be shared outside its team.")).toBeVisible();
+
+    await actor.click(screen.getByRole("button", { name: "Open settings" }));
+
+    expect(router.state.location.pathname).toBe(`/safety-files/${slug}/settings`);
+  });
+
+  it("offers no settings card on a file without a team, which has none to change", async () => {
+    show(SAMPLE_FILE_DETAIL);
+
+    expect(await screen.findByRole("heading", { level: 1, name })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Safety file settings" })).toBeNull();
+  });
+
+  it("offers no settings link while the repository is missing, since the page could not load", async () => {
+    show({
+      ...SAMPLE_FILE_DETAIL,
+      team: SAMPLE_TEAM,
+      repository_missing: true,
+      repository_path: "/srv/safety-files/bp-at-home",
+    });
+
+    expect(await screen.findByText("The repository is not on disk")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Safety file settings" })).toBeNull();
+  });
+
   it("warns, as a quiet note, about an open hazard whose residual risk must be eliminated", async () => {
     show(SAMPLE_FILE_DETAIL);
 

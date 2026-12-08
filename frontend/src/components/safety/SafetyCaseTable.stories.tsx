@@ -7,7 +7,7 @@ import { expect, fn, within } from "storybook/test";
 import { Stack } from "@mantine/core";
 import ExtraButton from "@/components/button/ExtraButton";
 import SafetyCaseTable from "./SafetyCaseTable";
-import { SAMPLE_FILES } from "@/test/safetyFile";
+import { SAMPLE_FILE, SAMPLE_FILES } from "@/test/safetyFile";
 
 const meta: Meta<typeof SafetyCaseTable> = {
   title: "Safety/Safety case table",
@@ -36,6 +36,16 @@ export const WithAddButton: Story = {
     await expect(canvas.getByRole("button", { name: "Create safety file" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Filter safety files" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Sort by System" })).toBeVisible();
+  },
+};
+
+export const WithAFileUnderAnNda: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Under NDA: not shareable")).toBeVisible();
+  },
+  args: {
+    cases: [{ ...SAMPLE_FILE, under_nda: true }, ...SAMPLE_FILES.slice(1)],
+    onSelect: fn(),
   },
 };
 

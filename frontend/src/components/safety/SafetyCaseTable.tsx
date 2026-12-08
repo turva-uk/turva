@@ -3,7 +3,7 @@
  *
  * The safety files a person may open: each with its organisation, the
  * standard it is written against, whether it is public, and when it was
- * made. A public file from another organisation is listed too, so it can
+ * made. A file under a non-disclosure agreement says so beside its name. A public file from another organisation is listed too, so it can
  * be read and learnt from.
  *
  * Turva's files have no status yet, so there is no status column. Quill's
@@ -11,12 +11,14 @@
  * not have; `SafetyStatusBadge` shows them, ahead of it.
  */
 
+import { Group } from "@mantine/core";
 import type { ReactNode } from "react";
 
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
 import { filterGroups, type FilterGroup } from "@/components/tables/filterGroups";
 import type { SafetyFile } from "@/lib/safety";
+import NdaBadge from "./NdaBadge";
 
 function visibilityOf(file: SafetyFile): string {
   return file.visibility === "public" ? "Public" : "Private";
@@ -36,7 +38,16 @@ const FILTER_GROUPS: FilterGroup<SafetyFile>[] = [
 const columns: Column<SafetyFile>[] = [
   {
     header: "System",
-    render: (file) => file.name,
+    // A file under an NDA says so beside its name (ADR 0011).
+    render: (file) =>
+      file.under_nda ? (
+        <Group gap="xs">
+          {file.name}
+          <NdaBadge />
+        </Group>
+      ) : (
+        file.name
+      ),
     accessor: (file) => file.name,
   },
   {
