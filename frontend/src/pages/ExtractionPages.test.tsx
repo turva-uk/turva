@@ -23,6 +23,7 @@ import {
   SAMPLE_REVIEW,
   SAMPLE_SOURCE,
   SAMPLE_SOURCE_HISTORY,
+  SAMPLE_SUPPLIER_DOCUMENT,
   SCANNED_EXTRACTION,
   WITHDRAWN_SOURCE,
   samplePreview,
@@ -125,6 +126,8 @@ function failureAround(text: HTMLElement): HTMLElement {
  */
 function answerGets(body: unknown) {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
+    if (path.includes("/document/?"))
+      return Promise.resolve({ document: SAMPLE_SUPPLIER_DOCUMENT });
     if (/\/extractions\/EXT-[0-9]{3}\/$/.test(path)) return Promise.resolve(DETAIL);
     const scores = /severity=(\d)&likelihood=(\d)/.exec(path);
     if (!scores) return Promise.resolve(body);
@@ -425,6 +428,8 @@ const FILE = {
 function answerTheTeam(detail: ExtractionDetail = TEAM_DETAIL) {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path === "/auth/session/") return Promise.resolve(SIGNED_IN);
+    if (path.includes("/document/?"))
+      return Promise.resolve({ document: SAMPLE_SUPPLIER_DOCUMENT });
     if (/\/extractions\/EXT-[0-9]{3}\/$/.test(path)) return Promise.resolve(detail);
     if (path.startsWith("/hazard-options/")) return Promise.resolve(SAMPLE_HAZARD_OPTIONS);
     const scores = /severity=(\d)&likelihood=(\d)/.exec(path);
@@ -730,5 +735,118 @@ describe("found in the Phase 11 review", () => {
     await userEvent.click(button);
 
     expect(post).toHaveBeenCalledOnce();
+  });
+});
+
+/* The supplier's document, in place */
+
+const DOCUMENT_REQUEST = /\/sources\/SRC-001\/document\/\?version=/;
+
+function frame() {
+  return screen.findByRole("region", { name: "Supplier's documentation" });
+}
+
+function documentRequests(get: { mock: { calls: unknown[][] } }) {
+  return get.mock.calls.filter(([path]) => DOCUMENT_REQUEST.test(String(path)));
+}
+
+describe("the supplier's document, shown where Turva read it", () => {
+  it("shows the document below the note on the reading page, at the version first read", async () => {
+    reading();
+
+    const shown = await frame();
+    expect(
+      await within(shown).findByText("Digital growth charts: clinical safety case report"),
+    ).toBeVisible();
+    // Straight below the note, above the column map.
+    const note = screen.getByTestId("guidance-note");
+    expect(note.compareDocumentPosition(shown) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const columnMap = screen.getByRole("heading", { name: "Field names extraction" });
+    expect(
+      shown.compareDocumentPosition(columnMap) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(vi.mocked(api.get).mock.calls.map(([path]) => path)).toContain(
+      `/safety-files/bp-at-home/sources/SRC-001/document/?version=${OPENED}`,
+    );
+    const [read] = within(shown).getAllByRole("table");
+    expect(read?.parentElement?.className).toMatch(/read/);
+  });
+
+  it("shows it on Supplier extractions, below the note", async () => {
+    answerTheTeam();
+    show(RUN);
+
+    const shown = await frame();
+    expect(
+      screen.getByTestId("guidance-note").compareDocumentPosition(shown) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("highlights the row itself on a row's page", async () => {
+    answerTheTeam();
+    show(`${RUN}/C-001`);
+
+    const shown = await frame();
+    await waitFor(() =>
+      expect(
+        within(shown)
+          .getAllByRole("row")
+          .filter((row) => /read/.test(row.className)),
+      ).toHaveLength(1),
+    );
+    const marked = within(shown)
+      .getAllByRole("row")
+      .find((row) => /read/.test(row.className));
+    expect(marked).toHaveTextContent("The API returns an incorrect centile");
+  });
+
+  it("asks nothing for someone outside the file's team", async () => {
+    const get = answerGets(DETAIL);
+    show(`${RUN}/C-001`);
+
+    expect(
+      await screen.findByText("SRC-001, extraction EXT-001: Table 1, row 1"),
+    ).toBeInTheDocument();
+    expect(documentRequests(get)).toEqual([]);
+    expect(screen.queryByRole("region", { name: "Supplier's documentation" })).toBeNull();
+  });
+
+  it("asks nothing for a PDF, which is not shown this way yet", async () => {
+    const pdf = {
+      ...SAMPLE_SOURCE,
+      original: { ...SAMPLE_SOURCE.original, media_type: "application/pdf" },
+    };
+    const get = answerTheTeam({ ...TEAM_DETAIL, source: pdf });
+    show(RUN);
+
+    expect(await screen.findByText("3 items are still to decide.")).toBeInTheDocument();
+    expect(documentRequests(get)).toEqual([]);
+  });
+
+  it("says in place when the document could not be shown, and keeps the page", async () => {
+    const get = answerTheTeam();
+    const answer = get.getMockImplementation();
+    get.mockImplementation((path: string, signal?: AbortSignal) =>
+      DOCUMENT_REQUEST.test(path)
+        ? Promise.reject(
+            new ApiError(
+              503,
+              "Turva could not find this supplier's original whole in the safety file.",
+              {},
+            ),
+          )
+        : (answer?.(path, signal) as Promise<unknown>),
+    );
+    show(RUN);
+
+    expect(
+      await screen.findByText(/The supplier's document could not be shown here\./),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        /3 rows: 2 extracted, 1 could not be read\. Select each one below to decide how the hazard is imported\.$/,
+      ),
+    ).toBeInTheDocument();
   });
 });

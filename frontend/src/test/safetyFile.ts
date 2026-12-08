@@ -37,7 +37,7 @@ import type {
   SupplierSource,
   UnreadableItem,
 } from "@/lib/safety";
-import type { FileTeam } from "@/api/types";
+import type { FileTeam, SupplierCell, SupplierDocument, SupplierParagraph } from "@/api/types";
 
 /**
  * Turva's risk matrix, copied for sample data only: rows are likelihood
@@ -333,6 +333,122 @@ export const SAMPLE_EXTRACTION: Extraction = {
     },
   ],
   unreadable: [SAMPLE_UNREADABLE],
+};
+
+function paragraph(text: string, extra: Partial<SupplierParagraph> = {}): SupplierParagraph {
+  return {
+    kind: "paragraph",
+    pieces: [{ text, bold: false, italic: false }],
+    heading: null,
+    list_level: null,
+    ...extra,
+  };
+}
+
+function cell(text: string, extra: Partial<SupplierCell> = {}): SupplierCell {
+  return {
+    paragraphs: [paragraph(text)],
+    span: 1,
+    continues_above: false,
+    read: true,
+    ...extra,
+  };
+}
+
+/**
+ * The fictional supplier document the sample reading came from, as the
+ * server's walk sends it: an introduction, the hazard log Turva read as
+ * table 1, with the merged row it could not read, then an older hazard log
+ * further down, which Turva did not read.
+ */
+export const SAMPLE_SUPPLIER_DOCUMENT: SupplierDocument = {
+  walk_version: 1,
+  blocks: [
+    paragraph("Digital growth charts: clinical safety case report", { heading: 1 }),
+    paragraph("1. Introduction", { heading: 2 }),
+    {
+      kind: "paragraph",
+      pieces: [
+        { text: "This report is ", bold: false, italic: false },
+        { text: "fictional", bold: true, italic: false },
+        { text: ". It describes the hazards of the ", bold: false, italic: false },
+        { text: "centile calculation service", bold: false, italic: true },
+        { text: " and the controls the supplier applies.", bold: false, italic: false },
+      ],
+      heading: null,
+      list_level: null,
+    },
+    paragraph("Clinical users see the centile on every growth chart.", { list_level: 0 }),
+    paragraph("Integrators call the API from their own systems.", { list_level: 0 }),
+    {
+      kind: "paragraph",
+      pieces: [{ picture: 1, width: 240, height: 120 }],
+      heading: null,
+      list_level: null,
+    },
+    paragraph("2. Hazard log", { heading: 2 }),
+    {
+      kind: "table",
+      number: 1,
+      rows: [
+        {
+          index: 0,
+          cells: ["Hazard number", "Hazard name", "Cause", "Severity", "Likelihood"].map(
+            (text) => cell(text),
+          ),
+        },
+        { index: 1, cells: SAMPLE_CANDIDATE.cells.map((text) => cell(text)) },
+        {
+          index: 2,
+          cells: ["Note", "Rows below are still being triaged.", "", "Major", ""].map((text) =>
+            cell(text),
+          ),
+        },
+        {
+          index: 3,
+          cells: [
+            cell("dGC-51", { span: 2 }),
+            cell("Chart axis mislabelled for preterm infants"),
+            cell("3"),
+            cell("2"),
+          ],
+        },
+      ],
+    },
+    { kind: "break" },
+    paragraph("Appendix A: hazard log from version 1.0", { heading: 2 }),
+    paragraph("Kept for reference. Superseded by section 2."),
+    {
+      kind: "table",
+      number: 2,
+      rows: [
+        { index: 0, cells: ["Hazard number", "Hazard name"].map((text) => cell(text)) },
+        {
+          index: 1,
+          cells: ["dGC-12", "Centile shown for the wrong sex"].map((text) => cell(text)),
+        },
+        {
+          index: 2,
+          cells: [
+            cell("dGC-13"),
+            {
+              paragraphs: [
+                {
+                  kind: "paragraph",
+                  pieces: [{ picture: 2, width: 48, height: 48 }],
+                  heading: null,
+                  list_level: null,
+                },
+              ],
+              span: 1,
+              continues_above: false,
+              read: true,
+            },
+          ],
+        },
+      ],
+    },
+  ],
 };
 
 /** A fictional hazard a CSO added from the sample reading's first row, in their own words. */

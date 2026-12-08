@@ -493,6 +493,63 @@ export interface ExtractionCounts {
   unreadable: number;
 }
 
+/** A stretch of the supplier's text with one formatting. */
+export interface SupplierText {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+}
+
+/** A picture in its place, fetched on its own and redrawn by the server. */
+export interface SupplierPicture {
+  picture: number;
+  /** Its size on the page, in pixels, when the document gives one */
+  width: number | null;
+  height: number | null;
+}
+
+export interface SupplierParagraph {
+  kind: "paragraph";
+  pieces: (SupplierText | SupplierPicture)[];
+  /** The supplier's heading level, drawn as styled text, never as a page heading */
+  heading: number | null;
+  list_level: number | null;
+}
+
+export interface SupplierCell {
+  paragraphs: SupplierParagraph[];
+  span: number;
+  /** The lower part of a cell merged downwards: drawn empty */
+  continues_above: boolean;
+  /** False for a cell Turva's reader never sees, such as one in a content control */
+  read: boolean;
+}
+
+export interface SupplierRow {
+  /** The row's place among the rows Turva's reader sees, from 0 for the heading row */
+  index: number | null;
+  cells: SupplierCell[];
+}
+
+export interface SupplierTable {
+  kind: "table";
+  /** Turva's reader's table number, or null for a table it never sees */
+  number: number | null;
+  rows: SupplierRow[];
+}
+
+export interface SupplierBreak {
+  kind: "break";
+}
+
+export type SupplierBlock = SupplierParagraph | SupplierTable | SupplierBreak;
+
+/** A supplier's whole Word document, as Turva read it, for the reading pages. */
+export interface SupplierDocument {
+  walk_version: number;
+  blocks: SupplierBlock[];
+}
+
 /** One reading of a supplier's document, as `extractions/EXT-00N.yaml` holds it. */
 export interface Extraction {
   id: string;

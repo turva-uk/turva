@@ -16,7 +16,7 @@
  * take their data as props.
  */
 
-import { api, ApiError } from "@/api/client";
+import { api, ApiError, apiUrl } from "@/api/client";
 import { isRiskScore } from "./risk";
 import type {
   ColumnMap,
@@ -30,6 +30,7 @@ import type {
   SafetyDocumentDetail,
   SafetyFile,
   SafetyFileDetail,
+  SupplierDocument,
   SupplierSourceDetail,
   SupplierSourceList,
   SupplierSourceWrite,
@@ -287,6 +288,53 @@ export function downloadSource(slug: string, sourceId: string, headSha: string):
   return api.download(
     `${sourcePath(slug, sourceId)}original/?version=${encodeURIComponent(headSha)}`,
     SUPPLIER_DOCUMENT_TYPES,
+  );
+}
+
+/**
+ * The supplier's whole Word document, as Turva read it, at the version the
+ * page opened. Only the file's team may have it, as for the original.
+ */
+export async function getSupplierDocument(
+  slug: string,
+  sourceId: string,
+  headSha: string,
+  signal?: AbortSignal,
+): Promise<SupplierDocument> {
+  const response = await api.get<unknown>(
+    `${sourcePath(slug, sourceId)}document/?version=${encodeURIComponent(headSha)}`,
+    signal,
+  );
+  if (!hasSupplierDocument(response)) {
+    throw new Error("Turva sent the supplier's document in a form this page cannot show.");
+  }
+  return response.document;
+}
+
+/** Whether a response carries a supplier document the frame can draw. */
+function hasSupplierDocument(value: unknown): value is { document: SupplierDocument } {
+  if (typeof value !== "object" || value === null || !("document" in value)) return false;
+  const document = value.document;
+  return (
+    typeof document === "object" &&
+    document !== null &&
+    "blocks" in document &&
+    Array.isArray(document.blocks) &&
+    "walk_version" in document &&
+    typeof document.walk_version === "number"
+  );
+}
+
+/** Where picture `number` of the supplier's document is served, redrawn as a PNG. */
+export function supplierPictureUrl(
+  slug: string,
+  sourceId: string,
+  headSha: string,
+  number: number,
+): string {
+  if (!Number.isInteger(number) || number < 1) throw new Error("Invalid picture number.");
+  return apiUrl(
+    `${sourcePath(slug, sourceId)}document/pictures/${number}/?version=${encodeURIComponent(headSha)}`,
   );
 }
 
