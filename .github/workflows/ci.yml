@@ -333,8 +333,8 @@ jobs:
           echo
           echo "Treat such a pull request as a notification that a release exists:"
           echo
-          echo "    ./s/lock --upgrade     # on main"
-          echo "    # review the diff, commit, then close the pull request"
+          echo "    ./s/lock --upgrade-package <name>     # on a branch, once per package"
+          echo "    # review the diff, open a pull request, then close Dependabot's"
           echo
           echo "Otherwise a .in file was changed without regenerating, or a lock"
           echo "was hand-edited. Either way: ./s/lock and commit the result."
