@@ -11,7 +11,7 @@ The governing hazard is TH-010 in [SAFETY.md](../SAFETY.md): an extraction that 
 ## Principles
 
 1. **The original is evidence, identified by its checksum, and is committed beside its record.** Turva commits the uploaded bytes, unchanged, as `original.docx` or `original.pdf` in the source's folder, and records their SHA-256 in `source.yaml` ([ADR 0011](adr/0011-supplier-documents-in-git-and-the-nda-setting.md)). Suppliers' documents are often confidential, and Git keeps one for good, so a file holding one under a non-disclosure agreement has its NDA setting on, and is never made public.
-2. **An extraction is a proposal, not a reading.** Candidates are recorded with their exact source location and verbatim cells, and stay candidates until a CSO decides.
+2. **An extraction is a proposal, not a decision.** Candidates are recorded with their exact source location and verbatim cells, and stay candidates until a CSO decides.
 3. **Nothing is silently passed over.** Content that could not be read is recorded as unreadable, counted, and must be acknowledged by a decision before the source can be reported as reviewed.
 4. **Supplier assessment and local assessment are different records.** The supplier's stated severity and likelihood stay in the extraction record. Local `initial` and `residual` scores are entered by the CSO on the hazard and are never copied from the supplier.
 5. **The extracted rows are the supplier's own words, and are published with a public safety file.** They stay in Git as evidence, word for word with their locations. If a safety file is made public, its extracted rows are published with it; this is accepted, as a much smaller exposure than the whole document.
@@ -80,7 +80,7 @@ extractor:
   name: turva-docx-table
   version: 1
 table:
-  locator: { table: 4, heading: "Hazard log" } # PDF: { page: 12, table: 1 }
+  locator: { table: 4, heading: "Hazard log" } # PDF: { pages: [12], tables: [1], boxes: [{ page: 12, box: [0.05, 0.21, 0.95, 0.62] }] }
   headers:
     [Ref, Hazard, Cause, Effect, Harm, Controls, Severity, Likelihood, Risk]
 column_map: # column index, from 0, feeding each field; null for none
@@ -149,6 +149,7 @@ unreadable:
 - `supplier_assessment` holds a score only when the mapped cell is exactly an integer 1-5; anything else is `null` with a named problem. Whether a supplier's scale means the same as Turva's is a clinical judgement, so these values are never copied into the hazard's `initial` or `residual`.
 - **Completeness invariant:** `rows_seen` equals `candidates + unreadable`, and every row index in the located table appears exactly once. An extractor that cannot account for a row must record it as unreadable rather than omit it. A document with no locatable hazard table is a run with zero candidates and one unreadable item describing why, not an empty success.
 - `source_sha256` must equal the source's current checksum. An extraction record is immutable once committed.
+- **A PDF extraction records where each row and table sits.** From version 2 of the PDF reader, each candidate and unreadable row has a `box`, and the locator a `boxes` list with one entry per table read, each with its `page`. A box is four numbers from 0 to 1, left, top, right and bottom, as fractions of the page as it is shown, measured from its top left corner, so the reading pages can outline it on a picture of the page at any size. A rotated page records no boxes rather than boxes in the wrong place, and a reading recorded before boxes were recorded has none: its pages are shown without a highlight, and reading the document again records them. A box is where `pdfplumber` found the row, not evidence of what it says: the cells are the evidence ([ADR 0012](adr/0012-supplier-pdf-pages-shown-in-place.md)).
 
 This shape matches the `Extraction` and `ExtractionRow` types already used by the props-only review component (`frontend/src/lib/safety/types.ts`), with added identities, locations, counts and unreadable items. The component's types remain provisional until the route exists.
 
@@ -208,7 +209,7 @@ A list, because a local hazard may cover several supplier hazards. Every `ref` m
 
 Parsing treats the document as untrusted: bounded decompression, no external entity resolution, no fetching of linked or embedded remote content, and no execution of macros or PDF scripts. Originals are served for download only, from the original store, as attachments with `X-Content-Type-Options: nosniff`, after checking their checksum against the source recorded at a named version; they are never rendered inline as HTML.
 
-The one exception is the reading pages. While a CSO reads a Word document's hazard table and decides its rows, Turva shows the whole document as it read it, so the CSO can see where each row came from and look around it, for example for a later version of the hazard log. It is shown on those pages alone, never on the document's own page, the safety file's pages, its published site or its PDF export, and only to those who may download the original: a current member of the file's team. It is Turva's own drawing of the text it read, in typed pieces, never the supplier's markup or styles. Each picture is decoded and drawn again as a fresh PNG from a short list of plain formats, with its size checked before any pixels are decoded; a linked picture is never fetched, and one Turva cannot open is not shown. Pictures are never part of what Turva extracts. Nothing of this is saved, in the safety file or anywhere else. Decided by Mark Bailey, as CSO, on 8 December 2026.
+The one exception is the extraction pages. While a CSO extracts a Word document's hazard table and decides its rows, Turva shows the whole document as it read it, so the CSO can see where each row came from and look around it, for example for a later version of the hazard log. It is shown on those pages alone, never on the document's own page, the safety file's pages, its published site or its PDF export, and only to those who may download the original: a current member of the file's team. It is Turva's own drawing of the text it read, in typed pieces, never the supplier's markup or styles. Each picture is decoded and drawn again as a fresh PNG from a short list of plain formats, with its size checked before any pixels are decoded; a linked picture is never fetched, and one Turva cannot open is not shown. Pictures are never part of what Turva extracts. Nothing of this is saved, in the safety file or anywhere else. Decided by Mark Bailey, as CSO, on 8 December 2026. A PDF is shown on the same pages, to the same people, as pictures of its own pages, each drawn as a fresh PNG by a separate process with limits on memory and time, with no forms or scripts started and nothing fetched ([ADR 0012](adr/0012-supplier-pdf-pages-shown-in-place.md)).
 
 ## Rejected cases (fictional)
 

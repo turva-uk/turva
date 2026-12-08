@@ -30,12 +30,15 @@ from app.api.serializers import (
 from app.api.views import RepositoryView
 from app.safetyfiles.access import can_edit, read_evidence, visible_to
 from app.safetyfiles.sources import (
+    PagePictureError,
     SourceDetails,
     add_supplier_source,
     originals_available,
     preview_extraction,
     read_original,
     read_supplier_document,
+    read_supplier_page,
+    read_supplier_pages,
     read_supplier_picture,
     record_extraction,
     record_supplier_decision,
@@ -364,6 +367,55 @@ class SupplierPictureView(ReadsTheOriginal):
         if picture is None:
             return Response(
                 {"detail": "Turva does not show this picture."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        response = HttpResponse(picture, content_type="image/png")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        return response
+
+
+class DrawsThePages(ReadsTheOriginal):
+    """A route that draws the supplier's PDF in the page worker."""
+
+    def handle_exception(self, exc):
+        if isinstance(exc, PagePictureError):
+            # Only Turva's own message: never the worker's output.
+            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return super().handle_exception(exc)
+
+
+class SupplierPagesView(DrawsThePages):
+    """Every page's size in the supplier's PDF, as shown, for the reading pages' frame."""
+
+    def get(self, request: Request, slug: str, source_id: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        serializer = OriginalRequestSerializer(data=request.query_params.dict())
+        serializer.is_valid(raise_exception=True)
+        pages = read_supplier_pages(
+            safety_file, request.user, source_id, serializer.validated_data["version"]
+        )
+        response = Response({"pages": pages})
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class SupplierPageView(DrawsThePages):
+    """One page of the supplier's PDF, drawn as a fresh PNG."""
+
+    def get(self, request: Request, slug: str, source_id: str, number: int) -> HttpResponse:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        serializer = OriginalRequestSerializer(data=request.query_params.dict())
+        serializer.is_valid(raise_exception=True)
+        picture = read_supplier_page(
+            safety_file, request.user, source_id, serializer.validated_data["version"], number
+        )
+        if picture is None:
+            return Response(
+                {"detail": "The document has no such page."}, status=status.HTTP_404_NOT_FOUND
             )
 
         response = HttpResponse(picture, content_type="image/png")
