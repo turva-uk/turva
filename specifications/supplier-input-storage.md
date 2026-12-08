@@ -208,6 +208,8 @@ A list, because a local hazard may cover several supplier hazards. Every `ref` m
 
 Parsing treats the document as untrusted: bounded decompression, no external entity resolution, no fetching of linked or embedded remote content, and no execution of macros or PDF scripts. Originals are served for download only, from the original store, as attachments with `X-Content-Type-Options: nosniff`, after checking their checksum against the source recorded at a named version; they are never rendered inline as HTML.
 
+The one exception is the reading pages. While a CSO reads a Word document's hazard table and decides its rows, Turva shows the whole document as it read it, so the CSO can see where each row came from and look around it, for example for a later version of the hazard log. It is shown on those pages alone, never on the document's own page, the safety file's pages, its published site or its PDF export, and only to those who may download the original: a current member of the file's team. It is Turva's own drawing of the text it read, in typed pieces, never the supplier's markup or styles. Each picture is decoded and drawn again as a fresh PNG from a short list of plain formats, with its size checked before any pixels are decoded; a linked picture is never fetched, and one Turva cannot open is not shown. Pictures are never part of what Turva extracts. Nothing of this is saved, in the safety file or anywhere else. Decided by Mark Bailey, as CSO, on 8 December 2026.
+
 ## Rejected cases (fictional)
 
 Each is a required negative test for the implementing issues, not a shipped behaviour.

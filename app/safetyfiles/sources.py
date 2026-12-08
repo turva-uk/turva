@@ -29,7 +29,7 @@ from safety_file.repository import ReviewDecision
 from safety_file.sources import Extraction, Source
 from safety_file.sources.models import Decision
 from safety_file.sources.pdf import read_pdf
-from safety_file.sources.word import read_word
+from safety_file.sources.word import WordDocument, read_word, walk_word, word_picture
 
 if TYPE_CHECKING:
     from safety_file.repository import SafetyFileRepository
@@ -176,6 +176,35 @@ def read_original(safety_file: SafetyFile, actor: User, source_id: str, version:
         if source.id != source_id:
             raise ValidationError(f"{source_id} is not recorded at that version.")
         return Original(data=repository.original(source_id, version=version), source=source)
+
+
+def _word_original(safety_file: SafetyFile, actor: User, source_id: str, version: str) -> bytes:
+    original = read_original(safety_file, actor, source_id, version)
+    if original.source.original.media_type == "application/pdf":
+        raise ValidationError(
+            "Turva does not show a supplier's PDF this way yet. Open your own copy."
+        )
+    return original.data
+
+
+def read_supplier_document(
+    safety_file: SafetyFile, actor: User, source_id: str, version: str
+) -> WordDocument:
+    """The supplier's whole Word document, as Turva read it, for the reading pages.
+
+    Only those who may download the original may see it, since it is the
+    same document: a current member of the file's team. It is made fresh
+    from the original committed at `version`, and nothing is saved.
+    """
+    return walk_word(_word_original(safety_file, actor, source_id, version))
+
+
+def read_supplier_picture(
+    safety_file: SafetyFile, actor: User, source_id: str, version: str, number: int
+) -> bytes | None:
+    """Picture `number` of the supplier's Word document, redrawn as a fresh PNG,
+    or None when Turva does not show it."""
+    return word_picture(_word_original(safety_file, actor, source_id, version), number)
 
 
 # ------------------------------------------------------------------ reading

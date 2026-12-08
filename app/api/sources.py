@@ -35,6 +35,8 @@ from app.safetyfiles.sources import (
     originals_available,
     preview_extraction,
     read_original,
+    read_supplier_document,
+    read_supplier_picture,
     record_extraction,
     record_supplier_decision,
     takes_uploads,
@@ -325,6 +327,49 @@ class SourceOriginalView(ReadsTheOriginal):
         response["Cache-Control"] = "private, no-store"
         response["Content-Security-Policy"] = "default-src 'none'; sandbox"
         response["X-Turva-Original-SHA256"] = original.source.original.sha256
+        return response
+
+
+class SupplierDocumentView(ReadsTheOriginal):
+    """The supplier's whole Word document, as Turva read it, for the reading pages.
+
+    Text in typed pieces, never the supplier's own markup or styles. Each
+    picture comes from `SupplierPictureView`, redrawn.
+    """
+
+    def get(self, request: Request, slug: str, source_id: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        serializer = OriginalRequestSerializer(data=request.query_params.dict())
+        serializer.is_valid(raise_exception=True)
+        walk = read_supplier_document(
+            safety_file, request.user, source_id, serializer.validated_data["version"]
+        )
+        response = Response({"document": walk.to_dict()})
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class SupplierPictureView(ReadsTheOriginal):
+    """One picture from the supplier's Word document, decoded and drawn again as a PNG."""
+
+    def get(self, request: Request, slug: str, source_id: str, number: int) -> HttpResponse:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        _source_id(source_id)
+        serializer = OriginalRequestSerializer(data=request.query_params.dict())
+        serializer.is_valid(raise_exception=True)
+        picture = read_supplier_picture(
+            safety_file, request.user, source_id, serializer.validated_data["version"], number
+        )
+        if picture is None:
+            return Response(
+                {"detail": "Turva does not show this picture."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        response = HttpResponse(picture, content_type="image/png")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
         return response
 
 

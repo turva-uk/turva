@@ -142,6 +142,16 @@ urlpatterns = [
         name="source-original",
     ),
     path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/document/",
+        sources.SupplierDocumentView.as_view(),
+        name="source-document",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/document/pictures/<int:number>/",
+        sources.SupplierPictureView.as_view(),
+        name="source-document-picture",
+    ),
+    path(
         "safety-files/<slug:slug>/hazards/",
         views.HazardListView.as_view(),
         name="hazard-list",
