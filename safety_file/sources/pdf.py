@@ -8,7 +8,13 @@ OCR is out of scope.
 
 A log split across pages that repeats its headings is read as one, its rows
 numbered on from page to page, so none is passed over. Each row's location
-names its page as well as its table.
+names its page as well as its table. A page among the log's pages with no
+text, such as a scanned page, is counted in its place as one unreadable row,
+so whatever it holds is never passed over without a word.
+
+A watermark, such as "DRAFT" written large and at an angle across each page,
+is left out before the tables are rebuilt, so its letters never land in a
+cell. The pictures of the pages still show it.
 
 Each row, and each table read, also records its box: where it sits on its
 page, as fractions of the page as it is shown, so the reading pages can
@@ -51,11 +57,17 @@ from .reading import (
 EXTRACTOR_NAME = "turva-pdf-table"
 #: Bump when what this reads, or how, changes. Each run records it.
 #: Version 2 records where each table and row sits on its page.
-#: Version 3 reads a two-row heading as one heading per column.
+#: Version 3 reads a two-row heading as one heading per column, leaves out a
+#: watermark's letters, and counts a page with no text among the log's pages.
 EXTRACTOR_VERSION = 3
 
 #: More pages than this is refused rather than read, to bound the work.
 MAX_PAGES = 500
+
+#: A character this many times the size of the page's usual text is a
+#: watermark's, not a cell's. A heading or a title is at most about two and a
+#: half times body text; a watermark is many times more.
+WATERMARK_SIZE = 4
 
 NO_TEXT = (
     "The PDF has no text to read: it is a scan or pictures of pages. Turva does not read "
@@ -77,6 +89,16 @@ class FoundTable:
     box: Box | None
     #: Each row's box, in the same order as `rows`, or None.
     row_boxes: list[Box | None]
+
+
+@dataclass(frozen=True)
+class Found:
+    """Every table in a PDF, and the pages it has with no text on them."""
+
+    tables: list[FoundTable]
+    #: Each page with no text but something drawn on it, such as a scan, and
+    #: its box: the whole page, or None where Turva does not record boxes.
+    without_text: dict[int, Box | None]
 
 
 def _text(cell: str | None) -> str:
@@ -108,25 +130,40 @@ def read_pdf(
         extraction_id=extraction_id,
     )
     try:
-        found = _tables_in(data)
+        document = _tables_in(data)
     except (PdfminerException, PSException, KeyError, ValueError, TypeError) as exc:
         # pdfminer's errors for a body it cannot parse. Refused clearly,
         # never passed on as a crash or read as an empty document.
         raise ValidationError(
             "The PDF could not be read: its contents are damaged. Ask the supplier for a fresh copy."
         ) from exc
-    if found is None:
+    if document is None:
         return nothing_read(NO_TEXT, "no_text_layer", run)
 
-    pieces = _hazard_tables(found)
+    pieces = _hazard_tables(document.tables)
     if not pieces:
-        return nothing_read(NO_TABLE.format(count=tables_text(len(found))), "outside_table", run)
+        return nothing_read(
+            NO_TABLE.format(count=tables_text(len(document.tables))), "outside_table", run
+        )
 
     headers = _headings(pieces[0].rows)
     mapping = dict(column_map) if column_map is not None else guess_column_map(headers)
     rows: list[RowRead] = []
+    # A page with no text between the log's first page and its last may hold
+    # more of the log, so it is counted where it falls.
+    gaps = sorted(page for page in document.without_text if pieces[0].page < page < pieces[-1].page)
 
     for piece in pieces:
+        while gaps and gaps[0] < piece.page:
+            page = gaps.pop(0)
+            rows.append(
+                RowRead(
+                    cells=[],
+                    location={"page": page, "row": len(rows) + 1},
+                    unreadable_because="no_text_layer",
+                    box=document.without_text[page],
+                )
+            )
         for cells, box in zip(piece.rows[1:], piece.row_boxes[1:], strict=True):
             rows.append(
                 RowRead(
@@ -188,9 +225,33 @@ def _box_on(page: _Shown, bbox: tuple[float, float, float, float]) -> Box | None
     return box
 
 
-def _tables_in(data: bytes) -> list[FoundTable] | None:
+def _is_watermark(char: dict[str, Any], usual: float) -> bool:
+    """Whether a character is a watermark's: set at a slant, or far larger than the text.
+
+    A character turned a quarter or half turn, such as a heading written up a
+    narrow column, is kept: only a slant, as a watermark across the page is
+    drawn, is left out.
+    """
+    a, b, c, d = (char["matrix"][index] for index in range(4))
+    slanted = not ((abs(b) < 1e-3 and abs(c) < 1e-3) or (abs(a) < 1e-3 and abs(d) < 1e-3))
+
+    return slanted or char["size"] > usual * WATERMARK_SIZE
+
+
+def _without_watermark(page: Any) -> Any:
+    """The page with any watermark's characters left out, so none lands in a cell."""
+    sizes = sorted(char["size"] for char in page.chars)
+    usual = sizes[len(sizes) // 2]
+
+    return page.filter(
+        lambda obj: obj.get("object_type") != "char" or not _is_watermark(obj, usual)
+    )
+
+
+def _tables_in(data: bytes) -> Found | None:
     """Every table on every page, numbered through the document; None for no text."""
     found: list[FoundTable] = []
+    without_text: dict[int, Box | None] = {}
 
     with pdfplumber.open(io.BytesIO(data)) as document:
         if len(document.pages) > MAX_PAGES:
@@ -201,9 +262,15 @@ def _tables_in(data: bytes) -> list[FoundTable] | None:
             return None
 
         for page_number, page in enumerate(document.pages, start=1):
+            if not page.chars:
+                # An empty page holds nothing to lose; a scan or a drawing does.
+                if any(page.objects.values()):
+                    without_text[page_number] = _box_on(page, page.cropbox)
+                continue
+
             # `extract_tables` is `extract` over `find_tables`: the same
             # tables, with where each one and its rows sit.
-            for table in page.find_tables():
+            for table in _without_watermark(page).find_tables():
                 found.append(
                     FoundTable(
                         page=page_number,
@@ -214,7 +281,7 @@ def _tables_in(data: bytes) -> list[FoundTable] | None:
                     )
                 )
 
-    return found
+    return Found(found, without_text)
 
 
 def _headings(rows: list[list[str | None]]) -> list[str]:

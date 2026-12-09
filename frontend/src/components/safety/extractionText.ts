@@ -37,7 +37,7 @@ export const UNREADABLE_REASON: Record<UnreadableReason, string> = {
   image_only:
     "Part of this row is a picture, and Turva does not read text from pictures, so it cannot read the row whole.",
   no_text_layer:
-    "The document has no text to read: it is a scan or pictures of pages. Turva does not read text from images.",
+    "There is no text to read here: it is a scan or a picture of a page. Turva does not read text from images.",
   unsupported_construct:
     "This row is laid out in a way Turva cannot read, such as a table inside a cell, or more or fewer cells than the headings.",
   outside_table: "Turva found no hazard table it could read in the document.",

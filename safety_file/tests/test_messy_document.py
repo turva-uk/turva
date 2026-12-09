@@ -59,18 +59,6 @@ CANDIDATE = "candidate"
 #: starts passing fails the run, so its entry goes with the fix, and a gap is
 #: never left unseen. This empties as Phases 21 to 23 land, and then goes.
 KNOWN_GAPS: dict[str, str] = {
-    "test_no_hazard_row_is_silently_dropped[pdf]": "Phase 22: the PDF log's last page and the scanned page are passed over",
-    "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-12]": "Phase 22: the PDF log's last page and the scanned page are passed over",
-    "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-13]": "Phase 22: the PDF log's last page and the scanned page are passed over",
-    "test_every_row_of_the_log_is_counted_once[pdf]": "Phase 22: the PDF log's last page and the scanned page are passed over",
-    "test_the_pdf_log_is_found_on_every_page_it_runs_over": "Phase 22: the PDF log's last page and the scanned page are passed over",
-    "test_the_scanned_page_among_the_log_s_pages_is_reported": "Phase 22: the PDF log's last page and the scanned page are passed over",
-    "test_a_candidate_keeps_its_cells_word_for_word[pdf-H-12]": "Phase 22: the PDF log's last page and the scanned page are passed over",
-    "test_a_candidate_keeps_its_cells_word_for_word[pdf-H-13]": "Phase 22: the PDF log's last page and the scanned page are passed over",
-    "test_every_candidate_is_a_hazard_row_of_the_log[pdf]": "Phase 22: the PDF's watermark letters are read into cells",
-    "test_the_draft_watermark_is_not_read_into_a_row[pdf]": "Phase 22: the PDF's watermark letters are read into cells",
-    "test_a_candidate_keeps_its_cells_word_for_word[pdf-H-01]": "Phase 22: the PDF's watermark letters are read into cells",
-    "test_a_candidate_keeps_its_cells_word_for_word[pdf-H-11]": "Phase 22: the PDF's watermark letters are read into cells",
     "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-05]": "Phase 23: merged-down cells, tables and pictures in PDF cells are not seen",
     "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-07]": "Phase 23: merged-down cells, tables and pictures in PDF cells are not seen",
     "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-08]": "Phase 23: merged-down cells, tables and pictures in PDF cells are not seen",
@@ -167,21 +155,22 @@ PDF_READING = [
     (6, "unsupported_construct", ""),  # an empty spacer row
     (7, "merged_cells", "H-05"),
     (8, "merged_cells", "H-06"),
-    (9, "merged_cells", ""),  # page 7: the second heading row
-    (10, "unsupported_construct", "H-07"),
-    (11, "merged_cells", ""),  # the second table's second heading row
-    (12, "merged_cells", ""),  # "Section 2: Prescribing"
-    (13, "image_only", "H-08"),
-    (14, CANDIDATE, "H-09"),
-    (15, "merged_cells", ""),  # page 8: the second heading row
-    (16, "image_only", "H-10"),
-    (17, "merged_cells", ""),  # the headings pasted in again, two rows
-    (18, "merged_cells", ""),
-    (19, CANDIDATE, "H-11"),
-    (20, "merged_cells", ""),  # page 9: the second heading row
-    (21, CANDIDATE, "H-12"),
-    (22, CANDIDATE, "H-13"),
-    (23, "merged_cells", ""),  # "End of hazard log"
+    (9, "no_text_layer", ""),  # page 6: a scanned page, with no text
+    (10, "merged_cells", ""),  # page 7: the second heading row
+    (11, "unsupported_construct", "H-07"),
+    (12, "merged_cells", ""),  # the second table's second heading row
+    (13, "merged_cells", ""),  # "Section 2: Prescribing"
+    (14, "image_only", "H-08"),
+    (15, CANDIDATE, "H-09"),
+    (16, "merged_cells", ""),  # page 8: the second heading row
+    (17, "image_only", "H-10"),
+    (18, "merged_cells", ""),  # the headings pasted in again, two rows
+    (19, "merged_cells", ""),
+    (20, CANDIDATE, "H-11"),
+    (21, "merged_cells", ""),  # page 9: the second heading row
+    (22, CANDIDATE, "H-12"),
+    (23, CANDIDATE, "H-13"),
+    (24, "merged_cells", ""),  # "End of hazard log"
 ]
 READINGS = {"word": WORD_READING, "pdf": PDF_READING}
 
@@ -470,10 +459,9 @@ class TestEveryHazardRowIsAccountedFor:
         # The log is drawn as five tables on four pages, each starting with
         # the headings again. The other numbers are each page's running
         # header, and the table inside H-07's Controls cell.
-        assert runs["pdf"].table["locator"] == {
-            "pages": [5, 7, 8, 9],
-            "tables": [11, 13, 15, 17, 19],
-        }
+        locator = runs["pdf"].table["locator"]
+
+        assert (locator["pages"], locator["tables"]) == ([5, 7, 8, 9], [11, 13, 15, 17, 19])
 
     def test_the_scanned_page_among_the_log_s_pages_is_reported(
         self, runs: dict[str, Extraction]
