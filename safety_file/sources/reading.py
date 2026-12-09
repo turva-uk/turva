@@ -13,7 +13,7 @@ here derives a risk level.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -127,6 +127,37 @@ def is_hazard_table(column_map: Mapping[str, int | None]) -> bool:
         all(column_map.get(field) is not None for field in REQUIRED)
         and len(mapped) >= MINIMUM_FIELDS
     )
+
+
+def choose_log(headings: Sequence[Sequence[str] | None]) -> list[int]:
+    """Which tables hold the hazard log, by their place in `headings`.
+
+    `headings` holds each table's tidied headings, or None for an empty
+    table. The log is the table whose headings map the most fields, and the
+    first of a tie, so a smaller table that also passes as one, such as a
+    list of software defects with a severity, is not taken for it wherever
+    it sits. A later table with the same headings continues the log, as a log
+    split across pages or sections does, so its rows count too.
+    """
+    best: int | None = None
+    most = 0
+
+    for place, these in enumerate(headings):
+        if these is None:
+            continue
+        mapping = guess_column_map(list(these))
+        if not is_hazard_table(mapping):
+            continue
+        fields = sum(index is not None for index in mapping.values())
+        if fields > most:
+            best, most = place, fields
+
+    if best is None:
+        return []
+
+    return [best] + [
+        place for place in range(best + 1, len(headings)) if headings[place] == headings[best]
+    ]
 
 
 def tables_text(count: int) -> str:

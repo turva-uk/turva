@@ -12,6 +12,7 @@ import io
 from pathlib import Path
 
 import docx
+import docx.document
 import pytest
 from docx.enum.text import WD_BREAK
 from docx.shared import Pt
@@ -20,11 +21,14 @@ from PIL import Image
 from safety_file.errors import ValidationError
 from safety_file.sources.originals import sha256_of
 from safety_file.sources.word import (
+    Block,
     Break,
     Paragraph,
     Picture,
+    Row,
     Text,
     WalkedTable,
+    WordDocument,
     _cell_texts,
     read_word,
     walk_word,
@@ -43,11 +47,11 @@ READABLE = [
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
-def numbered(walk) -> dict[int, WalkedTable]:
+def numbered(walk: WordDocument) -> dict[int, WalkedTable]:
     """The walk's tables `read_word` sees, by its table number."""
     found: dict[int, WalkedTable] = {}
 
-    def visit(blocks):
+    def visit(blocks: list[Block]) -> None:
         for block in blocks:
             if isinstance(block, WalkedTable) and block.number is not None:
                 found[block.number] = block
@@ -56,7 +60,7 @@ def numbered(walk) -> dict[int, WalkedTable]:
     return found
 
 
-def cell_texts(row) -> list[str]:
+def cell_texts(row: Row) -> list[str]:
     return ["\n".join(p.text for p in cell.paragraphs) for cell in row.cells if cell.read]
 
 
@@ -66,7 +70,7 @@ def png(width: int, height: int, colour: str = "red", kind: str = "PNG") -> byte
     return output.getvalue()
 
 
-def saved(document) -> bytes:
+def saved(document: docx.document.Document) -> bytes:
     output = io.BytesIO()
     document.save(output)
     return output.getvalue()
@@ -74,7 +78,7 @@ def saved(document) -> bytes:
 
 class TestItAgreesWithTheReader:
     @pytest.mark.parametrize("name", READABLE)
-    def test_every_table_row_and_cell_reads_as_read_word_reads_it(self, name):
+    def test_every_table_row_and_cell_reads_as_read_word_reads_it(self, name: str) -> None:
         data = (FIXTURES / name).read_bytes()
         tables = docx.Document(io.BytesIO(data)).tables
         walked = numbered(walk_word(data))
@@ -87,7 +91,7 @@ class TestItAgreesWithTheReader:
                 assert cell_texts(row) == _cell_texts(original._tr)
 
     @pytest.mark.parametrize("name", READABLE)
-    def test_each_item_s_location_points_at_its_own_cells(self, name):
+    def test_each_item_s_location_points_at_its_own_cells(self, name: str) -> None:
         # A reading numbers rows on through every piece of a continued log,
         # skipping each piece's heading row. The reading pages find a row the
         # same way, so this is the rule they rely on.
@@ -118,7 +122,7 @@ class TestItAgreesWithTheReader:
             else:
                 pytest.fail(f"{item.id} points past the end of its tables")
 
-    def test_the_walk_adds_nothing_and_changes_nothing(self):
+    def test_the_walk_adds_nothing_and_changes_nothing(self) -> None:
         data = (FIXTURES / "example-dcb0129.docx").read_bytes()
         before = bytes(data)
         walk = walk_word(data)
@@ -137,7 +141,7 @@ class TestItAgreesWithTheReader:
 
 class TestTheWholeDocument:
     @pytest.fixture
-    def walk(self):
+    def walk(self) -> WordDocument:
         document = docx.Document()
         document.add_heading("Clinical safety case report", level=0)
         document.add_heading("Hazard log", level=1)
@@ -157,13 +161,13 @@ class TestTheWholeDocument:
         document.add_paragraph("After the section break")
         return walk_word(saved(document))
 
-    def test_headings_keep_their_level(self, walk):
+    def test_headings_keep_their_level(self, walk: WordDocument) -> None:
         headings = [
             (b.heading, b.text) for b in walk.blocks if isinstance(b, Paragraph) and b.heading
         ]
         assert headings == [(1, "Clinical safety case report"), (1, "Hazard log")]
 
-    def test_bold_and_italic_are_kept(self, walk):
+    def test_bold_and_italic_are_kept(self, walk: WordDocument) -> None:
         paragraph = next(
             b for b in walk.blocks if isinstance(b, Paragraph) and b.text.startswith("Plain")
         )
@@ -174,16 +178,16 @@ class TestTheWholeDocument:
             Text("italic", italic=True),
         )
 
-    def test_a_list_item_is_marked_as_one(self, walk):
+    def test_a_list_item_is_marked_as_one(self, walk: WordDocument) -> None:
         item = next(
             b for b in walk.blocks if isinstance(b, Paragraph) and b.text == "A listed point"
         )
         assert item.list_level == 0
 
-    def test_page_and_section_breaks_are_kept(self, walk):
+    def test_page_and_section_breaks_are_kept(self, walk: WordDocument) -> None:
         assert sum(isinstance(b, Break) for b in walk.blocks) == 2
 
-    def test_pictures_are_numbered_in_order_with_their_size(self, walk):
+    def test_pictures_are_numbered_in_order_with_their_size(self, walk: WordDocument) -> None:
         pictures = [
             piece
             for block in walk.blocks
@@ -199,15 +203,15 @@ class TestTheWholeDocument:
         assert in_cell.number == 2
         assert len(walk.pictures) == 2
 
-    def test_it_sends_no_markup_and_no_picture_bytes(self, walk):
+    def test_it_sends_no_markup_and_no_picture_bytes(self, walk: WordDocument) -> None:
         sent = str(walk.to_dict())
         assert "w:" not in sent
         assert "rId" not in sent
-        assert walk.to_dict()["walk_version"] == 1
+        assert walk.to_dict()["walk_version"] == 2
 
 
 class TestWhatReadWordNeverSees:
-    def test_a_table_in_a_content_control_is_shown_without_a_number(self):
+    def test_a_table_in_a_content_control_is_shown_without_a_number(self) -> None:
         document = docx.Document()
         document.add_paragraph("Before")
         inner = document.add_table(rows=1, cols=1)
@@ -226,7 +230,7 @@ class TestWhatReadWordNeverSees:
         assert [t.number for t in tables] == [None, 1]
         assert cell_texts(tables[0].rows[0]) == ["In a content control"]
 
-    def test_a_row_in_a_content_control_is_shown_without_an_index(self):
+    def test_a_row_in_a_content_control_is_read_with_its_index(self) -> None:
         document = docx.Document()
         table = document.add_table(rows=3, cols=1)
         for index, text in enumerate(["Ref", "Wrapped", "H-02"]):
@@ -241,14 +245,14 @@ class TestWhatReadWordNeverSees:
         walk = walk_word(saved(document))
         rows = numbered(walk)[1].rows
 
-        assert [r.index for r in rows] == [0, None, 1]
-        assert cell_texts(rows[1]) == []
-        assert [c.read for c in rows[1].cells] == [False]
-        assert rows[1].cells[0].paragraphs[0].text == "Wrapped"
+        # `read_word` reads it too, so it keeps its place in the count.
+        assert [r.index for r in rows] == [0, 1, 2]
+        assert cell_texts(rows[1]) == ["Wrapped"]
+        assert [c.read for c in rows[1].cells] == [True]
 
 
 class TestPictures:
-    def test_a_picture_is_redrawn_as_a_fresh_png(self):
+    def test_a_picture_is_redrawn_as_a_fresh_png(self) -> None:
         document = docx.Document()
         jpeg = png(30, 20, "blue", "JPEG")
         document.add_picture(io.BytesIO(jpeg))
@@ -261,13 +265,13 @@ class TestPictures:
         with Image.open(io.BytesIO(redrawn)) as image:
             assert image.size == (30, 20)
 
-    def test_a_picture_too_large_to_decode_safely_is_not_shown(self):
+    def test_a_picture_too_large_to_decode_safely_is_not_shown(self) -> None:
         document = docx.Document()
         document.add_picture(io.BytesIO(png(5000, 5000)), width=Pt(10))
 
         assert word_picture(saved(document), 1) is None
 
-    def test_a_format_turva_does_not_open_is_not_shown(self):
+    def test_a_format_turva_does_not_open_is_not_shown(self) -> None:
         # EPS would make Pillow run Ghostscript. It is never opened.
         document = docx.Document()
         document.add_picture(io.BytesIO(png(4, 4)))
@@ -278,7 +282,7 @@ class TestPictures:
 
         assert word_picture(saved(document), 1) is None
 
-    def test_a_linked_picture_is_never_fetched(self):
+    def test_a_linked_picture_is_never_fetched(self) -> None:
         document = docx.Document()
         document.add_picture(io.BytesIO(png(4, 4)))
         blip = next(
@@ -293,7 +297,7 @@ class TestPictures:
         assert len(walk_word(data).pictures) == 1
         assert word_picture(data, 1) is None
 
-    def test_a_picture_pointing_outside_the_document_is_never_fetched(self):
+    def test_a_picture_pointing_outside_the_document_is_never_fetched(self) -> None:
         document = docx.Document()
         document.add_picture(io.BytesIO(png(4, 4)))
         outside = document.part.relate_to(
@@ -313,7 +317,7 @@ class TestPictures:
         assert word_picture(saved(document), 1) is None
 
     @pytest.mark.parametrize("number", [0, 2, -1])
-    def test_a_picture_number_out_of_range_is_refused(self, number):
+    def test_a_picture_number_out_of_range_is_refused(self, number: int) -> None:
         document = docx.Document()
         document.add_picture(io.BytesIO(png(4, 4)))
 
@@ -321,7 +325,7 @@ class TestPictures:
             word_picture(saved(document), number)
 
 
-def test_a_pdf_is_not_walked_as_word():
+def test_a_pdf_is_not_walked_as_word() -> None:
     with pytest.raises(ValidationError):
         walk_word((FIXTURES / "example-dcb0129.pdf").read_bytes())
 
@@ -330,7 +334,7 @@ class TestReviewFindings:
     """Found in review, each with a test that failed first."""
 
     @pytest.mark.parametrize("value", ["²", "٣", "-1", ""])
-    def test_a_number_written_in_other_digits_is_not_a_crash(self, value):
+    def test_a_number_written_in_other_digits_is_not_a_crash(self, value: str) -> None:
         # `str.isdigit` accepts "²" and Arabic-Indic digits, which `int`
         # refuses, so a crafted span turned the walk into a server error.
         document = docx.Document()

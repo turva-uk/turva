@@ -37,41 +37,145 @@ from .reading import (
     NO_TABLE,
     RowRead,
     RunIdentity,
+    choose_log,
     extraction,
     guess_column_map,
     heading,
-    is_hazard_table,
     join_heading,
     nothing_read,
     tables_text,
 )
+from .symbol_font import SYMBOL
 
 EXTRACTOR_NAME = "turva-docx-table"
 #: Bump when what this reads, or how, changes. Each run records it.
-#: Version 2 reads a two-row heading as one heading per column.
+#: Version 2 reads a two-row heading as one heading per column, reads rows
+#: and cells inside a content control, keeps characters Word stores as
+#: elements, reads moved text only where it went, and takes the table whose
+#: headings map the most fields.
 EXTRACTOR_VERSION = 2
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
+def _content(element: Any) -> Any:
+    """What a content control or custom XML wrapper holds, or None for anything else."""
+    if element.tag == f"{W}sdt":
+        return element.find(f"{W}sdtContent")
+    if element.tag == f"{W}customXml":
+        return element
+    return None
+
+
+def _wrapped(element: Any, tag: str) -> Iterator[Any]:
+    """The rows or cells a content control wraps, however deeply nested."""
+    content = _content(element)
+    if content is None:
+        return
+    for child in content:
+        if child.tag == tag:
+            yield child
+        else:
+            yield from _wrapped(child, tag)
+
+
+def _rows(table: Any) -> list[Any]:
+    """A `w:tbl`'s own rows, in order, with any a content control wraps.
+
+    `python-docx`'s `table.rows` leaves out a row inside a content control,
+    which would drop it without a word and number every row after it one
+    too low.
+    """
+    rows: list[Any] = []
+
+    for child in table:
+        if child.tag == f"{W}tr":
+            rows.append(child)
+        else:
+            rows.extend(_wrapped(child, f"{W}tr"))
+
+    return rows
+
+
 def _cells(row_element: CT_Row) -> list[Any]:
-    """The row's own `w:tc` cells, not those of a table nested in one."""
-    return [cell for cell in row_element.iter(f"{W}tc") if cell.getparent() is row_element]
+    """The row's own `w:tc` cells, with any a content control wraps.
+
+    Never the cells of a table nested in one of them.
+    """
+    cells: list[Any] = []
+
+    for child in row_element:
+        if child.tag == f"{W}tc":
+            cells.append(child)
+        else:
+            cells.extend(_wrapped(child, f"{W}tc"))
+
+    return cells
+
+
+#: The elements that carry a paragraph's text, in the order they are read.
+TEXT_NODES = (
+    f"{W}t",
+    f"{W}br",
+    f"{W}cr",
+    f"{W}tab",
+    f"{W}noBreakHyphen",
+    f"{W}sym",
+)
+#: Text no longer in the document: deleted, or moved away, with tracked changes on.
+GONE = (f"{W}del", f"{W}moveFrom")
+NON_BREAKING_HYPHEN = "\u2011"
+#: Shown for a symbol-font character Turva has no table for, so it is not lost.
+UNKNOWN_SYMBOL = "\ufffd"
+
+
+def _symbol(node: Any) -> str:
+    """The character a `w:sym` draws, such as "≤" in the Symbol font.
+
+    Word stores a Symbol character as a code from F020 to F0FF, or 20 to FF.
+    A code in any other font, such as Wingdings, has no character Turva can
+    name, so it is shown as the replacement character, never dropped.
+    """
+    font = (node.get(f"{W}font") or "").strip().lower()
+    code = node.get(f"{W}char") or ""
+    if font != "symbol" or not re.fullmatch(r"[0-9A-Fa-f]{1,4}", code):
+        return UNKNOWN_SYMBOL
+
+    value = int(code, 16)
+    if 0xF000 <= value <= 0xF0FF:
+        value -= 0xF000
+
+    return SYMBOL.get(value, UNKNOWN_SYMBOL)
+
+
+def _node_text(node: Any) -> str | None:
+    """The text one of `TEXT_NODES` adds to its paragraph, or None for none.
+
+    Text deleted or moved away with tracked changes on is gone from the
+    document, so it adds nothing. Moved text is read where it went.
+    """
+    if any(True for _ in node.iterancestors(*GONE)):
+        return None
+    if node.tag == f"{W}t":
+        return node.text or ""
+    if node.tag == f"{W}tab":
+        # A tab typed in a run, not a tab stop in the paragraph's settings.
+        return "\t" if node.getparent().tag == f"{W}r" else None
+    if node.tag == f"{W}noBreakHyphen":
+        return NON_BREAKING_HYPHEN
+    if node.tag == f"{W}sym":
+        return _symbol(node)
+    return "\n"
 
 
 def _paragraph_text(paragraph: Any) -> str:
     """A paragraph's text as written, keeping its line breaks and tabs."""
     parts = []
 
-    for node in paragraph.iter(f"{W}t", f"{W}br", f"{W}cr", f"{W}tab"):
-        if node.tag == f"{W}t":
-            parts.append(node.text or "")
-        elif node.tag == f"{W}tab":
-            # A tab typed in a run, not a tab stop in the paragraph's settings.
-            if node.getparent().tag == f"{W}r":
-                parts.append("\t")
-        else:
-            parts.append("\n")
+    for node in paragraph.iter(*TEXT_NODES):
+        text = _node_text(node)
+        if text is not None:
+            parts.append(text)
 
     return "".join(parts)
 
@@ -121,7 +225,7 @@ def _continues_down(cell: Any) -> bool:
     return merge is not None and merge.get(f"{W}val") in (None, "continue")
 
 
-def _headings(table: Table) -> tuple[list[str], list[tuple[int, int]]]:
+def _headings(rows: list[Any]) -> tuple[list[str], list[tuple[int, int]]]:
     """The log's headings, one per column, and the cell layout its rows line up with.
 
     A two-row heading, such as "Initial risk" spanning "Severity",
@@ -130,13 +234,13 @@ def _headings(table: Table) -> tuple[list[str], list[tuple[int, int]]]:
     lower row, which has a cell for every column. Its second row is still a
     row of the table, and is accounted for as one, merged.
     """
-    first = table.rows[0]._tr
+    first = rows[0]
     headers = _cell_texts(first)
     layout = _layout(first)
-    if len(table.rows) < 2 or all(span == 1 for _, span in layout):
+    if len(rows) < 2 or all(span == 1 for _, span in layout):
         return headers, layout
 
-    second = table.rows[1]._tr
+    second = rows[1]
     lower = _layout(second)
     below = _cells(second)
     # The row below is a heading only if it carries the cells above down,
@@ -213,9 +317,9 @@ def read_word(
         return nothing_read(NO_TABLE.format(count=tables_text(len(tables))), "outside_table", run)
 
     first_number, first = pieces[0]
-    headers, heading_layout = _headings(first)
+    headers, heading_layout = _headings(_rows(first._tbl))
     mapping = dict(column_map) if column_map is not None else guess_column_map(headers)
-    elements = [(number, row._tr) for number, table in pieces for row in table.rows[1:]]
+    elements = [(number, row) for number, table in pieces for row in _rows(table._tbl)[1:]]
 
     if not elements:
         return nothing_read(EMPTY_TABLE, "outside_table", run)
@@ -244,27 +348,14 @@ def read_word(
 
 
 def _hazard_tables(tables: list[Table]) -> list[tuple[int, Table]]:
-    """The first hazard log table and any later table continuing it.
+    """The hazard log's table, and any later one repeating its headings, by number."""
+    headings: list[list[str] | None] = []
 
-    A continuation repeats the same headings, as a log split across pages
-    or sections does. Its rows count with the first table's, so none is
-    passed over.
-    """
-    pieces: list[tuple[int, Table]] = []
-    headings: list[str] | None = None
+    for table in tables:
+        rows = _rows(table._tbl)
+        headings.append([heading(text) for text in _headings(rows)[0]] if rows else None)
 
-    for number, table in enumerate(tables, start=1):
-        if not table.rows:
-            continue
-        these = [heading(text) for text in _cell_texts(table.rows[0]._tr)]
-        if headings is None:
-            if is_hazard_table(guess_column_map(these)):
-                headings = these
-                pieces.append((number, table))
-        elif these == headings:
-            pieces.append((number, table))
-
-    return pieces
+    return [(place + 1, tables[place]) for place in choose_log(headings)]
 
 
 # ------------------------------------------------------------ the whole document
@@ -277,7 +368,9 @@ def _hazard_tables(tables: list[Table]) -> list[tuple[int, Table]]:
 # It only reads: nothing is added to the document, and nothing here is saved.
 
 #: Bump when what the walk shows, or how, changes, so a kept walk is not reused.
-WALK_VERSION = 1
+#: Version 2 reads rows and cells inside a content control, and text the way
+#: version 2 of the reader does.
+WALK_VERSION = 2
 #: A picture larger than this is not redrawn, so a picture made to exhaust the
 #: server fails before its pixels are decoded.
 MAX_PICTURE_PIXELS = 20_000_000
@@ -344,8 +437,9 @@ class Paragraph:
 class Cell:
     """A table cell: its paragraphs, as `read_word` takes them, and its shape.
 
-    `read` is false for a cell `read_word` never sees, such as one inside a
-    content control; it is still shown, in its place.
+    `read` would be false for a cell `read_word` never sees. Since walk
+    version 2 it reads every cell, those inside a content control included,
+    so the flag stays true; it is kept so the page's data keeps its shape.
     """
 
     paragraphs: tuple[Paragraph, ...]
@@ -484,22 +578,15 @@ class _Walker:
         """The paragraph's text, exactly as `_paragraph_text` reads it, with its pictures."""
         pieces: list[Text | Picture] = []
 
-        for node in paragraph.iter(
-            f"{W}t", f"{W}br", f"{W}cr", f"{W}tab", f"{W}drawing", f"{W}pict"
-        ):
+        for node in paragraph.iter(*TEXT_NODES, f"{W}drawing", f"{W}pict"):
             if node.tag in (f"{W}drawing", f"{W}pict"):
                 picture = self.picture(node)
                 if picture is not None:
                     pieces.append(picture)
                 continue
-            if node.tag == f"{W}t":
-                text = node.text or ""
-            elif node.tag == f"{W}tab":
-                if node.getparent().tag != f"{W}r":
-                    continue
-                text = "\t"
-            else:
-                text = "\n"
+            text = _node_text(node)
+            if text is None:
+                continue
 
             run = node.getparent()
             properties = run.find(f"{W}rPr") if run.tag == f"{W}r" else None
@@ -539,31 +626,16 @@ class _Walker:
         return Picture(len(self.pictures), width, height)
 
     def table(self, element: Any, number: int | None) -> WalkedTable:
-        rows: list[Row] = []
-        index = 0
+        # The rows and cells `read_word` reads, content controls included,
+        # so each row's index is the one a reading's location gives.
+        rows = tuple(
+            Row(index, tuple(self.cell(cell) for cell in _cells(row)))
+            for index, row in enumerate(_rows(element))
+        )
 
-        for child in element:
-            if child.tag == f"{W}tr":
-                rows.append(Row(index, tuple(self.cells(child))))
-                index += 1
-            else:
-                # A row in a content control is not in `table.rows`, so Turva
-                # never reads it. It is shown in its place, with no index.
-                for row in _wrapped(child, f"{W}tr"):
-                    rows.append(Row(None, tuple(self.cells(row, read=False))))
+        return WalkedTable(number, rows)
 
-        return WalkedTable(number, tuple(rows))
-
-    def cells(self, row: Any, *, read: bool = True) -> Iterator[Cell]:
-        for child in row:
-            if child.tag == f"{W}tc":
-                yield self.cell(child, read=read)
-            else:
-                # A cell in a content control is not one `read_word` reads.
-                for cell in _wrapped(child, f"{W}tc"):
-                    yield self.cell(cell, read=False)
-
-    def cell(self, element: Any, *, read: bool) -> Cell:
+    def cell(self, element: Any) -> Cell:
         properties = element.find(f"{W}tcPr")
         merge = properties.find(f"{W}vMerge") if properties is not None else None
         continues = merge is not None and merge.get(f"{W}val", "continue") != "restart"
@@ -574,29 +646,7 @@ class _Walker:
             tuple(self.paragraph(paragraph) for paragraph in element.iter(f"{W}p")),
             max(1, _grid_value(properties, "gridSpan")),
             continues,
-            read,
         )
-
-
-def _content(element: Any) -> Any:
-    """What a content control or custom XML wrapper holds, or None for anything else."""
-    if element.tag == f"{W}sdt":
-        return element.find(f"{W}sdtContent")
-    if element.tag == f"{W}customXml":
-        return element
-    return None
-
-
-def _wrapped(element: Any, tag: str) -> Iterator[Any]:
-    """The rows or cells a content control wraps, however deeply nested."""
-    content = _content(element)
-    if content is None:
-        return
-    for child in content:
-        if child.tag == tag:
-            yield child
-        else:
-            yield from _wrapped(child, tag)
 
 
 def _breaks_page(paragraph: Any) -> bool:

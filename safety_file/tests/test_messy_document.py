@@ -59,20 +59,6 @@ CANDIDATE = "candidate"
 #: starts passing fails the run, so its entry goes with the fix, and a gap is
 #: never left unseen. This empties as Phases 21 to 23 land, and then goes.
 KNOWN_GAPS: dict[str, str] = {
-    "test_no_hazard_row_is_silently_dropped[word]": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[word-H-11]": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[word-H-12]": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_every_row_of_the_log_is_counted_once[word]": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_the_whole_reading_is_as_pinned[word]": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_a_candidate_keeps_its_cells_word_for_word[word-H-11]": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_a_candidate_keeps_its_cells_word_for_word[word-H-12]": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_a_candidate_keeps_its_cells_word_for_word[word-H-13]": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_a_cell_inside_a_content_control_is_not_lost": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_a_row_inside_a_content_control_is_not_lost": "Phase 21: a row or cell inside a Word content control is lost",
-    "test_a_non_breaking_hyphen_is_still_a_hyphen": "Phase 21: Word characters stored as elements, and moved text, are misread",
-    "test_a_character_from_a_symbol_font_is_not_silently_dropped": "Phase 21: Word characters stored as elements, and moved text, are misread",
-    "test_text_moved_by_a_tracked_change_is_read_only_where_it_went[word]": "Phase 21: Word characters stored as elements, and moved text, are misread",
-    "test_a_table_of_defects_ahead_of_the_log_is_not_taken_for_the_log": "Phase 21: a table of defects ahead of the log is taken for it",
     "test_no_hazard_row_is_silently_dropped[pdf]": "Phase 22: the PDF log's last page and the scanned page are passed over",
     "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-12]": "Phase 22: the PDF log's last page and the scanned page are passed over",
     "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-13]": "Phase 22: the PDF log's last page and the scanned page are passed over",

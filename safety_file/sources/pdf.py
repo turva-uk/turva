@@ -39,10 +39,10 @@ from .reading import (
     NO_TABLE,
     RowRead,
     RunIdentity,
+    choose_log,
     extraction,
     guess_column_map,
     heading,
-    is_hazard_table,
     join_heading,
     nothing_read,
     tables_text,
@@ -262,19 +262,9 @@ def _unreadable_reason(cells: list[str | None], width: int) -> str | None:
 
 
 def _hazard_tables(found: list[FoundTable]) -> list[FoundTable]:
-    """The first hazard log table and any later one repeating its headings."""
-    pieces: list[FoundTable] = []
-    headings: list[str] | None = None
+    """The hazard log's table, and any later one repeating its headings."""
+    headings = [
+        [heading(text) for text in _headings(table.rows)] if table.rows else None for table in found
+    ]
 
-    for table in found:
-        if not table.rows:
-            continue
-        these = [heading(_text(cell)) for cell in table.rows[0]]
-        if headings is None:
-            if is_hazard_table(guess_column_map(these)):
-                headings = these
-                pieces.append(table)
-        elif these == headings:
-            pieces.append(table)
-
-    return pieces
+    return [found[place] for place in choose_log(headings)]
