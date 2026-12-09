@@ -5,7 +5,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import { renderWithMantine } from "@/test/test-utils";
-import { SAMPLE_CANDIDATE, SAMPLE_EXTRACTION, samplePreview } from "@/test/safetyFile";
+import {
+  SAMPLE_CANDIDATE,
+  SAMPLE_EXTRACTION,
+  SAMPLE_TWO_SCORE_PAIRS,
+  samplePreview,
+} from "@/test/safetyFile";
 import SupplierScores from "./SupplierScores";
 import { supplierRisk } from "./extractionText";
 
@@ -111,6 +116,15 @@ describe("supplierRisk", () => {
     ).toBeNull();
   });
 
+  it("takes the risk column of the pair the scores were read from", () => {
+    const { candidate, headers, columnMap } = SAMPLE_TWO_SCORE_PAIRS;
+
+    expect(supplierRisk(candidate, headers, columnMap)).toEqual({
+      heading: "Residual risk Risk",
+      cell: "Medium",
+    });
+  });
+
   it("does not take a heading that only contains the letters, such as Asterisk", () => {
     expect(
       supplierRisk(
@@ -119,5 +133,24 @@ describe("supplierRisk", () => {
         COLUMN_MAP,
       ),
     ).toBeNull();
+  });
+});
+
+describe("SupplierScores with two score pairs", () => {
+  it("gives the matching risk column, with no line naming the score columns", () => {
+    const { candidate, headers, columnMap } = SAMPLE_TWO_SCORE_PAIRS;
+    renderWithMantine(
+      <SupplierScores
+        item={candidate}
+        headers={headers}
+        columnMap={columnMap}
+        previewAssessment={samplePreview}
+      />,
+    );
+
+    expect(screen.queryByText(/From the supplier's columns/)).toBeNull();
+    expect(screen.getByTestId("supplier-risk-column")).toHaveTextContent(
+      /^Residual risk Risk:\s*Medium$/,
+    );
   });
 });

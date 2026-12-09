@@ -415,26 +415,28 @@ export function SupplierScoreList({
   const risk = withRiskColumn ? supplierRisk(item, headers, columnMap) : null;
 
   return (
-    <dl className={classes.scores}>
-      <ScoreLine
-        item={item}
-        which="severity"
-        label="Severity:"
-        source={sourceOf(item, headers, columnMap.severity)}
-      />
-      <ScoreLine
-        item={item}
-        which="likelihood"
-        label="Likelihood:"
-        source={sourceOf(item, headers, columnMap.likelihood)}
-      />
-      {risk && (
-        <ScoreRow label={`${risk.heading}:`} testId="supplier-risk-column">
-          <BodyText>{risk.cell.trim() || "(empty)"}</BodyText>
-        </ScoreRow>
-      )}
-      <SupplierLevel item={item} preview={preview} />
-    </dl>
+    <>
+      <ScoreList>
+        <ScoreLine
+          item={item}
+          which="severity"
+          label="Severity:"
+          source={sourceOf(item, headers, columnMap.severity)}
+        />
+        <ScoreLine
+          item={item}
+          which="likelihood"
+          label="Likelihood:"
+          source={sourceOf(item, headers, columnMap.likelihood)}
+        />
+        {risk && (
+          <ScoreRow label={`${risk.heading}:`} testId="supplier-risk-column">
+            <BodyText>{risk.cell.trim() || "(empty)"}</BodyText>
+          </ScoreRow>
+        )}
+        <SupplierLevel item={item} preview={preview} />
+      </ScoreList>
+    </>
   );
 }
 

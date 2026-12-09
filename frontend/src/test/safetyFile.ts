@@ -18,6 +18,7 @@ import type {
   MyAssignment,
   Post,
   SafetyFileExtras,
+  ColumnMap,
   Commit,
   DocumentRef,
   DecisionEntry,
@@ -285,6 +286,53 @@ export const SAMPLE_CANDIDATE: ExtractionCandidate = {
   controls: "",
   supplier_assessment: { severity: 4, likelihood: 1 },
   problems: [],
+};
+
+/**
+ * A fictional supplier row scored twice, before and after the supplier's
+ * controls, under a two-row heading the reader joined. The proposed map
+ * reads the residual pair, as Mark Bailey decided as CSO.
+ */
+export const SAMPLE_TWO_SCORE_PAIRS: {
+  headers: string[];
+  columnMap: ColumnMap;
+  candidate: ExtractionCandidate;
+} = {
+  headers: [
+    "Ref",
+    "Hazard",
+    "Initial risk Severity",
+    "Initial risk Likelihood",
+    "Initial risk Risk",
+    "Residual risk Severity",
+    "Residual risk Likelihood",
+    "Residual risk Risk",
+  ],
+  columnMap: {
+    supplier_id: 0,
+    title: 1,
+    cause: null,
+    effect: null,
+    harm: null,
+    controls: null,
+    severity: 5,
+    likelihood: 6,
+  },
+  candidate: {
+    ...SAMPLE_CANDIDATE,
+    cells: [
+      "dGC-49",
+      "The API returns an incorrect centile",
+      "4",
+      "3",
+      "High",
+      "4",
+      "1",
+      "Medium",
+    ],
+    cause: "",
+    supplier_assessment: { severity: 4, likelihood: 1 },
+  },
 };
 
 /** A fictional row with merged cells: the sample reading's unreadable item. */

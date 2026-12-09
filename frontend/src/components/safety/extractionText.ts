@@ -305,9 +305,20 @@ export function unreadScore(
   return reason ?? "Cannot read";
 }
 
+/** A heading that names a score, which is never the supplier's risk column. */
+const SCORE_HEADING = /\b(severity|sev|likelihood|probability)\b/i;
+
+/** A heading with its spacing and line breaks as single spaces. */
+function oneLine(text: string): string {
+  return text.split(/\s+/).filter(Boolean).join(" ");
+}
+
 /**
  * The supplier's own risk column: one no field reads, whose heading names
- * a risk, such as "Risk" or "Risk rating". Null when the table has none.
+ * a risk, such as "Risk" or "Risk rating", and no score. Where a log scores
+ * each hazard twice, under "Initial risk" and "Residual risk", it is the
+ * risk column of the pair the scores were read from. Null when the table
+ * has none.
  */
 export function supplierRisk(
   item: ExtractionCandidate,
@@ -315,10 +326,21 @@ export function supplierRisk(
   columnMap: ColumnMap,
 ): { heading: string; cell: string } | null {
   const used = new Set(Object.values(columnMap));
-  const column = headers.findIndex(
-    (heading, index) => !used.has(index) && /\brisk\b/i.test(heading),
-  );
+  const columns = headers
+    .map((heading, index) => ({ heading, index }))
+    .filter(
+      ({ heading, index }) =>
+        !used.has(index) && /\brisk\b/i.test(heading) && !SCORE_HEADING.test(heading),
+    );
+  // "Residual risk Severity" belongs with "Residual risk Risk".
+  const severity =
+    columnMap.severity === null ? "" : oneLine(headers[columnMap.severity] ?? "");
+  const group = severity.replace(SCORE_HEADING, "").trim().toLowerCase();
+  const column =
+    (group &&
+      columns.find(({ heading }) => oneLine(heading).toLowerCase().startsWith(group))) ||
+    columns[0];
 
-  if (column < 0) return null;
-  return { heading: headers[column] ?? "", cell: item.cells[column] ?? "" };
+  if (column === undefined) return null;
+  return { heading: column.heading, cell: item.cells[column.index] ?? "" };
 }

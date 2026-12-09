@@ -9,6 +9,7 @@ import ExtractionItem from "./ExtractionItem";
 import {
   SAMPLE_CANDIDATE,
   SAMPLE_EXTRACTION,
+  SAMPLE_TWO_SCORE_PAIRS,
   SAMPLE_UNREADABLE,
   SCANNED_EXTRACTION,
   samplePreview,
@@ -34,6 +35,20 @@ export const RowTurvaRead: Story = {
     const canvas = within(canvasElement);
     const overall = canvas.getByTestId(`supplier-level-${SAMPLE_CANDIDATE.id}`);
     await expect(await within(overall).findByText("2")).toBeVisible();
+  },
+};
+
+export const ScoredTwice: Story = {
+  args: {
+    item: SAMPLE_TWO_SCORE_PAIRS.candidate,
+    headers: SAMPLE_TWO_SCORE_PAIRS.headers,
+    columnMap: SAMPLE_TWO_SCORE_PAIRS.columnMap,
+  },
+  play: async ({ canvasElement }) => {
+    // The scores are the residual pair the column map chose.
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId("supplier-score-severity")).toHaveTextContent(/4/);
+    await expect(canvas.getByTestId("supplier-score-likelihood")).toHaveTextContent(/1/);
   },
 };
 

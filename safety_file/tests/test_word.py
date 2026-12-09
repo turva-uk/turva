@@ -15,7 +15,7 @@ import pytest
 from safety_file.errors import UnacceptableDocumentError, ValidationError
 from safety_file.sources import Extraction
 from safety_file.sources.originals import sha256_of
-from safety_file.sources.reading import guess_column_map
+from safety_file.sources.reading import guess_column_map, join_heading
 from safety_file.sources.word import EXTRACTOR_NAME, read_word
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "supplier"
@@ -185,6 +185,53 @@ def test_headings_are_compared_loosely_but_each_column_feeds_one_field():
         "severity": 2,
         "likelihood": 3,
     }
+
+
+class TestTwoScorePairs:
+    """A log that scores each hazard before and after the supplier's controls."""
+
+    HEADINGS = [
+        "Ref",
+        "Hazard",
+        "Initial risk Severity",
+        "Initial risk Likelihood",
+        "Residual risk Severity",
+        "Residual risk Likelihood",
+    ]
+
+    def test_the_residual_pair_is_proposed(self):
+        # Decided by Mark Bailey, as CSO, on 9 December 2026.
+        column_map = guess_column_map(self.HEADINGS)
+
+        assert (column_map["severity"], column_map["likelihood"]) == (4, 5)
+
+    def test_the_residual_pair_is_proposed_wherever_it_sits(self):
+        column_map = guess_column_map([*self.HEADINGS[:2], *self.HEADINGS[4:], *self.HEADINGS[2:4]])
+
+        assert (column_map["severity"], column_map["likelihood"]) == (2, 3)
+
+    def test_a_single_pair_under_a_heading_is_still_found(self):
+        column_map = guess_column_map(self.HEADINGS[:4])
+
+        assert (column_map["severity"], column_map["likelihood"]) == (2, 3)
+
+    def test_a_heading_merely_containing_a_score_word_is_not_taken(self):
+        # Only a heading starting or ending with the word names the score.
+        column_map = guess_column_map(["Hazard", "Notes on severity of harm", "Likelihood"])
+
+        assert column_map["severity"] is None
+
+    @pytest.mark.parametrize(
+        ("above", "below", "joined"),
+        [
+            ("Initial risk", "Severity", "Initial risk Severity"),
+            ("Ref", "", "Ref"),
+            ("", "Severity", "Severity"),
+            ("Risk", "Risk", "Risk"),
+        ],
+    )
+    def test_two_heading_rows_join_into_one_heading(self, above, below, joined):
+        assert join_heading(above, below) == joined
 
 
 class TestReviewFindings:

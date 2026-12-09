@@ -6,7 +6,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
 import SupplierScores from "./SupplierScores";
-import { SAMPLE_CANDIDATE, SAMPLE_EXTRACTION, samplePreview } from "@/test/safetyFile";
+import {
+  SAMPLE_CANDIDATE,
+  SAMPLE_EXTRACTION,
+  SAMPLE_TWO_SCORE_PAIRS,
+  samplePreview,
+} from "@/test/safetyFile";
 
 /** The sample table with the supplier's own risk column after the scores. */
 const WITH_RISK = [...SAMPLE_EXTRACTION.table.headers, "Risk"];
@@ -40,6 +45,19 @@ export const NoRiskColumn: Story = {
   args: {
     item: SAMPLE_CANDIDATE,
     headers: SAMPLE_EXTRACTION.table.headers,
+  },
+};
+
+export const ScoredTwice: Story = {
+  args: {
+    item: SAMPLE_TWO_SCORE_PAIRS.candidate,
+    headers: SAMPLE_TWO_SCORE_PAIRS.headers,
+    columnMap: SAMPLE_TWO_SCORE_PAIRS.columnMap,
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByTestId("supplier-risk-column")).toHaveTextContent(
+      /Residual risk Risk/,
+    );
   },
 };
 

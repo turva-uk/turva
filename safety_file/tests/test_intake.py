@@ -6,6 +6,7 @@ import importlib.util
 import zipfile
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -19,7 +20,7 @@ def fixture(name: str) -> bytes:
     return (FIXTURES / name).read_bytes()
 
 
-def test_the_committed_fixtures_are_what_the_script_builds():
+def test_the_committed_fixtures_are_what_the_script_builds() -> None:
     spec = importlib.util.spec_from_file_location("make_fixtures", FIXTURES / "make_fixtures.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -40,12 +41,15 @@ class TestAccepted:
             ("example-dcb0129.pdf", PDF),
             # Stored as evidence; its extraction records why nothing was read.
             ("scanned-dcb0129.pdf", PDF),
+            # A whole report, with every part a real one has.
+            ("messy-dcb0129.docx", DOCX),
+            ("messy-dcb0129.pdf", PDF),
         ],
     )
-    def test_word_and_pdf_are_accepted(self, name, media_type):
+    def test_word_and_pdf_are_accepted(self, name: str, media_type: str) -> None:
         assert detect_media_type(fixture(name)) == media_type
 
-    def test_the_type_comes_from_the_bytes_not_the_name(self):
+    def test_the_type_comes_from_the_bytes_not_the_name(self) -> None:
         # The same Word bytes are a Word document whatever they were called.
         assert detect_media_type(fixture("example-dcb0129.docx")) == DOCX
 
@@ -71,7 +75,7 @@ class TestRefused:
             ("macro-enabled.docx", "macro-enabled"),
         ],
     )
-    def test_a_fixture_is_refused_with_its_reason(self, name, reason):
+    def test_a_fixture_is_refused_with_its_reason(self, name: str, reason: str) -> None:
         with pytest.raises(UnacceptableDocumentError) as refused:
             detect_media_type(fixture(name))
         assert refused.value.reason == reason
@@ -87,12 +91,12 @@ class TestRefused:
             (b"%PDF-1.4\ntrailer << /Encrypt 5 0 R >>\n%%EOF\n", "encrypted"),
         ],
     )
-    def test_other_inputs_are_refused(self, data, reason):
+    def test_other_inputs_are_refused(self, data: bytes, reason: str) -> None:
         with pytest.raises(UnacceptableDocumentError) as refused:
             detect_media_type(data)
         assert refused.value.reason == reason
 
-    def test_an_opendocument_file_is_refused(self):
+    def test_an_opendocument_file_is_refused(self) -> None:
         buffer = BytesIO()
         with zipfile.ZipFile(buffer, "w") as package:
             package.writestr("mimetype", "application/vnd.oasis.opendocument.text")
@@ -100,7 +104,7 @@ class TestRefused:
             detect_media_type(buffer.getvalue())
         assert refused.value.reason == "legacy-format"
 
-    def test_a_zip_that_is_not_word_is_refused(self):
+    def test_a_zip_that_is_not_word_is_refused(self) -> None:
         buffer = BytesIO()
         with zipfile.ZipFile(buffer, "w") as package:
             package.writestr("notes.txt", "fictional")
@@ -118,7 +122,9 @@ class TestRefused:
             (b"plain text", "neither"),
         ],
     )
-    def test_a_file_in_the_wrong_format_says_renaming_will_not_help(self, data, what_it_is):
+    def test_a_file_in_the_wrong_format_says_renaming_will_not_help(
+        self, data: bytes, what_it_is: str
+    ) -> None:
         # A person who renamed a file to .docx needs to know why that did not
         # work, and how to make one Turva takes.
         with pytest.raises(UnacceptableDocumentError) as refused:
@@ -130,7 +136,7 @@ class TestRefused:
         assert "Word Document (.docx) or a PDF" in message
         assert "Then upload the new file." in message
 
-    def test_a_macro_enabled_document_says_how_to_leave_the_macros_out(self):
+    def test_a_macro_enabled_document_says_how_to_leave_the_macros_out(self) -> None:
         with pytest.raises(UnacceptableDocumentError) as refused:
             detect_media_type(fixture("macro-enabled.docx"))
 
@@ -139,7 +145,7 @@ class TestRefused:
         assert "Word Document (.docx), which leaves the macros out" in message
         assert "Then upload the new file." in message
 
-    def test_the_size_limit_is_set_per_installation(self):
+    def test_the_size_limit_is_set_per_installation(self) -> None:
         data = fixture("example-dcb0129.docx")
         assert detect_media_type(data, max_bytes=len(data)) == DOCX
         with pytest.raises(UnacceptableDocumentError) as refused:
@@ -147,6 +153,6 @@ class TestRefused:
         assert refused.value.reason == "too-large"
 
     @pytest.mark.parametrize("limit", [0, -1, 2.5, True])
-    def test_a_nonsense_limit_is_a_programming_error(self, limit):
+    def test_a_nonsense_limit_is_a_programming_error(self, limit: Any) -> None:
         with pytest.raises(ValueError):
             detect_media_type(b"%PDF-", max_bytes=limit)
