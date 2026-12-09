@@ -76,6 +76,29 @@ describe("HazardForm", () => {
     },
   );
 
+  it("says a residual score is higher as soon as it is chosen, until a justification says why", async () => {
+    renderForm({ initial: { ...hazardInputFrom(MITIGATED_HAZARD), justification: "" } });
+
+    // Nothing is said while the residual is lower than the initial assessment.
+    expect(screen.queryByText(/Higher than your initial/)).toBeNull();
+    expect(screen.queryByText(/cannot exceed the initial/)).toBeNull();
+
+    const [, residualLikelihood] = screen.getAllByRole("combobox", { name: /^Likelihood/ });
+    if (!residualLikelihood) throw new Error("No residual likelihood select");
+    await userEvent.click(residualLikelihood);
+    await userEvent.click(await screen.findByRole("option", { name: /^5/ }));
+
+    expect(screen.getByText(/^Higher than your initial likelihood\./)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /^Risk justification/ })).toBeRequired();
+
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /^Risk justification/ }),
+      "Fictional: the alert adds to alert fatigue.",
+    );
+
+    expect(screen.queryByText(/Higher than your initial/)).toBeNull();
+  });
+
   it("puts its fields in HazardDetail's order", async () => {
     renderForm();
     await screen.findByRole("textbox", { name: "Additional narrative" });

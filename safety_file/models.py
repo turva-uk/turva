@@ -181,23 +181,23 @@ class Hazard:
             f"{self.id}: status must be one of {', '.join(HAZARD_STATUSES)}, got {self.status!r}",
         )
 
-        # Layout rule 6. A control that makes a hazard more likely or more
-        # severe is a modelling error or a transposition; either way it should
-        # stop rather than be recorded as a safety improvement.
-        _require(
-            self.residual.severity <= self.initial.severity,
-            f"{self.id}: residual severity ({self.residual.severity}) is greater "
-            f"than initial severity ({self.initial.severity}). Mitigations cannot "
-            "increase severity; if the risk genuinely rose, record a new "
-            "assessment rather than editing this one.",
-        )
-        _require(
-            self.residual.likelihood <= self.initial.likelihood,
-            f"{self.id}: residual likelihood ({self.residual.likelihood}) is greater "
-            f"than initial likelihood ({self.initial.likelihood}). Mitigations cannot "
-            "increase likelihood; if the risk genuinely rose, record a new "
-            "assessment rather than editing this one.",
-        )
+        # Layout rule 6. A residual score above the initial one is most often
+        # a transposition, the two typed the wrong way round. But a control can
+        # genuinely make a hazard worse, and that is the CSO's judgement, not
+        # Turva's. So it is allowed only with a justification saying why.
+        raised = [
+            f"{name} ({getattr(self.residual, name)}, initial {getattr(self.initial, name)})"
+            for name in ("severity", "likelihood")
+            if getattr(self.residual, name) > getattr(self.initial, name)
+        ]
+        if raised:
+            _require(
+                bool(self.justification.strip()),
+                f"{self.id}: residual {' and '.join(raised)} "
+                f"{'is' if len(raised) == 1 else 'are'} higher than the initial "
+                "assessment. Record a justification saying why the risk is higher "
+                "after the controls, or swap the scores if they are the wrong way round.",
+            )
 
         # Layout rule 7.
         if self.status == "closed":
@@ -210,6 +210,14 @@ class Hazard:
         _references(self.mitigations, MITIGATION_ID_PATTERN, f"{self.id}.mitigations")
         refs = [reference.ref for reference in self.source]
         _require(len(refs) == len(set(refs)), f"{self.id}.source contains duplicate references")
+
+    @property
+    def residual_above_initial(self) -> bool:
+        """Whether either residual score is higher than its initial score (layout rule 6)."""
+        return (
+            self.residual.severity > self.initial.severity
+            or self.residual.likelihood > self.initial.likelihood
+        )
 
     @property
     def requires_elimination(self) -> bool:

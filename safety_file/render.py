@@ -98,6 +98,8 @@ def render_hazard_log(
         link = f"[{hazard.id}](#{hazard.id.lower()})"
         initial = f"S{hazard.initial.severity} L{hazard.initial.likelihood} → **{hazard.initial.risk_level}**"
         residual = f"S{hazard.residual.severity} L{hazard.residual.likelihood} → **{hazard.residual.risk_level}**"
+        if hazard.residual_above_initial:
+            residual += " (higher than initial)"
         mitigation_refs = ", ".join(hazard.mitigations) or "-"
         lines.append(
             f"| {link} | {_escape_cell(hazard.title)} | {hazard.status} | {initial} "
@@ -138,6 +140,15 @@ def render_hazard_log(
             f"| {hazard.residual.risk_level} - {risk_level_label(hazard.residual.risk_level)} |",
             "",
         ]
+
+        if hazard.residual_above_initial:
+            lines += [
+                '!!! warning "Residual risk higher than initial"',
+                "",
+                "    The residual assessment scores this hazard higher than the initial "
+                "one. The justification below records why.",
+                "",
+            ]
 
         if hazard.mitigations:
             lines += ["**Mitigations**", ""]

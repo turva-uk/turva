@@ -96,6 +96,31 @@ export function hazardInputFrom(hazard: Hazard): HazardInput {
   };
 }
 
+/** A pair of scores, chosen or not yet. */
+type Scores = { severity: number | null; likelihood: number | null };
+
+/**
+ * Which residual scores are higher than their initial ones, in the order
+ * severity, likelihood. A plain comparison of the numbers, never a risk
+ * level. Layout rule 6 allows a higher residual only with a justification:
+ * a control can make a hazard worse, and that is the CSO's judgement.
+ */
+export function raisedScores(initial: Scores, residual: Scores): ("severity" | "likelihood")[] {
+  return (["severity", "likelihood"] as const).filter((score) => {
+    const before = initial[score];
+    const after = residual[score];
+
+    return isRiskScore(before) && isRiskScore(after) && after > before;
+  });
+}
+
+/** What to say about higher residual scores, such as "Your residual severity is higher than your initial severity." */
+export function raisedText(raised: ("severity" | "likelihood")[]): string {
+  return raised.length === 2
+    ? "Your residual severity and likelihood are higher than your initial ones."
+    : `Your residual ${raised[0] ?? "score"} is higher than your initial ${raised[0] ?? "score"}.`;
+}
+
 /** Turva's layout rules 6 and 7, as the officer would hear them. */
 export function hazardProblems(input: HazardDraft): string[] {
   const problems: string[] = [];
@@ -108,23 +133,10 @@ export function hazardProblems(input: HazardDraft): string[] {
     }
   }
 
-  if (
-    isRiskScore(input.residual.severity) &&
-    isRiskScore(input.initial.severity) &&
-    input.residual.severity > input.initial.severity
-  ) {
+  const raised = raisedScores(input.initial, input.residual);
+  if (raised.length > 0 && !input.justification.trim()) {
     problems.push(
-      "Residual severity cannot be higher than initial severity. If the risk rose, that is a new assessment.",
-    );
-  }
-
-  if (
-    isRiskScore(input.residual.likelihood) &&
-    isRiskScore(input.initial.likelihood) &&
-    input.residual.likelihood > input.initial.likelihood
-  ) {
-    problems.push(
-      "Residual likelihood cannot be higher than initial likelihood. If the risk rose, that is a new assessment.",
+      `${raisedText(raised)} Say why in the risk justification, or swap the scores if they are the wrong way round.`,
     );
   }
 

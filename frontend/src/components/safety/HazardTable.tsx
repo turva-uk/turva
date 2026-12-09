@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
 import { BodyText, FieldDescription } from "@/components/typography";
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
-import type { Hazard } from "@/lib/safety";
+import { raisedScores, type Hazard } from "@/lib/safety";
 
 import HazardStatusBadge from "./HazardStatusBadge";
 import { HAZARD_STATUS_LABELS, hazardStatusLabel } from "./hazardStatus";
@@ -59,7 +59,15 @@ const columns: Column<Hazard>[] = [
   },
   {
     header: "Residual risk",
-    render: (hazard) => <RiskScoreBadge assessment={hazard.residual} withScores />,
+    render: (hazard) =>
+      raisedScores(hazard.initial, hazard.residual).length > 0 ? (
+        <Stack gap={4}>
+          <RiskScoreBadge assessment={hazard.residual} withScores />
+          <BodyText>Higher than initial</BodyText>
+        </Stack>
+      ) : (
+        <RiskScoreBadge assessment={hazard.residual} withScores />
+      ),
     accessor: (hazard) => hazard.residual.risk_level,
   },
   {

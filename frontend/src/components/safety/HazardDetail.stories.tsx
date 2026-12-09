@@ -11,6 +11,7 @@ import {
   PROMOTED_HAZARD,
   BLOCKING_HAZARD,
   MITIGATED_HAZARD,
+  RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_MITIGATIONS,
 } from "@/test/safetyFile";
@@ -55,6 +56,15 @@ export const FromASupplier: Story = {
 export const BlocksGoLive: Story = {
   args: {
     hazard: BLOCKING_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+  },
+};
+
+/** Its CSO judged the residual risk higher than the initial one, and said why. */
+export const ResidualHigherThanInitial: Story = {
+  args: {
+    hazard: RAISED_HAZARD,
     mitigations: SAMPLE_MITIGATIONS,
     options: SAMPLE_HAZARD_OPTIONS,
   },

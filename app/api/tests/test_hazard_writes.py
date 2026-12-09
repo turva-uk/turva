@@ -209,11 +209,34 @@ def test_derived_risk_cannot_be_supplied_inside_an_assessment(client, owner, fil
 @pytest.mark.parametrize(
     "residual", [{"severity": 5, "likelihood": 1}, {"severity": 4, "likelihood": 4}]
 )
-def test_residual_scores_cannot_exceed_the_initial_assessment(client, owner, file, residual):
+def test_a_residual_above_the_initial_needs_a_justification(client, owner, file, residual):
     client.force_login(owner)
-    assert create(client, file, residual=residual).status_code == 400
+    assert create(client, file, residual=residual, justification="").status_code == 400
     assert file.repository().hazards() == []
     assert file.repository().is_clean
+
+
+@pytest.mark.parametrize(
+    "residual", [{"severity": 5, "likelihood": 1}, {"severity": 4, "likelihood": 4}]
+)
+def test_a_justified_residual_above_the_initial_is_the_csos_to_record(
+    client, owner, file, residual
+):
+    client.force_login(owner)
+    response = create(
+        client,
+        file,
+        residual=residual,
+        justification="Fictional: the new alert adds to alert fatigue on the ward.",
+    )
+
+    assert response.status_code == 201
+    hazard = file.repository().hazard("HAZ-001")
+    assert (hazard.residual.severity, hazard.residual.likelihood) == (
+        residual["severity"],
+        residual["likelihood"],
+    )
+    assert hazard.residual_above_initial
 
 
 def test_closing_requires_justification_and_does_not_delete_the_hazard(client, owner, file):

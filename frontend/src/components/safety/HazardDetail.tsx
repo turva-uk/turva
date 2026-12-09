@@ -35,12 +35,12 @@ import {
   Heading,
   MarkdownView,
 } from "@/components/typography";
-import type {
-  Assessment,
-  Hazard,
-  HazardOptions,
-  Mitigation,
-  SupplierReference,
+import {
+  raisedScores,
+  type Hazard,
+  type HazardOptions,
+  type Mitigation,
+  type SupplierReference,
 } from "@/lib/safety";
 
 import HazardStatusBadge from "./HazardStatusBadge";
@@ -223,6 +223,13 @@ export default function HazardDetail({
       <Stack gap="lg" mb="sm">
         <AssessmentCard title="Initial risk" assessment={hazard.initial} options={options} />
         <AssessmentCard title="Residual risk" assessment={hazard.residual} options={options} />
+        {raisedScores(hazard.initial, hazard.residual).length > 0 && (
+          <ResultMessage
+            variant="warning"
+            title="Residual risk higher than initial"
+            subtitle="The residual assessment scores this hazard higher than the initial one. The risk justification below records why."
+          />
+        )}
       </Stack>
 
       <Stack component="section" aria-label="Risk justification" gap="xs">
