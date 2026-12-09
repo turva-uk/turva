@@ -10,6 +10,7 @@ import io
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pdfplumber
 import pytest
@@ -17,7 +18,14 @@ import pytest
 from safety_file.errors import UnacceptableDocumentError, ValidationError
 from safety_file.sources import Extraction
 from safety_file.sources.originals import sha256_of
-from safety_file.sources.pdf import EXTRACTOR_NAME, _box_on, read_pdf
+from safety_file.sources.pdf import (
+    EXTRACTOR_NAME,
+    Found,
+    FoundTable,
+    _box_on,
+    _is_watermark,
+    read_pdf,
+)
 from safety_file.sources.word import read_word
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "supplier"
@@ -220,3 +228,65 @@ class TestReviewFindings:
             read_word(
                 data, source_id="SRC-001", source_sha256=sha256_of(data), extraction_id="EXT-001"
             )
+
+
+def a_char(size: float, matrix: tuple[float, float, float, float]) -> dict[str, Any]:
+    return {"object_type": "char", "size": size, "matrix": (*matrix, 0.0, 0.0)}
+
+
+UPRIGHT = (1.0, 0.0, 0.0, 1.0)
+SLANTED = (0.71, 0.71, -0.71, 0.71)
+QUARTER_TURN = (0.0, 1.0, -1.0, 0.0)
+
+
+class TestTheWatermark:
+    @pytest.mark.parametrize(
+        ("size", "matrix"),
+        [(146.1, SLANTED), (6.0, SLANTED), (30.0, UPRIGHT), (30.0, QUARTER_TURN)],
+    )
+    def test_a_slanted_or_far_larger_character_is_left_out(self, size, matrix):
+        assert _is_watermark(a_char(size, matrix), usual=6.0)
+
+    @pytest.mark.parametrize(
+        ("size", "matrix"),
+        # Body text, a heading over two times larger, and a heading written up
+        # a narrow column.
+        [(6.0, UPRIGHT), (14.0, UPRIGHT), (6.0, QUARTER_TURN), (6.0, (-1.0, 0.0, 0.0, -1.0))],
+    )
+    def test_text_and_a_heading_turned_a_quarter_turn_are_kept(self, size, matrix):
+        assert not _is_watermark(a_char(size, matrix), usual=6.0)
+
+
+class TestAPageWithNoText:
+    def read_with(self, monkeypatch, without_text: dict[int, list[float] | None]) -> Extraction:
+        headings: list[str | None] = ["Ref", "Hazard", "Cause", "Effect", "Severity", "Likelihood"]
+
+        def piece(page: int, number: int, reference: str) -> FoundTable:
+            rows: list[list[str | None]] = [headings, [reference, "A hazard", "", "", "3", "2"]]
+            return FoundTable(page, number, rows, None, [None, None])
+
+        found = Found([piece(2, 1, "H-01"), piece(4, 2, "H-02")], without_text)
+        monkeypatch.setattr("safety_file.sources.pdf._tables_in", lambda data: found)
+
+        run: Extraction = read("example-dcb0129.pdf")
+
+        return run
+
+    def test_one_between_the_log_s_pages_is_counted_in_its_place(self, monkeypatch):
+        run = self.read_with(monkeypatch, {3: [0.0, 0.0, 1.0, 1.0]})
+
+        assert [
+            (item.location, getattr(item, "reason", "candidate"))
+            for item in sorted(run.items, key=lambda item: item.row or 0)
+        ] == [
+            ({"page": 2, "table": 1, "row": 1}, "candidate"),
+            ({"page": 3, "row": 2}, "no_text_layer"),
+            ({"page": 4, "table": 2, "row": 3}, "candidate"),
+        ]
+        assert run.unreadable[0].box == [0.0, 0.0, 1.0, 1.0]
+
+    def test_one_before_or_after_the_log_is_not_taken_for_part_of_it(self, monkeypatch):
+        run = self.read_with(monkeypatch, {1: None, 5: None})
+
+        assert run.unreadable == []
+        assert run.rows_seen == 2
