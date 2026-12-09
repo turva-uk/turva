@@ -42,6 +42,8 @@ export {
   hazardFromSupplierRow,
   hazardInputFrom,
   hazardProblems,
+  raisedScores,
+  raisedText,
 } from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
 export {

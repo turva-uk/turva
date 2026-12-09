@@ -101,6 +101,21 @@ export const MITIGATED_HAZARD: Hazard = {
   body: "## Notes\n\nIdentified during the pathway walkthrough. Fictional sample only.",
 };
 
+/**
+ * A fictional hazard its CSO judged worse after its control, with the
+ * justification layout rule 6 asks for when a residual score is higher
+ * than the initial one.
+ */
+export const RAISED_HAZARD: Hazard = {
+  ...MITIGATED_HAZARD,
+  id: "HAZ-004",
+  title: "Ward alert adds to alert fatigue",
+  initial: assessment(3, 2),
+  residual: assessment(3, 4),
+  justification: "Fictional: the new alert fires so often that staff dismiss it unread.",
+  mitigations: [],
+};
+
 /** Its residual level blocks go-live, with nothing yet against it. */
 export const BLOCKING_HAZARD: Hazard = {
   id: "HAZ-002",

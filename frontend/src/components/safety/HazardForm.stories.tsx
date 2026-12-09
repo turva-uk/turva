@@ -15,6 +15,7 @@ import { StoryNote } from "@/stories/variants";
 import { blankHazard, hazardInputFrom, type Assessment } from "@/lib/safety";
 import {
   MITIGATED_HAZARD,
+  RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_HEAD,
   samplePreview,
@@ -119,6 +120,15 @@ export const PreviewFailed: Story = {
   args: {
     initial: hazardInputFrom(MITIGATED_HAZARD),
     previewAssessment: () => Promise.reject(new Error("offline")),
+  },
+};
+
+/** A residual score above its initial one asks why, on its box, until a justification is written. */
+export const ResidualHigherThanInitial: Story = {
+  args: { initial: { ...hazardInputFrom(RAISED_HAZARD), justification: "" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^Higher than your initial likelihood\./)).toBeVisible();
   },
 };
 

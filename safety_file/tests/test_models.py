@@ -7,12 +7,14 @@ at the line.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import pytest
 
 from safety_file.errors import InvalidRiskScore, ValidationError
 from safety_file.models import Assessment, Hazard, Manifest, Mitigation
+from safety_file.render import render_hazard_log
 
 
 class TestAssessment:
@@ -83,16 +85,20 @@ class TestHazardIdentity:
             )
 
 
-class TestResidualCannotExceedInitial:
+class TestResidualAboveInitialNeedsJustification:
     """Layout rule 6.
 
     The realistic failure is transposition - typing the initial and residual
     figures the wrong way round - which would record a mitigation as having made
-    things worse, or worse, record a reduction that never happened.
+    things worse, or worse, record a reduction that never happened. But a
+    control can genuinely make a hazard worse, and that is the CSO's judgement,
+    so a higher residual is allowed when a justification says why.
     """
 
-    def test_residual_severity_above_initial_is_rejected(self, hazard: Hazard) -> None:
-        with pytest.raises(ValidationError, match="residual severity"):
+    def test_residual_severity_above_initial_without_justification_is_rejected(
+        self, hazard: Hazard
+    ) -> None:
+        with pytest.raises(ValidationError, match=r"residual severity \(4, initial 2\)"):
             Hazard(
                 id="HAZ-001",
                 title=hazard.title,
@@ -104,8 +110,10 @@ class TestResidualCannotExceedInitial:
                 residual=Assessment(severity=4, likelihood=3),
             )
 
-    def test_residual_likelihood_above_initial_is_rejected(self, hazard: Hazard) -> None:
-        with pytest.raises(ValidationError, match="residual likelihood"):
+    def test_residual_likelihood_above_initial_without_justification_is_rejected(
+        self, hazard: Hazard
+    ) -> None:
+        with pytest.raises(ValidationError, match=r"residual likelihood \(4, initial 2\)"):
             Hazard(
                 id="HAZ-001",
                 title=hazard.title,
@@ -116,6 +124,36 @@ class TestResidualCannotExceedInitial:
                 initial=Assessment(severity=4, likelihood=2),
                 residual=Assessment(severity=4, likelihood=4),
             )
+
+    def test_a_blank_justification_does_not_count(self, hazard: Hazard) -> None:
+        with pytest.raises(ValidationError, match="severity .* and likelihood .* are higher"):
+            Hazard(
+                id="HAZ-001",
+                title=hazard.title,
+                status="open",
+                owner=hazard.owner,
+                created=hazard.created,
+                updated=hazard.updated,
+                initial=Assessment(severity=2, likelihood=2),
+                residual=Assessment(severity=3, likelihood=3),
+                justification="   ",
+            )
+
+    def test_residual_above_initial_with_a_justification_is_allowed(self, hazard: Hazard) -> None:
+        """A control can make a hazard worse; the CSO records why."""
+        raised = Hazard(
+            id="HAZ-001",
+            title=hazard.title,
+            status="open",
+            owner=hazard.owner,
+            created=hazard.created,
+            updated=hazard.updated,
+            initial=Assessment(severity=3, likelihood=2),
+            residual=Assessment(severity=3, likelihood=4),
+            justification="The new alert adds to alert fatigue on the ward.",
+        )
+
+        assert raised.residual_above_initial
 
     def test_equal_assessments_are_allowed(self, hazard: Hazard) -> None:
         """A hazard may be recorded before any mitigation exists."""
@@ -315,3 +353,21 @@ class TestManifest:
                 template_version=1,
                 created=date(2026, 2, 10),
             )
+
+
+class TestTheLogFlagsAHigherResidual:
+    """A residual above the initial is the CSO's judgement, so a reader sees it."""
+
+    def test_the_log_flags_a_residual_above_the_initial(self, hazard: Hazard) -> None:
+        hazard.residual = Assessment(severity=5, likelihood=1)
+        hazard.justification = "The workaround delays the ward round."
+
+        log = render_hazard_log(hazards=[hazard], mitigations=[], name="Fictional file")
+
+        assert re.search(r"S5 L1 → \*\*\d\*\* \(higher than initial\)", log)
+        assert '!!! warning "Residual risk higher than initial"' in log
+
+    def test_the_log_says_nothing_when_the_residual_is_lower(self, hazard: Hazard) -> None:
+        log = render_hazard_log(hazards=[hazard], mitigations=[], name="Fictional file")
+
+        assert "higher than initial" not in log

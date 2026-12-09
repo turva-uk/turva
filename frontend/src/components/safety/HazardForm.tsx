@@ -42,6 +42,7 @@ import {
   blankHazard,
   hazardInputFrom,
   hazardProblems,
+  raisedScores,
   isHazardStatus,
   isRiskScore,
   previewAssessment as askTheServer,
@@ -317,6 +318,15 @@ function EditableHazardForm({
   const [tried, setTried] = useState(false);
 
   const problems = hazardProblems(value);
+  // A residual score above its initial one is shown on its box as soon as it is
+  // chosen, until a justification says why (layout rule 6).
+  const raised = raisedScores(value.initial, value.residual);
+
+  function raisedError(score: "severity" | "likelihood"): string | undefined {
+    if (!raised.includes(score) || value.justification.trim()) return undefined;
+
+    return `Higher than your initial ${score}. Say why in the risk justification, or swap the scores if they are the wrong way round.`;
+  }
   if (!value.owner.trim()) problems.push("Give the email address of the hazard's owner.");
 
   const statuses = options.statuses.map((status) => ({
@@ -459,17 +469,13 @@ function EditableHazardForm({
               tried={tried}
               readOnly={readOnly}
               errors={{
-                severity: fieldErrors["residual.severity"],
-                likelihood: fieldErrors["residual.likelihood"],
+                severity: fieldErrors["residual.severity"] ?? raisedError("severity"),
+                likelihood: fieldErrors["residual.likelihood"] ?? raisedError("likelihood"),
               }}
             />
-            <BodyText c="dimmed">
-              Residual severity and likelihood cannot exceed the initial scores. Risk level is
-              calculated on the server and cannot be entered.
-            </BodyText>
             <TextAreaField
               label="Risk justification or closure reason"
-              required={value.status === "closed"}
+              required={value.status === "closed" || raised.length > 0}
               readOnly={readOnly}
               autosize
               minRows={3}

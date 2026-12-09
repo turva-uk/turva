@@ -6,7 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "@/test/test-utils";
-import { MITIGATED_HAZARD, PROMOTED_HAZARD, SAMPLE_HAZARDS } from "@/test/safetyFile";
+import {
+  MITIGATED_HAZARD,
+  PROMOTED_HAZARD,
+  RAISED_HAZARD,
+  SAMPLE_HAZARDS,
+} from "@/test/safetyFile";
 import HazardTable from "./HazardTable";
 
 describe("HazardTable", () => {
@@ -25,6 +30,16 @@ describe("HazardTable", () => {
     expect(
       first.getByLabelText(/^Risk level 2, Acceptable if cost of reduction exceeds benefit/),
     ).toHaveTextContent(/^S\d L\d\s*2\s*Acceptable if cost of reduction exceeds benefit$/);
+  });
+
+  it("says when a residual risk is higher than the initial one", () => {
+    renderWithRouter(<HazardTable hazards={[RAISED_HAZARD]} />);
+    expect(screen.getByText("Higher than initial")).toBeInTheDocument();
+  });
+
+  it("says nothing extra for residual risks reduced or unchanged", () => {
+    renderWithRouter(<HazardTable hazards={SAMPLE_HAZARDS} />);
+    expect(screen.queryByText("Higher than initial")).toBeNull();
   });
 
   it("shows where each hazard stands, a closed one included", () => {

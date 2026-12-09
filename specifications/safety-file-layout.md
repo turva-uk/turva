@@ -179,7 +179,7 @@ The storage layer enforces these on read and on write, and refuses to write an i
 3. `id` in frontmatter matches the identifier in the filename
 4. `status` is one of the permitted values
 5. Every mitigation referenced by a hazard exists, and vice versa, with the relationship recorded on both sides
-6. `residual` severity and likelihood are each no greater than `initial` - a mitigation that increases risk is a modelling error, and if risk genuinely rose, that is a new assessment, not an edit
+6. A `residual` severity or likelihood greater than its `initial` one needs a non-empty `justification` saying why the risk is higher after the controls
 7. A hazard with `status: closed` has a non-empty `justification`
 8. `schema_version` in the manifest is one this version of Turva understands
 9. A source directory holds its record, extractions, reviews and exactly one original, named by its media type, whose bytes match the recorded checksum; and a source's recorded checksum, size and media type never change after its first commit
@@ -190,4 +190,4 @@ The storage layer enforces these on read and on write, and refuses to write an i
 
 Rules 9 to 13 apply to version 3 only.
 
-Rule 6 is the one most likely to be argued with. It is deliberate: it catches transposed values, which is a realistic data-entry error with a safety consequence.
+Rule 6 catches transposed values, the initial and residual scores typed the wrong way round, which is a realistic data-entry error with a safety consequence. It does not forbid a higher residual: a control can genuinely make a hazard worse, and deciding that is the CSO's clinical judgement, not Turva's. So a higher residual is allowed when the CSO records why, and the form, the hazard log and the hazard's page each say it is higher. Decided by Mark Bailey, as CSO, on 9 December 2026.

@@ -9,6 +9,7 @@ import {
   hazardFromSupplierRow,
   hazardInputFrom,
   hazardProblems,
+  raisedScores,
 } from "./hazardInput";
 import { isRiskScore, RISK_SCORES } from "./risk";
 
@@ -42,6 +43,26 @@ describe("blankHazard", () => {
 
   it("has nothing to say about risk level", () => {
     expect(JSON.stringify(blankHazard())).not.toMatch(/risk_/);
+  });
+});
+
+describe("raisedScores", () => {
+  it("names each residual score above its initial one", () => {
+    expect(
+      raisedScores({ severity: 2, likelihood: 2 }, { severity: 3, likelihood: 3 }),
+    ).toEqual(["severity", "likelihood"]);
+    expect(
+      raisedScores({ severity: 2, likelihood: 4 }, { severity: 2, likelihood: 5 }),
+    ).toEqual(["likelihood"]);
+  });
+
+  it("names none when the residual is equal or lower, or not chosen yet", () => {
+    expect(
+      raisedScores({ severity: 4, likelihood: 3 }, { severity: 4, likelihood: 1 }),
+    ).toEqual([]);
+    expect(
+      raisedScores({ severity: null, likelihood: 1 }, { severity: 5, likelihood: null }),
+    ).toEqual([]);
   });
 });
 
@@ -148,18 +169,39 @@ describe("hazardProblems", () => {
     expect(hazardProblems({ ...valid, title: "  " })).toEqual(["Give the hazard a title."]);
   });
 
-  it("refuses a residual severity above the initial one (layout rule 6)", () => {
-    const problems = hazardProblems({ ...valid, residual: { severity: 5, likelihood: 2 } });
+  it("asks why a residual severity is above the initial one (layout rule 6)", () => {
+    const raised = { ...valid, residual: { severity: 5, likelihood: 2 } as const };
 
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/Residual severity/);
+    expect(hazardProblems({ ...raised, justification: " " })).toEqual([
+      "Your residual severity is higher than your initial severity. Say why in the risk justification, or swap the scores if they are the wrong way round.",
+    ]);
+    expect(hazardProblems({ ...raised, justification: "The alert adds to fatigue." })).toEqual(
+      [],
+    );
   });
 
-  it("refuses a residual likelihood above the initial one (layout rule 6)", () => {
-    const problems = hazardProblems({ ...valid, residual: { severity: 3, likelihood: 4 } });
+  it("asks why a residual likelihood is above the initial one (layout rule 6)", () => {
+    const raised = {
+      ...valid,
+      residual: { severity: 3, likelihood: 4 } as const,
+      justification: "",
+    };
 
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/Residual likelihood/);
+    expect(hazardProblems(raised)).toEqual([
+      "Your residual likelihood is higher than your initial likelihood. Say why in the risk justification, or swap the scores if they are the wrong way round.",
+    ]);
+  });
+
+  it("asks once when both residual scores are higher", () => {
+    const raised = {
+      ...valid,
+      residual: { severity: 5, likelihood: 5 } as const,
+      justification: "",
+    };
+
+    expect(hazardProblems(raised)).toEqual([
+      "Your residual severity and likelihood are higher than your initial ones. Say why in the risk justification, or swap the scores if they are the wrong way round.",
+    ]);
   });
 
   it("asks a closed hazard for a justification (layout rule 7)", () => {

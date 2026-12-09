@@ -11,6 +11,7 @@ import {
   PROMOTED_HAZARD,
   BLOCKING_HAZARD,
   MITIGATED_HAZARD,
+  RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_MITIGATIONS,
 } from "@/test/safetyFile";
@@ -136,6 +137,14 @@ describe("HazardDetail", () => {
   it("does not warn for a hazard reduced to an acceptable level", () => {
     renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
     expect(screen.queryByText("Residual risk requires elimination")).not.toBeInTheDocument();
+    expect(screen.queryByText("Residual risk higher than initial")).toBeNull();
+  });
+
+  it("says when its CSO judged the residual risk higher than the initial one", () => {
+    renderWithMantine(<HazardDetail hazard={RAISED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />);
+
+    expect(screen.getByText("Residual risk higher than initial")).toBeInTheDocument();
+    expect(screen.getByText(RAISED_HAZARD.justification)).toBeInTheDocument();
   });
 
   it("renders the recorded narrative's Markdown rather than showing its source", async () => {
