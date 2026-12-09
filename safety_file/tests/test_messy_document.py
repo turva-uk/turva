@@ -54,27 +54,6 @@ LESS_OR_EQUAL = "\u2264"
 CANDIDATE = "candidate"
 
 
-#: What the readers still get wrong, by the phase of the supplier ingestion
-#: plan that fixes it. Each test here is expected to fail, strictly: one that
-#: starts passing fails the run, so its entry goes with the fix, and a gap is
-#: never left unseen. This empties as Phases 21 to 23 land, and then goes.
-KNOWN_GAPS: dict[str, str] = {
-    "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-05]": "Phase 23: merged-down cells, tables and pictures in PDF cells are not seen",
-    "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-07]": "Phase 23: merged-down cells, tables and pictures in PDF cells are not seen",
-    "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-08]": "Phase 23: merged-down cells, tables and pictures in PDF cells are not seen",
-    "test_a_hazard_row_is_a_candidate_or_unreadable_for_the_right_reason[pdf-H-10]": "Phase 23: merged-down cells, tables and pictures in PDF cells are not seen",
-    "test_the_whole_reading_is_as_pinned[pdf]": "Phase 23: merged-down cells, tables and pictures in PDF cells are not seen",
-}
-
-
-@pytest.fixture(autouse=True)
-def _known_gap(request: pytest.FixtureRequest) -> None:
-    """Mark a test in `KNOWN_GAPS` as expected to fail until its phase lands."""
-    reason = KNOWN_GAPS.get(request.node.name)
-    if reason is not None:
-        request.applymarker(pytest.mark.xfail(reason=reason, strict=True))
-
-
 #: What each hazard row of the log must come out as, in both copies: a
 #: candidate, or unreadable for this reason. H-03 and H-04 share one row.
 EXPECTED = {

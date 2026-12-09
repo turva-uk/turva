@@ -33,7 +33,7 @@ export const UNREADABLE_LABEL: Record<UnreadableReason, string> = {
 /** Why Turva could not read an item, in a sentence. */
 export const UNREADABLE_REASON: Record<UnreadableReason, string> = {
   merged_cells:
-    "A cell in this row spans more than one column, so Turva cannot line its cells up with the headings.",
+    "A cell in this row is merged with a cell beside, above or below it, so Turva cannot line its cells up with the headings.",
   image_only:
     "Part of this row is a picture, and Turva does not read text from pictures, so it cannot read the row whole.",
   no_text_layer:

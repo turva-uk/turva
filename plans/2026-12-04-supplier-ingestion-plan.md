@@ -257,11 +257,11 @@ Added on 9 December 2026, from a fictional, deliberately untidy supplier report 
 
 ## Phase 23: PDF: merged-down cells, tables in cells and pictures in cells, and TH-010
 
-- [ ] Mark a row whose cell is merged down with the next as `merged_cells`. H-05 and H-06 share one Harm cell; the Word reader says so, but the PDF reader reads H-05 as an ordinary row. `pdfplumber` gives `None` for the cells a merged cell covers, which already marks H-06; mark the row above it too, the row the merged cell starts in.
-- [ ] Mark a row with a table inside a cell, H-07's controls, as `unsupported_construct`.
-- [ ] Mark a row with a picture in a cell as `image_only`, from the page's images that fall inside the row's box: H-08 has a warning icon beside its name, and H-10's severity is only a picture.
-- [ ] Remove the last entries from `KNOWN_GAPS`, and the list and its fixture with them, so every test in `test_messy_document.py` passes. The PDF reader stays version 3, raised in Phase 20, and its comment says what version 3 reads.
-- [ ] Update TH-010 in `SAFETY.md` for what the messy report showed and what Phases 20 to 23 changed, including the two silent drops it found, drafted for Mark Bailey to approve as CSO in review.
+- [x] Mark a row whose cell is merged down with the next as `merged_cells`. H-05 and H-06 share one Harm cell; the Word reader says so, but the PDF reader reads H-05 as an ordinary row. `pdfplumber` gives `None` for the cells a merged cell covers, which already marks H-06; mark the row above it too, the row the merged cell starts in. Done in `_drawn_reason` in `pdf.py`: a cell whose box reaches past the top of the row below marks its row.
+- [x] Mark a row with a table inside a cell, H-07's controls, as `unsupported_construct`. Found by another table's box sitting wholly inside the row's.
+- [x] Mark a row with a picture in a cell as `image_only`, from the page's images that fall inside the row's box: H-08 has a warning icon beside its name, and H-10's severity is only a picture. Only a picture wholly inside the row counts, so one behind the whole page does not mark every row.
+- [x] Remove the last entries from `KNOWN_GAPS`, and the list and its fixture with them, so every test in `test_messy_document.py` passes. The PDF reader stays version 3, raised in Phase 20, and its comment says what version 3 reads.
+- [x] Update TH-010 in `SAFETY.md` for what the messy report showed and what Phases 20 to 23 changed, including the two silent drops it found, drafted for Mark Bailey to approve as CSO in review.
 
 ## Decisions
 

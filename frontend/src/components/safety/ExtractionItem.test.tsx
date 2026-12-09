@@ -304,7 +304,9 @@ describe("ExtractionItem", () => {
       <ExtractionItem item={SAMPLE_UNREADABLE} headers={HEADERS} columnMap={COLUMN_MAP} />,
     );
 
-    expect(screen.getByText(/spans more than one column/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/merged with a cell beside, above or below it/),
+    ).toBeInTheDocument();
     expect(screen.getByText("Where: Table 1, row 3.")).toBeInTheDocument();
     expect(screen.getByText(SAMPLE_UNREADABLE.excerpt)).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /^Risk level/ })).not.toBeInTheDocument();
