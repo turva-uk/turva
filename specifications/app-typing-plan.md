@@ -2,7 +2,7 @@
 
 <!-- cspell:ignore kwargs mktemp PYTHONPATH PYTHONDONTWRITEBYTECODE testserver -->
 
-The #118 assessment finds **42 errors in 11 files** with Django and DRF plugins, checking 95 source files. It does not enable application-wide enforcement or fix these findings. #117 and #129-#131 enforce strict checking outside `app/`; whole-repository coverage remains #132.
+The #118 assessment finds **42 errors in 11 files** with Django and DRF plugins, checking 95 source files. We are keeping the working checks for storage, its tests, demo, `manage.py` and Python tooling (#117 and #129-#131), and deferring Django-wide and whole-repository enforcement (#132). The findings do not justify interrupting application delivery to make every file pass mypy.
 
 ## Measured baseline
 
@@ -62,14 +62,10 @@ uv pip install --python "$audit/.typing-env/bin/python" \
 
 The expected final result is `Found 42 errors in 11 files (checked 95 source files)` and exit 1, not a green gate. Retain the full diagnostic output privately when comparing a later revision. Tool or dependency changes can change the diagnostic count. Do not use `--install-types`, broad ignores or application runtime changes to make this baseline appear green. The normal hook does not load this configuration or settings and does not need any of these environment variables.
 
-## Bounded rollout
+## Decision: defer wider enforcement
 
-Each stage is a separate reviewed change with its own measured before/after diagnostics. Do not treat a falling non-strict error count as completed strict coverage.
+Review of the reported lines found mostly annotation, inference and framework-stub mismatches, not confirmed production defects. Besides the eighteen constructor-forwarding diagnostics, six concern authenticated users whose views already have runtime permission checks, five concern a parent form's optional return annotation, and four concern missing third-party type information. The remaining findings include collection/manager inference, a repeated team lookup, serializer assumptions and an unchecked regex match in a test.
 
-1. Resolve third-party boundaries: review Markdown stubs and a narrowly typed WeasyPrint adapter or local stubs. Check maintenance and compatibility before admitting dependencies. Do not suppress imports across the application.
-2. Type the custom user manager, form constructor forwarding, cleaned-data results and authenticated request boundary. Preserve runtime anonymous/unverified refusals: a cast is not an authentication check. Exercise PostgreSQL authentication, CSRF and revocation tests before enforcement.
-3. Type document conversion, PDF attributes, optional team values and serializer error structures. Preserve source fidelity, fail-visible unsupported content, controlled export scope and live file authority. Run existing real-engine PDF and document refusal tests; do not silently change behaviour to satisfy stubs.
-4. Annotate remaining application functions, fixtures and tests in bounded modules. Measure again with `check_untyped_defs`, then introduce strict per-module checking only where it passes. Assert optional regex matches in tests rather than suppressing them. Keep any temporary exception explicit, narrow and tied to a follow-up.
-5. Enable strict Django/DRF checking in the routine gate once the entire application passes. Extend the shared routing policy and negative probes at the same time; keep non-Django storage checking independent of settings. Only then complete #132 by comparing the enforced scope with every tracked Python source, including entry points, tooling, tests, migrations and future folders.
+This review does not prove the application has no type-related bugs. It does mean that eliminating all 42 diagnostics is not currently a useful delivery goal. Small clarity improvements can accompany work in those areas; any demonstrated behavioural defect should get its own regression test and fix, whether or not mypy reports it.
 
-For each stage, run `./s/lint`, `./s/test` and representative negative typing probes. Permission, audit, risk or evidence-rendering changes need their normal safety review and `SAFETY.md` update; typing must not weaken those invariants. No safety hazard is closed by this assessment.
+There is no scheduled rollout to strict application-wide typing. Revisit only when a concrete benefit warrants the maintenance cost, starting with a bounded module rather than blanket enforcement. Keep storage checks independent of Django settings and preserve runtime permissions, evidence fidelity and safety rules; do not add casts or change application behaviour merely to make the checker green. No safety hazard is closed by this assessment.

@@ -201,7 +201,7 @@ The mypy pre-commit hook strictly checks `safety_file/` (including tests), `demo
 
 Runtime and test pins match the application locks; update them together. Django stubs cover `manage.py` without importing settings or enabling the Django plugin. The pre-commit adapter reads that pinned dependency's annotated source through a narrow `pre_commit.*` override because upstream ships no `py.typed` marker. No missing-import suppression or first-party strictness exception is added.
 
-Application typing remains assessment-only: [the measured baseline and rollout plan](../specifications/app-typing-plan.md) use a separate plugin-enabled configuration and isolated fictional settings. This is not whole-repository coverage; #132 remains separate.
+Application typing remains assessment-only: [the measured baseline and decision](../specifications/app-typing-plan.md) use a separate plugin-enabled configuration and isolated fictional settings. Django-wide and whole-repository enforcement (#132) are deferred, not the next stage of this work.
 
 ### Python security linting
 
