@@ -41,9 +41,16 @@ HEADINGS: dict[str, tuple[str, ...]] = {
     "likelihood": ("likelihood", "probability"),
 }
 
-#: Fields whose heading may carry more after it, such as "Severity (1-5)".
-#: Only these: a short heading such as "No" would otherwise match "Notes".
+#: Fields whose heading may carry more around it, such as "Severity (1-5)",
+#: or "Initial risk Severity" under a two-row heading. Only these: a short
+#: heading such as "No" would otherwise match "Notes".
 PREFIXED = ("severity", "likelihood")
+
+#: Where a log scores each hazard twice, the pair under a heading with this
+#: word is proposed: the supplier's own view of the risk left after their
+#: controls. Decided by Mark Bailey, as CSO, on 9 December 2026. The CSO can
+#: point the map at the other pair on any reading.
+PREFERRED_PAIR = "residual"
 
 #: A table must map at least these to count as a hazard log.
 REQUIRED = ("title",)
@@ -67,26 +74,49 @@ def heading(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]", " ", text.lower()).split())
 
 
+def join_heading(above: str, below: str) -> str:
+    """One column's heading under a two-row heading: "Initial risk" over "Severity"."""
+    if not below.strip() or below.strip() == above.strip():
+        return above
+    if not above.strip():
+        return below
+
+    return f"{above} {below}"
+
+
+def _names(field: str, tidy: str) -> bool:
+    """Whether a tidied heading names the field."""
+    if tidy in HEADINGS[field]:
+        return True
+    if field not in PREFIXED:
+        return False
+
+    return any(tidy.startswith(f"{name} ") or tidy.endswith(f" {name}") for name in HEADINGS[field])
+
+
 def guess_column_map(headers: list[str]) -> dict[str, int | None]:
     """Which column feeds each field, from the table's headings; None for none.
 
     Each column feeds one field at most, and the first heading that names a
-    field wins. The CSO confirms or corrects this before any candidate is used.
+    field wins, except that a score heading saying "residual" wins over one
+    that does not. The CSO confirms or corrects this before any candidate is
+    used.
     """
     tidied = [heading(header) for header in headers]
     taken: set[int] = set()
     found: dict[str, int | None] = {}
 
     for field in EXTRACTION_FIELDS:
-        found[field] = None
-        for index, tidy in enumerate(tidied):
-            named = tidy in HEADINGS[field] or (
-                field in PREFIXED and any(tidy.startswith(f"{name} ") for name in HEADINGS[field])
-            )
-            if index not in taken and named:
-                found[field] = index
-                taken.add(index)
-                break
+        named = [
+            index for index, tidy in enumerate(tidied) if index not in taken and _names(field, tidy)
+        ]
+        if field in PREFIXED:
+            preferred = [index for index in named if PREFERRED_PAIR in tidied[index].split()]
+            named = preferred or named
+
+        found[field] = named[0] if named else None
+        if named:
+            taken.add(named[0])
 
     return found
 

@@ -9,6 +9,7 @@ import { renderWithMantine } from "@/test/test-utils";
 import {
   SAMPLE_CANDIDATE,
   SAMPLE_EXTRACTION,
+  SAMPLE_TWO_SCORE_PAIRS,
   SAMPLE_UNREADABLE,
   samplePreview,
 } from "@/test/safetyFile";
@@ -160,6 +161,21 @@ describe("ExtractionItem", () => {
     });
     expect(screen.queryByText(new RegExp(problem))).toBeNull();
     expect(screen.queryByText(/^Cannot read: /)).toBeNull();
+  });
+
+  it("adds no line naming the score columns or saying the scores are for comparison", () => {
+    const { candidate, headers, columnMap } = SAMPLE_TWO_SCORE_PAIRS;
+    renderWithMantine(
+      <ExtractionItem
+        item={candidate}
+        headers={headers}
+        columnMap={columnMap}
+        previewAssessment={samplePreview}
+      />,
+    );
+
+    expect(screen.queryByText(/From the supplier's columns/)).toBeNull();
+    expect(screen.queryByText(/For comparison only/)).toBeNull();
   });
 
   it("says why a score or the overall risk cannot be read, on hover and to a screen reader", async () => {

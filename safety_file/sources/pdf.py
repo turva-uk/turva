@@ -43,6 +43,7 @@ from .reading import (
     guess_column_map,
     heading,
     is_hazard_table,
+    join_heading,
     nothing_read,
     tables_text,
 )
@@ -50,7 +51,8 @@ from .reading import (
 EXTRACTOR_NAME = "turva-pdf-table"
 #: Bump when what this reads, or how, changes. Each run records it.
 #: Version 2 records where each table and row sits on its page.
-EXTRACTOR_VERSION = 2
+#: Version 3 reads a two-row heading as one heading per column.
+EXTRACTOR_VERSION = 3
 
 #: More pages than this is refused rather than read, to bound the work.
 MAX_PAGES = 500
@@ -120,7 +122,7 @@ def read_pdf(
     if not pieces:
         return nothing_read(NO_TABLE.format(count=tables_text(len(found))), "outside_table", run)
 
-    headers = [_text(cell) for cell in pieces[0].rows[0]]
+    headers = _headings(pieces[0].rows)
     mapping = dict(column_map) if column_map is not None else guess_column_map(headers)
     rows: list[RowRead] = []
 
@@ -213,6 +215,37 @@ def _tables_in(data: bytes) -> list[FoundTable] | None:
                 )
 
     return found
+
+
+def _headings(rows: list[list[str | None]]) -> list[str]:
+    """The log's headings, one per column, reading a two-row heading as one.
+
+    `pdfplumber` gives None for a cell another spans. A first row with a cell
+    spanning across, such as "Initial risk" over three columns, and a second
+    row with cells carried down from it is a two-row heading: each column's
+    heading is the two joined, "Initial risk Severity". The second row is
+    still a row of the table, accounted for as one, merged.
+    """
+    first = rows[0]
+    headers = [_text(cell) for cell in first]
+    if len(rows) < 2 or None not in first:
+        return headers
+
+    second = rows[1]
+    carried_down = any(
+        below is None and above is not None for above, below in zip(first, second, strict=False)
+    )
+    if len(second) != len(first) or not carried_down:
+        return headers
+
+    joined: list[str] = []
+    above = ""
+    for top, below in zip(first, second, strict=True):
+        if top is not None:
+            above = _text(top)
+        joined.append(join_heading(above, _text(below)))
+
+    return joined
 
 
 def _unreadable_reason(cells: list[str | None], width: int) -> str | None:

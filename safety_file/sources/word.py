@@ -41,13 +41,15 @@ from .reading import (
     guess_column_map,
     heading,
     is_hazard_table,
+    join_heading,
     nothing_read,
     tables_text,
 )
 
 EXTRACTOR_NAME = "turva-docx-table"
 #: Bump when what this reads, or how, changes. Each run records it.
-EXTRACTOR_VERSION = 1
+#: Version 2 reads a two-row heading as one heading per column.
+EXTRACTOR_VERSION = 2
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
@@ -111,6 +113,50 @@ def _layout(row_element: CT_Row) -> list[tuple[int, int]]:
     return layout
 
 
+def _continues_down(cell: Any) -> bool:
+    """Whether a cell carries on a cell merged down from the row above."""
+    properties = cell.find(f"{W}tcPr")
+    merge = properties.find(f"{W}vMerge") if properties is not None else None
+
+    return merge is not None and merge.get(f"{W}val") in (None, "continue")
+
+
+def _headings(table: Table) -> tuple[list[str], list[tuple[int, int]]]:
+    """The log's headings, one per column, and the cell layout its rows line up with.
+
+    A two-row heading, such as "Initial risk" spanning "Severity",
+    "Likelihood" and "Risk" in the row below, is read as one heading per
+    grid column, "Initial risk Severity", and rows are lined up with the
+    lower row, which has a cell for every column. Its second row is still a
+    row of the table, and is accounted for as one, merged.
+    """
+    first = table.rows[0]._tr
+    headers = _cell_texts(first)
+    layout = _layout(first)
+    if len(table.rows) < 2 or all(span == 1 for _, span in layout):
+        return headers, layout
+
+    second = table.rows[1]._tr
+    lower = _layout(second)
+    below = _cells(second)
+    # The row below is a heading only if it carries the cells above down,
+    # so a row of hazards under a spanned heading is never taken for one.
+    if any(span != 1 for _, span in lower) or not any(_continues_down(cell) for cell in below):
+        return headers, layout
+
+    above: dict[int, str] = {}
+    for (start, span), text in zip(layout, headers, strict=True):
+        for column in range(start, start + span):
+            above[column] = text
+
+    joined = [
+        join_heading(above.get(column, ""), "" if _continues_down(cell) else text)
+        for (column, _), cell, text in zip(lower, below, _cell_texts(second), strict=True)
+    ]
+
+    return joined, lower
+
+
 def _unreadable_reason(row_element: CT_Row) -> str | None:
     """Why a row cannot be read whole, or None if it can."""
     for cell in _cells(row_element):
@@ -167,9 +213,7 @@ def read_word(
         return nothing_read(NO_TABLE.format(count=tables_text(len(tables))), "outside_table", run)
 
     first_number, first = pieces[0]
-    heading_row = first.rows[0]._tr
-    headers = _cell_texts(heading_row)
-    heading_layout = _layout(heading_row)
+    headers, heading_layout = _headings(first)
     mapping = dict(column_map) if column_map is not None else guess_column_map(headers)
     elements = [(number, row._tr) for number, table in pieces for row in table.rows[1:]]
 
