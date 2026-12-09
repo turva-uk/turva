@@ -75,7 +75,7 @@ class TestTheDocument:
         assert response.status_code == 200, response.content
         assert response["Cache-Control"] == "private, no-store"
         document = response.json()["document"]
-        assert document["walk_version"] == 1
+        assert document["walk_version"] == 2
         tables = [block for block in document["blocks"] if block["kind"] == "table"]
         assert tables[0]["number"] == 1
         first_cell = tables[0]["rows"][1]["cells"][0]["paragraphs"][0]["pieces"][0]
