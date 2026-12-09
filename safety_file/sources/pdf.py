@@ -58,7 +58,8 @@ EXTRACTOR_NAME = "turva-pdf-table"
 #: Bump when what this reads, or how, changes. Each run records it.
 #: Version 2 records where each table and row sits on its page.
 #: Version 3 reads a two-row heading as one heading per column, leaves out a
-#: watermark's letters, and counts a page with no text among the log's pages.
+#: watermark's letters, counts a page with no text among the log's pages, and
+#: marks a row with a cell merged down, or a table or a picture inside it.
 EXTRACTOR_VERSION = 3
 
 #: More pages than this is refused rather than read, to bound the work.
@@ -89,6 +90,9 @@ class FoundTable:
     box: Box | None
     #: Each row's box, in the same order as `rows`, or None.
     row_boxes: list[Box | None]
+    #: Why each row cannot be read whole from how it is drawn, or None: a
+    #: cell merged down into the next row, a table or a picture inside it.
+    row_reasons: list[str | None]
 
 
 @dataclass(frozen=True)
@@ -164,12 +168,14 @@ def read_pdf(
                     box=document.without_text[page],
                 )
             )
-        for cells, box in zip(piece.rows[1:], piece.row_boxes[1:], strict=True):
+        for cells, box, drawn in zip(
+            piece.rows[1:], piece.row_boxes[1:], piece.row_reasons[1:], strict=True
+        ):
             rows.append(
                 RowRead(
                     cells=[_text(cell) for cell in cells],
                     location={"page": piece.page, "table": piece.number, "row": len(rows) + 1},
-                    unreadable_because=_unreadable_reason(cells, len(headers)),
+                    unreadable_because=_unreadable_reason(cells, len(headers)) or drawn,
                     box=box,
                 )
             )
@@ -270,7 +276,12 @@ def _tables_in(data: bytes) -> Found | None:
 
             # `extract_tables` is `extract` over `find_tables`: the same
             # tables, with where each one and its rows sit.
-            for table in _without_watermark(page).find_tables():
+            tables = _without_watermark(page).find_tables()
+            pictures = [
+                (image["x0"], image["top"], image["x1"], image["bottom"]) for image in page.images
+            ]
+            for table in tables:
+                others = [other.bbox for other in tables if other is not table]
                 found.append(
                     FoundTable(
                         page=page_number,
@@ -278,10 +289,54 @@ def _tables_in(data: bytes) -> Found | None:
                         rows=table.extract(),
                         box=_box_on(page, table.bbox),
                         row_boxes=[_box_on(page, row.bbox) for row in table.rows],
+                        row_reasons=[
+                            _drawn_reason(table.rows, index, others, pictures)
+                            for index in range(len(table.rows))
+                        ],
                     )
                 )
 
     return Found(found, without_text)
+
+
+#: How far, in points, one box may stray past another and still sit inside it.
+SLACK = 1.0
+
+Bounds = tuple[float, float, float, float]
+
+
+def _inside(inner: Bounds, outer: Bounds) -> bool:
+    """Whether a box, in `pdfplumber`'s points from the top left, sits inside another."""
+    return (
+        inner[0] >= outer[0] - SLACK
+        and inner[1] >= outer[1] - SLACK
+        and inner[2] <= outer[2] + SLACK
+        and inner[3] <= outer[3] + SLACK
+    )
+
+
+def _drawn_reason(
+    rows: list[Any], index: int, others: list[Bounds], pictures: list[Bounds]
+) -> str | None:
+    """Why a row cannot be read whole from how it is drawn, or None if it can.
+
+    `pdfplumber` gives None for a cell that another covers, which marks the
+    row a merged cell runs down into, but not the row it starts in: that row
+    is marked here, by a cell reaching past the top of the row below. A
+    table or a picture inside the row is found by its box, as Word's reader
+    finds one inside a cell. Only one wholly inside the row counts, so a
+    picture behind the whole page does not mark every row.
+    """
+    row = rows[index]
+    if index + 1 < len(rows):
+        below = rows[index + 1].bbox[1]
+        if any(cell is not None and cell[3] > below + SLACK for cell in row.cells):
+            return "merged_cells"
+    if any(_inside(box, row.bbox) for box in others):
+        return "unsupported_construct"
+    if any(_inside(box, row.bbox) for box in pictures):
+        return "image_only"
+    return None
 
 
 def _headings(rows: list[list[str | None]]) -> list[str]:
