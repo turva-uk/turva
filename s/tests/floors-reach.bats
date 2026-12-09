@@ -12,7 +12,7 @@ setup() {
 
 	unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 	export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-	mkdir -p "${repo}/s/floors" "${repo}/s/tests" "${repo}/frontend/public/user-stories/story" "${repo}/app/tests" "${repo}/safety_file" "${repo}/.github/workflows" "${repo}/frontend/tests" "${repo}/terraform/github" "${repo}/tools"
+	mkdir -p "${repo}/s/floors" "${repo}/s/tests" "${repo}/frontend/public/user-stories/story" "${repo}/app/tests" "${repo}/safety_file" "${repo}/.github/workflows" "${repo}/frontend/tests" "${repo}/terraform/github" "${repo}/tools" "${repo}/demo"
 	git -C "${repo}" init -q
 	git -C "${repo}" config commit.gpgsign false
 
@@ -24,7 +24,7 @@ setup() {
 	echo "x = 1" >"${repo}/app/tests/test_models.py"
 	echo "x = 1" >"${repo}/safety_file/team.py"
 	local python_path
-	for python_path in manage.py s/tool.py tools/future.py app/conftest.py tools/test_future.py app/models_test.py; do
+	for python_path in manage.py s/tool.py tools/future.py app/conftest.py tools/test_future.py app/models_test.py demo/build.py; do
 		echo "x = 1" >"${repo}/${python_path}"
 	done
 	printf '#!/usr/bin/env python3\nvalue = 1\n' >"${repo}/tools/runner"
@@ -81,14 +81,15 @@ from pathlib import Path
 import json, subprocess, sys
 path = Path(sys.argv[1])
 data = json.loads(path.read_text())
-python_sources = ['manage.py', 's/tool.py', 'tools/future.py', 'app/conftest.py', 'tools/test_future.py', 'app/models_test.py']
+python_sources = ['manage.py', 's/tool.py', 'tools/future.py', 'app/conftest.py', 'tools/test_future.py', 'app/models_test.py', 'demo/build.py']
 extra = ['frontend/package.json', 'frontend/tests/tooling.test.mjs', 'terraform/github/main.tf', *python_sources, 'tools/runner']
 for hook in ['trailing-whitespace', 'end-of-file-fixer', 'check-merge-conflict', 'check-added-large-files', 'check-dev-details']:
     data[hook] += extra
 for hook in ['check-json', 'prettier']:
     data[hook].append('frontend/package.json')
 data['terraform-fmt'] = ['terraform/github/main.tf']
-data['bandit-source'] += ['manage.py', 's/tool.py', 'tools/future.py', 'tools/runner']
+data['bandit-source'] += ['manage.py', 's/tool.py', 'tools/future.py', 'tools/runner', 'demo/build.py']
+data['mypy'] += ['manage.py', 's/tool.py', 'demo/build.py']
 data['bandit-tests'] += ['app/conftest.py', 'tools/test_future.py', 'app/models_test.py']
 for hook in ['ruff-check', 'ruff-format']:
     data[hook] += python_sources
@@ -232,13 +233,24 @@ json.dump(received, open(sys.argv[1], 'w'))" "${received}"
 
 @test "fails when a rule matches no tracked file at all" {
 	write_received
-	git -C "${repo}" rm -q --cached safety_file/team.py
-	rm "${repo}/safety_file/team.py"
+	git -C "${repo}" rm -q --cached safety_file/team.py manage.py s/tool.py demo/build.py
+	rm "${repo}/safety_file/team.py" "${repo}/manage.py" "${repo}/s/tool.py" "${repo}/demo/build.py"
 
 	run bash "${repo}/s/floors/reach" --hook-files "${received}"
 
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"mypy: no tracked file is every Python file in safety_file/"* ]]
+	[[ "$output" == *"mypy: no tracked file is every Python file in safety_file/, demo/, s/ and manage.py"* ]]
+}
+
+@test "mypy routing includes demo entry point and all developer Python tools" {
+	local path
+	for path in demo/build.py manage.py s/tool.py; do
+		write_received
+		withhold mypy "${path}"
+		run bash "${repo}/s/floors/reach" --hook-files "${received}"
+		[ "$status" -eq 1 ]
+		[[ "$output" == *"mypy: is not given ${path}"* ]]
+	done
 }
 
 @test "works when called from another folder" {

@@ -1,27 +1,40 @@
 """TH-003/TH-004/TH-008: one relationship, one commit, no automatic risk change."""
 
+from collections.abc import Callable
 from dataclasses import replace
+from typing import NoReturn, cast
 
 import pytest
 
-from safety_file import git
+from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import GitError, StaleVersionError, ValidationError
+from safety_file.models import Hazard, Mitigation
 
 
 @pytest.mark.parametrize("side", ["hazard", "mitigation"])
 def test_either_writer_links_and_unlinks_both_sides_once(
-    repo, hazard, mitigation, author, other_author, side
-):
+    repo: SafetyFileRepository,
+    hazard: Hazard,
+    mitigation: Mitigation,
+    author: Author,
+    other_author: Author,
+    side: str,
+) -> None:
     repo.save_hazard(hazard, author)
     repo.save_mitigation(mitigation, author)
     previous = repo.head_sha
+    item: Hazard | Mitigation
+    unlinked: Hazard | Mitigation
+    # Each branch pairs its artefact with its matching writer. Mypy cannot
+    # retain that correlation after the branch; the shared assertions need both.
+    save: Callable[[Hazard | Mitigation, Author], str | None]
     if side == "hazard":
         item = replace(hazard, mitigations=[mitigation.id])
-        save = repo.save_hazard
+        save = cast(Callable[[Hazard | Mitigation, Author], str | None], repo.save_hazard)
         unlinked = replace(item, mitigations=[])
     else:
         item = replace(mitigation, hazards=[hazard.id])
-        save = repo.save_mitigation
+        save = cast(Callable[[Hazard | Mitigation, Author], str | None], repo.save_mitigation)
         unlinked = replace(item, hazards=[])
     linked = save(item, other_author)
     assert len(repo.history()) == 4
@@ -46,7 +59,9 @@ def test_either_writer_links_and_unlinks_both_sides_once(
     assert repo.validate() == []
 
 
-def test_changing_links_keeps_unrelated_evidence_and_links(repo, hazard, mitigation, author):
+def test_changing_links_keeps_unrelated_evidence_and_links(
+    repo: SafetyFileRepository, hazard: Hazard, mitigation: Mitigation, author: Author
+) -> None:
     second = replace(hazard, id="HAZ-002", title="Second fictional hazard")
     repo.save_hazard(hazard, author)
     repo.save_hazard(second, author)
@@ -61,7 +76,9 @@ def test_changing_links_keeps_unrelated_evidence_and_links(repo, hazard, mitigat
     assert repo.validate() == []
 
 
-def test_missing_hazard_prevents_every_write(repo, hazard, mitigation, author):
+def test_missing_hazard_prevents_every_write(
+    repo: SafetyFileRepository, hazard: Hazard, mitigation: Mitigation, author: Author
+) -> None:
     repo.save_hazard(hazard, author)
     original = repo.hazard(hazard.id)
     head = repo.head_sha
@@ -73,7 +90,9 @@ def test_missing_hazard_prevents_every_write(repo, hazard, mitigation, author):
     assert repo.is_clean
 
 
-def test_stale_link_edit_is_rejected_before_touching_either_side(repo, hazard, mitigation, author):
+def test_stale_link_edit_is_rejected_before_touching_either_side(
+    repo: SafetyFileRepository, hazard: Hazard, mitigation: Mitigation, author: Author
+) -> None:
     repo.save_hazard(hazard, author)
     stale = repo.head_sha
     repo.save_mitigation(mitigation, author)
@@ -85,13 +104,17 @@ def test_stale_link_edit_is_rejected_before_touching_either_side(repo, hazard, m
 
 
 def test_failed_commit_preserves_both_sides_for_inspection(
-    repo, hazard, mitigation, author, monkeypatch
-):
+    repo: SafetyFileRepository,
+    hazard: Hazard,
+    mitigation: Mitigation,
+    author: Author,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     repo.save_hazard(hazard, author)
     repo.save_mitigation(mitigation, author)
     before = repo.head_sha
 
-    def fail(*args, **kwargs):
+    def fail(*args: object, **kwargs: object) -> NoReturn:
         raise GitError(["commit"], 1, "simulated failure")
 
     monkeypatch.setattr(git, "commit_all", fail)
@@ -104,8 +127,8 @@ def test_failed_commit_preserves_both_sides_for_inspection(
 
 
 def test_withdrawing_a_control_does_not_remove_links_or_lower_risk(
-    repo, hazard, mitigation, author
-):
+    repo: SafetyFileRepository, hazard: Hazard, mitigation: Mitigation, author: Author
+) -> None:
     repo.save_hazard(hazard, author)
     repo.save_mitigation(replace(mitigation, hazards=[hazard.id]), author)
     repo.save_mitigation(replace(repo.mitigation(mitigation.id), status="withdrawn"), author)
@@ -116,8 +139,8 @@ def test_withdrawing_a_control_does_not_remove_links_or_lower_risk(
 
 @pytest.mark.parametrize("status", ["implemented", "verified"])
 def test_evidenced_status_without_evidence_is_readable_but_cannot_be_saved(
-    repo, mitigation, author, status
-):
+    repo: SafetyFileRepository, mitigation: Mitigation, author: Author, status: str
+) -> None:
     from safety_file.models import Mitigation
 
     legacy = Mitigation.from_frontmatter(

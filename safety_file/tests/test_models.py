@@ -16,26 +16,26 @@ from safety_file.models import Assessment, Hazard, Manifest, Mitigation
 
 
 class TestAssessment:
-    def test_risk_level_is_derived(self):
+    def test_risk_level_is_derived(self) -> None:
         assert Assessment(severity=4, likelihood=3).risk_level == 4
 
-    def test_risk_level_is_not_serialised(self):
+    def test_risk_level_is_not_serialised(self) -> None:
         """Rule: risk level is derived, never stored."""
         assert Assessment(severity=4, likelihood=3).to_dict() == {
             "severity": 4,
             "likelihood": 3,
         }
 
-    def test_stored_risk_level_is_rejected_on_read(self):
+    def test_stored_risk_level_is_rejected_on_read(self) -> None:
         """A file containing risk_level is a file that can contradict itself."""
         with pytest.raises(ValidationError, match="risk_level"):
             Assessment.from_dict({"severity": 4, "likelihood": 3, "risk_level": 1}, "initial")
 
-    def test_missing_fields_are_named(self):
+    def test_missing_fields_are_named(self) -> None:
         with pytest.raises(ValidationError, match="likelihood"):
             Assessment.from_dict({"severity": 4}, "initial")
 
-    def test_invalid_score_is_rejected_at_construction(self):
+    def test_invalid_score_is_rejected_at_construction(self) -> None:
         """An invalid Assessment cannot exist, even briefly."""
         with pytest.raises(InvalidRiskScore):
             Assessment(severity=9, likelihood=1)
@@ -43,7 +43,7 @@ class TestAssessment:
 
 class TestHazardIdentity:
     @pytest.mark.parametrize("bad_id", ["HAZ-1", "haz-001", "HAZ-0001", "H-001", "MIT-001", ""])
-    def test_malformed_identifiers_are_rejected(self, bad_id, hazard):
+    def test_malformed_identifiers_are_rejected(self, bad_id: str, hazard: Hazard) -> None:
         with pytest.raises(ValidationError, match="hazard id"):
             Hazard(
                 id=bad_id,
@@ -56,7 +56,7 @@ class TestHazardIdentity:
                 residual=hazard.residual,
             )
 
-    def test_empty_title_is_rejected(self, hazard):
+    def test_empty_title_is_rejected(self, hazard: Hazard) -> None:
         with pytest.raises(ValidationError, match="title"):
             Hazard(
                 id="HAZ-001",
@@ -69,7 +69,7 @@ class TestHazardIdentity:
                 residual=hazard.residual,
             )
 
-    def test_unknown_status_is_rejected(self, hazard):
+    def test_unknown_status_is_rejected(self, hazard: Hazard) -> None:
         with pytest.raises(ValidationError, match="status"):
             Hazard(
                 id="HAZ-001",
@@ -91,7 +91,7 @@ class TestResidualCannotExceedInitial:
     things worse, or worse, record a reduction that never happened.
     """
 
-    def test_residual_severity_above_initial_is_rejected(self, hazard):
+    def test_residual_severity_above_initial_is_rejected(self, hazard: Hazard) -> None:
         with pytest.raises(ValidationError, match="residual severity"):
             Hazard(
                 id="HAZ-001",
@@ -104,7 +104,7 @@ class TestResidualCannotExceedInitial:
                 residual=Assessment(severity=4, likelihood=3),
             )
 
-    def test_residual_likelihood_above_initial_is_rejected(self, hazard):
+    def test_residual_likelihood_above_initial_is_rejected(self, hazard: Hazard) -> None:
         with pytest.raises(ValidationError, match="residual likelihood"):
             Hazard(
                 id="HAZ-001",
@@ -117,7 +117,7 @@ class TestResidualCannotExceedInitial:
                 residual=Assessment(severity=4, likelihood=4),
             )
 
-    def test_equal_assessments_are_allowed(self, hazard):
+    def test_equal_assessments_are_allowed(self, hazard: Hazard) -> None:
         """A hazard may be recorded before any mitigation exists."""
         Hazard(
             id="HAZ-001",
@@ -134,7 +134,7 @@ class TestResidualCannotExceedInitial:
 class TestClosedHazardsNeedJustification:
     """Layout rule 7, and the "never deleted, only closed" rule it supports."""
 
-    def test_closing_without_justification_is_rejected(self, hazard):
+    def test_closing_without_justification_is_rejected(self, hazard: Hazard) -> None:
         with pytest.raises(ValidationError, match="justification"):
             Hazard(
                 id="HAZ-001",
@@ -147,7 +147,7 @@ class TestClosedHazardsNeedJustification:
                 residual=hazard.residual,
             )
 
-    def test_closing_with_justification_is_allowed(self, hazard):
+    def test_closing_with_justification_is_allowed(self, hazard: Hazard) -> None:
         Hazard(
             id="HAZ-001",
             title=hazard.title,
@@ -162,29 +162,29 @@ class TestClosedHazardsNeedJustification:
 
 
 class TestHazardRoundTrip:
-    def test_frontmatter_round_trips(self, hazard):
+    def test_frontmatter_round_trips(self, hazard: Hazard) -> None:
         restored = Hazard.from_frontmatter(hazard.to_frontmatter(), hazard.body)
         assert restored == hazard
 
-    def test_dates_accept_iso_strings(self, hazard):
+    def test_dates_accept_iso_strings(self, hazard: Hazard) -> None:
         """YAML may give a date or a string depending on quoting."""
         data = hazard.to_frontmatter()
         data["created"] = "2026-02-11"
         assert Hazard.from_frontmatter(data).created == date(2026, 2, 11)
 
-    def test_malformed_date_is_rejected(self, hazard):
+    def test_malformed_date_is_rejected(self, hazard: Hazard) -> None:
         data = hazard.to_frontmatter()
         data["created"] = "11/02/2026"
         with pytest.raises(ValidationError, match="ISO date"):
             Hazard.from_frontmatter(data)
 
-    def test_missing_required_field_is_named(self, hazard):
+    def test_missing_required_field_is_named(self, hazard: Hazard) -> None:
         data = hazard.to_frontmatter()
         del data["residual"]
         with pytest.raises(ValidationError, match="residual"):
             Hazard.from_frontmatter(data)
 
-    def test_requires_elimination_reflects_residual_risk(self, hazard):
+    def test_requires_elimination_reflects_residual_risk(self, hazard: Hazard) -> None:
         assert hazard.residual.risk_level == 2
         assert hazard.requires_elimination is False
 
@@ -195,7 +195,7 @@ class TestHazardRoundTrip:
 
 
 class TestMitigation:
-    def test_control_type_must_be_in_the_hierarchy(self, mitigation):
+    def test_control_type_must_be_in_the_hierarchy(self, mitigation: Mitigation) -> None:
         with pytest.raises(ValidationError, match="control_type"):
             Mitigation(
                 id="MIT-001",
@@ -207,7 +207,7 @@ class TestMitigation:
                 control_type="wishful",
             )
 
-    def test_control_strength_orders_strongest_first(self):
+    def test_control_strength_orders_strongest_first(self) -> None:
         def strength(control_type: str) -> int:
             return Mitigation(
                 id="MIT-001",
@@ -226,12 +226,12 @@ class TestMitigation:
             < strength("procedural")
         )
 
-    def test_round_trips(self, mitigation):
+    def test_round_trips(self, mitigation: Mitigation) -> None:
         assert (
             Mitigation.from_frontmatter(mitigation.to_frontmatter(), mitigation.body) == mitigation
         )
 
-    def test_bad_hazard_reference_is_rejected(self, mitigation):
+    def test_bad_hazard_reference_is_rejected(self, mitigation: Mitigation) -> None:
         with pytest.raises(ValidationError, match="invalid reference"):
             Mitigation(
                 id="MIT-001",
@@ -246,19 +246,23 @@ class TestMitigation:
 
 
 @pytest.mark.parametrize("reference", [None, "HAZ-001", [True], ["HAZ-001", "HAZ-001"]])
-def test_malformed_or_duplicate_link_lists_are_not_coerced(mitigation, reference):
+def test_malformed_or_duplicate_link_lists_are_not_coerced(
+    mitigation: Mitigation, reference: object
+) -> None:
     with pytest.raises(ValidationError):
         Mitigation.from_frontmatter({**mitigation.to_frontmatter(), "hazards": reference})
 
 
 @pytest.mark.parametrize("field", ["source", "review", "future_content"])
-def test_extended_v1_hazards_fail_instead_of_silently_losing_evidence(hazard, field):
+def test_extended_v1_hazards_fail_instead_of_silently_losing_evidence(
+    hazard: Hazard, field: str
+) -> None:
     """TH-003/TH-010: Quill provenance requires an explicit schema upgrade."""
     with pytest.raises(ValidationError, match="unsupported fields"):
         Hazard.from_frontmatter({**hazard.to_frontmatter(), field: "unrecognised evidence"})
 
 
-def test_unknown_mitigation_and_assessment_fields_cannot_be_dropped(mitigation):
+def test_unknown_mitigation_and_assessment_fields_cannot_be_dropped(mitigation: Mitigation) -> None:
     with pytest.raises(ValidationError, match="unsupported fields"):
         Mitigation.from_frontmatter({**mitigation.to_frontmatter(), "future_evidence": "keep me"})
     with pytest.raises(ValidationError, match="unsupported fields"):
@@ -268,7 +272,7 @@ def test_unknown_mitigation_and_assessment_fields_cannot_be_dropped(mitigation):
 
 
 class TestManifest:
-    def test_round_trips(self):
+    def test_round_trips(self) -> None:
         manifest = Manifest(
             schema_version=1,
             project_id="0b9f4e2a-5c7d-4c1e-9a3f-2d8e6b1a4c70",
@@ -280,7 +284,7 @@ class TestManifest:
         )
         assert Manifest.from_dict(manifest.to_dict()) == manifest
 
-    def test_unknown_standard_is_rejected(self):
+    def test_unknown_standard_is_rejected(self) -> None:
         with pytest.raises(ValidationError, match="standard"):
             Manifest(
                 schema_version=1,

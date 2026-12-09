@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from safety_file import SafetyFileRepository
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
@@ -26,31 +28,33 @@ from demo.build import build  # noqa: E402
 
 
 @pytest.fixture(scope="module")
-def demo(tmp_path_factory):
+def demo(tmp_path_factory: pytest.TempPathFactory) -> SafetyFileRepository:
     """Build the demo once for this module."""
     return build(tmp_path_factory.mktemp("demo") / "safety-file", force=True)
 
 
 class TestDemoBuilds:
-    def test_validates_cleanly(self, demo):
+    def test_validates_cleanly(self, demo: SafetyFileRepository) -> None:
         assert demo.validate() == []
 
-    def test_has_the_expected_content(self, demo):
+    def test_has_the_expected_content(self, demo: SafetyFileRepository) -> None:
         assert len(demo.hazards()) == 6
         assert len(demo.mitigations()) == 7
 
-    def test_working_tree_is_clean(self, demo):
+    def test_working_tree_is_clean(self, demo: SafetyFileRepository) -> None:
         """Everything written was committed."""
         assert demo.is_clean
 
-    def test_history_has_multiple_named_contributors(self, demo):
+    def test_history_has_multiple_named_contributors(self, demo: SafetyFileRepository) -> None:
         """The demo should show a realistic multi-person audit trail."""
         commits = demo.history(limit=200)
         contributors = {commit.author_email for commit in commits}
         assert len(contributors) >= 3
         assert all("@" in email for email in contributors)
 
-    def test_every_commit_is_attributed_to_a_person_not_a_service_account(self, demo):
+    def test_every_commit_is_attributed_to_a_person_not_a_service_account(
+        self, demo: SafetyFileRepository
+    ) -> None:
         for commit in demo.history(limit=200):
             assert commit.author_email.endswith(".example.nhs.uk"), (
                 f"{commit.short_sha} attributed to {commit.author_email}, which is "
@@ -58,12 +62,12 @@ class TestDemoBuilds:
                 "has fallen back to a default identity"
             )
 
-    def test_each_hazard_has_its_own_history(self, demo):
+    def test_each_hazard_has_its_own_history(self, demo: SafetyFileRepository) -> None:
         for hazard in demo.hazards():
             history = demo.hazard_history(hazard.id)
             assert history, f"{hazard.id} has no recorded history"
 
-    def test_uses_reserved_example_domains_only(self, demo):
+    def test_uses_reserved_example_domains_only(self, demo: SafetyFileRepository) -> None:
         """No real organisation's domain, and nothing that could resolve."""
         for hazard in demo.hazards():
             assert ".example." in hazard.owner
@@ -72,7 +76,9 @@ class TestDemoBuilds:
 class TestNarrativeMatchesDerivedData:
     """Guard against the safety case report claiming something the data denies."""
 
-    def test_residual_risk_statement_names_every_hazard_above_level_two(self, demo):
+    def test_residual_risk_statement_names_every_hazard_above_level_two(
+        self, demo: SafetyFileRepository
+    ) -> None:
         report = (demo.root / "docs" / "clinical-safety-case-report.md").read_text(encoding="utf-8")
         elevated = [hazard for hazard in demo.hazards() if hazard.residual.risk_level > 2]
         for hazard in elevated:
@@ -83,7 +89,9 @@ class TestNarrativeMatchesDerivedData:
                 "risks reads as more reassuring than the data supports."
             )
 
-    def test_every_hazard_above_level_two_has_a_justification(self, demo):
+    def test_every_hazard_above_level_two_has_a_justification(
+        self, demo: SafetyFileRepository
+    ) -> None:
         """The acceptability criteria require one, so check rather than trust."""
         for hazard in demo.hazards():
             if hazard.residual.risk_level > 2:
@@ -92,7 +100,7 @@ class TestNarrativeMatchesDerivedData:
                     f"{hazard.residual.risk_level} with no justification"
                 )
 
-    def test_no_open_hazard_blocks_go_live(self, demo):
+    def test_no_open_hazard_blocks_go_live(self, demo: SafetyFileRepository) -> None:
         blocking = [
             hazard.id
             for hazard in demo.hazards()
@@ -103,7 +111,7 @@ class TestNarrativeMatchesDerivedData:
             "meant to represent a safety file that could go live."
         )
 
-    def test_hazard_log_counts_match_the_hazard_files(self, demo):
+    def test_hazard_log_counts_match_the_hazard_files(self, demo: SafetyFileRepository) -> None:
         """The generated log is derived, so it cannot disagree - prove it."""
         log = (demo.root / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
         assert f"Hazards recorded: **{len(demo.hazards())}**" in log
@@ -116,7 +124,7 @@ class TestMitigationHierarchy:
     #: deliberate act, which is the point of pinning it.
     KNOWN_WEAK_CONTROL_HAZARDS = ["HAZ-004", "HAZ-006"]
 
-    def _weakly_mitigated(self, demo) -> list[str]:
+    def _weakly_mitigated(self, demo: SafetyFileRepository) -> list[str]:
         weak = []
         for hazard in demo.hazards():
             if not hazard.mitigations:
@@ -128,7 +136,9 @@ class TestMitigationHierarchy:
                 weak.append(hazard.id)
         return weak
 
-    def test_reliance_on_weak_controls_is_only_where_expected(self, demo):
+    def test_reliance_on_weak_controls_is_only_where_expected(
+        self, demo: SafetyFileRepository
+    ) -> None:
         """Flag any hazard mitigated solely by a warning or a procedure.
 
         Not a failure in itself. The hierarchy of controls puts warnings and
@@ -149,7 +159,9 @@ class TestMitigationHierarchy:
         )
 
     @pytest.mark.parametrize("hazard_id", KNOWN_WEAK_CONTROL_HAZARDS)
-    def test_weakly_mitigated_hazard_acknowledges_the_weakness(self, demo, hazard_id):
+    def test_weakly_mitigated_hazard_acknowledges_the_weakness(
+        self, demo: SafetyFileRepository, hazard_id: str
+    ) -> None:
         """Each such hazard must say why a stronger control was not used."""
         hazard = demo.hazard(hazard_id)
         text = f"{hazard.justification}\n{hazard.body}".lower()

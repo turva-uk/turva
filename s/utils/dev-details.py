@@ -97,7 +97,7 @@ def inspect(name: str, personal: list[str]) -> tuple[list[tuple[str, int, str]],
     except (OSError, ValueError) as error:
         raise ScanFailure(f"{label}: could not inspect text ({type(error).__name__}).") from None
     fixture = any(fnmatch.fnmatchcase(path.name, pattern) for pattern in FIXTURE_NAMES)
-    findings = []
+    findings: list[tuple[str, int, str]] = []
     for line_number, line in enumerate(text.splitlines(), 1):
         # Synthetic pattern fixtures retain the original explicit filename
         # exception. Personal literals are never exempt merely by filename.

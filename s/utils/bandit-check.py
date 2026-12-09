@@ -11,13 +11,14 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import cast
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_REPORT_BYTES = 16 * 1024 * 1024
 TEST_SOURCE = re.compile(r"(^|/)(tests/|conftest\.py$|test_[^/]+\.py$|[^/]+_test\.py$)")
 
 
-def unique_keys(pairs):
+def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result = {}
     for key, value in pairs:
         if key in result:
@@ -37,10 +38,12 @@ def source_path(name: str) -> Path:
 def line_count(metrics: object) -> int:
     if not isinstance(metrics, dict) or type(metrics.get("loc")) is not int or metrics["loc"] < 0:
         raise ValueError("missing or invalid line count")
-    return metrics["loc"]
+    return cast(int, metrics["loc"])
 
 
-def complete_report(report: object, expected: set[Path], status: int):
+def complete_report(
+    report: object, expected: set[Path], status: int
+) -> tuple[int, list[tuple[str, int, str]]]:
     if not isinstance(report, dict) or report.get("errors") != []:
         raise ValueError("scanner skipped an input or omitted its error report")
     metrics, findings = report.get("metrics"), report.get("results")
@@ -78,7 +81,7 @@ def complete_report(report: object, expected: set[Path], status: int):
     return total, diagnostics
 
 
-def scan(files: list[str], *, tests: bool = False):
+def scan(files: list[str], *, tests: bool = False) -> tuple[int, list[tuple[str, int, str]]]:
     if not files:
         raise ValueError("no source files requested")
     expected = {source_path(name) for name in files}

@@ -20,7 +20,7 @@ class CollectionError(Exception):
     """A complete collection count could not be established."""
 
 
-def unique_keys(pairs):
+def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result = {}
     for key, value in pairs:
         if key in result:
@@ -29,7 +29,7 @@ def unique_keys(pairs):
     return result
 
 
-def command(suite: str):
+def command(suite: str) -> tuple[Path, list[str]]:
     python = ROOT / ".venv/bin/python"
     if suite == "safety-file":
         return ROOT, [
