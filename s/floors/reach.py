@@ -139,7 +139,11 @@ RULES = [
         "every workflow and dependabot.yml",
         matches(r"^\.github/(workflows/.*\.ya?ml|dependabot\.ya?ml)$"),
     ),
-    Rule("mypy", "every Python file in safety_file/", matches(r"^safety_file/.*\.pyi?$")),
+    Rule(
+        "mypy",
+        "every Python file in safety_file/, demo/, s/ and manage.py",
+        matches(r"^(safety_file|demo|s)/.*\.pyi?$|^manage\.py$"),
+    ),
     # Only pytest fixtures/tests get the B101 assertion exemption.
     Rule(
         "bandit-source",
@@ -180,7 +184,9 @@ def tracked_files() -> list[str]:
     return files
 
 
-def files_from_pre_commit(files: list[str]):
+def files_from_pre_commit(
+    files: list[str],
+) -> tuple[dict[str, set[str]], dict[str, object]]:
     """Ask pre-commit which of `files` each hook would receive."""
     from pre_commit.clientlib import load_config
     from pre_commit.commands.run import Classifier
@@ -190,7 +196,7 @@ def files_from_pre_commit(files: list[str]):
     config = load_config(".pre-commit-config.yaml")
     classifier = Classifier.from_config(files, config["files"], config["exclude"])
     received: dict[str, set[str]] = {}
-    metadata = {}
+    metadata: dict[str, object] = {}
 
     for hook in all_hooks(config, Store()):
         identity = hook.alias or hook.id
@@ -206,7 +212,7 @@ def files_from_pre_commit(files: list[str]):
     return received, metadata
 
 
-def unique_keys(pairs):
+def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result = {}
     for key, value in pairs:
         if key in result:
@@ -215,7 +221,7 @@ def unique_keys(pairs):
     return result
 
 
-def bounded_content(path):
+def bounded_content(path: str | Path) -> bytes:
     with open(path, "rb") as file:
         content = file.read(MAX_INVENTORY_BYTES + 1)
     if len(content) > MAX_INVENTORY_BYTES:
@@ -223,7 +229,7 @@ def bounded_content(path):
     return content
 
 
-def files_from_json(path: str):
+def files_from_json(path: str) -> tuple[dict[str, set[str]], dict[str, object]]:
     content = bounded_content(path)
     listing = json.loads(content, object_pairs_hook=unique_keys)
     if not isinstance(listing, dict):
@@ -242,7 +248,9 @@ def files_from_json(path: str):
     return {hook_id: set(paths) for hook_id, paths in listing.items()}, metadata
 
 
-def special_policies(received, metadata, files: list[str]) -> list[str]:
+def special_policies(
+    received: dict[str, set[str]], metadata: dict[str, object], files: list[str]
+) -> list[str]:
     found = [
         f"{hook_id}: no explicit reach policy"
         for hook_id in sorted(set(received) - {rule.hook_id for rule in RULES})

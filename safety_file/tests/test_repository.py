@@ -12,25 +12,27 @@ from pathlib import Path
 
 import pytest
 
-from safety_file import SafetyFileRepository, git
+from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import NotASafetyFileError, SchemaVersionError, ValidationError
-from safety_file.models import Assessment, Hazard
+from safety_file.models import Assessment, Hazard, Mitigation
 from safety_file.repository import slugify
 
 
 class TestCreation:
-    def test_creates_a_git_repository_with_a_first_commit(self, repo):
+    def test_creates_a_git_repository_with_a_first_commit(self, repo: SafetyFileRepository) -> None:
         assert (repo.root / ".git").is_dir()
         history = repo.history()
         assert len(history) == 1
         assert "create safety file" in history[0].subject
 
-    def test_first_commit_is_attributed_to_the_creator(self, repo, author):
+    def test_first_commit_is_attributed_to_the_creator(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
         commit = repo.history()[0]
         assert commit.author_name == author.name
         assert commit.author_email == author.email
 
-    def test_writes_the_expected_layout(self, repo):
+    def test_writes_the_expected_layout(self, repo: SafetyFileRepository) -> None:
         for expected in (
             ".turva/manifest.yaml",
             "mkdocs.yml",
@@ -41,22 +43,24 @@ class TestCreation:
         ):
             assert (repo.root / expected).is_file(), f"missing {expected}"
 
-    def test_manifest_records_identity(self, repo):
+    def test_manifest_records_identity(self, repo: SafetyFileRepository) -> None:
         manifest = repo.manifest
         assert manifest.standard == "DCB0160"
         assert manifest.name == "BP@Home remote blood pressure monitoring"
         assert manifest.schema_version == 1
         assert manifest.project_id
 
-    def test_template_placeholders_are_rendered(self, repo):
+    def test_template_placeholders_are_rendered(self, repo: SafetyFileRepository) -> None:
         index = (repo.root / "docs" / "index.md").read_text()
         assert "Riverbank Health Federation" in index
         assert "{{" not in index, "a placeholder was left unrendered"
 
-    def test_working_tree_is_clean_after_creation(self, repo):
+    def test_working_tree_is_clean_after_creation(self, repo: SafetyFileRepository) -> None:
         assert repo.is_clean
 
-    def test_refuses_to_overwrite_a_non_empty_directory(self, tmp_path, author, template_values):
+    def test_refuses_to_overwrite_a_non_empty_directory(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
         target = tmp_path / "occupied"
         target.mkdir()
         (target / "something.txt").write_text("existing work")
@@ -73,7 +77,7 @@ class TestCreation:
                 author=author,
             )
 
-    def test_missing_placeholder_fails_loudly(self, tmp_path, author):
+    def test_missing_placeholder_fails_loudly(self, tmp_path: Path, author: Author) -> None:
         """A blank safety document is worse than a missing one."""
         with pytest.raises(ValidationError, match="render"):
             SafetyFileRepository.create(
@@ -89,18 +93,18 @@ class TestCreation:
 
 
 class TestOpening:
-    def test_plain_directory_is_not_a_safety_file(self, tmp_path):
+    def test_plain_directory_is_not_a_safety_file(self, tmp_path: Path) -> None:
         with pytest.raises(NotASafetyFileError):
             SafetyFileRepository(tmp_path)
 
-    def test_git_repository_without_a_manifest_is_rejected(self, tmp_path):
+    def test_git_repository_without_a_manifest_is_rejected(self, tmp_path: Path) -> None:
         from safety_file import git
 
         git.init(tmp_path)
         with pytest.raises(NotASafetyFileError, match="manifest"):
             SafetyFileRepository(tmp_path)
 
-    def test_future_schema_version_is_refused(self, repo):
+    def test_future_schema_version_is_refused(self, repo: SafetyFileRepository) -> None:
         """Refuse rather than risk dropping fields we do not understand."""
         manifest_path = repo.root / ".turva" / "manifest.yaml"
         manifest_path.write_text(
@@ -111,7 +115,9 @@ class TestOpening:
 
 
 class TestSavingHazards:
-    def test_saving_writes_a_file_and_commits(self, repo, hazard, author):
+    def test_saving_writes_a_file_and_commits(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         sha = repo.save_hazard(hazard, author)
 
         assert sha
@@ -119,19 +125,25 @@ class TestSavingHazards:
         assert len(repo.hazards()) == 1
         assert repo.hazard("HAZ-001").title == hazard.title
 
-    def test_commit_is_attributed_to_the_acting_user(self, repo, hazard, other_author):
+    def test_commit_is_attributed_to_the_acting_user(
+        self, repo: SafetyFileRepository, hazard: Hazard, other_author: Author
+    ) -> None:
         repo.save_hazard(hazard, other_author)
         commit = repo.history()[0]
         assert commit.author_name == other_author.name
         assert commit.author_email == other_author.email
 
-    def test_filename_combines_identifier_and_slug(self, repo, hazard, author):
+    def test_filename_combines_identifier_and_slug(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         written = list((repo.root / "docs" / "hazards").glob("HAZ-*.md"))
         assert len(written) == 1
         assert written[0].name.startswith("HAZ-001-")
 
-    def test_saving_unchanged_content_creates_no_commit(self, repo, hazard, author):
+    def test_saving_unchanged_content_creates_no_commit(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         """Pressing save twice should not imply the decision was revisited."""
         repo.save_hazard(hazard, author)
         before = repo.head_sha
@@ -139,7 +151,9 @@ class TestSavingHazards:
         assert repo.save_hazard(hazard, author) is None
         assert repo.head_sha == before
 
-    def test_retitling_moves_the_file_and_keeps_the_identifier(self, repo, hazard, author):
+    def test_retitling_moves_the_file_and_keeps_the_identifier(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         hazard.title = "Severe reading not escalated within 24 hours"
         repo.save_hazard(hazard, author)
@@ -148,7 +162,9 @@ class TestSavingHazards:
         assert len(written) == 1, "the old file was left behind"
         assert repo.hazard("HAZ-001").title == hazard.title
 
-    def test_hazard_history_follows_a_title_rename(self, repo, hazard, author, other_author):
+    def test_hazard_history_follows_a_title_rename(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author, other_author: Author
+    ) -> None:
         """TH-004: changing a title must not hide its earlier decisions."""
         first = repo.save_hazard(hazard, author)
         hazard.title = "Severe reading not escalated within 24 hours"
@@ -157,11 +173,15 @@ class TestSavingHazards:
         assert [commit.sha for commit in history] == [second, first]
         assert [commit.author_email for commit in history] == [other_author.email, author.email]
 
-    def test_round_trip_preserves_the_body(self, repo, hazard, author):
+    def test_round_trip_preserves_the_body(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         assert "Identified during the pathway walkthrough." in repo.hazard("HAZ-001").body
 
-    def test_invalid_hazard_never_reaches_disk(self, repo, author, hazard):
+    def test_invalid_hazard_never_reaches_disk(
+        self, repo: SafetyFileRepository, author: Author, hazard: Hazard
+    ) -> None:
         hazard.residual = Assessment(severity=5, likelihood=1)  # exceeds initial
         with pytest.raises(ValidationError):
             hazard.__post_init__()
@@ -169,12 +189,16 @@ class TestSavingHazards:
 
 
 class TestIdentifierAllocation:
-    def test_identifiers_are_sequential(self, repo, hazard, author):
+    def test_identifiers_are_sequential(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         assert repo.next_hazard_id() == "HAZ-001"
         repo.save_hazard(hazard, author)
         assert repo.next_hazard_id() == "HAZ-002"
 
-    def test_identifiers_are_never_reused(self, repo, hazard, author):
+    def test_identifiers_are_never_reused(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         """Reuse would attach one hazard's history to a different hazard."""
         repo.save_hazard(hazard, author)
 
@@ -192,12 +216,16 @@ class TestIdentifierAllocation:
 
 
 class TestCrossReferences:
-    def test_hazard_cannot_reference_a_missing_mitigation(self, repo, hazard, author):
+    def test_hazard_cannot_reference_a_missing_mitigation(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         hazard.mitigations = ["MIT-404"]
         with pytest.raises(ValidationError, match="MIT-404"):
             repo.save_hazard(hazard, author)
 
-    def test_one_sided_reference_is_reported_by_validate(self, repo, hazard, mitigation, author):
+    def test_one_sided_reference_is_reported_by_validate(
+        self, repo: SafetyFileRepository, hazard: Hazard, mitigation: Mitigation, author: Author
+    ) -> None:
         from safety_file import frontmatter, git
 
         repo.save_mitigation(mitigation, author)
@@ -215,7 +243,9 @@ class TestCrossReferences:
         assert repo.head_sha == before
         assert repo.is_clean
 
-    def test_consistent_references_validate_cleanly(self, repo, hazard, mitigation, author):
+    def test_consistent_references_validate_cleanly(
+        self, repo: SafetyFileRepository, hazard: Hazard, mitigation: Mitigation, author: Author
+    ) -> None:
         repo.save_mitigation(mitigation, author)
         hazard.mitigations = ["MIT-001"]
         repo.save_hazard(hazard, author)
@@ -227,7 +257,9 @@ class TestCrossReferences:
 
 
 class TestClosingHazards:
-    def test_closing_requires_and_records_a_justification(self, repo, hazard, author):
+    def test_closing_requires_and_records_a_justification(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         repo.close_hazard(
             "HAZ-001",
@@ -239,20 +271,22 @@ class TestClosingHazards:
         assert closed.status == "closed"
         assert "Pathway withdrawn" in closed.justification
 
-    def test_closed_hazard_is_still_present(self, repo, hazard, author):
+    def test_closed_hazard_is_still_present(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         """Hazards are never deleted, only closed."""
         repo.save_hazard(hazard, author)
         repo.close_hazard("HAZ-001", "No longer applicable.", author)
         assert len(repo.hazards()) == 1
 
-    def test_there_is_no_delete(self, repo):
+    def test_there_is_no_delete(self, repo: SafetyFileRepository) -> None:
         assert not hasattr(repo, "delete_hazard")
 
 
 class TestAuditTrail:
     def test_history_for_one_hazard_excludes_other_hazards(
-        self, repo, hazard, author, other_author
-    ):
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author, other_author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
 
         second = Hazard.from_frontmatter(
@@ -263,7 +297,9 @@ class TestAuditTrail:
         first_history = repo.hazard_history("HAZ-001")
         assert all("HAZ-002" not in commit.subject for commit in first_history)
 
-    def test_a_complete_history_does_not_stop_at_the_usual_limit(self, repo, author):
+    def test_a_complete_history_does_not_stop_at_the_usual_limit(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
         """A version number and a created date need every change, not 50."""
         path = "docs/index.md"
         before = repo.history(path, limit=None)
@@ -277,7 +313,9 @@ class TestAuditTrail:
         assert complete[-1] == before[-1]
         assert complete[0].subject == "test: revision 50"
 
-    def test_a_complete_history_ignores_other_files(self, repo, hazard, author):
+    def test_a_complete_history_ignores_other_files(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         before = repo.history("docs/index.md", limit=None)
         repo.save_hazard(hazard, author)
 
@@ -285,7 +323,9 @@ class TestAuditTrail:
         assert repo.history("docs/index.md", limit=None) == before
         assert repo.history("docs/never-committed.md", limit=None) == []
 
-    def test_a_complete_history_follows_a_rename(self, repo, hazard, author):
+    def test_a_complete_history_follows_a_rename(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         first = repo.save_hazard(hazard, author)
         hazard.title = "Severe reading not escalated within 24 hours"
         second = repo.save_hazard(hazard, author)
@@ -293,7 +333,9 @@ class TestAuditTrail:
         history = repo.hazard_history(hazard.id, limit=None)
         assert [commit.sha for commit in history] == [second, first]
 
-    def test_history_records_who_and_when(self, repo, hazard, author, other_author):
+    def test_history_records_who_and_when(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author, other_author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         hazard.residual = Assessment(severity=4, likelihood=2)
         hazard.updated = date(2026, 3, 4)
@@ -305,7 +347,9 @@ class TestAuditTrail:
         assert history[1].author_name == author.name
         assert history[0].committed_at > history[1].committed_at or True  # ordering is newest-first
 
-    def test_past_version_is_retrievable(self, repo, hazard, author):
+    def test_past_version_is_retrievable(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         original_sha = repo.head_sha
         path = repo.path_for(repo.hazard("HAZ-001"))
@@ -316,7 +360,9 @@ class TestAuditTrail:
         historical = repo.version_at(original_sha, path)
         assert "Severe hypertension reading is not escalated" in historical
 
-    def test_commit_identity_does_not_come_from_global_git_config(self, repo, hazard, author):
+    def test_commit_identity_does_not_come_from_global_git_config(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         """Attribution must be explicit - hazard TH-004.
 
         If the implementation ever fell back to the machine's git config, this
@@ -327,7 +373,9 @@ class TestAuditTrail:
 
 
 class TestHazardLogGeneration:
-    def test_log_is_regenerated_on_save(self, repo, hazard, author):
+    def test_log_is_regenerated_on_save(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         log = (repo.root / "docs" / "hazards" / "index.md").read_text()
 
@@ -335,20 +383,26 @@ class TestHazardLogGeneration:
         assert hazard.title in log
         assert "GENERATED FILE" in log
 
-    def test_log_shows_derived_risk_levels(self, repo, hazard, author):
+    def test_log_shows_derived_risk_levels(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         log = (repo.root / "docs" / "hazards" / "index.md").read_text()
         # initial S4 L3 -> 4, residual S4 L1 -> 2
         assert "S4 L3 → **4**" in log
         assert "S4 L1 → **2**" in log
 
-    def test_log_warns_when_residual_risk_blocks_go_live(self, repo, hazard, author):
+    def test_log_warns_when_residual_risk_blocks_go_live(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         hazard.residual = Assessment(severity=4, likelihood=3)
         repo.save_hazard(hazard, author)
         log = (repo.root / "docs" / "hazards" / "index.md").read_text()
         assert "requires elimination" in log.lower()
 
-    def test_log_is_committed_with_the_hazard(self, repo, hazard, author):
+    def test_log_is_committed_with_the_hazard(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
         repo.save_hazard(hazard, author)
         assert repo.is_clean, "the regenerated log was left uncommitted"
 
@@ -364,10 +418,10 @@ class TestSlugify:
             ("!!!", "untitled"),
         ],
     )
-    def test_slugs(self, text, expected):
+    def test_slugs(self, text: str, expected: str) -> None:
         assert slugify(text) == expected
 
-    def test_long_titles_are_truncated_without_trailing_hyphen(self):
+    def test_long_titles_are_truncated_without_trailing_hyphen(self) -> None:
         slug = slugify("a " * 80)
         assert len(slug) <= 50
         assert not slug.endswith("-")

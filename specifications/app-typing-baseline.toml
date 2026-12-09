@@ -1,0 +1,15 @@
+# Assessment only: not the enforced hook configuration. Use an isolated,
+# explicitly provisioned environment and fictional settings as described in
+# app-typing-plan.md. The Django plugin imports application settings/models.
+[tool.mypy]
+python_version = "3.14"
+files = ["app"]
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+strict = false
+show_error_codes = true
+incremental = false
+
+[tool.django-stubs]
+django_settings_module = "app.config.settings"
+strict_settings = true
+strict_model_abstract_attrs = true

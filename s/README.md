@@ -195,9 +195,13 @@ Prints the requested repository's decoded release pin from `.pre-commit-config.y
 
 Quoted scalars, comments and flow-style YAML are supported. Missing, duplicate, malformed, multiline and non-release pins fail before a URL or workflow output is written. Input is limited to `1 MiB`, 40 composition levels and 20,000 nodes. YAML aliases/merge keys are deliberately refused; full pre-commit schema validation remains a separate gate. A successful result is exactly one three-component release version, not an arbitrary Git reference.
 
-### Storage type checking
+### Python type checking
 
-The mypy pre-commit hook checks `safety_file/`, including its tests, using the strict settings in `pyproject.toml`. Its runtime and test package pins match the application locks; update them together. The temporary test-only override permits missing annotations and untyped calls but still checks test bodies. Completing those annotations is tracked in #117; Django typing is separate work in #118. Neither exception disables strict production checks.
+The mypy pre-commit hook strictly checks `safety_file/` (including tests), `demo/`, `manage.py` and Python tooling under `s/`. There is no relaxed storage-test override. The same scope is configured for bare `mypy` in `pyproject.toml`; explicit package bases keep namespace imports consistent. Run `pre-commit run mypy --all-files` for the isolated pinned environment. A bare `mypy` needs the hook's declared dependencies installed beside it.
+
+Runtime and test pins match the application locks; update them together. Django stubs cover `manage.py` without importing settings or enabling the Django plugin. The pre-commit adapter reads that pinned dependency's annotated source through a narrow `pre_commit.*` override because upstream ships no `py.typed` marker. No missing-import suppression or first-party strictness exception is added.
+
+Application typing remains assessment-only: [the measured baseline and decision](../specifications/app-typing-plan.md) use a separate plugin-enabled configuration and isolated fictional settings. Django-wide and whole-repository enforcement (#132) are deferred, not the next stage of this work.
 
 ### Python security linting
 

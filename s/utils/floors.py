@@ -9,6 +9,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import BinaryIO, NoReturn
 
 ROOT = Path(__file__).resolve().parents[2]
 MINIMUMS = ROOT / "s/floors/minimums"
@@ -23,11 +24,11 @@ class FloorError(Exception):
 
 
 class Parser(argparse.ArgumentParser):
-    def error(self, message):
+    def error(self, message: str) -> NoReturn:
         raise FloorError(message)
 
 
-def bounded(stream) -> bytes:
+def bounded(stream: BinaryIO) -> bytes:
     content = stream.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
         raise FloorError("Floor data exceeds its 1 MiB limit.")
@@ -51,7 +52,7 @@ def measurements(content: bytes) -> dict[str, int]:
     return result
 
 
-def floor_records(content: bytes):
+def floor_records(content: bytes) -> tuple[list[str], dict[str, tuple[int, int]]]:
     lines = content.decode("utf-8").splitlines(keepends=True)
     records = {}
     for index, line in enumerate(lines):

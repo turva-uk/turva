@@ -108,7 +108,7 @@ Dictation must keep audio and transcripts on the device, following [the local-in
 
 ### Engineering quality and testing
 
-- [~] **R64 - Complete Python type coverage.** Strict storage checking and unannotated test-body checking are enforced. Finish storage test annotations in [#117](https://github.com/turva-uk/turva/issues/117) and review Django typing separately in [#118](https://github.com/turva-uk/turva/issues/118); do not weaken the production gate.
+- [~] **R64 - Complete Python type coverage.** Strict checking covers storage and its annotated tests ([#117](https://github.com/turva-uk/turva/issues/117)), demo, `manage.py` and Python tooling ([#129](https://github.com/turva-uk/turva/issues/129)-[#131](https://github.com/turva-uk/turva/issues/131)). The [Django assessment and decision](app-typing-plan.md) records #118's 42 non-strict diagnostics, mostly annotation/stub mismatches rather than confirmed production defects. Application-wide and whole-repository enforcement (#132) are deferred in favour of delivery, not scheduled as the next stage. No existing strictness is relaxed.
 - [ ] **R65 - Docstring linting.** Adopt useful, enforceable documentation checks rather than an untested configuration.
 - [ ] **R66 - Complexity analysis.** Measure and address risky complexity without imposing arbitrary rewrites.
 - [ ] **R67 - Conventional-commit enforcement.** Add commit-message checking to the established commit convention.

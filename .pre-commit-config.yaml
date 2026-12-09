@@ -46,16 +46,16 @@ repos:
       - id: zizmor
         args: [--no-progress, --offline, --strict-collection]
 
-  # Strict type checking of the storage layer, with the settings in
-  # pyproject.toml's [tool.mypy]. The extra packages are what safety_file/
-  # imports beyond the standard library. Runtime and test dependencies are
-  # pinned to app/requirements*.txt, so mypy checks against the versions the
-  # code runs on. Bump them with the lock, never one without the other.
+  # Strict typing of storage (including tests), demo, manage.py and Python
+  # developer tools. The web application rollout remains a separate assessment.
+  # Runtime/test packages match app/requirements*.txt. Django stubs type the
+  # CLI import only; the normal hook does not load a Django settings plugin.
+  # pre-commit's pinned typed API covers the hook classifier integration.
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v2.4.1
     hooks:
       - id: mypy
-        files: ^safety_file/
+        files: ^(safety_file|demo|s)/|^manage\.py$
         language_version: python3.14
         args: []
         additional_dependencies:
@@ -64,6 +64,9 @@ repos:
           - pyyaml==6.0.4
           - pytest==9.2.0
           - types-PyYAML==6.0.12.20261122
+          - Django==6.1.3
+          - django-stubs==6.1.3
+          - pre-commit==4.7.0
 
   # Every Python source, including root entry points, tooling and new folders.
   # Only tests may skip B101 (pytest assertions); every other check stays on.

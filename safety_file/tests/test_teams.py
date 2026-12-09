@@ -1,18 +1,21 @@
 """TH-004/TH-005: named accountability survives export and index loss."""
 
+from collections.abc import Callable
 from dataclasses import replace
+from typing import Any, NoReturn
 from uuid import uuid4
 
 import pytest
 import yaml
 
-from safety_file import git
+from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import DirtyRepositoryError, GitError, StaleVersionError, ValidationError
+from safety_file.models import Hazard
 from safety_file.team import FileTeam, TeamPerson
 
 
 @pytest.fixture
-def team():
+def team() -> FileTeam:
     return FileTeam(
         organisation_id=str(uuid4()),
         organisation_name="Fictional Riverbank Federation",
@@ -28,7 +31,9 @@ def team():
     )
 
 
-def test_explicit_adoption_upgrades_only_manifest_and_team_in_one_commit(repo, team, author):
+def test_explicit_adoption_upgrades_only_manifest_and_team_in_one_commit(
+    repo: SafetyFileRepository, team: FileTeam, author: Author
+) -> None:
     old = repo.head_sha
     pages = {
         str(path.relative_to(repo.root)): path.read_bytes()
@@ -53,14 +58,18 @@ def test_explicit_adoption_upgrades_only_manifest_and_team_in_one_commit(repo, t
     assert repo.save_team(team, author) is None
 
 
-def test_legacy_is_not_automatically_adopted(repo, hazard, author):
+def test_legacy_is_not_automatically_adopted(
+    repo: SafetyFileRepository, hazard: Hazard, author: Author
+) -> None:
     assert repo.manifest.schema_version == 1
     assert repo.team() is None
     repo.save_hazard(hazard, author)
     assert repo.manifest.schema_version == 1
 
 
-def test_team_saves_share_stale_and_dirty_guards(repo, team, author):
+def test_team_saves_share_stale_and_dirty_guards(
+    repo: SafetyFileRepository, team: FileTeam, author: Author
+) -> None:
     head = repo.head_sha
     repo.save_team(team, author)
     with pytest.raises(StaleVersionError), repo.edit(expected_head=head):
@@ -84,14 +93,18 @@ def test_team_saves_share_stale_and_dirty_guards(repo, team, author):
         lambda data: data["collaborators"].append(data["accountable"]),
     ],
 )
-def test_invalid_or_extended_team_data_is_rejected(team, edit):
+def test_invalid_or_extended_team_data_is_rejected(
+    team: FileTeam, edit: Callable[[dict[str, Any]], None]
+) -> None:
     data = team.to_dict()
     edit(data)
     with pytest.raises(ValidationError):
         FileTeam.from_dict(data)
 
 
-def test_transfer_and_ignored_team_fail_before_touching_any_file(repo, team, author):
+def test_transfer_and_ignored_team_fail_before_touching_any_file(
+    repo: SafetyFileRepository, team: FileTeam, author: Author
+) -> None:
     ignore = repo.root / ".git/info/exclude"
     ignore.write_text(".turva/team.yaml\n")
     with pytest.raises(ValidationError, match="ignores"):
@@ -107,11 +120,11 @@ def test_transfer_and_ignored_team_fail_before_touching_any_file(repo, team, aut
 
 
 def test_failed_commit_is_not_rolled_back_or_presented_as_committed(
-    repo, team, author, monkeypatch
-):
+    repo: SafetyFileRepository, team: FileTeam, author: Author, monkeypatch: pytest.MonkeyPatch
+) -> None:
     head = repo.head_sha
 
-    def fail(*args, **kwargs):
+    def fail(*args: object, **kwargs: object) -> NoReturn:
         raise GitError(["commit"], 1, "fictional failure")
 
     monkeypatch.setattr(git, "commit_all", fail)
@@ -123,7 +136,9 @@ def test_failed_commit_is_not_rolled_back_or_presented_as_committed(
         pass
 
 
-def test_missing_v2_team_and_stray_v1_team_are_never_empty_legacy_grants(repo, team, author):
+def test_missing_v2_team_and_stray_v1_team_are_never_empty_legacy_grants(
+    repo: SafetyFileRepository, team: FileTeam, author: Author
+) -> None:
     path = repo.root / ".turva/team.yaml"
     path.write_text(yaml.safe_dump(team.to_dict()))
     git.commit_all(repo.root, "test: stray v1 record", author)
