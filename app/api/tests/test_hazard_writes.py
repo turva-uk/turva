@@ -255,6 +255,47 @@ def test_closing_requires_justification_and_does_not_delete_the_hazard(client, o
     assert client.delete(url(file, "HAZ-001")).status_code == 405
 
 
+def test_an_open_hazard_may_wait_for_its_residual_assessment(client, owner, file):
+    """Layout rule 14: a residual is never invented before the mitigations are in."""
+    client.force_login(owner)
+    response = create(client, file, residual=None)
+    assert response.status_code == 201
+    hazard = response.json()["hazard"]
+    assert hazard["residual"] is None
+    assert hazard["requires_elimination"] is True
+    assert file.repository().hazard("HAZ-001").residual is None
+
+    detail = client.get(reverse("v1:safety-file-detail", kwargs={"slug": file.slug})).json()
+    assert detail["unassessed_residual"] == ["HAZ-001"]
+    assert detail["blocking"] == ["HAZ-001"]
+
+
+def test_a_saved_residual_can_be_cleared_while_the_hazard_is_open(client, owner, file):
+    client.force_login(owner)
+    create(client, file)
+    assert patch(client, file, residual=None).status_code == 200
+    repository = file.repository()
+    assert repository.hazard("HAZ-001").residual is None
+    # The earlier scores stay in the file's history.
+    assert len(repository.history()) >= 2
+
+
+@pytest.mark.parametrize("status", ["closed", "transferred"])
+def test_a_hazard_is_not_closed_or_transferred_without_a_residual(client, owner, file, status):
+    client.force_login(owner)
+    before = file.repository().head_sha
+    response = create(client, file, status=status, residual=None)
+    assert response.status_code == 400
+    assert set(response.json()["residual"]) == {"severity", "likelihood"}
+    assert file.repository().head_sha == before
+
+    # Nor by changing the status alone on a hazard already waiting for one.
+    create(client, file, residual=None)
+    waiting = file.repository().head_sha
+    assert patch(client, file, status=status).status_code == 400
+    assert file.repository().head_sha == waiting
+
+
 def test_an_incomplete_nested_patch_is_rejected_without_corrupting_the_file(client, owner, file):
     client.force_login(owner)
     create(client, file)

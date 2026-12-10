@@ -46,6 +46,15 @@ The work is a stack keyed `supplier`, on top of `feature/supplier-accept-storage
 - [x] **Which pair of scores does Turva propose as the supplier's, when a log has both an initial and a residual risk?** The messy report's log has "Initial risk" and "Residual risk" over a severity, likelihood and risk each, in a two-row heading, and a log with one pair of scores is unaffected. The test file pinned the initial pair. - The residual pair, the supplier's own view of what remains after their controls. The CSO can still point the column map at the initial pair on any reading. Decided by Mark Bailey, as CSO. Phase 20 changes the column guess and the tests' pinned scores to match. Answered in `/g`, 9 December 2026.
 - [x] **What does the `/f` run do when a reader cannot reliably give the result a test pins?** For example, if `pdfplumber` cannot tell a merged-down cell in a PDF. - Pin the safer outcome and flag it: a row may come out unreadable instead of a candidate, so the CSO checks it by hand, but never a dropped row and never a guessed score. Each such change is recorded in the pull request's `### Decisions to check` for Mark Bailey to approve. Anything else stops the run. Answered in `/g`, 9 December 2026.
 - [x] **Do the supplier's scores on the reading pages say which pair they are?** Without it, a CSO scoring this deployment's initial risk could compare it with the supplier's residual risk without noticing. - Yes: one short line under the score badges names the supplier's headings the scores came from, such as "From the supplier's columns: Residual risk Severity, Residual risk Likelihood", shown only when a heading says more than the plain field name. Decided by Mark Bailey, as CSO. Added to Phase 20. Answered in `/g`, 9 December 2026. Reversed by Mark Bailey, as CSO, on 11 December 2026, during the live test: the line is removed from the cards and the add form, with the "For comparison only" note under the scores and the "Check this part of the supplier's document by hand" note on an unreadable card. The column map above the cards still says which pair each score was read from.
+- [x] **Can a hazard be saved before its residual risk is assessed?** Raised in the live test: a CSO who has just imported a supplier's hazard has no local mitigations yet, so has nothing to assess a residual risk against, and copying the initial score in would read back as an assessment that never happened. - Yes, while the hazard is open: Turva shows "Not yet assessed", and the residual must be scored before the hazard is closed. Decided by Mark Bailey, as CSO, 10 December 2026. Phase 24.
+- [x] **Does sign-off refuse or warn while a hazard's residual is unassessed?** - Refuse. Decided by Mark Bailey, as CSO, 10 December 2026. Phase 24.
+- [x] **Where does this work go?** It changes every hazard, not only imported ones. - A new phase at the end of this plan, Phase 24. Decided by Mark Bailey, 10 December 2026.
+- [x] **Must a hazard be scored before it is transferred, as before it is closed?** Transferring moves responsibility to another organisation, but the hazard stays in this safety case, so a blank residual there is still an unassessed risk in it. - Yes, the same rule as closing. Decided by Mark Bailey, as CSO. Answered in `/g`, 10 December 2026.
+- [x] **How does a hazard with no residual assessment count for go-live and for sorting by residual risk?** - As the worst risk: every open unassessed hazard blocks go-live and sorts with the level 5 hazards, shown as "Not yet assessed", never as a derived level. Decided by Mark Bailey, as CSO, over counting it by its initial risk. Answered in `/g`, 10 December 2026.
+- [x] **May a saved residual assessment be cleared back to blank while the hazard is open?** For example when a planned mitigation is dropped. - Yes; the hazard's Git history keeps the earlier scores. Decided by Mark Bailey, as CSO. Answered in `/g`, 10 December 2026.
+- [x] **Where does Phase 24 land?** - As unit 25 on #274, so an imported hazard never needs an invented residual score once supplier upload merges. Decided by Mark Bailey. Answered in `/g`, 10 December 2026.
+- [x] **Does the DCB0160 template's risk management plan state the rule?** - Yes: one sentence after its go-live rule, for new safety files. Decided by Mark Bailey, as CSO. Answered in `/g`, 10 December 2026.
+- [x] **Is Phase 24 one phase or two?** It spans the storage layer, the API, the generated hazard log, the form, the pages, sign-off and `SAFETY.md`, about 26 files. - One phase, one unit. Decided by Mark Bailey. Answered in `/g`, 10 December 2026.
 
 ## Before running /f
 
@@ -262,6 +271,161 @@ Added on 9 December 2026, from a fictional, deliberately untidy supplier report 
 - [x] Mark a row with a picture in a cell as `image_only`, from the page's images that fall inside the row's box: H-08 has a warning icon beside its name, and H-10's severity is only a picture. Only a picture wholly inside the row counts, so one behind the whole page does not mark every row.
 - [x] Remove the last entries from `KNOWN_GAPS`, and the list and its fixture with them, so every test in `test_messy_document.py` passes. The PDF reader stays version 3, raised in Phase 20, and its comment says what version 3 reads.
 - [x] Update TH-010 in `SAFETY.md` for what the messy report showed and what Phases 20 to 23 changed, including the two silent drops it found, drafted for Mark Bailey to approve as CSO in review.
+
+## Phase 24: A hazard can wait for its residual assessment
+
+A residual score says the risk was assessed after the hazard's mitigations. Today Turva refuses to save a hazard without one, so a CSO who has just imported a supplier's hazard, or written a new one, and has no local mitigations yet must type a residual score that was never assessed. Copying the initial score in would read back as an assessment after mitigations that never happened. So an open hazard may be saved with its residual assessment left blank, and Turva says "Not yet assessed" wherever the residual would show, never a score. Decided by Mark Bailey, as CSO, on 10 December 2026: blank is allowed while the hazard is open, it must be scored before the hazard is closed or transferred, and sign-off is refused while any hazard is still unassessed. An unassessed hazard counts as the worst risk, and a CSO may clear a residual assessment back to blank while the hazard is open; both decided by Mark Bailey, as CSO, in `/g` on 10 December 2026. It lands as unit 25 on [#274](https://github.com/turva-uk/turva/pull/274), with this plan's uncommitted changes, including its live-test ticks.
+
+- [x] Change layout rule 1 in `specifications/safety-file-layout.md`: `initial` is always required; `residual` may be absent while `status` is `open`, and when present has both scores, never one. Add a rule that a hazard whose `status` is `closed` or `transferred` has a `residual`. Record the decision under the rules, beside rule 6's, with its reason. No new `schema_version`: the rule is relaxed for open hazards, so every file written so far stays valid, and an older build of Turva that meets a hazard without a residual refuses to read it rather than reading it wrongly.
+- [x] Make `residual` optional in `safety_file/models.py`: `residual: Assessment | None`, read from a file without the key, and left out of `to_dict` when absent. Refuse a closed or transferred hazard without one, naming the hazard. Rule 6 and `residual_above_initial` apply only when there is a residual. `blocks_go_live` is true for every open hazard without a residual, whatever its initial risk: an unassessed hazard counts as the worst risk, so it can never read as a lower one. It is never given a derived risk level of 5 to do so (TH-008): the model says it is unassessed, and each reader treats that as the worst case. Add `unassessed_residual`, the ids of the open hazards without one, for the readers below. Tests in `safety_file/tests/` for each case, including a file round trip without a residual.
+- [x] Say it in the generated hazard log, `safety_file/render.py`: the Residual column reads "Not yet assessed", the go-live warning names every open hazard without a residual assessment, saying it has not been assessed, beside those at level 4 or 5. The PDF export is built from the same pages, so check it shows the same: `test_pdf_export.py` builds a real PDF with an unassessed hazard and finds both. The older server-rendered safety file page, `app/templates/safetyfiles/detail.html`, says it too.
+- [x] Let the API take and give a blank residual: `residual` may be `null` in `AssessmentWriteSerializer` and the read serializer in `app/api/serializers.py`, in `app/api/sources.py` for a promotion, and in `app/safetyfiles/services.py` and `app/safetyfiles/sources.py`. A closed or transferred hazard without one is refused as a field error on the residual scores. The safety file's response gives `unassessed_residual`, so the sign-off panel can refuse without loading every hazard. Built at the top level of the response, beside `blocking`, not inside `sign_offs`: the API has no `sign_offs` yet, since sign-off is still a proposal, and a `sign_offs` holding only this list would fail the panel's own checks for its permissions. The proposed `SignOffs` type carries the same list for when the sign-off route is written. Add a dated line to point 5 of ADR 0010: the supplier's scores are still never copied, and a promotion still needs the CSO's own initial scores, but its residual may wait.
+- [x] Let the form leave it blank, in `HazardForm.tsx`, `hazardInput.ts` and the types in `@/api/types` and `@/lib/safety`: `residual: Assessment | null`. While the status is open, the residual dropdowns are not required, their placeholder reads "Not yet assessed", and choosing a chosen residual score again clears it, leaving the other as it is. That replaced a "Clear the residual assessment" button on 12 December 2026, at Mark Bailey's request. He chose a way that is not easy to find for now, and a clearer one may come later. The pages rule forbids `clearable` on `SelectField`, and Mantine's clear cross is hidden from the keyboard and screen readers, which fails WCAG 2.2 AA. A line under "Your residual assessment" says to leave it blank until this hazard's mitigations are in place and that it must be scored before the hazard is closed or transferred. A residual saved earlier can be cleared while the hazard is open; its Git history keeps the old scores. Choosing one score without the other is an error on the empty one. Choosing closed or transferred with no residual is an error on both residual boxes. No risk level is worked out in the browser (TH-008): with no residual there is simply no preview.
+- [x] Show "Not yet assessed" wherever a residual shows: `RiskScoreBadge.tsx`, `HazardTable.tsx`, `HazardDetail.tsx` and `SafetyFileDetailPage.tsx`. It is foundation-coloured text, never a risk badge colour, so it cannot be read as low. Sorting by residual risk ranks an unassessed hazard as the worst, with the level 5 hazards, so it never sinks to the bottom of the log. The safety file page's go-live warning names unassessed hazards separately from those at level 4 or 5: "HAZ-003 has no residual assessment yet".
+- [x] Refuse sign-off while any hazard is unassessed: `signOffProblem` in `SignOffPanel.tsx` refuses while `sign_offs.unassessed_residual` names any hazard, naming them, and refuses when the list is not supplied rather than reading it as none. The sign-off requirements, roadmap item R106, record the same rule for the service that will recheck it, since sign-off has no API yet.
+- [x] Add to the clinical risk management plan in `safety-file-templates/dcb0160-deployment/docs/clinical-risk-management-plan.md`, after "No hazard with a residual risk level of 4 or 5 may remain open at go-live.": "A hazard whose residual risk has not yet been assessed counts as the highest risk, so it also blocks go-live." Only new safety files are made from the template; existing files keep their own text.
+- [x] Extend TH-001 in `SAFETY.md`, "An incomplete safety case is presented as complete", drafted for Mark Bailey to approve as CSO in review: a hazard can now be saved without a residual assessment; the controls are "Not yet assessed" everywhere it would show, refusal to close, transfer or sign off without one, and an unassessed hazard counted as the worst risk for go-live and sorting.
+- [x] Add a step to the human live test: save a supplier's hazard with the residual blank, see "Not yet assessed" in the hazard log, then try to close it and see the refusal.
+
+## Human live test
+
+The pull request's "Human live-test script", step by step, for a person to tick as they go. It covers every phase, and the last unit of the pull request, where a residual score above the initial one needs a justification. Allow 15 to 20 minutes. Tick a box only when what it says to expect is what you saw; where it is not, leave the box empty and write what you saw beneath it.
+
+### Before you start
+
+- [x] Start the stack with `just start-dev`, if it is not running, and open the worktree's own address, such as `http://turva.localhost:5173/safety-files`.
+- [x] Sign in with an account appointed as a CSO in an organisation. Adopting a file needs that appointment.
+- [x] Make a throwaway safety file. Every upload, extraction and decision adds a commit to that file's history. On "Safety files", press "Create safety file". Give a made-up "System name", such as "Live test fictional", fill in the other fields with made-up values, and press "Create safety file".
+- [x] **Before adopting**, on the new file's page, expect the team card's button to read "Adopt into an organisation".
+- [x] **Before adopting**, expect the "Supplier documents" card's button to read "Open supplier documents", not "Upload a supplier document".
+- [x] **Before adopting**, press "Open supplier documents". Expect the supplier documents page with **no** "Upload a supplier document" button: the server says an upload would be refused, because the file has no team to review it.
+- [x] **Before adopting**, add `/sources/new` to the end of the file's address, so you open the upload page directly. Expect "No file team yet", with "Adopt this file into an organisation from its Team card, then upload the document.", and no upload form.
+- [x] Adopt the new file into the organisation. Go back to the file's page, find the team card and press "Adopt into an organisation".
+- [x] On "File team", choose the organisation under "Organisation for this file", and yourself as "One accountable CSO". Give a "Reason for this team decision", such as "Live test", then press "Adopt file into this organisation".
+- [x] **After adopting**, back on the file's page, expect the team card to name you as "Accountable CSO", and its button to read "Manage team".
+- [x] **After adopting**, expect the "Supplier documents" card's button to read "Upload a supplier document". It reads that while the file has no supplier documents.
+- [x] **After adopting**, press "Upload a supplier document". Expect the upload form, not "No file team yet". Leave the form without uploading anything: step 1 starts here.
+- [x] Have a second account ready that is **not** on that file's team, for step 7.
+- [x] Find the test documents in `safety_file/tests/fixtures/supplier/`: `renamed-legacy.docx`, `example-dcb0129.docx`, `example-dcb0129.pdf`, `messy-dcb0129.docx` and `messy-dcb0129.pdf`. All are fictional.
+
+### Step 1: The upload page refuses an old Word file
+
+- [x] On the safety file's page, find the "Supplier documents" card. Expect a button reading "Upload a supplier document".
+- [x] Press it. Expect the page's title to start with the safety file's name.
+- [x] Expect the fields "Document title as per the supplier", "Supplier", "Document reference", "Version" and "Supplier's date", and the box "This document holds no patient data".
+- [x] Expect **no** field called "Why it is in this file".
+- [x] Fill in the fields with made-up values, tick the patient data box, and choose `renamed-legacy.docx`.
+- [x] Upload it. Expect it refused, with "Document not uploaded" directly below the page's title, and the message: "This is an old Word document (.doc), even if its name ends in .docx. Renaming a file does not change what is inside it. Open it in Word, choose File, then Save As, and save it as a Word Document (.docx) or a PDF. Then upload the new file. Nothing was written. Your entries have not been cleared." The file is named `.docx`, but Turva reads its bytes, not its name, and finds the old format inside, so the message says why renaming did not work and what to do instead.
+- [x] Expect every field to keep what you typed.
+
+### Step 2: Upload the example Word document
+
+- [x] On the same page, choose `example-dcb0129.docx` in place of the refused file, and upload it.
+- [x] Expect to land straight on the page titled "Review the hazard extraction", without going back to the document first.
+- [x] Below the title, expect a note headed "Copies, not the original document". Expect its first point to read "Open your copy of the supplier's document, and check that every hazard in it appears below. Turva may have missed one."
+
+### Step 3: Choose the columns, and save the extraction
+
+- [x] Below the note, expect the supplier's document shown in a frame, above the field names.
+- [x] Expect the hazard table outlined in yellow, and no words added inside the frame.
+- [x] Below the frame, under "Field names extraction", open the "Cause" drop-down. Expect "None", the cause column itself, and only columns no other field is using.
+- [x] Close it without changing anything.
+- [x] Below the field names, under "Data extraction", expect two cards, C-001 and C-002, each a row read from the supplier's table.
+- [x] Below them, under "Unreadable data", expect one card, U-001, saying why that row could not be read.
+- [x] Press "Save this extraction". Expect the "Supplier extractions" page.
+- [x] Expect the same three items there: C-001, C-002 and U-001.
+- [x] Expect the same frame on this page too.
+
+### Step 4: Add a supplier row as a new hazard
+
+- [x] Open C-001. Expect the supplier's row, with the frame below it.
+- [x] Expect only that one row outlined in the frame.
+- [x] Choose "Add it to the hazard log as a new hazard", then press "Save hazard".
+- [x] Expect the title, cause, effect and harm already filled in from the supplier's row.
+- [x] Expect the supplier's scores shown read only.
+- [x] Expect those boxes headed "Your initial assessment" and "Your residual assessment".
+- [x] Score both, and save the hazard.
+- [x] Expect to land back on "Supplier extractions", with a green "Hazard imported" message directly below the title: "C-001 was imported into the hazard log as HAZ-00N."
+- [x] Expect C-001's Progress to read "Extracted and imported as HAZ-00N".
+- [x] Open HAZ-00N from the hazard log. Expect "From a supplier:" beneath the new hazard's title. The message names the hazard in plain text, with no link, since a link cannot be read on its green.
+
+### Step 5: The example PDF, shown as pictures of its pages
+
+- [x] Go back to "Supplier documents", and upload `example-dcb0129.pdf` the same way as in step 2.
+- [x] Press "Save this extraction".
+- [x] Open C-002. Expect pictures of the PDF's own page in the frame.
+- [x] Expect the H-02 row outlined in yellow.
+
+### Step 6: The NDA setting
+
+- [x] Go back to the safety file's page. On the last card, "Safety file settings", press "Open settings".
+- [x] Press "Mark it as under an NDA", and confirm.
+- [x] Open the safety file's overview. Expect "Under NDA: not shareable".
+- [x] Go back to the settings, and press "Take it out of the NDA" without giving a reason.
+- [x] Expect "Say why this file is no longer under an NDA."
+- [x] Give a reason and take it out, or leave it under the NDA. Either is fine for a throwaway file.
+
+### Step 7: Someone outside the file's team
+
+Only a file's team may read a file that holds supplier documents. Membership of the file's organisation grants nothing (ADR 0006), and an adopted file cannot be made public. So someone outside the team is told the file does not exist, rather than shown a page without its buttons. Changed on 10 December 2026, when the live test found the old step could not be done.
+
+- [x] Note the addresses of the example Word document's page and of its extraction, then sign out.
+- [x] Sign in with a second account that is a member of the file's organisation but not on its file team. Locally, register one at `/register`, confirm it with the link the `web` container's log prints, and accept an organisation invitation the CSO sends from the Organisations page.
+- [x] Open "Safety files". Expect the throwaway file not listed.
+- [x] Open the document's address. Expect "Could not load the supplier documents" and "That safety file or document does not exist, or you do not have access to it."
+- [x] Open the extraction's address. Expect "Could not load the extraction", and no frame showing the supplier's document.
+- [x] Sign out, and sign back in as the Clinical Safety Officer.
+
+### Step 8: The messy Word document
+
+- [x] Upload `messy-dcb0129.docx`.
+- [x] On "Review the hazard extraction", open the field names extraction. Expect joined headings such as "Residual risk Severity".
+- [x] Expect severity and likelihood set to the residual pair of columns.
+- [x] Press "Save this extraction".
+
+Each check below starts on the saved extraction's page, the one that lists every row Turva read, with the supplier's hazard id beside each. Go back to that page after each one, with the side bar's link or the browser's back button.
+
+- [x] In the list, select the row for H-01. Expect "Severity: 4" and "Likelihood: 1".
+- [x] On the same page, expect no line under the scores naming the supplier's columns, and no "For comparison only" note.
+- [x] Back on the list, expect a row for H-12. Its row in the Word document sits inside a form field, which Turva used to skip without saying so.
+- [x] Select the row for H-12. Expect its row outlined in the frame, on its own page.
+
+### Step 9: The messy PDF
+
+- [x] Upload `messy-dcb0129.pdf`, and press "Save this extraction".
+
+As in Step 8, each check below starts on the saved extraction's list of rows.
+
+- [x] In the list, expect rows for H-12 and H-13, from the log's later pages.
+- [x] In the list, expect a row Turva could not read for page 6, the scanned page.
+- [x] Select it. Expect the whole scanned page outlined in the frame.
+- [x] Back on the list, look through the rows. Expect none holding a lone "D", "R", "A", "F" or "T", the letters of the "DRAFT" watermark.
+- [x] In the list, expect H-05, H-06, H-07, H-08 and H-10 as rows Turva could not read.
+- [x] Select each of those five in turn. Expect each to give its reason.
+
+### Step 10: A hazard waiting for its residual assessment
+
+- [x] Upload `safety_file/tests/fixtures/supplier/example-dcb0129.docx` to a file where its C-002 is not yet decided, and press "Save this extraction". In the list, select C-002, the supplier's H-02 "Reminder not sent", choose "Add it to the hazard log as a new hazard", and press "Save hazard".
+- [x] Expect the residual boxes not marked as required, each reading "Not yet assessed", with a line saying to leave them blank until this hazard's mitigations are in place.
+- [x] Score only the initial assessment, and save the hazard. Expect "Hazard imported".
+- [x] Open the hazard log: choose the file's name in the side bar, under "Safety files", then press "Open hazards" on its Hazards card. Expect "Not yet assessed" in the new hazard's residual column, in plain text, not a coloured badge.
+- [x] Open the safety file's page, by choosing the file's name in the side bar. Expect the go-live warning to say the new hazard "has no residual assessment yet, so it counts as the highest risk".
+- [x] Try to close the new hazard without residual scores. Open it from the hazard log and press "Edit hazard". Set "Hazard status" to "Closed", and write any reason in "Risk justification or closure reason". Leave both residual boxes on "Not yet assessed", and press "Save hazard". Expect "Choose the residual severity. A closed hazard needs its residual risk assessed." under the residual severity, and the same for the residual likelihood. Then press "Discard draft", and expect the hazard's page still to say "Open", so nothing was saved.
+
+### Step 11: A residual score above the initial one
+
+- [x] Open any hazard in the log, and edit it.
+- [x] Choose a residual likelihood higher than the initial one.
+- [x] Expect "Higher than your initial likelihood." in red on that box straight away, before saving.
+- [x] Expect the risk justification now marked as required.
+- [x] Try to save with the justification empty. Expect it refused.
+- [x] Write a justification, and save.
+- [x] In the hazard log, reached by "Open hazards" on the file's Hazards card, expect "Higher than initial" under the hazard's residual badge.
+- [x] Open the hazard's page. Expect "Residual risk higher than initial".
+
+### Afterwards
+
+- [x] Tell Claude the result of each step, so the pull request's "Human result" can be filled in. It says "Not run" until a person reports one.
 
 ## Decisions
 

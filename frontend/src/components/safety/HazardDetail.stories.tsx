@@ -14,6 +14,7 @@ import {
   RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_MITIGATIONS,
+  UNASSESSED_HAZARD,
 } from "@/test/safetyFile";
 
 const meta: Meta<typeof HazardDetail> = {
@@ -65,6 +66,15 @@ export const BlocksGoLive: Story = {
 export const ResidualHigherThanInitial: Story = {
   args: {
     hazard: RAISED_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+  },
+};
+
+/** Waiting for its residual assessment, so it counts as the highest risk and blocks go-live. */
+export const ResidualNotYetAssessed: Story = {
+  args: {
+    hazard: UNASSESSED_HAZARD,
     mitigations: SAMPLE_MITIGATIONS,
     options: SAMPLE_HAZARD_OPTIONS,
   },

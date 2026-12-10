@@ -10,6 +10,13 @@ import { assessment } from "@/test/safetyFile";
 import RiskScoreBadge from "./RiskScoreBadge";
 
 describe("RiskScoreBadge", () => {
+  it("says an unassessed residual is not yet assessed, as text and not a badge", () => {
+    renderWithMantine(<RiskScoreBadge assessment={null} withScores />);
+
+    expect(screen.getByText("Not yet assessed")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
   it("shows the derived level's number and word together", () => {
     renderWithMantine(<RiskScoreBadge assessment={assessment(4, 3)} />);
     expect(

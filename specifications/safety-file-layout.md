@@ -85,6 +85,10 @@ Storing it would create two sources of truth that can disagree, and a stale stor
 
 `severity` and `likelihood` are integers 1-5 on the scales in `core-specification.md`. Any other value is invalid and must be rejected rather than coerced.
 
+### A residual assessment may wait while the hazard is open
+
+`initial` is always present. `residual` may be left out while `status` is `open`, until the risk left after the hazard's mitigations has been assessed. When it is present it has both scores, never one, and it is never written as `residual: null`. Turva shows a hazard without one as "Not yet assessed", and counts it as the highest risk for go-live, without ever giving it a derived level.
+
 ## Mitigation frontmatter
 
 ```yaml
@@ -174,7 +178,7 @@ Generated artefacts are not committed. They are reproducible from the commit the
 
 The storage layer enforces these on read and on write, and refuses to write an invalid file:
 
-1. `severity` and `likelihood` are integers 1-5, in both `initial` and `residual`
+1. `initial` is present, and `residual` is present unless `status` is `open`; `severity` and `likelihood` are integers 1-5 in each assessment present
 2. `id` matches `HAZ-\d{3}` or `MIT-\d{3}` and is unique within the safety file
 3. `id` in frontmatter matches the identifier in the filename
 4. `status` is one of the permitted values
@@ -187,7 +191,10 @@ The storage layer enforces these on read and on write, and refuses to write an i
 11. Extraction records and earlier review entries are never modified; reviews change only by appending
 12. Every hazard `source` reference resolves, and the standing decision it resolves to names that hazard, in both directions
 13. An exclusion, acknowledgement, revocation, withdrawal or supersession carries a non-empty reason or reference
+14. A hazard with `status: closed` or `status: transferred` has a `residual` assessment
 
 Rules 9 to 13 apply to version 3 only.
 
 Rule 6 catches transposed values, the initial and residual scores typed the wrong way round, which is a realistic data-entry error with a safety consequence. It does not forbid a higher residual: a control can genuinely make a hazard worse, and deciding that is the CSO's clinical judgement, not Turva's. So a higher residual is allowed when the CSO records why, and the form, the hazard log and the hazard's page each say it is higher. Decided by Mark Bailey, as CSO, on 9 December 2026.
+
+Rules 1 and 14 let an open hazard wait for its residual assessment. A residual score says the risk was assessed after the hazard's mitigations, so a CSO who has just written a hazard, or brought one in from a supplier, and has no mitigations in place yet, should not have to type a score that was never assessed. Copying the initial score in would read back as an assessment that never happened. So the residual may be left blank while the hazard is open, it must be assessed before the hazard is closed or transferred, and sign-off is refused while any hazard is still waiting. A hazard without one counts as the highest risk, so it can never read as a lower one. Decided by Mark Bailey, as CSO, on 10 December 2026. No new `schema_version` is needed: every file written before stays valid, and an older build of Turva that meets a hazard without a residual refuses to read it rather than reading it wrongly.

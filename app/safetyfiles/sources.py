@@ -408,7 +408,9 @@ def _promoted_hazard(values: dict, hazard_id: str) -> Hazard:
     """The hazard the CSO wrote, scored by them for this deployment.
 
     Rejected case 9: the scores come only from what the CSO entered. With
-    none, the promotion is refused, never filled from the supplier's.
+    no initial scores the promotion is refused, never filled from the
+    supplier's. The residual scores may wait, as null, until this
+    deployment's mitigations are in place (layout rule 14).
     """
     if set(values) - PROMOTION_FIELDS:
         raise ValidationError("A promoted hazard takes only the CSO's words and scores.")
@@ -416,6 +418,8 @@ def _promoted_hazard(values: dict, hazard_id: str) -> Hazard:
         raise ValidationError(f"A promoted hazard needs its {' and '.join(sorted(missing))}.")
     for field in ("initial", "residual"):
         scores = values.get(field)
+        if field == "residual" and scores is None:
+            continue
         if not isinstance(scores, dict) or set(scores) != {"severity", "likelihood"}:
             raise ValidationError(
                 f"A promoted hazard needs the CSO's own {field} severity and likelihood."
@@ -423,7 +427,11 @@ def _promoted_hazard(values: dict, hazard_id: str) -> Hazard:
 
     data = {"status": "open", **values}
     data["initial"] = Assessment.from_dict(values["initial"], "initial")
-    data["residual"] = Assessment.from_dict(values["residual"], "residual")
+    data["residual"] = (
+        Assessment.from_dict(values["residual"], "residual")
+        if values.get("residual") is not None
+        else None
+    )
     today = timezone.localdate()
 
     return Hazard(id=hazard_id, created=today, updated=today, **data)

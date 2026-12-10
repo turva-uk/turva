@@ -7,8 +7,9 @@
  * justification for its residual risk; and its own notes. A hazard whose
  * residual level blocks go-live says so at the top.
  *
- * The score's words, such as "4 - Major", come from `hazard-options/`
- * when `options` is given; without it, the score is shown as its number.
+ * Each assessment is a `HazardScores` card, with its scores as badges. The
+ * score's words, such as "Major", come from `hazard-options/` when
+ * `options` is given; without it, each score is its number alone.
  *
  * Status and the responsible person come first, then the cause, effect and
  * harm, the two assessments one above the other, and the justification for
@@ -43,42 +44,8 @@ import {
   type SupplierReference,
 } from "@/lib/safety";
 
+import HazardScores from "./HazardScores";
 import HazardStatusBadge from "./HazardStatusBadge";
-import RiskScoreBadge from "./RiskScoreBadge";
-
-/** "Severity: 4 - Major", or "Severity: 4" with no options to name it. */
-function scoreLine(
-  name: string,
-  score: number,
-  choices: { value: string; label: string }[] | undefined,
-): string {
-  const label = choices?.find((choice) => choice.value === String(score))?.label;
-
-  return `${name}: ${label ?? score}`;
-}
-
-function AssessmentCard({
-  title,
-  assessment,
-  options,
-}: {
-  title: string;
-  assessment: Assessment;
-  options: HazardOptions | undefined;
-}) {
-  return (
-    <BaseCard>
-      <Stack gap="xs">
-        <BodyTextBold>{title}</BodyTextBold>
-        <RiskScoreBadge assessment={assessment} />
-        <BodyText>{scoreLine("Severity", assessment.severity, options?.severity)}</BodyText>
-        <BodyText>
-          {scoreLine("Likelihood", assessment.likelihood, options?.likelihood)}
-        </BodyText>
-      </Stack>
-    </BaseCard>
-  );
-}
 
 /** One of the hazard's own descriptions, as a section with its own heading. */
 function Field({ label, text }: { label: string; text: string }) {
@@ -209,11 +176,27 @@ export default function HazardDetail({
           </BodyText>
         </Group>
       </Stack>
-      {hazard.requires_elimination && (
+      {hazard.requires_elimination &&
+        (hazard.residual === null ? (
+          <ResultMessage
+            variant="warning"
+            title="Residual risk not yet assessed"
+            subtitle="Until it is assessed, this hazard counts as the highest risk and blocks go-live."
+          />
+        ) : (
+          <ResultMessage
+            variant="warning"
+            title="Residual risk requires elimination"
+            subtitle={`The derived residual risk level is ${hazard.residual.risk_level}. A closed or transferred status does not by itself reduce that assessment.`}
+          />
+        ))}
+      {/* With the go-live warning, so both warnings about the whole hazard
+          are read first, not below the score cards. */}
+      {raisedScores(hazard.initial, hazard.residual).length > 0 && (
         <ResultMessage
           variant="warning"
-          title="Residual risk requires elimination"
-          subtitle={`The derived residual risk level is ${hazard.residual.risk_level}. A closed or transferred status does not by itself reduce that assessment.`}
+          title="Residual risk higher than initial"
+          subtitle="The residual assessment scores this hazard higher than the initial one. The risk justification below records why."
         />
       )}
       <Field label="Cause" text={hazard.cause} />
@@ -221,15 +204,16 @@ export default function HazardDetail({
       <Field label="Potential harm" text={hazard.harm} />
       {/* Extra room below the cards, so the next heading starts a new part. */}
       <Stack gap="lg" mb="sm">
-        <AssessmentCard title="Initial risk" assessment={hazard.initial} options={options} />
-        <AssessmentCard title="Residual risk" assessment={hazard.residual} options={options} />
-        {raisedScores(hazard.initial, hazard.residual).length > 0 && (
-          <ResultMessage
-            variant="warning"
-            title="Residual risk higher than initial"
-            subtitle="The residual assessment scores this hazard higher than the initial one. The risk justification below records why."
-          />
-        )}
+        <HazardScores
+          title="Initial hazard scores"
+          assessment={hazard.initial}
+          options={options}
+        />
+        <HazardScores
+          title="Residual hazard scores"
+          assessment={hazard.residual}
+          options={options}
+        />
       </Stack>
 
       <Stack component="section" aria-label="Risk justification" gap="xs">

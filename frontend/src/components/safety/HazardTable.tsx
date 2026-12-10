@@ -68,7 +68,10 @@ const columns: Column<Hazard>[] = [
       ) : (
         <RiskScoreBadge assessment={hazard.residual} withScores />
       ),
-    accessor: (hazard) => hazard.residual.risk_level,
+    // An unassessed residual sorts with the level 5 hazards, the worst, so it
+    // never sinks to the foot of the log. A sort position only: it is never
+    // shown as a level (TH-008).
+    accessor: (hazard) => hazard.residual?.risk_level ?? 5,
   },
   {
     header: "Status",

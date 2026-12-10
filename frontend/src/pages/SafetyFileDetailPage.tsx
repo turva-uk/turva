@@ -308,6 +308,32 @@ function sourcesSummary(sourceCount: number | null | undefined): string {
   return `Suppliers' DCB0129 safety cases this file relies on.`;
 }
 
+/** "HAZ-001", "HAZ-001 and HAZ-002", "HAZ-001, HAZ-002 and HAZ-003". */
+function named(ids: string[]): string {
+  return ids.length < 2 ? ids.join("") : `${ids.slice(0, -1).join(", ")} and ${ids.at(-1)}`;
+}
+
+/**
+ * Why go-live is blocked, naming the hazards at level 4 or 5 apart from
+ * those with no residual assessment yet, which count as the highest risk.
+ */
+export function goLiveWarning(blocking: string[], unassessed: string[]): string {
+  const waiting = blocking.filter((id) => unassessed.includes(id));
+  const scored = blocking.filter((id) => !unassessed.includes(id));
+  const parts: string[] = [];
+
+  if (scored.length > 0)
+    parts.push(
+      `${named(scored)} ${scored.length === 1 ? "has" : "have"} a derived residual risk level of 4 or 5 and ${scored.length === 1 ? "is" : "are"} still open.`,
+    );
+  if (waiting.length > 0)
+    parts.push(
+      `${named(waiting)} ${waiting.length === 1 ? "has" : "have"} no residual assessment yet, so ${waiting.length === 1 ? "it counts" : "they count"} as the highest risk.`,
+    );
+
+  return parts.join(" ");
+}
+
 function Overview({ detail }: { detail: SafetyFileDetail }) {
   const navigate = useNavigate();
   const [pdfFailure, setPdfFailure] = useState<string | null>(null);
@@ -375,7 +401,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
                 icon={<IconAlertCircle />}
                 colour="alert"
                 title="Residual risk requires elimination before go-live"
-                description={`${blocking.join(", ")} ${blocking.length === 1 ? "has" : "have"} a derived residual risk level of 4 or 5 and ${blocking.length === 1 ? "is" : "are"} still open.`}
+                description={goLiveWarning(blocking, detail.unassessed_residual ?? [])}
               />
             </Box>
           )}

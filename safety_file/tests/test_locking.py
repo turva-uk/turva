@@ -157,6 +157,7 @@ def test_mutated_objects_are_revalidated_before_any_write(
     if mutation == "score":
         hazard.initial.severity = True
     elif mutation == "residual":
+        assert hazard.residual is not None
         hazard.residual.severity = 5
     else:
         hazard.status = "not-a-status"

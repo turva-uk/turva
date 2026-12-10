@@ -67,7 +67,7 @@ Each hazard is assessed twice: an **initial** assessment before new controls, an
 
 {{ risk_acceptability_criteria }}
 
-No hazard with a residual risk level of 4 or 5 may remain open at go-live. Residual risk level 3 requires documented justification and the Clinical Safety Officer's explicit acceptance.
+No hazard with a residual risk level of 4 or 5 may remain open at go-live. A hazard whose residual risk has not yet been assessed counts as the highest risk, so it also blocks go-live. Residual risk level 3 requires documented justification and the Clinical Safety Officer's explicit acceptance.
 
 ## 6. Hierarchy of controls
 

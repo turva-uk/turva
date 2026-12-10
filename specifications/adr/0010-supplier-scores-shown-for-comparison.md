@@ -18,7 +18,7 @@ In use, a CSO checking a supplier's table wants to see at a glance which rows th
 2. **Turva also shows a risk level worked out from the supplier's severity and likelihood**, labelled "for comparison only". The server works it out with Turva's own matrix, through the same preview the hazard form uses, so the browser never computes a level (TH-008).
 3. **The level is never stored and never entered.** It is not written to the extraction record, the review record or any hazard. A missing or unreadable score gives no level, and no score is assumed.
 4. **The add-hazard form shows the supplier's scores read only, above the CSO's empty score boxes**, with the comparison level, when a supplier's row is added to the hazard log. The CSO compares while scoring, without leaving the form.
-5. **The supplier's scores are never copied into a hazard.** A hazard's `initial` and `residual` scores are entered by the CSO, and the service refuses a promotion without them (rejected case 9).
+5. **The supplier's scores are never copied into a hazard.** A hazard's `initial` and `residual` scores are entered by the CSO, and the service refuses a promotion without them (rejected case 9). Updated 10 December 2026: the supplier's scores are still never copied, and a promotion still needs the CSO's own `initial` scores, but its `residual` may wait until this deployment's mitigations are in place, as layout rule 14 allows for any open hazard.
 
 ## Consequences
 
