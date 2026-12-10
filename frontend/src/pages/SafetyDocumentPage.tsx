@@ -19,7 +19,7 @@ import { usePageSublink } from "../components/navigation";
 import DocumentNodes from "../components/safety/DocumentNodes";
 import SafetyDocumentEditor from "../components/safety/SafetyDocumentEditor";
 import { hasVersion, savedAt, versionText } from "../components/safety/documentSaves";
-import { BodyText, BodyTextBold, PageHeader } from "../components/typography";
+import { BodyText, BodyTextBold, BodyTextInline, PageHeader } from "../components/typography";
 import { documentPath, getDocument, isNotFound, saveDocument } from "../lib/safety";
 
 /** The document Turva writes from the hazards themselves: never edited here. */
@@ -511,13 +511,18 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
           <Stack gap="xs" mt="sm">
             {sourceAvailable && (
               <BodyText preserveLines>
-                Saved safety-file reference: {doc.source_commit}
+                <BodyTextInline bold>Saved safety-file reference:</BodyTextInline>{" "}
+                {doc.source_commit}
               </BodyText>
             )}
             <BodyText preserveLines>
-              Source file: <code>{doc.path}</code>
+              <BodyTextInline bold>Source file:</BodyTextInline> {doc.path}
             </BodyText>
-            {last && <BodyText preserveLines>Last change: {last.subject}</BodyText>}
+            {last && (
+              <BodyText preserveLines>
+                <BodyTextInline bold>Last change:</BodyTextInline> {last.subject}
+              </BodyText>
+            )}
             <BodyText>
               Read-only committed evidence. This view is not a PDF export or clinical approval.
               The saved safety-file reference identifies the snapshot cited by a PDF; the

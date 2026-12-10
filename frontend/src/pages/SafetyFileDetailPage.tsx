@@ -221,9 +221,9 @@ function RepositoryMissing({ detail }: { detail: SafetyFileDetail }) {
         title="The repository is not on disk"
         description={
           <>
-            Turva expected to find it at <code>{detail.repository_path}</code>. The repository
-            is the record and the database is only an index, so this is recoverable but needs a
-            person: restore the repository from backup, then run{" "}
+            Turva expected to find it at {detail.repository_path}. The repository is the record
+            and the database is only an index, so this is recoverable but needs a person:
+            restore the repository from backup, then run{" "}
             <code>manage.py reindex_safety_files</code>. Do not delete this entry - it is the
             evidence that the safety file existed.
           </>

@@ -248,7 +248,14 @@ describe("the safety file overview", () => {
     });
 
     expect(await screen.findByText("The repository is not on disk")).toBeInTheDocument();
-    expect(screen.getByText("/srv/safety-files/bp-at-home")).toBeInTheDocument();
+    // A path is in the body font, like the words around it. The command
+    // to run keeps its code font.
+    const where = screen.getByText(
+      /Turva expected to find it at \/srv\/safety-files\/bp-at-home\./,
+    );
+    expect([...where.querySelectorAll("code")].map((code) => code.textContent)).toEqual([
+      "manage.py reindex_safety_files",
+    ]);
     expect(screen.queryByRole("button", { name: "Open hazards" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open documents" })).not.toBeInTheDocument();
   });

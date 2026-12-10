@@ -224,7 +224,16 @@ it("opens exact source details with the keyboard without changing the document v
   expect(summary.closest("details")).toHaveAttribute("open");
   expect(detailBeside("Version:")).toHaveTextContent("3 (saved changes, not approval)");
   expect(screen.getByText(/Saved safety-file reference:/)).toBeVisible();
-  expect(screen.getByText(/Saved safety-file reference:/).querySelector("code")).toBeNull();
+  // Each detail's name is bold, and its value is in the body font, never
+  // in code: a reference or a path reads like the words around it.
+  for (const label of ["Saved safety-file reference:", "Source file:", "Last change:"]) {
+    const name = screen.getByText(label);
+    const line = name.closest("p");
+
+    expect(name).toHaveStyle({ fontWeight: "700" });
+    expect(line?.textContent?.length).toBeGreaterThan(label.length + 1);
+    expect(line?.querySelector("code")).toBeNull();
+  }
 });
 
 it.each(["", "abc123", "<script>not-a-version</script>", "f".repeat(40)])(
