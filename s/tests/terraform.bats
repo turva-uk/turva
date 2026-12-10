@@ -505,3 +505,40 @@ curl_calls() { cat "${BATS_TEST_TMPDIR}/curl.log"; }
 	[ -z "$(curl_calls)" ]
 	[[ "$(docker_calls)" == *"${IMAGE} validate -no-color"* ]]
 }
+
+define_pages() {
+	printf 'resource "github_repository_pages" "docs" {\n}\n' >"${repo}/terraform/github/pages.tf"
+}
+
+@test "an existing Pages site requires explicit import before plan or apply" {
+	define_pages
+	for command in plan apply; do
+		run "${repo}/s/terraform" "$command"
+		[ "$status" -ne 0 ]
+		[[ "$output" == *"import github_repository_pages.docs turva"* ]]
+		[[ "$(docker_calls)" != *"${IMAGE} ${command}"* ]]
+	done
+	[ -z "$(curl_calls)" ]
+}
+
+@test "an imported Pages site permits planning" {
+	define_pages
+	touch "${repo}/terraform/github/terraform.tfstate"
+	export STATE_LIST='github_repository_pages.docs\n'
+	run "${repo}/s/terraform" plan -var=bootstrap_pages_domain=true
+	[ "$status" -eq 0 ]
+	[[ "$(docker_calls)" == *"${IMAGE} plan -var=bootstrap_pages_domain=true"* ]]
+}
+
+@test "Pages state guard rejects a different workspace and failed state reads" {
+	define_pages
+	export WORKSPACE=other
+	run "${repo}/s/terraform" plan
+	[ "$status" -ne 0 ]
+	export WORKSPACE=default STATE_LIST_FAILS=1
+	touch "${repo}/terraform/github/terraform.tfstate"
+	run "${repo}/s/terraform" plan
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"cannot connect to the Docker daemon"* ]]
+	[ -z "$(curl_calls)" ]
+}

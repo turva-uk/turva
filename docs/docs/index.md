@@ -1,17 +1,23 @@
 # Introduction
 
-Clinical Safety is a laborious, dull and slow process. On the other side of this, clinical safety is paramount to ensure that harm does not come to the patients that we look after. In other industries great harm can come from this combination of dull but safety critical processes. Just look at the aviation industry, where the dull but critical processes of flight safety checks and maintenance are now supported by digital systems that ensure compliance and safety. Turva has taken the task of planning, documenting and managing clinical safety and made it a digital process that is easy to use, quick to complete and ensures that the documentation is always up to date and compliant with the latest standards.
+Turva manages clinical safety evidence for healthcare IT systems: hazards, risk assessments, mitigations and safety cases, with an attributable history in Git.
+
+**Pre-release, under development.** Turva is not yet suitable for a safety case an organisation will rely on. It supports a Clinical Safety Officer's work; it does not make clinical decisions, certify safety or guarantee regulatory compliance. See the [current safety status](https://github.com/turva-uk/turva/blob/main/SAFETY.md) and [funded phase-one scope](https://github.com/turva-uk/turva/blob/main/specifications/phase-one-scope.md).
 
 ## Features
 
-The underlying technology of Turva is designed to be interoperable, fast, automate where possible and to be easy to use. Turva keeps clinical safety evidence as Markdown in Git, generated from templates, and presents it through an ordinary web interface so the Clinical Safety Officer never has to touch Git directly.
+Each Clinical Safety Management File is a Git repository holding structured evidence and a documentation site. The web interface handles Git operations for the Clinical Safety Officer.
 
-Each Clinical Safety Management File is a Git repository holding a documentation site. On top of that, Turva enables the clinical safety officer and team to import safety case templates, search and import safety cases from other projects, and follow a clear and well defined sign off process.
+- Record hazards and mitigations, with risk levels derived from severity and likelihood.
+- Keep attributable saved changes and check for conflicting edits.
+- Read safety documents and download a version-specific draft PDF.
+
+Supplier-document import and formal sign-off remain planned work, not completed features. [Get started locally](getting-started.md) or read the [technical overview](technical-overview.md).
 
 ## Technological stack
 
-- Server-rendered Django templates, progressively enhanced with HTMX
-- Django web framework
+- React and Mantine over a Django REST Framework API
+- Django web framework, with administration and interim server-rendered screens
 - Gunicorn WSGI server
 - Caddy reverse proxy
 - PostgreSQL database, indexing the safety file repositories
