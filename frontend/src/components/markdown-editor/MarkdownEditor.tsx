@@ -90,6 +90,7 @@ import {
 } from "./conflictEditing";
 import { ConflictPartsContext, type ConflictParts } from "./conflictParts";
 import ConflictSummary from "./ConflictSummary";
+import FieldNotice from "@/components/message-cards/FieldNotice";
 import EditorIntegrityAlert from "./EditorIntegrityAlert";
 import { markdownEditorExtensions } from "./extensions";
 import { LockedPartsContext, type LockedParts } from "./lockedParts";
@@ -966,9 +967,10 @@ function useMarkdownEditor({
             // to extensions through the original ClipboardEvent.
             if (text) view.pasteText(text);
           } else {
-            setClipboardNotice(
-              "Nothing was inserted. Paste plain text; images and embedded content are not supported.",
-            );
+            setClipboardNotice({
+              title: "Nothing was inserted",
+              description: "Paste plain text. Images and embedded content are not supported.",
+            });
           }
           return true;
         },
@@ -980,9 +982,10 @@ function useMarkdownEditor({
           if (view.dragging) return false;
           event.preventDefault();
           if (!readOnly)
-            setClipboardNotice(
-              "Nothing was inserted. Paste plain text instead of dropping external content.",
-            );
+            setClipboardNotice({
+              title: "Nothing was inserted",
+              description: "Paste plain text instead of dropping external content.",
+            });
           return true;
         },
       },
@@ -1067,10 +1070,10 @@ function EditorFrame({
       {!hideLabel && <BodyTextBold>{label}</BodyTextBold>}
       {/* With no toolbar to keep it in view, it sits above the document. */}
       {readOnly && summary}
+      {/* About this editor alone, so it sits with it, smaller than the
+          page's own result below its title. */}
       {clipboardNotice && (
-        <Alert role="status" color="yellow">
-          {clipboardNotice}
-        </Alert>
+        <FieldNotice title={clipboardNotice.title} description={clipboardNotice.description} />
       )}
       <RichTextEditor editor={editor}>
         {!readOnly && (

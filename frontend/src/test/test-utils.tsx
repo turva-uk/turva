@@ -7,7 +7,7 @@
 
 /* eslint-disable react-refresh/only-export-components */
 
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { expect } from "vitest";
 import type { RenderOptions } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
@@ -294,4 +294,20 @@ export function expectDirectlyBelowTitle(element: HTMLElement): void {
     "the element comes after the title",
   ).toBeTruthy();
   expect(between, "text between the title and the element").toEqual([]);
+}
+
+/**
+ * Assert that the `FieldNotice` on screen says *title* in bold, then
+ * *description* beneath it. They are separate lines, so each is checked on
+ * its own rather than run together.
+ *
+ * @example
+ * expectFieldNotice("Nothing was pasted", "A locked part cannot be pasted over: ...");
+ */
+export function expectFieldNotice(title: string, description: string): void {
+  const notice = screen.getByTestId("field-notice");
+
+  expect(notice).toHaveAttribute("role", "status");
+  expect(within(notice).getByText(title)).toBeInTheDocument();
+  expect(within(notice).getByText(description)).toBeInTheDocument();
 }

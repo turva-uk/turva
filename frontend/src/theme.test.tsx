@@ -21,6 +21,7 @@ import {
   DARK_SURFACES,
   cssVariablesResolver,
   linkColourVariables,
+  noticeColourValues,
   primaryScale,
   secondaryScale,
   statusColourValues,
@@ -103,6 +104,14 @@ describe("shared component tokens", () => {
   it("gives dark text at least 4.5:1 on the fills that take it", () => {
     expect(contrast("#1a1a1a", statusColourValues.neutral)).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#1a1a1a", statusColourValues.update)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("gives the foundation text at least 4.5:1 on the notice wash, in each colour scheme", () => {
+    // Dark mode keeps Mantine's own grey text, dark.0.
+    expect(contrast(primaryScale[9], noticeColourValues.light)).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(DEFAULT_THEME.colors.dark[0], noticeColourValues.dark),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 
   it("gives every light-mode status word at least 4.5:1 on white", () => {

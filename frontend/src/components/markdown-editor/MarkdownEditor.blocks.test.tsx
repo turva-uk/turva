@@ -13,7 +13,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { renderWithMantine } from "@/test/test-utils";
+import { renderWithMantine, expectFieldNotice } from "@/test/test-utils";
 import {
   DocumentIntegrityError,
   UncheckedPartsError,
