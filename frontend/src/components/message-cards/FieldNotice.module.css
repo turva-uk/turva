@@ -1,0 +1,7 @@
+/* The icon keeps its size beside a long description, and sits level with
+   the title's first line. */
+.icon {
+  flex-shrink: 0;
+  line-height: 0;
+  padding-block-start: 0.125rem;
+}

@@ -35,14 +35,25 @@ type StatusColourConfig = {
    * the colour scheme, where `bg` does not. Never use `bg` for text.
    */
   fg: string;
-  /** Text colour for contrast on the background */
-  text: string;
+  /**
+   * Text colour for contrast on the background: white, near-black, or the
+   * foundation text colour, the title's, on a wash that follows the scheme
+   */
+  text: "white" | "dark" | "foundation";
   /** When to use this colour */
   usage: string;
 };
 
 export type StatusColourName =
-  "success" | "warning" | "outstanding" | "info" | "neutral" | "accent" | "alert" | "update";
+  | "success"
+  | "warning"
+  | "outstanding"
+  | "info"
+  | "neutral"
+  | "accent"
+  | "alert"
+  | "update"
+  | "notice";
 
 export const statusColours: Record<StatusColourName, StatusColourConfig> = {
   success: {
@@ -94,22 +105,36 @@ export const statusColours: Record<StatusColourName, StatusColourConfig> = {
     text: "dark",
     usage: "Nothing recorded yet, and gentle prompts to act",
   },
+  notice: {
+    // A wash that changes with the colour scheme, so its text can be the
+    // foundation colour, as all ordinary text is.
+    bg: "var(--notice-color)",
+    fg: "var(--mantine-color-text)",
+    text: "foundation",
+    usage: "Important about one field or part of a page, but not an error",
+  },
 };
 
 /**
  * The CSS colour to paint text in, on a given status colour's fill.
  *
- * `text` above says "white" or "dark", and "dark" needs resolving to an
- * actual colour. Doing that at each call site is how a swatch and the
+ * `text` above says "white", "dark" or "foundation", and each needs
+ * resolving to an actual colour. Doing that at each call site is how a swatch and the
  * card beside it came to disagree: one passed "dark" to Mantine and got
  * its near-black, the other resolved it to the body text colour.
  * One function, so they cannot drift again.
  *
- * It resolves to near-black: on the yellow `neutral` fill that is the
+ * "dark" resolves to near-black: on the yellow `neutral` fill that is the
  * strongest contrast, and a status fill exists to be read at a glance.
+ * "foundation" is the page's own text colour, the title's, for a wash that
+ * changes with the colour scheme as that text does.
  */
 export function statusTextColour(name: StatusColourName): string {
-  return statusColours[name].text === "dark" ? "var(--status-text-dark)" : "white";
+  const text = statusColours[name].text;
+
+  if (text === "foundation") return "var(--mantine-color-text)";
+
+  return text === "dark" ? "var(--status-text-dark)" : "white";
 }
 
 /* ------------------------------------------------------------------ */

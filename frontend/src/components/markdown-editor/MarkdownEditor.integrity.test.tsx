@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditorView } from "@tiptap/pm/view";
 import { Editor } from "@tiptap/core";
-import { renderWithMantine } from "@/test/test-utils";
+import { renderWithMantine, expectFieldNotice } from "@/test/test-utils";
 import MarkdownEditor from "./MarkdownEditor";
 import { classifyField, unlockedMarkdown } from "./blocks";
 import { markdownEditorExtensions } from "./extensions";
