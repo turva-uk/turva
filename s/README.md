@@ -226,6 +226,10 @@ Runs Terraform for Turva's GitHub repository settings in `terraform/github/`, in
 ./s/terraform apply     # an admin, after the pull request merges
 ```
 
+### Test deployment controls
+
+`s/deployment/resolve-test.py` resolves the source for the manual GitHub Actions workflow. `s/deployment/receive-test` and `s/deployment/apply-test` are installed as root-owned server controls, not run locally or taken from a selected branch. See [test deployment](../docs/docs/test-deployment.md) for installation boundaries, credentials, upgrades and recovery. The regression tests in `s/tests/deploy-test.bats` run with command stand-ins and make no real deployment.
+
 ### `./s/seed-demo`
 
 Builds the demo safety file into `.turva-data/safety-files/demo-bp-at-home`, then creates an account to sign in as and indexes the file so it appears in the interface.

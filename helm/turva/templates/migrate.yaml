@@ -1,0 +1,19 @@
+{{- if and .Values.migrate .Values.serving }}
+{{- fail "Migration requires serving=false; use the deployment orchestrator" }}
+{{- end }}
+{{- if .Values.migrate }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate-{{ .Release.Revision }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-migrate
+    spec:
+      restartPolicy: Never
+      {{- include "turva.webPod" (dict "root" . "migration" true "command" (list "python" "manage.py" "migrate" "--noinput")) | nindent 6 }}
+{{- end }}

@@ -1,0 +1,14 @@
+# Build with the same Node pin as the development image; ship no Node server.
+FROM node:26.13.0-alpine AS build
+WORKDIR /srv/frontend
+COPY package.json package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY . .
+RUN npm run build
+
+# Matches the reviewed Caddy pin in docker-compose.yml.
+FROM caddy:2.11.9-alpine
+COPY --from=build /srv/frontend/dist /srv/frontend
+ENV XDG_CONFIG_HOME=/tmp/caddy-config XDG_DATA_HOME=/tmp/caddy-data
+USER 1000:1000
+EXPOSE 8080

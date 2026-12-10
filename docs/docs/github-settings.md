@@ -2,7 +2,7 @@
 
 Turva's desired GitHub repository settings live in `terraform/github/` and are reviewed through pull requests. Merging these files does not apply them. An administrator must separately approve and run an apply.
 
-Terraform manages GitHub settings only. Docker Compose and Caddy remain the existing deployment path. A Kubernetes and Helm path for MBPCC is planned in [ADR 0008](https://github.com/turva-uk/turva/blob/main/specifications/adr/0008-kubernetes-and-helm-deployment.md), not deployed by this change.
+Terraform manages GitHub settings only. The [test deployment](test-deployment.md) uses K3s and a manual Actions workflow. Its environment and main-only deployment policy are also managed here; runtime secrets are uploaded separately. The MBPCC production acceptance work in [ADR 0008](https://github.com/turva-uk/turva/blob/main/specifications/adr/0008-kubernetes-and-helm-deployment.md) remains outstanding.
 
 ## Desired protection for the default branch
 
@@ -43,6 +43,19 @@ Terraform records IDs and configuration in the local, ignored `terraform/github/
 Before each plan and apply, the wrapper discovers existing repository-owned rulesets over all API pages, then imports any missing from local state. Inherited organisation rulesets are not adopted. Duplicate names, incomplete identities, wrong targets and failed or excessive pagination stop the operation before importing anything. This reduces duplicate creation; it cannot prevent another administrator changing GitHub between discovery and apply.
 
 The supported configuration uses ordinary top-level `github_repository_ruleset` blocks whose literal Terraform label equals the GitHub name, such as `resource "github_repository_ruleset" "main"` with `name = "main"`. Keep names unique. Computed names, modules, additional resource types or a different state layout need a wrapper change and regression tests before use. A name absent from GitHub is left for Terraform to propose creating.
+
+The explicit additional resources `github_repository_environment.turva_test` and `github_repository_environment_deployment_policy.turva_test_main` define a `turva-test` environment that accepts deployment jobs only from the `main` branch, not tags. The manually selected application source is a separate input built without deployment credentials. This test environment does not require a second human approval for each manual dispatch; production environment approval policy remains a separate decision.
+
+The wrapper permits creating an absent test environment, but refuses an existing one unless both resources have been imported into the default local state. It validates a complete environment listing of at most 100 entries and fails on an incomplete response rather than assuming absence. Inspect existing settings and list the deployment branch policies before importing:
+
+```bash
+gh api repos/turva-uk/turva/environments/turva-test/deployment-branch-policies
+./s/terraform import github_repository_environment.turva_test turva:turva-test
+./s/terraform import github_repository_environment_deployment_policy.turva_test_main turva:turva-test:POLICY_ID
+./s/terraform plan
+```
+
+Use the existing branch policy's actual ID after checking its type and pattern. If no policy exists, or settings differ, stop and reconcile them explicitly rather than inventing an import ID or deleting the environment and its secrets. Other environments, policies and resource types are not automatically adopted. The `turva-test` environment secrets are deliberately outside Terraform state.
 
 `s/tests/terraform.bats` tests discovery and refusal paths with stand-ins; it makes no real GitHub changes.
 

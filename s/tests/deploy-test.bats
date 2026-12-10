@@ -1,0 +1,160 @@
+#!/usr/bin/env bats
+# Test manual source resolution and the fail-closed deployment sequence.
+# No command in this suite reaches GitHub, SSH, Kubernetes or Docker.
+
+setup() {
+	root="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
+	export DEPLOY_ROOT="$root"
+	export DEPLOY_LOG="${BATS_TEST_TMPDIR}/deployment.log"
+	cat >"${BATS_TEST_TMPDIR}/resolve.py" <<'PY'
+import os, runpy, sys
+module = runpy.run_path(os.path.join(os.environ['DEPLOY_ROOT'], 's/deployment/resolve-test.py'))
+sha = 'a' * 40
+pr = {'state': 'open', 'head': {'repo': {'full_name': 'turva-uk/turva'}, 'sha': sha}}
+branch = {'ref': 'refs/heads/feature/test', 'object': {'type': 'commit', 'sha': sha}}
+mode = sys.argv[1]
+if mode == 'fork': pr['head']['repo']['full_name'] = 'someone/else'
+if mode == 'closed': pr['state'] = 'closed'
+if mode == 'malformed': pr['head']['sha'] = 'not-a-sha'
+if mode == 'tag': branch['ref'] = 'refs/tags/feature/test'
+resolve = module['resolve']
+args = ('', '12') if mode in {'pr','fork','closed','malformed'} else ('feature/test','')
+if mode == 'both': args = ('feature/test','12')
+if mode == 'neither': args = ('','')
+if mode == 'bad-pr': args = ('','12; touch bad')
+print(resolve(*args, lambda path: pr if path.startswith('pulls/') else branch))
+PY
+	cat >"${BATS_TEST_TMPDIR}/orchestrate" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+source "$DEPLOY_ROOT/s/deployment/apply-test"
+k3s() {
+	echo "k3s $*" >>"$DEPLOY_LOG"
+	if [[ "$*" == *"get deployment"* ]]; then
+		if [ "${MODE:-}" = read-error ]; then return 1; fi
+		echo deployment/fake
+	elif [[ "$*" == *"get pods"* ]]; then
+		if [[ "$*" == *"app=turva-migrate"* ]]; then
+			if [ "${MODE:-}" = pending-migration ]; then echo pod/old-migration; fi
+		elif [ "${MODE:-}" = stuck-writer ]; then echo pod/old-writer
+		fi
+	elif [[ "$*" == *"wait --for=delete"* ]] && [ "${MODE:-}" = stuck-writer ]; then
+		return 1
+	fi
+	return 0
+}
+helm() {
+	echo "helm $*" >>"$DEPLOY_LOG"
+	if [[ "$*" == *"migrate=true"* ]] && [ "${MODE:-}" = migration-error ]; then return 1; fi
+}
+deploy_test aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SH
+}
+
+@test "a branch resolves to its exact commit" {
+	run python3 "${BATS_TEST_TMPDIR}/resolve.py" branch
+	[ "$status" -eq 0 ]
+	[ "$output" = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ]
+}
+
+@test "an open same-repository PR resolves to its head commit" {
+	run python3 "${BATS_TEST_TMPDIR}/resolve.py" pr
+	[ "$status" -eq 0 ]
+	[ "$output" = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ]
+}
+
+@test "deployment environment must already exist with only the main branch permitted" {
+	python3 - "$root" <<'PY'
+import runpy, sys
+module = runpy.run_path(sys.argv[1] + '/s/deployment/resolve-test.py')
+check = module['check_environment']
+environment = {'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
+policies = {'total_count': 1, 'branch_policies': [{'name': 'main', 'type': 'branch'}]}
+check(lambda path: policies if '?' in path else environment)
+for invalid in [
+    {'total_count': 1, 'branch_policies': [{'name': '*', 'type': 'branch'}]},
+    {'total_count': 1, 'branch_policies': [{'name': 'main', 'type': 'tag'}]},
+    {'total_count': 0, 'branch_policies': []},
+    {'total_count': 2, 'branch_policies': [{'name': 'main', 'type': 'branch'}]},
+]:
+    try:
+        check(lambda path: invalid if '?' in path else environment)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('An unsafe environment policy was accepted')
+try:
+    check(lambda path: {'deployment_branch_policy': None})
+except ValueError:
+    pass
+else:
+    raise AssertionError('An unprotected environment was accepted')
+PY
+}
+
+@test "forks closed PRs malformed identities and tag substitution are refused" {
+	for mode in fork closed malformed tag both neither bad-pr; do
+		run python3 "${BATS_TEST_TMPDIR}/resolve.py" "$mode"
+		[ "$status" -ne 0 ]
+	done
+}
+
+@test "invalid SSH receiver commands fail before locks uploads or deployment" {
+	run bash "$root/s/deployment/receive-test" 'deploy main; whoami'
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"Only deploy"* ]]
+}
+
+@test "invalid application identities cannot invoke Helm" {
+	run bash "$root/s/deployment/apply-test" --anything
+	[ "$status" -eq 2 ]
+}
+
+@test "Helm exceptions do not exempt chart values or other YAML templates" {
+	python3 - "$root" <<'PY'
+import runpy, sys
+module = runpy.run_path(sys.argv[1] + '/s/floors/reach.py')
+for rule in module['RULES']:
+    if rule.hook_id in {'check-yaml', 'prettier'}:
+        assert not rule.wanted('helm/turva/templates/web.yaml')
+        assert rule.wanted('helm/turva/values.yaml')
+        assert rule.wanted('helm/turva/Chart.yaml')
+        assert rule.wanted('app/templates/config.yaml')
+PY
+}
+
+@test "writers stop before infrastructure migrations and serving" {
+	run bash "${BATS_TEST_TMPDIR}/orchestrate"
+	[ "$status" -eq 0 ]
+	python3 - "$DEPLOY_LOG" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+first = next(i for i, line in enumerate(lines) if line.startswith('helm '))
+assert any('scale deployment turva-web --replicas=0' in line for line in lines[:first])
+helm = [line for line in lines if line.startswith('helm ')]
+assert len(helm) == 3
+assert 'serving=false' in helm[0] and 'migrate=false' in helm[0]
+assert 'serving=false' in helm[1] and 'migrate=true' in helm[1]
+assert 'serving=true' in helm[2] and 'migrate=false' in helm[2]
+assert '--wait=hookOnly' in helm[0]
+assert all('--wait-for-jobs' in line for line in helm[1:])
+assert all('--rollback' not in line for line in helm)
+PY
+}
+
+@test "a failed migration never starts serving or rolls back automatically" {
+	run env MODE=migration-error bash "${BATS_TEST_TMPDIR}/orchestrate"
+	[ "$status" -ne 0 ]
+	run grep -q 'serving=true' "$DEPLOY_LOG"
+	[ "$status" -eq 1 ]
+}
+
+@test "cluster read failures and old writers prevent any Helm change" {
+	for mode in read-error stuck-writer pending-migration; do
+		: >"$DEPLOY_LOG"
+		run env MODE="$mode" bash "${BATS_TEST_TMPDIR}/orchestrate"
+		[ "$status" -ne 0 ]
+		run grep -q '^helm ' "$DEPLOY_LOG"
+		[ "$status" -eq 1 ]
+	done
+}

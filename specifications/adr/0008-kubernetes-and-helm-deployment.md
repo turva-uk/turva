@@ -1,6 +1,6 @@
 # ADR 0008: Kubernetes and Helm deployment
 
-- **Status**: Accepted; the Helm chart and the MBPCC deployment are follow-up work
+- **Status**: Accepted; a test-only chart is implemented, MBPCC deployment and production acceptance remain follow-up work
 - **Date**: 2026-11-20
 - **Decision-maker**: gdvallance, from the constraints and starting positions recorded in issues #140, #141 and #142
 - **Supersedes**: the exclusion of Kubernetes from phase one in [phase-one-scope.md](../phase-one-scope.md) and the deployment sections of [architecture-principles.md](../architecture-principles.md); not [ADR 0004](0004-serialised-safety-file-saves.md), whose locking decision this ADR preserves
@@ -38,13 +38,21 @@ The specifics of the MBPCC cluster were not known when this ADR was written, and
 
 ## Relationship to ADR 0004
 
+### Hetzner test instance, 10 December 2026
+
+Marcus Baw authorised a single-node K3s development/test instance with manually selected same-repository branch/PR deployments and a dedicated restricted CI key. `helm/turva/` is the first test implementation, with root-owned deployment controls separate from selected application code. It stops the old writer before migrations, waits for a blocking migration Job and starts serving only after success. The application runs as uid 1000; retained local-disk claims are not off-server backups or a production fencing demonstration.
+
+Two test-only exceptions keep this reversible while the MBPCC platform remains unsettled: PostgreSQL uses the official image directly rather than a community database chart, and the public frontend owns page routes rather than exposing colliding interim Django screens. Docker Compose retains those screens. The [test runbook](../../docs/docs/test-deployment.md) records these limits. Neither exception replaces the production database/backup decision, interim-screen requirement where still needed, storage proof or restore acceptance above. No real safety evidence is authorised by this test deployment.
+
+## Locking and recovery boundary
+
 ADR 0004 remains the governing contract, not a guarantee already proved on Kubernetes. #141 must verify locking under concurrent saves, planned rollout and interrupted replacement on the target storage. Configure graceful shutdown to let in-flight saves finish where possible, with Gunicorn's graceful timeout below the pod termination grace period. A forced interruption can leave a dirty tree: preserve it for inspection, block evidence reads and saves as ADR 0004 requires, and never reset it automatically. Document how the single-replica disruption policy interacts with node drains: it can block voluntary eviction, but it does not protect against node failure. All repository Jobs must use the same locking rules. The chart and runbooks are follow-up work.
 
 ## Consequences and limits
 
 - Deploying `web` takes it offline in both paths. Recovery may take longer if storage must move or an interrupted save requires inspection. Confirm the outage and recovery targets with MBPCC before production.
 - Writes do not scale horizontally, and neither do reads, since any pod reading the repositories must see the same volume and the same clean-tree rules. Scaling either is a separate decision, not a values change.
-- The Helm chart does not exist yet. Writing it is out of scope for #140 and follows in its own issue once this ADR is accepted; #141 and #142 are the storage, rollout and backup delivery issues.
+- The test chart does not complete MBPCC deployment. #141 and #142 remain the storage, rollout and backup delivery issues, including isolated interrupted-writer and restore evidence.
 - [SAFETY.md](../../SAFETY.md) records the storage, attribution and restored-access risks. No control is delivered by this ADR.
 - Docker Compose, the development environment and the single-VPS deployment are unchanged by this decision.
 

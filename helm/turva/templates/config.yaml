@@ -1,0 +1,58 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-web
+data:
+  DEBUG: "false"
+  ALLOWED_HOSTS: {{ .Values.host | quote }}
+  CSRF_TRUSTED_ORIGINS: {{ printf "https://%s" .Values.host | quote }}
+  SITE_BASE_URL: {{ printf "https://%s" .Values.host | quote }}
+  FRONTEND_BASE_URL: {{ printf "https://%s" .Values.host | quote }}
+  DB_HOST: {{ printf "%s-postgres" .Release.Name | quote }}
+  DB_USER: turva
+  DB_DATABASE: turva
+  SAFETY_FILE_ROOT: /srv/.turva-data/safety-files
+  SAFETY_FILE_EXPORT_ROOT: /tmp/pdf-cache
+  # Console mail is visible only to cluster administrators. Configure SMTP
+  # before inviting external testers; do not publish account links in CI logs.
+  EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-frontend
+data:
+  Caddyfile: |
+    {
+      admin off
+      auto_https off
+      servers {
+        trusted_proxies static 10.42.0.0/16 10.43.0.0/16
+      }
+    }
+    :8080 {
+      respond /readyz "ready" 200
+      @backend path /api/* /admin /admin/* /static/* /healthz /healthz/*
+      handle @backend {
+        reverse_proxy {{ .Release.Name }}-web:8000
+      }
+      handle {
+        root * /srv/frontend
+        try_files {path} /index.html
+        file_server
+      }
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-postgres-init
+data:
+  10-turva.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    psql --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+    \getenv password TURVA_DB_PASSWORD
+    CREATE USER turva PASSWORD :'password';
+    CREATE DATABASE turva OWNER turva;
+    SQL

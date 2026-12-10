@@ -1,0 +1,5 @@
+apiVersion: v2
+name: turva
+description: Single-writer Turva test deployment
+type: application
+version: 0.1.0

@@ -65,6 +65,7 @@ Full documentation: <https://turva-uk.github.io/turva/>
 
 - [Specifications](specifications/) - domain model, architecture principles, scope
 - [SAFETY.md](SAFETY.md) - Turva's own clinical safety file
+- [Test deployment](docs/docs/test-deployment.md) - manual branch/PR deployment to the fictional-data test instance
 
 ## Licence
 
