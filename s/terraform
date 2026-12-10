@@ -22,8 +22,8 @@
 # .pre-commit-config.yaml, and read from there. Safe to run again: an
 # imported ruleset is in the state, so it is not imported twice. See
 # docs/docs/github-settings.md.
-# Only the default workspace/state and literal, top-level, uniquely named
-# branch rulesets are supported. Discovery never adopts inherited settings.
+# The default workspace/state, literal top-level branch rulesets and the
+# explicitly imported Pages site are supported. Inherited settings are not adopted.
 set -euo pipefail
 
 helpers="$(cd "$(dirname "${BASH_SOURCE[0]}")/utils" && pwd)"
@@ -174,6 +174,26 @@ import_existing_rulesets() {
 	done
 }
 
+# This resource adopts an existing Pages site. Refuse a missing local import
+# before Terraform can propose enabling/recreating it or changing other settings.
+check_pages_state() {
+	local image="$1" known=""
+	if ! grep -q '^resource "github_repository_pages" "docs"' terraform/github/*.tf; then
+		return 0
+	fi
+	if [ "$(run_terraform "$image" workspace show)" != default ]; then
+		error "Only the default workspace is supported."
+		return 1
+	fi
+	if [ -f terraform/github/terraform.tfstate ]; then
+		known=$(run_terraform "$image" state list)
+	fi
+	if ! grep -qxF 'github_repository_pages.docs' <<<"$known"; then
+		error "Import the existing Pages site before plan/apply: ./s/terraform import github_repository_pages.docs turva"
+		return 1
+	fi
+}
+
 main() {
 	local repository=turva-uk/turva
 	local command="${1:-}"
@@ -228,6 +248,7 @@ main() {
 
 	case "${command}" in
 	plan | apply)
+		check_pages_state "${image}"
 		import_existing_rulesets "${image}" "${repository}"
 		;;
 	esac

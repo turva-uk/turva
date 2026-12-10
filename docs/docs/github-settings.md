@@ -44,6 +44,8 @@ Before each plan and apply, the wrapper discovers existing repository-owned rule
 
 The supported configuration uses ordinary top-level `github_repository_ruleset` blocks whose literal Terraform label equals the GitHub name, such as `resource "github_repository_ruleset" "main"` with `name = "main"`. Keep names unique. Computed names, modules, additional resource types or a different state layout need a wrapper change and regression tests before use. A name absent from GitHub is left for Terraform to propose creating.
 
+The existing Actions-backed Pages site is managed separately as `github_repository_pages.docs`, without adopting unrelated repository settings. The wrapper refuses plan/apply until it is imported with `./s/terraform import github_repository_pages.docs turva`. The [public website cutover](public-website.md) records domain verification, Cloudflare DNS, certificate ordering and the explicit bootstrap option; settings are still applied only from reviewed, merged `main` after approval.
+
 `s/tests/terraform.bats` tests discovery and refusal paths with stand-ins; it makes no real GitHub changes.
 
 ## Versions
