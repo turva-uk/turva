@@ -234,6 +234,8 @@ it("opens exact source details with the keyboard without changing the document v
     expect(line?.textContent?.length).toBeGreaterThan(label.length + 1);
     expect(line?.querySelector("code")).toBeNull();
   }
+  // The page offers Edit document, so it never calls itself read-only.
+  expect(screen.queryByText(/read-only/i)).not.toBeInTheDocument();
 });
 
 it.each(["", "abc123", "<script>not-a-version</script>", "f".repeat(40)])(

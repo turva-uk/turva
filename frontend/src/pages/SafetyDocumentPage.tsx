@@ -523,11 +523,6 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
                 <BodyTextInline bold>Last change:</BodyTextInline> {last.subject}
               </BodyText>
             )}
-            <BodyText>
-              Read-only committed evidence. This view is not a PDF export or clinical approval.
-              The saved safety-file reference identifies the snapshot cited by a PDF; the
-              document version counts only this document's saved changes.
-            </BodyText>
           </Stack>
         </Box>
 
