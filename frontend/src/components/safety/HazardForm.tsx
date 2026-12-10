@@ -157,7 +157,8 @@ function AssessmentFields({
           {level.state === "ready" && (
             <Stack gap={4}>
               <BodyText c="dimmed">Derived risk preview - not saved</BodyText>
-              <RiskScoreBadge assessment={level.assessment} withScores />
+              {/* The level alone: the scores are in the two boxes just above. */}
+              <RiskScoreBadge assessment={level.assessment} />
             </Stack>
           )}
           {level.state === "none" && (
