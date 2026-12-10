@@ -146,7 +146,9 @@ class PromotedHazardSerializer(StrictWriteSerializer):
     justification = EvidenceText(allow_blank=True, required=False)
     body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
     initial = AssessmentWriteSerializer()
-    residual = AssessmentWriteSerializer()
+    # A hazard brought in from a supplier is open, and may wait for its
+    # residual assessment until this deployment's mitigations are in place.
+    residual = AssessmentWriteSerializer(allow_null=True)
 
 
 class DecisionSerializer(StrictWriteSerializer):

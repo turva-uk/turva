@@ -849,7 +849,8 @@ class SafetyFileRepository:
                     )
                 promoted = replace(new_hazard, id=self.next_hazard_id(), source=[reference])
                 promoted.initial.__post_init__()
-                promoted.residual.__post_init__()
+                if promoted.residual is not None:
+                    promoted.residual.__post_init__()
                 promoted.__post_init__()
                 self._validate_cross_references(hazard=promoted)
                 changed.append(promoted)
@@ -1063,7 +1064,8 @@ class SafetyFileRepository:
             # Dataclasses are mutable. Constructor validation alone does not
             # protect a caller that edits a loaded object before saving it.
             hazard.initial.__post_init__()
-            hazard.residual.__post_init__()
+            if hazard.residual is not None:
+                hazard.residual.__post_init__()
             hazard.__post_init__()
             self._validate_cross_references(hazard=hazard)
             return self._save(

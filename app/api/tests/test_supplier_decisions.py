@@ -110,6 +110,20 @@ class TestDeciding:
         assert "initial" in response.json()["new_hazard"]
         assert head(read) == before
 
+    def test_a_promotion_may_leave_its_residual_for_later(self, read, owner_client):
+        """Layout rule 14: the CSO's initial scores are needed, the residual may wait."""
+        response = decide(
+            owner_client,
+            read,
+            item="C-001",
+            decision="promoted",
+            new_hazard=in_cso_words(read, residual=None),
+        )
+
+        assert response.status_code == 201, response.content
+        promoted = response.json()["hazard"]["id"]
+        assert read["file"].repository().hazard(promoted).residual is None
+
     def test_a_promotion_with_no_hazard_at_all_is_refused(self, read, owner_client):
         response = decide(owner_client, read, item="C-001", decision="promoted")
         assert response.status_code == 400

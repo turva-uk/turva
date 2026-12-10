@@ -12,13 +12,14 @@ import { useState } from "react";
 import { Button, Stack } from "@mantine/core";
 import { StoryNote } from "@/stories/variants";
 
-import { blankHazard, hazardInputFrom, type Assessment } from "@/lib/safety";
+import { blankHazard, hazardDraftFrom, type Assessment } from "@/lib/safety";
 import {
   MITIGATED_HAZARD,
   RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_HEAD,
   samplePreview,
+  UNASSESSED_HAZARD,
 } from "@/test/safetyFile";
 
 import HazardForm from "./HazardForm";
@@ -101,7 +102,7 @@ export const UnassessedDraft: Story = {
 
 export const Editing: Story = {
   args: {
-    initial: hazardInputFrom(MITIGATED_HAZARD),
+    initial: hazardDraftFrom(MITIGATED_HAZARD),
     version: "2",
     reference: SAMPLE_HEAD,
     linkedMitigations: MITIGATED_HAZARD.mitigations,
@@ -110,7 +111,7 @@ export const Editing: Story = {
 
 export const SaveFailed: Story = {
   args: {
-    initial: hazardInputFrom(MITIGATED_HAZARD),
+    initial: hazardDraftFrom(MITIGATED_HAZARD),
     error: "Somebody else saved this file after you opened it.",
   },
 };
@@ -118,14 +119,45 @@ export const SaveFailed: Story = {
 /** The server could not be asked for the level. */
 export const PreviewFailed: Story = {
   args: {
-    initial: hazardInputFrom(MITIGATED_HAZARD),
+    initial: hazardDraftFrom(MITIGATED_HAZARD),
     previewAssessment: () => Promise.reject(new Error("offline")),
+  },
+};
+
+/**
+ * An open hazard waiting for its residual assessment: the boxes are not
+ * required, and no risk level is assumed (layout rule 14).
+ */
+export const ResidualNotYetAssessed: Story = {
+  args: { initial: hazardDraftFrom(UNASSESSED_HAZARD) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Not yet assessed. No risk level is assumed.")).toBeVisible();
+  },
+};
+
+/** Closing a hazard with no residual assessment is refused on both residual boxes. */
+export const ClosingWithoutAResidual: Story = {
+  args: {
+    initial: {
+      ...hazardDraftFrom(UNASSESSED_HAZARD),
+      status: "closed",
+      justification: "Fictional: the pathway was withdrawn.",
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText(
+        "Choose the residual severity. A closed hazard needs its residual risk assessed.",
+      ),
+    ).toBeVisible();
   },
 };
 
 /** A residual score above its initial one asks why, on its box, until a justification is written. */
 export const ResidualHigherThanInitial: Story = {
-  args: { initial: { ...hazardInputFrom(RAISED_HAZARD), justification: "" } },
+  args: { initial: { ...hazardDraftFrom(RAISED_HAZARD), justification: "" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^Higher than your initial likelihood\./)).toBeVisible();
@@ -146,7 +178,7 @@ export const Saving: Story = {
 /** Waiting for the server's answer: no level is shown until it comes. */
 export const WorkingOutTheLevel: Story = {
   args: {
-    initial: hazardInputFrom(MITIGATED_HAZARD),
+    initial: hazardDraftFrom(MITIGATED_HAZARD),
     previewAssessment: () => new Promise<Assessment>(() => {}),
   },
 };

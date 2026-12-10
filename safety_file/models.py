@@ -157,7 +157,9 @@ class Hazard:
     created: date
     updated: date
     initial: Assessment
-    residual: Assessment
+    #: None until the CSO has assessed the risk left after this hazard's
+    #: mitigations. Only an open hazard may be without one (layout rule 14).
+    residual: Assessment | None
     cause: str = ""
     effect: str = ""
     harm: str = ""
@@ -185,11 +187,16 @@ class Hazard:
         # a transposition, the two typed the wrong way round. But a control can
         # genuinely make a hazard worse, and that is the CSO's judgement, not
         # Turva's. So it is allowed only with a justification saying why.
-        raised = [
-            f"{name} ({getattr(self.residual, name)}, initial {getattr(self.initial, name)})"
-            for name in ("severity", "likelihood")
-            if getattr(self.residual, name) > getattr(self.initial, name)
-        ]
+        residual = self.residual
+        raised = (
+            [
+                f"{name} ({getattr(residual, name)}, initial {getattr(self.initial, name)})"
+                for name in ("severity", "likelihood")
+                if getattr(residual, name) > getattr(self.initial, name)
+            ]
+            if residual is not None
+            else []
+        )
         if raised:
             _require(
                 bool(self.justification.strip()),
@@ -197,6 +204,16 @@ class Hazard:
                 f"{'is' if len(raised) == 1 else 'are'} higher than the initial "
                 "assessment. Record a justification saying why the risk is higher "
                 "after the controls, or swap the scores if they are the wrong way round.",
+            )
+
+        # Layout rule 14. A residual assessment records the risk left after the
+        # mitigations. An open hazard may wait for one, but a hazard is never
+        # closed or transferred with its remaining risk unassessed.
+        if self.status in ("closed", "transferred"):
+            _require(
+                residual is not None,
+                f"{self.id}: a {self.status} hazard must have a residual assessment. "
+                "Assess the risk left after its mitigations first.",
             )
 
         # Layout rule 7.
@@ -214,15 +231,33 @@ class Hazard:
     @property
     def residual_above_initial(self) -> bool:
         """Whether either residual score is higher than its initial score (layout rule 6)."""
+        residual = self.residual
+        if residual is None:
+            return False
+
         return (
-            self.residual.severity > self.initial.severity
-            or self.residual.likelihood > self.initial.likelihood
+            residual.severity > self.initial.severity
+            or residual.likelihood > self.initial.likelihood
         )
 
     @property
+    def residual_unassessed(self) -> bool:
+        """Whether the risk left after this hazard's mitigations has yet to be assessed."""
+        return self.residual is None
+
+    @property
     def requires_elimination(self) -> bool:
-        """Whether residual risk still blocks go-live."""
-        return self.residual.risk_level >= 4
+        """Whether residual risk still blocks go-live.
+
+        A hazard whose residual risk is unassessed counts as the worst risk, so
+        it blocks go-live too. It is never given a derived level to do so: the
+        risk level is derived from scores, and there are none (TH-008).
+        """
+        residual = self.residual
+        if residual is None:
+            return True
+
+        return residual.risk_level >= 4
 
     def to_frontmatter(self) -> dict[str, Any]:
         """Key order here is the order fields appear in the file."""
@@ -239,7 +274,8 @@ class Hazard:
             if value:
                 data[name] = value
         data["initial"] = self.initial.to_dict()
-        data["residual"] = self.residual.to_dict()
+        if self.residual is not None:
+            data["residual"] = self.residual.to_dict()
         if self.mitigations:
             data["mitigations"] = list(self.mitigations)
         if self.justification:
@@ -250,7 +286,7 @@ class Hazard:
 
     @classmethod
     def from_frontmatter(cls, data: dict[str, Any], body: str = "") -> Hazard:
-        required = {"id", "title", "status", "owner", "created", "updated", "initial", "residual"}
+        required = {"id", "title", "status", "owner", "created", "updated", "initial"}
         missing = required - set(data)
         _require(
             not missing,
@@ -259,7 +295,8 @@ class Hazard:
         identifier = data["id"]
         _known_fields(
             data,
-            required | {"cause", "effect", "harm", "justification", "mitigations", "source"},
+            required
+            | {"residual", "cause", "effect", "harm", "justification", "mitigations", "source"},
             identifier,
         )
         source = data.get("source", [])
@@ -272,7 +309,11 @@ class Hazard:
             created=data["created"],
             updated=data["updated"],
             initial=Assessment.from_dict(data["initial"], f"{identifier}.initial"),
-            residual=Assessment.from_dict(data["residual"], f"{identifier}.residual"),
+            residual=(
+                Assessment.from_dict(data["residual"], f"{identifier}.residual")
+                if "residual" in data
+                else None
+            ),
             cause=data.get("cause", ""),
             effect=data.get("effect", ""),
             harm=data.get("harm", ""),

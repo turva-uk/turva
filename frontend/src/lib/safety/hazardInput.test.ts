@@ -6,6 +6,7 @@ import { SAMPLE_CANDIDATE } from "@/test/safetyFile";
 
 import {
   blankHazard,
+  hazardDraftFrom,
   hazardFromSupplierRow,
   hazardInputFrom,
   hazardProblems,
@@ -105,6 +106,18 @@ describe("hazardFromSupplierRow", () => {
   });
 });
 
+describe("hazardDraftFrom", () => {
+  it("opens an unassessed residual as two empty boxes, with no level", () => {
+    const draft = hazardDraftFrom({ ...HAZARD, residual: null });
+
+    expect(draft.residual).toEqual({ severity: null, likelihood: null });
+  });
+
+  it("keeps a null residual null in the write input", () => {
+    expect(hazardInputFrom({ ...HAZARD, residual: null }).residual).toBeNull();
+  });
+});
+
 describe("hazardInputFrom", () => {
   it("keeps the hazard's words, owner and scores", () => {
     const input = hazardInputFrom(HAZARD);
@@ -150,20 +163,43 @@ describe("hazardInputFrom", () => {
 });
 
 describe("hazardProblems", () => {
-  const valid = hazardInputFrom(HAZARD);
+  const valid = hazardDraftFrom(HAZARD);
 
   it("finds nothing wrong with a valid hazard", () => {
     expect(hazardProblems(valid)).toEqual([]);
   });
 
-  it("requires all four clinical choices in an unassessed draft", () => {
+  it("requires the initial scores, and lets an open hazard wait for its residual (layout rule 14)", () => {
     expect(hazardProblems({ ...blankHazard(), title: "Fictional draft" })).toEqual([
       "Choose the initial severity.",
       "Choose the initial likelihood.",
-      "Choose the residual severity.",
+    ]);
+    expect(
+      hazardProblems({ ...valid, residual: { severity: null, likelihood: null } }),
+    ).toEqual([]);
+  });
+
+  it("refuses a residual half chosen", () => {
+    expect(hazardProblems({ ...valid, residual: { severity: 2, likelihood: null } })).toEqual([
       "Choose the residual likelihood.",
     ]);
   });
+
+  it.each(["closed", "transferred"] as const)(
+    "refuses a %s hazard with no residual assessment (layout rule 14)",
+    (status) => {
+      const problems = hazardProblems({
+        ...valid,
+        status,
+        justification: "Fictional reason.",
+        residual: { severity: null, likelihood: null },
+      });
+
+      expect(problems).toEqual([
+        `Assess the residual risk before the hazard is ${status}: choose the residual severity and likelihood.`,
+      ]);
+    },
+  );
 
   it("asks for a title", () => {
     expect(hazardProblems({ ...valid, title: "  " })).toEqual(["Give the hazard a title."]);

@@ -82,7 +82,8 @@ export interface Hazard {
   created: string;
   updated: string;
   initial: Assessment;
-  residual: Assessment;
+  /** Null until the CSO has assessed the risk left after the mitigations (layout rule 14). */
+  residual: Assessment | null;
   cause: string;
   effect: string;
   harm: string;
@@ -137,8 +138,13 @@ export interface SafetyFileDetail {
   repository_path?: string;
   hazards?: Hazard[];
   mitigations?: Mitigation[];
-  /** Hazard IDs still open at a residual risk level requiring elimination. */
+  /**
+   * Hazard IDs still open at a residual risk level requiring elimination,
+   * or with no residual assessment yet, which counts as the worst risk.
+   */
   blocking?: string[];
+  /** Open hazard IDs whose residual risk is not yet assessed. Each blocks go-live and sign-off. */
+  unassessed_residual?: string[];
   history?: Commit[];
   /**
    * How many supplier documents the file holds, or null when one cannot be

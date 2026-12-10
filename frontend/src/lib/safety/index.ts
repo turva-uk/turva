@@ -39,9 +39,12 @@ export {
 } from "./api";
 export {
   blankHazard,
+  hazardDraftFrom,
   hazardFromSupplierRow,
   hazardInputFrom,
   hazardProblems,
+  isUnassessed,
+  needsResidual,
   raisedScores,
   raisedText,
 } from "./hazardInput";

@@ -48,7 +48,8 @@
         <p>
           {% for hazard in blocking %}{{ hazard.id }}{% if not forloop.last %}, {% endif %}{% endfor %}
           {{ blocking|length|pluralize:"has,have" }} a derived residual risk level
-          of 4 or 5 and {{ blocking|length|pluralize:"is,are" }} still open.
+          of 4 or 5, or no residual assessment yet, and
+          {{ blocking|length|pluralize:"is,are" }} still open.
         </p>
       </div>
     {% endif %}
@@ -83,8 +84,12 @@
                 &rarr; <strong>{{ hazard.initial.risk_level }}</strong>
               </td>
               <td>
-                S{{ hazard.residual.severity }} L{{ hazard.residual.likelihood }}
-                &rarr; <strong>{{ hazard.residual.risk_level }}</strong>
+                {% if hazard.residual %}
+                  S{{ hazard.residual.severity }} L{{ hazard.residual.likelihood }}
+                  &rarr; <strong>{{ hazard.residual.risk_level }}</strong>
+                {% else %}
+                  Not yet assessed
+                {% endif %}
               </td>
             </tr>
           {% endfor %}

@@ -307,6 +307,17 @@ class AssessmentWriteSerializer(StrictWriteSerializer):
         return attrs
 
 
+def refuse_closing_unassessed(attrs: dict) -> None:
+    """Layout rule 14: only an open hazard may wait for its residual assessment."""
+    status = attrs.get("status", "open")
+    if status in ("closed", "transferred") and "residual" in attrs and attrs["residual"] is None:
+        # On both score boxes, where the form shows it.
+        message = f"Assess the risk left after this hazard's mitigations before it is {status}."
+        raise serializers.ValidationError(
+            {"residual": {"severity": [message], "likelihood": [message]}}
+        )
+
+
 class HazardWriteSerializer(StrictWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
     title = EvidenceText(max_length=200)
@@ -318,7 +329,9 @@ class HazardWriteSerializer(StrictWriteSerializer):
     justification = EvidenceText(allow_blank=True, required=False)
     body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
     initial = AssessmentWriteSerializer()
-    residual = AssessmentWriteSerializer()
+    # Null while the risk left after the mitigations has not been assessed:
+    # sent explicitly, so a client never leaves it out by accident.
+    residual = AssessmentWriteSerializer(allow_null=True)
 
     def validate(self, attrs):
         # DRF skips required fields under partial=True. The precondition is
@@ -327,6 +340,7 @@ class HazardWriteSerializer(StrictWriteSerializer):
             raise serializers.ValidationError(
                 {"expected_head": "The version you opened is required."}
             )
+        refuse_closing_unassessed(attrs)
         return attrs
 
 
@@ -381,7 +395,8 @@ class HazardSerializer(serializers.Serializer):
     created = serializers.DateField(read_only=True)
     updated = serializers.DateField(read_only=True)
     initial = AssessmentSerializer(read_only=True)
-    residual = AssessmentSerializer(read_only=True)
+    #: Null until the CSO has assessed the risk left after the mitigations.
+    residual = AssessmentSerializer(read_only=True, allow_null=True)
     cause = serializers.CharField(read_only=True)
     effect = serializers.CharField(read_only=True)
     harm = serializers.CharField(read_only=True)

@@ -14,6 +14,7 @@ import {
   RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_MITIGATIONS,
+  UNASSESSED_HAZARD,
 } from "@/test/safetyFile";
 
 import HazardDetail from "./HazardDetail";
@@ -32,10 +33,21 @@ describe("HazardDetail", () => {
         options={SAMPLE_HAZARD_OPTIONS}
       />,
     );
+    const initial = screen.getByRole("group", { name: "Initial hazard scores" });
+    const residual = screen.getByRole("group", { name: "Residual hazard scores" });
+
     // Severity is unchanged by mitigation, so it reads the same twice.
-    expect(screen.getAllByText("Severity: 4 - Major")).toHaveLength(2);
-    expect(screen.getByText("Likelihood: 3 - Medium")).toBeInTheDocument();
-    expect(screen.getByText("Likelihood: 1 - Very low")).toBeInTheDocument();
+    for (const card of [initial, residual]) {
+      expect(within(card).getByTestId("hazard-score-severity")).toHaveTextContent(
+        /^Severity:\s*4\s*Major$/,
+      );
+    }
+    expect(within(initial).getByTestId("hazard-score-likelihood")).toHaveTextContent(
+      /^Likelihood:\s*3\s*Medium$/,
+    );
+    expect(within(residual).getByTestId("hazard-score-likelihood")).toHaveTextContent(
+      /^Likelihood:\s*1\s*Very low$/,
+    );
     expect(
       screen.getByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
     ).toHaveTextContent(/^4\s*Mandatory elimination$/);
@@ -44,8 +56,14 @@ describe("HazardDetail", () => {
   it("shows each score as its number without the options", () => {
     renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
 
-    expect(screen.getAllByText("Severity: 4")).toHaveLength(2);
-    expect(screen.getByText("Likelihood: 3")).toBeInTheDocument();
+    const initial = screen.getByRole("group", { name: "Initial hazard scores" });
+
+    expect(within(initial).getByTestId("hazard-score-severity")).toHaveTextContent(
+      /^Severity:\s*4$/,
+    );
+    expect(within(initial).getByTestId("hazard-score-likelihood")).toHaveTextContent(
+      /^Likelihood:\s*3$/,
+    );
   });
 
   it("lists the mitigations it relies on as a table", () => {
@@ -123,12 +141,26 @@ describe("HazardDetail", () => {
     }
   });
 
+  it("says the residual is not yet assessed, and that it blocks go-live (layout rule 14)", () => {
+    renderWithMantine(
+      <HazardDetail hazard={UNASSESSED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />,
+    );
+
+    expect(screen.getByText("Residual risk not yet assessed")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /^Not yet assessed\. Score it once this hazard's mitigations are in place/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/derived residual risk level is/)).not.toBeInTheDocument();
+  });
+
   it("warns when the residual level blocks go-live", () => {
     renderWithMantine(<HazardDetail hazard={BLOCKING} mitigations={SAMPLE_MITIGATIONS} />);
     expect(screen.getByText("Residual risk requires elimination")).toBeInTheDocument();
     expect(
       screen.getByText(
-        `The derived residual risk level is ${BLOCKING.residual.risk_level}. A closed or transferred status does not by itself reduce that assessment.`,
+        `The derived residual risk level is ${BLOCKING.residual?.risk_level}. A closed or transferred status does not by itself reduce that assessment.`,
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("No linked mitigations recorded.")).toBeInTheDocument();
@@ -145,6 +177,33 @@ describe("HazardDetail", () => {
 
     expect(screen.getByText("Residual risk higher than initial")).toBeInTheDocument();
     expect(screen.getByText(RAISED_HAZARD.justification)).toBeInTheDocument();
+  });
+
+  it("puts the higher residual warning at the top, before the hazard's details and scores", () => {
+    renderWithMantine(<HazardDetail hazard={RAISED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />);
+
+    const warning = screen.getByText("Residual risk higher than initial");
+    const cause = screen.getByRole("heading", { name: "Cause" });
+    const scores = screen.getByRole("group", { name: "Initial hazard scores" });
+
+    expect(warning.compareDocumentPosition(cause)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(warning.compareDocumentPosition(scores)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("puts the higher residual warning straight after the go-live warning when both apply", () => {
+    renderWithMantine(
+      <HazardDetail
+        hazard={{ ...RAISED_HAZARD, requires_elimination: true }}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
+
+    const goLive = screen.getByText("Residual risk requires elimination");
+    const raised = screen.getByText("Residual risk higher than initial");
+    const cause = screen.getByRole("heading", { name: "Cause" });
+
+    expect(goLive.compareDocumentPosition(raised)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(raised.compareDocumentPosition(cause)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("renders the recorded narrative's Markdown rather than showing its source", async () => {

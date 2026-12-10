@@ -16,7 +16,7 @@ import HazardDetail from "./HazardDetail";
 import HazardForm from "./HazardForm";
 import HazardTable from "./HazardTable";
 import SafetyCaseTable from "./SafetyCaseTable";
-import { hazardInputFrom } from "@/lib/safety";
+import { hazardDraftFrom, hazardInputFrom } from "@/lib/safety";
 
 describe("safety presentation integrity (TH-001/TH-008)", () => {
   it.each(["hazards", "files"])(
@@ -114,7 +114,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     const onCancel = vi.fn();
     renderWithMantine(
       <HazardForm
-        initial={hazardInputFrom(MITIGATED_HAZARD)}
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
         previewAssessment={samplePreview}
         onSubmit={vi.fn()}
@@ -129,7 +129,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   it("does not display a preview returned for different scores", async () => {
     renderWithMantine(
       <HazardForm
-        initial={hazardInputFrom(MITIGATED_HAZARD)}
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
         previewAssessment={() => Promise.resolve(assessment(1, 1))}
         onSubmit={vi.fn()}
@@ -281,7 +281,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       );
       expect(screen.getByRole("alert")).toHaveTextContent("Read-only hazard");
       expect(screen.getByLabelText(`Recorded ${which} assessment`)).toHaveValue(
-        `Severity 6, likelihood ${MITIGATED_HAZARD[which].likelihood}`,
+        `Severity 6, likelihood ${MITIGATED_HAZARD[which]?.likelihood}`,
       );
       expect(preview).not.toHaveBeenCalled();
       expect(screen.queryByRole("button", { name: "Save hazard" })).not.toBeInTheDocument();
@@ -350,7 +350,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   it("retains the draft and revokes editing when permission becomes read-only", async () => {
     const onSubmit = vi.fn();
     const props = {
-      initial: hazardInputFrom(MITIGATED_HAZARD),
+      initial: hazardDraftFrom(MITIGATED_HAZARD),
       options: SAMPLE_HAZARD_OPTIONS,
       previewAssessment: samplePreview,
       onSubmit,
@@ -386,7 +386,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     const onSubmit = vi.fn();
     renderWithMantine(
       <HazardForm
-        initial={hazardInputFrom(MITIGATED_HAZARD)}
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
         previewAssessment={samplePreview}
         onSubmit={onSubmit}

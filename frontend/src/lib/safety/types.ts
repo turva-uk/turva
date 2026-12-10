@@ -161,7 +161,8 @@ export interface HazardInput {
   effect: string;
   harm: string;
   initial: AssessmentInput;
-  residual: AssessmentInput;
+  /** Null while the hazard is open and its residual risk is not yet assessed (layout rule 14). */
+  residual: AssessmentInput | null;
   justification: string;
   body: string;
 }
@@ -291,6 +292,8 @@ export interface SignOffs {
   two_factor_enabled: boolean;
   /** Every sign-off tag, such as `approved/2026-11-07` */
   tags: string[];
+  /** Open hazards whose residual risk is not yet assessed. Sign-off is refused while any is named. */
+  unassessed_residual: string[];
 }
 
 /** One mitigation out with somebody, for the officer's view. Not yet in Turva's API. */

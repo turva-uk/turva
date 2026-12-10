@@ -90,14 +90,34 @@ export function hazardInputFrom(hazard: Hazard): HazardInput {
     effect: hazard.effect,
     harm: hazard.harm,
     initial: scoresOf(hazard.initial, "initial"),
-    residual: scoresOf(hazard.residual, "residual"),
+    residual: hazard.residual === null ? null : scoresOf(hazard.residual, "residual"),
     justification: hazard.justification,
     body: hazard.body,
   };
 }
 
-/** A pair of scores, chosen or not yet. */
-type Scores = { severity: number | null; likelihood: number | null };
+/**
+ * A hazard as the form opens it: an unassessed residual becomes two empty
+ * boxes, so the officer can choose the scores when the mitigations are in.
+ */
+export function hazardDraftFrom(hazard: Hazard): HazardDraft {
+  const input = hazardInputFrom(hazard);
+
+  return { ...input, residual: input.residual ?? { severity: null, likelihood: null } };
+}
+
+/** A pair of scores, chosen or not yet, or no assessment at all. */
+type Scores = { severity: number | null; likelihood: number | null } | null;
+
+/** No score chosen in either box: the assessment has not been made. */
+export function isUnassessed(scores: Scores): boolean {
+  return scores === null || (scores.severity === null && scores.likelihood === null);
+}
+
+/** A status that closes or hands on a hazard, so its residual risk must be assessed (layout rule 14). */
+export function needsResidual(status: string): boolean {
+  return status === "closed" || status === "transferred";
+}
 
 /**
  * Which residual scores are higher than their initial ones, in the order
@@ -107,8 +127,8 @@ type Scores = { severity: number | null; likelihood: number | null };
  */
 export function raisedScores(initial: Scores, residual: Scores): ("severity" | "likelihood")[] {
   return (["severity", "likelihood"] as const).filter((score) => {
-    const before = initial[score];
-    const after = residual[score];
+    const before = initial?.[score];
+    const after = residual?.[score];
 
     return isRiskScore(before) && isRiskScore(after) && after > before;
   });
@@ -127,9 +147,20 @@ export function hazardProblems(input: HazardDraft): string[] {
 
   if (!input.title.trim()) problems.push("Give the hazard a title.");
 
-  for (const which of ["initial", "residual"] as const) {
+  for (const score of ["severity", "likelihood"] as const) {
+    if (!isRiskScore(input.initial[score])) problems.push(`Choose the initial ${score}.`);
+  }
+
+  // Layout rule 14. The residual may wait while the hazard is open, but
+  // never half chosen, and never on a closed or transferred hazard.
+  if (isUnassessed(input.residual)) {
+    if (needsResidual(input.status))
+      problems.push(
+        `Assess the residual risk before the hazard is ${input.status}: choose the residual severity and likelihood.`,
+      );
+  } else {
     for (const score of ["severity", "likelihood"] as const) {
-      if (!isRiskScore(input[which][score])) problems.push(`Choose the ${which} ${score}.`);
+      if (!isRiskScore(input.residual[score])) problems.push(`Choose the residual ${score}.`);
     }
   }
 

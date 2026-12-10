@@ -17,6 +17,7 @@ import {
   SafetyFileDocumentsPage,
   SafetyFileHazardsPage,
   SafetyFileMitigationsPage,
+  goLiveWarning,
 } from "./SafetyFileDetailPage";
 
 const slug = SAMPLE_FILE_DETAIL.safety_file.slug;
@@ -102,6 +103,29 @@ afterEach(() => {
 });
 
 describe("the safety file overview", () => {
+  it("names unassessed hazards apart from those at level 4 or 5 (layout rule 14)", async () => {
+    show({
+      ...WITH_DOCUMENTS,
+      blocking: ["HAZ-002", "HAZ-004"],
+      unassessed_residual: ["HAZ-004"],
+    });
+
+    await screen.findByRole("heading", { level: 1, name });
+    expect(
+      screen.getByText(
+        "HAZ-002 has a derived residual risk level of 4 or 5 and is still open. HAZ-004 has no residual assessment yet, so it counts as the highest risk.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("joins several hazards in a sentence", () => {
+    expect(
+      goLiveWarning(["HAZ-003", "HAZ-004", "HAZ-005"], ["HAZ-003", "HAZ-004", "HAZ-005"]),
+    ).toBe(
+      "HAZ-003, HAZ-004 and HAZ-005 have no residual assessment yet, so they count as the highest risk.",
+    );
+  });
+
   it("shows a card for each part, in order, and no tables", async () => {
     show(WITH_DOCUMENTS);
 

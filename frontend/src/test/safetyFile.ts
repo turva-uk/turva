@@ -154,6 +154,28 @@ export const CLOSED_HAZARD: Hazard = {
   body: "",
 };
 
+/**
+ * Open, and waiting for its residual assessment until this deployment's
+ * mitigations are in place (layout rule 14). It counts as the highest risk.
+ */
+export const UNASSESSED_HAZARD: Hazard = {
+  id: "HAZ-004",
+  title: "Reading delayed by a lost connection",
+  status: "open",
+  owner: "cso@riverbank.example.nhs.uk",
+  created: "2026-03-12",
+  updated: "2026-03-12",
+  cause: "The monitor holds readings while it has no signal.",
+  effect: "A high reading arrives hours late.",
+  harm: "Treatment delayed for severe hypertension.",
+  initial: assessment(2, 2),
+  residual: null,
+  requires_elimination: true,
+  justification: "",
+  mitigations: [],
+  body: "",
+};
+
 export const SAMPLE_HAZARDS: Hazard[] = [MITIGATED_HAZARD, BLOCKING_HAZARD, CLOSED_HAZARD];
 
 export const SAMPLE_MITIGATIONS: Mitigation[] = [
@@ -716,6 +738,7 @@ export const SAMPLE_EXTRAS_FOR_CSO: SafetyFileExtras = {
     can_accept: false,
     two_factor_enabled: true,
     tags: [],
+    unassessed_residual: [],
   },
 };
 
