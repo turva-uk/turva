@@ -168,7 +168,9 @@ describe("HazardForm", () => {
 
       expect(
         await screen.findByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-      ).toHaveTextContent(/^S4 L3\s*4\s*Mandatory elimination$/);
+      ).toHaveTextContent(/^4\s*Mandatory elimination$/);
+      // The scores are in the boxes above, so the preview does not repeat them.
+      expect(screen.queryByText(/^S\d L\d$/)).toBeNull();
       expect(
         await screen.findByRole("img", {
           name: /^Risk level 2, Acceptable if cost of reduction exceeds benefit/,
