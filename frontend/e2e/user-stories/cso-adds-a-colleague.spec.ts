@@ -254,9 +254,8 @@ test("CSO adds a colleague", async ({ page, browser }) => {
   });
 
   await page.getByRole("button", { name: "Adopt file into this organisation" }).click();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Your safety files" }),
-  ).toBeVisible();
+  // Back on the file's own page, which says what was saved.
+  await expect(page.getByText("Adopted into the organisation")).toBeVisible();
 
   await page.goto(`/safety-files/${DEMO_FILE.slug}/team`);
   await expect(

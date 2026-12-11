@@ -14,6 +14,7 @@ import type {
   User,
 } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { SAMPLE_FILE, SAMPLE_FILE_DETAIL } from "../test/safetyFile";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
@@ -162,6 +163,12 @@ function start(
         head_sha: head,
         choices,
         ...teamDetail,
+      });
+    // The file's own page, where a saved team returns to.
+    if (path.endsWith("/safety-files/demo/"))
+      return json({
+        ...SAMPLE_FILE_DETAIL,
+        safety_file: { ...SAMPLE_FILE, slug: "demo", name: "Fictional deployment" },
       });
     if (path.endsWith("/safety-files/")) return json([]);
     throw new Error(`Unexpected request ${path}`);
@@ -624,7 +631,17 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
   );
   expect(writes).toHaveLength(0);
   await actor.click(save);
-  await screen.findByRole("heading", { name: "Your safety files" });
+
+  // Back on the file's own page, saying below its title what was saved,
+  // in plain text: a link cannot be read on the message's green.
+  const saved = (await screen.findByText("Adopted into the organisation")).closest(
+    "[role=status]",
+  );
+  expect(saved).toHaveTextContent(
+    `Fictional deployment is now in ${organisation.name}, with ${self.name} as its accountable CSO.`,
+  );
+  expect(within(saved as HTMLElement).queryByRole("link")).toBeNull();
+  expectDirectlyBelowTitle(saved as HTMLElement);
   expect(writes[0]).toMatchObject({
     method: "PUT",
     payload: {
@@ -639,6 +656,23 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
       },
     },
   });
+});
+
+it("returns to the file after saving a team change, naming the accountable CSO", async () => {
+  const { actor, writes } = start("/safety-files/demo/team");
+
+  await actor.click(await screen.findByRole("button", { name: "Save file team" }));
+
+  // The form says "File team saved" too, for a moment, so wait for the file page's words.
+  const saved = (
+    await screen.findByText(
+      `${self.name} is the accountable CSO for Fictional deployment, in ${organisation.name}.`,
+    )
+  ).closest("[role=status]");
+  expect(saved).toHaveTextContent(/^File team saved/);
+  expectDirectlyBelowTitle(saved as HTMLElement);
+  expect(writes).toHaveLength(1);
+  expect(screen.queryByRole("heading", { name: "Your safety files" })).toBeNull();
 });
 
 it("gives the team-change warning as guidance beside the form, not as a page state", async () => {
