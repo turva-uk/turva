@@ -71,7 +71,7 @@ export const CHECK_WHAT_TURVA_READ_STEPS: readonly Step[] = [
   {
     title: "The row Turva could not read",
     caption:
-      "Turva keeps the row it could not read and says why. The CSO checks it in the supplier's document and acknowledges it with a note.",
+      "Turva keeps the row it could not read and says why. The CSO checks it in the supplier's document and leaves it out, with a reason.",
     image: `${READ}/08-the-row-turva-could-not-read.png`,
     highlight: { label: "What the CSO checked" },
   },

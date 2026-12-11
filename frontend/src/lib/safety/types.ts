@@ -174,9 +174,8 @@ export interface HazardInput {
  */
 export type DecisionInput =
   | { item: string; decision: "promoted"; new_hazard: HazardInput }
-  | { item: string; decision: "linked"; hazard: string }
+  | { item: string; decision: "linked"; hazards: string[] }
   | { item: string; decision: "excluded"; reason: string }
-  | { item: string; decision: "acknowledged"; reason: string; hazards: string[] }
   | { item: string; decision: "revoked"; reason: string };
 
 /** An opened form may have unchosen scores; these are never a valid write input. */

@@ -75,6 +75,7 @@ import { DataTable } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
 import {
+  blankHazard,
   hazardFromSupplierRow,
   getExtraction,
   getFile,
@@ -480,12 +481,12 @@ function reviewText(extraction: Extraction, review: ReviewStatus): string {
  */
 interface Decided {
   item: string;
-  decision: "promoted" | "linked" | "excluded" | "acknowledged";
+  decision: "promoted" | "linked" | "excluded";
   /** The hazards it imported or linked to, by id */
   hazards: string[];
 }
 
-const DECIDED_KINDS: readonly string[] = ["promoted", "linked", "excluded", "acknowledged"];
+const DECIDED_KINDS: readonly string[] = ["promoted", "linked", "excluded"];
 
 /** Whether the navigation's state carries a saved decision, as `decidedState` makes it. */
 function isDecidedState(state: unknown): state is { decided: Decided } {
@@ -518,19 +519,14 @@ function decidedState(decided: Decided): { decided: Decided } {
 function DecidedMessage({ decided }: { decided: Decided }) {
   const { item, decision, hazards } = decided;
   const named = hazardList(hazards);
-  const imported =
-    decision === "promoted" || (decision === "acknowledged" && hazards.length > 0);
+  const imported = decision === "promoted";
 
   const description =
     decision === "promoted"
       ? `${item} was imported into the hazard log as ${named || "a new hazard"}.`
       : decision === "linked"
         ? `${item} was imported into pre-existing ${named}, already in the hazard log.`
-        : decision === "excluded"
-          ? `${item} was not imported. It was left out of the hazard log.`
-          : imported
-            ? `${item} was checked by hand and imported as ${named}.`
-            : `${item} was checked by hand. Nothing was imported.`;
+        : `${item} was not imported. It was left out of the hazard log.`;
 
   return (
     <Box role="status">
@@ -663,7 +659,7 @@ export function ExtractionItemPage() {
 }
 
 /**
- * The hazards in the file's log, for a link or an acknowledgement: none
+ * The hazards in the file's log, for a link: none
  * for a reader, and null when they could not be loaded, which is never an
  * empty log.
  */
@@ -745,12 +741,7 @@ function OpenedItem({
           state: decidedState({
             item: input.item,
             decision: input.decision,
-            hazards:
-              input.decision === "linked"
-                ? [input.hazard]
-                : input.decision === "acknowledged"
-                  ? input.hazards
-                  : [],
+            hazards: input.decision === "linked" ? input.hazards : [],
           }),
         });
       }
@@ -823,8 +814,17 @@ function OpenedItem({
 }
 
 /* ------------------------------------------------------------------ */
-/*  Adding a row to the hazard log, drafted from the supplier's hazard */
+/*  Adding a row to the hazard log                                     */
 /* ------------------------------------------------------------------ */
+
+/*
+ * A row Turva read opens the form drafted from the supplier's hazard. A row
+ * it could not read opens an empty form: nothing is copied from it, and it
+ * is linked to the hazard only as evidence (layout rule 15). Either way the
+ * supplier's document is shown above the form, with the row outlined, so
+ * the CSO can read off what to take. A row already added can give another
+ * hazard, for a row that holds two.
+ */
 
 const ADD_TITLE = "Add it to the hazard log";
 
@@ -862,6 +862,8 @@ function OpenedPromotion({
   const busy = useRef(false);
   const runPath = `/safety-files/${slug}/sources/${sourceId}/extractions/${extractionId}`;
   const itemPath = `${runPath}/${itemId}`;
+  const request = documentRequest(data);
+  const inPlace = useSupplierDocument(slug, sourceId, request);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -886,10 +888,12 @@ function OpenedPromotion({
   if (loadError) return <LoadFailure title={ADD_TITLE} error={loadError} />;
   if (!data || !options) return <PageSpinner label="Loading the hazard form" />;
 
-  const item = data.extraction.candidates.find((each) => each.id === itemId);
+  const item = itemsInOrder(data.extraction).find((each) => each.id === itemId);
   if (!item) return <LoadFailure title={ADD_TITLE} error={NOT_FOUND} />;
   const standing = data.decisions.standing[item.id];
-  if (!data.can_edit || standing || data.review.extraction !== data.extraction.id) {
+  // Only an outstanding row, or one already added that holds another hazard.
+  const decided = standing !== undefined && standing.decision !== "promoted";
+  if (!data.can_edit || decided || data.review.extraction !== data.extraction.id) {
     return (
       <Stack>
         <PageHeader title={ADD_TITLE} />
@@ -900,7 +904,7 @@ function OpenedPromotion({
           description={
             !data.can_edit
               ? "Only a current member of this file's team may add a supplier's row to the hazard log."
-              : standing
+              : decided
                 ? `${item.id} is already decided: ${decisionText(standing)}`
                 : "A newer extraction of this document has been saved since this one, so its items are decided on the newer extraction."
           }
@@ -910,11 +914,15 @@ function OpenedPromotion({
   }
 
   const head = data.head_sha;
+  const read = isCandidate(item);
   // The supplier's hazard, for the CSO to check, naming the person writing it as
   // responsible until they change it. Its scores start empty: the supplier's are
   // shown beside them for comparison, and never carried over (rejected case 9,
-  // ADR 0010). The form reads its draft once, when it opens.
-  const draft = hazardFromSupplierRow(item, user?.email ?? "");
+  // ADR 0010). A row Turva could not read gives an empty form: nothing is
+  // copied from it. The form reads its draft once, when it opens.
+  const draft = read
+    ? hazardFromSupplierRow(item, user?.email ?? "")
+    : blankHazard(user?.email ?? "");
 
   async function promote(input: HazardInput) {
     if (busy.current) return;
@@ -961,9 +969,23 @@ function OpenedPromotion({
           />
         )}
         <BodyText>
-          Please check each entry and then score the hazard for your local deployment. The
-          supplier&apos;s scores are shown for comparison and are not carried over.
+          {read
+            ? "Please check each entry and then score the hazard for your local deployment. The supplier's scores are shown for comparison and are not carried over."
+            : `Nothing is copied from ${item.id}, because Turva could not read it. Read the supplier's row, outlined below, and write the hazard in your own words, then score it for your local deployment. ${item.id} is linked to the hazard as evidence.`}
         </BodyText>
+        {request && (
+          <DocumentFrame
+            slug={slug}
+            sourceId={sourceId}
+            request={request}
+            loaded={inPlace}
+            // The row itself, or the table it came from if the row cannot be placed.
+            highlight={
+              inPlace.document &&
+              itemHighlight(inPlace.document, data.extraction.table.locator, item)
+            }
+          />
+        )}
         <HazardForm
           initial={draft}
           options={options}
@@ -973,11 +995,13 @@ function OpenedPromotion({
           saving={saving}
           reference={head}
           comparison={
-            <SupplierScores
-              item={item}
-              headers={data.extraction.table.headers}
-              columnMap={data.extraction.column_map}
-            />
+            read && (
+              <SupplierScores
+                item={item}
+                headers={data.extraction.table.headers}
+                columnMap={data.extraction.column_map}
+              />
+            )
           }
         />
       </Stack>

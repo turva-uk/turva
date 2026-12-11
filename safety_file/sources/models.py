@@ -586,17 +586,6 @@ class ReviewEntry:
         )
         _text(self.reason, f"{self.item}.reason")
         is_candidate = self.item.startswith("C-")
-        if self.decision in ("promoted", "linked"):
-            _require(is_candidate, f"{self.item}: only a candidate can be {self.decision}")
-            _identifier(self.hazard, HAZARD_REFERENCE_PATTERN, f"{self.item}.hazard")
-        else:
-            _require(
-                self.hazard is None, f"{self.item}: only promoted or linked entries name a hazard"
-            )
-        if self.decision == "excluded":
-            _require(is_candidate, f"{self.item}: only a candidate can be excluded")
-        if self.decision == "acknowledged":
-            _require(not is_candidate, f"{self.item}: only an unreadable item can be acknowledged")
         _require(
             isinstance(self.hazards, list)
             and all(
@@ -605,8 +594,30 @@ class ReviewEntry:
             f"{self.item}.hazards must be a list of hazard identifiers",
         )
         _require(
-            not self.hazards or self.decision == "acknowledged",
-            f"{self.item}: only an acknowledgement names hazards transcribed by hand",
+            len(set(self.hazards)) == len(self.hazards),
+            f"{self.item}.hazards names a hazard twice",
+        )
+        # Either kind of item may be promoted, linked or left out (layout rule
+        # 15). A promotion or a link names its hazards as a list; an entry
+        # written before the list, naming one `hazard`, is still read.
+        if self.decision in ("promoted", "linked"):
+            if self.hazard is not None:
+                _identifier(self.hazard, HAZARD_REFERENCE_PATTERN, f"{self.item}.hazard")
+            _require(
+                (self.hazard is None) != (not self.hazards),
+                f"{self.item}: a {self.decision} entry names its hazards once, as `hazards`",
+            )
+        else:
+            _require(
+                self.hazard is None, f"{self.item}: only promoted or linked entries name a hazard"
+            )
+        # Turva no longer writes an acknowledgement, but one already in a
+        # safety file's history is still read.
+        if self.decision == "acknowledged":
+            _require(not is_candidate, f"{self.item}: only an unreadable item can be acknowledged")
+        _require(
+            not self.hazards or self.decision in ("promoted", "linked", "acknowledged"),
+            f"{self.item}: only a promotion, a link or an acknowledgement names hazards",
         )
         # Layout rule 13.
         if self.decision in ("excluded", "acknowledged", "revoked"):

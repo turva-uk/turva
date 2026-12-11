@@ -612,9 +612,16 @@ export type Decision = "promoted" | "linked" | "excluded" | "acknowledged" | "re
 export interface DecisionEntry {
   item: string;
   decision: Decision;
-  /** The hazard a promotion created or a link names */
+  /**
+   * The one hazard a promotion created or a link named, in an entry written
+   * before layout rule 15. A newer entry names them in `hazards`.
+   */
   hazard?: string;
-  /** The hazards transcribed by hand from an unreadable item */
+  /**
+   * The hazards a promotion created or a link names, one or more, for either
+   * kind of item; or, in an acknowledgement written before layout rule 15,
+   * the hazards transcribed by hand from an unreadable item.
+   */
   hazards?: string[];
   reason?: string;
   /** The version the CSO decided at */

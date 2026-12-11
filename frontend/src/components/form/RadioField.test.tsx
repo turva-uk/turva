@@ -76,4 +76,29 @@ describe("RadioField", () => {
     );
     expect(screen.getByText("Choose your preference")).toBeInTheDocument();
   });
+
+  it("gives an option a line under its label, read with the option", () => {
+    renderWithMantine(
+      <RadioField
+        label="What happens to this row"
+        options={[
+          {
+            value: "promoted",
+            label: "Add it as a new hazard",
+            description: "Nothing is copied from this row.",
+          },
+          { value: "excluded", label: "Leave it out" },
+        ]}
+        value={null}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(
+      screen.getByRole("radio", { name: "Add it as a new hazard" }),
+    ).toHaveAccessibleDescription("Nothing is copied from this row.");
+    expect(
+      screen.getByRole("radio", { name: "Leave it out" }),
+    ).not.toHaveAccessibleDescription();
+  });
 });

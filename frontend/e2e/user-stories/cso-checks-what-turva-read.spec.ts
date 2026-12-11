@@ -133,19 +133,22 @@ test("CSO checks what Turva read, and decides each row", async ({ page }) => {
     page.getByText("C-002 was not imported. It was left out of the hazard log."),
   ).toBeVisible();
 
-  // The CSO checks the merged row in the document, and acknowledges it
+  // The CSO checks the merged row in the document, and leaves it out
   await page.goto(found);
   await openRow(page, "U-001");
+  await page.getByLabel("Leave it out, with a reason").check();
   await page
-    .getByLabel("What you checked in the supplier's document")
+    .getByLabel("Why it is left out")
     .fill(
       "H-03 and H-04 cover alert fatigue in the supplier's own alerts, which BP@Home turns off.",
     );
   await shot(page, `${STORY}/08-the-row-turva-could-not-read`, {
-    highlight: page.getByLabel("What you checked in the supplier's document"),
+    highlight: page.getByLabel("Why it is left out"),
   });
-  await page.getByRole("button", { name: "Acknowledge it" }).click();
-  await expect(page.getByText(/^U-001 was checked by hand/)).toBeVisible();
+  await page.getByRole("button", { name: "Save this decision" }).click();
+  await expect(
+    page.getByText("U-001 was not imported. It was left out of the hazard log."),
+  ).toBeVisible();
 
   // Every row has a decision, and the hazard the CSO added is in the log
   await page.goto(found);

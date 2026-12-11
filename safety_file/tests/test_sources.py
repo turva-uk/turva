@@ -355,11 +355,64 @@ class TestDecisions:
             with pytest.raises(ValidationError, match="reason"):
                 ReviewEntry(item=item, decision=decision, opened_version=OPENED)
 
-    def test_a_decision_applies_only_to_its_kind_of_item(self) -> None:
-        with pytest.raises(ValidationError):
-            ReviewEntry(item="U-001", decision="promoted", hazard="HAZ-001", opened_version=OPENED)
+    def test_rule_15_either_kind_of_item_is_promoted_linked_or_left_out(self) -> None:
+        for item in ("C-001", "U-001"):
+            ReviewEntry(item=item, decision="promoted", hazards=["HAZ-001"], opened_version=OPENED)
+            ReviewEntry(
+                item=item, decision="linked", hazards=["HAZ-001", "HAZ-002"], opened_version=OPENED
+            )
+            ReviewEntry(item=item, decision="excluded", reason="x", opened_version=OPENED)
+
+    def test_an_acknowledgement_already_written_is_still_only_for_an_unreadable_item(
+        self,
+    ) -> None:
+        ReviewEntry(item="U-001", decision="acknowledged", reason="x", opened_version=OPENED)
         with pytest.raises(ValidationError):
             ReviewEntry(item="C-001", decision="acknowledged", reason="x", opened_version=OPENED)
+
+    def test_a_promotion_or_a_link_names_its_hazards_once(self) -> None:
+        with pytest.raises(ValidationError, match="names its hazards once"):
+            ReviewEntry(item="C-001", decision="promoted", opened_version=OPENED)
+        with pytest.raises(ValidationError, match="names its hazards once"):
+            ReviewEntry(
+                item="C-001",
+                decision="linked",
+                hazard="HAZ-001",
+                hazards=["HAZ-002"],
+                opened_version=OPENED,
+            )
+        with pytest.raises(ValidationError, match="names a hazard twice"):
+            ReviewEntry(
+                item="C-001",
+                decision="linked",
+                hazards=["HAZ-001", "HAZ-001"],
+                opened_version=OPENED,
+            )
+
+    def test_an_entry_naming_one_hazard_reads_back_unchanged(self) -> None:
+        # Written before rule 15, when a promotion named one `hazard`.
+        data = {
+            "item": "C-001",
+            "decision": "promoted",
+            "hazard": "HAZ-001",
+            "opened_version": OPENED,
+        }
+        entry = ReviewEntry.from_dict(data)
+
+        assert entry.named_hazards == ["HAZ-001"]
+        assert entry.to_dict() == data
+
+    def test_an_entry_naming_hazards_reads_back_unchanged(self) -> None:
+        data = {
+            "item": "U-001",
+            "decision": "promoted",
+            "hazards": ["HAZ-001", "HAZ-002"],
+            "opened_version": OPENED,
+        }
+        entry = ReviewEntry.from_dict(data)
+
+        assert entry.named_hazards == ["HAZ-001", "HAZ-002"]
+        assert entry.to_dict() == data
 
     def test_opened_version_is_a_full_commit(self) -> None:
         with pytest.raises(ValidationError, match="opened_version"):
@@ -529,7 +582,7 @@ class TestValidation:
         problems = problems_after(sourced, "sources/SRC-001/reviews/EXT-001.yaml", entries, author)
         assert any("no standing decision" in problem for problem in problems)
 
-    def test_rule_12_an_acknowledgement_may_name_hand_transcribed_hazards(
+    def test_rule_12_an_acknowledgement_already_written_may_name_hand_transcribed_hazards(
         self, sourced: SafetyFileRepository, author: Author, hazard: Hazard
     ) -> None:
         other = replace(

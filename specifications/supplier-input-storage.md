@@ -12,7 +12,7 @@ The governing hazard is TH-010 in [SAFETY.md](../SAFETY.md): an extraction that 
 
 1. **The original is evidence, identified by its checksum, and is committed beside its record.** Turva commits the uploaded bytes, unchanged, as `original.docx` or `original.pdf` in the source's folder, and records their SHA-256 in `source.yaml` ([ADR 0011](adr/0011-supplier-documents-in-git-and-the-nda-setting.md)). Suppliers' documents are often confidential, and Git keeps one for good, so a file holding one under a non-disclosure agreement has its NDA setting on, and is never made public.
 2. **An extraction is a proposal, not a decision.** Candidates are recorded with their exact source location and verbatim cells, and stay candidates until a CSO decides.
-3. **Nothing is silently passed over.** Content that could not be read is recorded as unreadable, counted, and must be acknowledged by a decision before the source can be reported as reviewed.
+3. **Nothing is silently passed over.** Content that could not be read is recorded as unreadable, counted, and must have a decision before the source can be reported as reviewed.
 4. **Supplier assessment and local assessment are different records.** The supplier's stated severity and likelihood stay in the extraction record. Local `initial` and `residual` scores are entered by the CSO on the hazard and are never copied from the supplier.
 5. **The extracted rows are the supplier's own words, and are published with a public safety file.** They stay in Git as evidence, word for word with their locations. If a safety file is made public, its extracted rows are published with it; this is accepted, as a much smaller exposure than the whole document.
 6. **Decisions are attributable.** Upload, extraction and each review decision are separate commits attributed to the acting user. Dates and actors come from Git, not client-supplied metadata.
@@ -163,8 +163,8 @@ This shape matches the `Extraction` and `ExtractionRow` types already used by th
 
 ```yaml
 - item: C-001
-  decision: promoted # promoted | linked | excluded | acknowledged | revoked
-  hazard: HAZ-004
+  decision: promoted # promoted | linked | excluded | revoked
+  hazards: [HAZ-004]
   opened_version: 6f1e0c9b2a8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f
 - item: C-002
   decision: excluded
@@ -173,18 +173,21 @@ This shape matches the `Extraction` and `ExtractionRow` types already used by th
     Federation's digital lead.
   opened_version: 0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3
 - item: U-001
-  decision: acknowledged
-  reason: >
-    Merged row covers H-03 and H-04; both transcribed by hand as HAZ-005 and
-    HAZ-006 against appendix B of the original.
+  decision: promoted
   hazards: [HAZ-005, HAZ-006]
   opened_version: 1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4
+- item: U-002
+  decision: excluded
+  reason: Heading material from the page above the table, not a hazard.
+  opened_version: 2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5
 ```
 
 - `promoted` creates a new hazard in the **same commit** as the decision and the regenerated hazard log, under the repository lock and the opened-version precondition ([ADR 0004](adr/0004-serialised-safety-file-saves.md)). The CSO enters local severity and likelihood; the form may show the supplier's values alongside but must not prefill them. The form does fill in the supplier's hazard as a draft for the CSO to check and correct: its title, cause, effect and harm from the row's mapped fields. Turva ingests hazards only, so the supplier's controls are not taken, and the hazard's narrative starts empty. Decided by Mark Bailey, as CSO, on 9 December 2026.
-- `linked` records that a candidate is covered by an existing hazard, which gains the `source` reference in the same commit.
-- `excluded` and `acknowledged` require a non-empty `reason`. `promoted`, `linked` and `excluded` apply to candidates; `acknowledged` applies only to unreadable items and names any hazards transcribed by hand from them.
-- `revoked` withdraws an earlier decision with a reason; it never deletes the hazard it produced, which is closed through the ordinary hazard rules if appropriate. Earlier entries are never edited: the storage layer compares the parsed list with the previous commit's and refuses anything other than an append.
+- **A candidate and an unreadable item take the same decisions** (layout rule 15). For an unreadable item, `promoted` creates a hazard that starts empty: Turva fills in nothing from a row it could not read, the CSO writes the hazard from the supplier's row, shown outlined beside the form, and the item is cited only as its evidence. An item already promoted may be promoted again, for another hazard it holds; the new entry names every hazard made from it so far, so the latest entry is the whole decision. Decided by Mark Bailey, as CSO, on 11 December 2026.
+- `linked` records that an item is covered by one or more existing hazards, each of which gains the `source` reference in the same commit.
+- `excluded` requires a non-empty `reason`, for either kind of item, such as heading material that holds no hazard.
+- `acknowledged` was how an unreadable item was decided before layout rule 15, naming any hazards transcribed by hand from it. An entry already written is still read; Turva no longer records one. An entry written before rule 15 names one `hazard` rather than `hazards`, and is read as a list of one.
+- `revoked` withdraws an earlier decision with a reason, taking the item off every hazard the decision named; it never deletes a hazard it produced, which is closed through the ordinary hazard rules if appropriate. Earlier entries are never edited: the storage layer compares the parsed list with the previous commit's and refuses anything other than an append.
 - An item without a non-revoked decision is **outstanding**. A source reports "review complete" only when no item in its latest extraction is outstanding. That is a statement about review, not proof that the extraction found everything.
 
 ### Hazard frontmatter addition

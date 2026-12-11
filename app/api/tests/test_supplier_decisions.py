@@ -74,7 +74,7 @@ class TestDeciding:
         body = response.json()
         promoted = body["hazard"]["id"]
         assert body["hazard"]["title"] == "Another patient's record is shown"
-        assert body["decision"]["hazard"] == promoted
+        assert body["decision"]["hazards"] == [promoted]
         hazard = read["file"].repository().hazard(promoted)
         assert [r.ref for r in hazard.source] == ["SRC-001/EXT-001/C-001"]
         assert (hazard.initial.severity, hazard.initial.likelihood) == (5, 2)
@@ -140,13 +140,75 @@ class TestDeciding:
             )
             assert response.status_code == 400, field
 
-    def test_an_exclusion_and_an_acknowledgement_need_reasons(self, read, owner_client):
-        assert decide(owner_client, read, item="C-002", decision="excluded").status_code == 400
-        assert decide(owner_client, read, item="U-001", decision="acknowledged").status_code == 400
+    def test_an_exclusion_needs_a_reason_for_either_kind_of_item(self, read, owner_client):
+        for item in ("C-002", "U-001"):
+            assert decide(owner_client, read, item=item, decision="excluded").status_code == 400
+            response = decide(
+                owner_client, read, item=item, decision="excluded", reason="Not a hazard."
+            )
+            assert response.status_code == 201, response.content
+
+    def test_an_acknowledgement_is_no_longer_recorded(self, read, owner_client):
         response = decide(
-            owner_client, read, item="C-002", decision="excluded", reason="Not enabled here."
+            owner_client, read, item="U-001", decision="acknowledged", reason="Checked by hand."
         )
+
+        assert response.status_code == 400
+        assert "no longer recorded" in str(response.json())
+
+    def test_an_unreadable_item_becomes_only_what_the_cso_wrote(self, read, owner_client):
+        # Layout rule 15: Turva fills in nothing from U-001. The hazard holds
+        # the CSO's words alone, and cites U-001 as its evidence.
+        first = decide(
+            owner_client, read, item="U-001", decision="promoted", new_hazard=in_cso_words(read)
+        )
+        second = decide(
+            owner_client,
+            read,
+            item="U-001",
+            decision="promoted",
+            new_hazard=in_cso_words(read, title="Alerts are not shown"),
+        )
+
+        assert first.status_code == 201, first.content
+        assert second.status_code == 201, second.content
+        named = second.json()["decision"]["hazards"]
+        assert len(named) == 2
+        repository = read["file"].repository()
+        for each, title in zip(
+            named, ["Another patient's record is shown", "Alerts are not shown"], strict=True
+        ):
+            hazard = repository.hazard(each)
+            assert hazard.title == title
+            assert hazard.cause == "Two records share a surname and date of birth."
+            assert [r.ref for r in hazard.source] == ["SRC-001/EXT-001/U-001"]
+
+    def test_a_promotion_takes_no_field_turva_read_from_the_item(self, read, owner_client):
+        for field, value in [("cells", ["H-03"]), ("excerpt", "H-03"), ("supplier_id", "H-03")]:
+            response = decide(
+                owner_client,
+                read,
+                item="U-001",
+                decision="promoted",
+                new_hazard=in_cso_words(read, **{field: value}),
+            )
+            assert response.status_code == 400, field
+
+    def test_a_link_can_name_several_hazards(self, read, owner_client):
+        made = [
+            decide(
+                owner_client,
+                read,
+                item=item,
+                decision="promoted",
+                new_hazard=in_cso_words(read),
+            ).json()["hazard"]["id"]
+            for item in ("C-001", "C-002")
+        ]
+        response = decide(owner_client, read, item="U-001", decision="linked", hazards=made)
+
         assert response.status_code == 201, response.content
+        assert response.json()["decision"]["hazards"] == made
 
     def test_the_reading_shows_each_decision_and_where_review_stands(self, read, owner_client):
         decide(owner_client, read, item="C-002", decision="excluded", reason="Not enabled here.")
@@ -165,7 +227,7 @@ class TestDeciding:
     def test_review_is_complete_only_once_every_item_is_decided(self, read, owner_client):
         decide(owner_client, read, item="C-001", decision="excluded", reason="Not enabled here.")
         decide(owner_client, read, item="C-002", decision="excluded", reason="Not enabled here.")
-        decide(owner_client, read, item="U-001", decision="acknowledged", reason="Checked by hand.")
+        decide(owner_client, read, item="U-001", decision="excluded", reason="Heading material.")
 
         source = owner_client.get(url("source-detail", read, source_id="SRC-001")).json()
         assert source["review"]["complete"] is True
