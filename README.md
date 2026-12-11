@@ -7,7 +7,7 @@
 </p>
 
 [![Licence: AGPL v3](https://img.shields.io/badge/licence-AGPL--3.0-blue.svg)](LICENSE)
-[![Documentation](https://img.shields.io/badge/docs-turva--uk.github.io-purple)](https://turva-uk.github.io/turva/)
+[![Documentation](https://img.shields.io/badge/docs-turva.org-purple)](https://turva.org/)
 
 ## What is this?
 
@@ -61,7 +61,7 @@ Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
-Full documentation: <https://turva-uk.github.io/turva/>
+Full documentation: <https://turva.org/>
 
 - [Specifications](specifications/) - domain model, architecture principles, scope
 - [SAFETY.md](SAFETY.md) - Turva's own clinical safety file

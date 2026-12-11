@@ -1,5 +1,5 @@
 site_name: Turva Documentation
-site_url: https://turva-uk.github.io/turva/
+site_url: https://turva.org/
 repo_url: https://github.com/turva-uk/turva
 copyright: Copyright &copy; 2026 Turva
 
@@ -24,6 +24,7 @@ nav:
   - Getting started: getting-started.md
   - Technical overview: technical-overview.md
   - GitHub settings: github-settings.md
+  - Public website: public-website.md
   - Test deployment: test-deployment.md
 
   - Code Reference:
