@@ -307,3 +307,17 @@ describe("MainLayout's footer beside the side bar", () => {
     );
   });
 });
+
+describe("MainLayout's width", () => {
+  it("is the only place a page's width is set, so every page is the same width", () => {
+    const layout = fs.readFileSync(path.join(import.meta.dirname, "MainLayout.tsx"), "utf8");
+    const pages = path.join(import.meta.dirname, "..", "..", "pages");
+    const ownWidth = fs
+      .readdirSync(pages)
+      .filter((name) => name.endsWith(".tsx") && !name.includes(".test."))
+      .filter((name) => /\bmaw=/.test(fs.readFileSync(path.join(pages, name), "utf8")));
+
+    expect(layout).toContain("maw={LAYOUT_CONTENT_MAX_WIDTH}");
+    expect(ownWidth).toEqual([]);
+  });
+});

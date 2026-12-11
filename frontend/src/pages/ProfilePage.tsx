@@ -60,7 +60,7 @@ export function ProfilePage() {
 
   if (error) {
     return (
-      <Box maw={720}>
+      <Box>
         <Stack>
           <PageHeader title="Your profile" />
           <Box role="alert">
@@ -267,7 +267,7 @@ function ProfileForm({ user, options }: { user: User; options: ProfileOptions })
   }
 
   return (
-    <Box maw={720}>
+    <Box>
       <Stack>
         <PageHeader title="Your profile" />
 

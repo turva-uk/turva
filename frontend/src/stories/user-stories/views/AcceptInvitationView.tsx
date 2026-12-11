@@ -24,7 +24,7 @@ function doNothing(): void {}
 export default function AcceptInvitationView() {
   return (
     <AppFrame signedInAs="the colleague">
-      <Stack maw="50rem">
+      <Stack>
         <PageHeader title="Join an organisation" />
 
         <BaseCard>

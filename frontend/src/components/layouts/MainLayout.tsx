@@ -32,6 +32,7 @@ import NavSublinkProvider from "@/components/navigation/NavSublinkProvider";
 import SideNav from "@/components/navigation/SideNav";
 import TopRibbon from "@/components/ribbon/TopRibbon";
 import {
+  LAYOUT_CONTENT_MAX_WIDTH,
   LAYOUT_PADDING_X,
   LAYOUT_RIBBON_HEIGHT,
   LAYOUT_SIDEBAR_WIDTH,
@@ -140,7 +141,7 @@ export default function MainLayout({
         )}
 
         <AppShell.Main id="main-content" tabIndex={-1}>
-          <Container fluid maw={1280} px={0}>
+          <Container fluid maw={LAYOUT_CONTENT_MAX_WIDTH} px={0}>
             {children}
           </Container>
         </AppShell.Main>

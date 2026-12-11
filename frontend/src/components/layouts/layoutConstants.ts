@@ -28,6 +28,13 @@ export const LAYOUT_STICKY_BOTTOM = `calc(-1 * var(--mantine-spacing-${LAYOUT_PA
 /** Horizontal padding applied to the content area (0 on mobile). */
 export const LAYOUT_PADDING_X: MantineSpacing = "md";
 
+/**
+ * The widest the main area grows, in pixels. Every page in `MainLayout`
+ * is this wide, so moving between pages never changes the width; a page
+ * never sets a width of its own.
+ */
+export const LAYOUT_CONTENT_MAX_WIDTH = 1280;
+
 /** Width in pixels for sidebars and navigation drawers. */
 export const LAYOUT_SIDEBAR_WIDTH = 260;
 

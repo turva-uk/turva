@@ -70,7 +70,7 @@ function OpenedHazard({ slug, hazardId }: { slug: string; hazardId: string }) {
 
   if (error) {
     return (
-      <Stack maw={960}>
+      <Stack>
         <PageHeader title="Hazard" />
         <Box role="alert">
           <StateMessage
@@ -101,7 +101,7 @@ function Hazard({
   const { hazard } = data;
 
   return (
-    <Box maw={960}>
+    <Box>
       <Stack gap="lg">
         <PageHeader
           title={`${hazard.id}: ${hazard.title}`}

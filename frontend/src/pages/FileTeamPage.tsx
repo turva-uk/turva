@@ -48,7 +48,7 @@ export function FileTeamPage() {
 
   if (error) {
     return (
-      <Stack maw={900}>
+      <Stack>
         <PageHeader title="File team" />
         <Box role="alert">
           <StateMessage
@@ -313,7 +313,7 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
   );
 
   return (
-    <Box maw={900}>
+    <Box>
       <Stack gap="lg">
         <PageHeader title={`File team: ${detail.file_name}`} />
 
