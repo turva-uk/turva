@@ -64,6 +64,29 @@ export const WithDescription: Story = {
   },
 };
 
+export const WithOptionDescriptions: Story = {
+  render: () => {
+    const [value, setValue] = useState<string | null>(null);
+    return (
+      <RadioField
+        label="What happens to this row"
+        options={[
+          {
+            value: "promoted",
+            label: "Add it to the hazard log as a new hazard",
+            description:
+              "Nothing is copied from this row. The new hazard starts empty, and this row is linked to it as evidence.",
+          },
+          { value: "linked", label: "Link it to hazards already in the log" },
+          { value: "excluded", label: "Leave it out, with a reason" },
+        ]}
+        value={value}
+        onChange={setValue}
+      />
+    );
+  },
+};
+
 export const Required: Story = {
   render: () => {
     const [value, setValue] = useState<string | null>(null);

@@ -27,6 +27,14 @@ describe("processLabel", () => {
       "Extracted and imported into pre-existing HAZ-002",
     ],
     [entry("excluded", { reason: "Not used here" }), "Extracted, not imported: left out"],
+    [
+      entry("promoted", { hazards: ["HAZ-001", "HAZ-003"] }),
+      "Extracted and imported as HAZ-001 and HAZ-003",
+    ],
+    [
+      entry("linked", { hazards: ["HAZ-001", "HAZ-002"] }),
+      "Extracted and imported into pre-existing HAZ-001 and HAZ-002",
+    ],
   ])("says whether an extracted row was imported: %#", (decided, label) => {
     expect(processLabel(SAMPLE_CANDIDATE, decided)).toBe(label);
   });
@@ -41,6 +49,18 @@ describe("processLabel", () => {
     [
       entry("acknowledged", { reason: "Nothing in it" }),
       "Could not be read (merged cells), not imported",
+    ],
+    [
+      entry("promoted", { hazards: ["HAZ-005", "HAZ-006"] }),
+      "Could not be read (merged cells) and imported as HAZ-005 and HAZ-006",
+    ],
+    [
+      entry("linked", { hazards: ["HAZ-002"] }),
+      "Could not be read (merged cells) and imported into pre-existing HAZ-002",
+    ],
+    [
+      entry("excluded", { reason: "Heading material" }),
+      "Could not be read (merged cells), not imported: left out",
     ],
   ])("gives an unreadable row's reason, then its decision: %#", (decided, label) => {
     expect(processLabel(SAMPLE_UNREADABLE, decided)).toBe(label);

@@ -501,7 +501,7 @@ it("says a row linked to a hazard already in the log was imported into it", asyn
   const linked = {
     item: "C-002",
     decision: "linked" as const,
-    hazard: "HAZ-001",
+    hazards: ["HAZ-001"],
     opened_version: "d".repeat(40),
   };
   const get = answerTheTeam();
@@ -521,9 +521,9 @@ it("says a row linked to a hazard already in the log was imported into it", asyn
   });
   show(`${RUN}/C-002`);
 
-  await userEvent.click(await screen.findByLabelText("Link it to a hazard already in the log"));
+  await userEvent.click(await screen.findByLabelText("Link it to hazards already in the log"));
   await userEvent.click(
-    await screen.findByRole("combobox", { name: "The hazard that covers it" }),
+    await screen.findByRole("combobox", { name: "The hazards that cover it" }),
   );
   await userEvent.click(await screen.findByRole("option", { name: /^HAZ-001/ }));
   await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
@@ -681,6 +681,51 @@ it("adds a row to the hazard log drafted from the supplier's words, with scores 
   // Typing into every field of the hazard form takes longer than the default five seconds.
 }, 20_000);
 
+it("adds a hazard from a row Turva could not read with nothing copied, the row shown above", async () => {
+  answerTheTeam();
+  show(`${RUN}/U-001/add`);
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Add it to the hazard log" }),
+  ).toBeVisible();
+  expect(
+    screen.getByText(/^Nothing is copied from U-001, because Turva could not read it\./),
+  ).toBeInTheDocument();
+  // Nothing filled in from the row, and no supplier's scores, since Turva read none.
+  expect(screen.getByLabelText(/^Hazard title/)).toHaveValue("");
+  expect(screen.getByLabelText(/^Cause/)).toHaveValue("");
+  expect(
+    screen.queryByRole("group", { name: "The supplier's scores, for comparison" }),
+  ).toBeNull();
+  // The supplier's document, above the form, to read the row from.
+  const shown = await frame();
+  expect(
+    shown.compareDocumentPosition(screen.getByLabelText(/^Hazard title/)) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it("opens the add form again for another hazard from a row already added", async () => {
+  answerTheTeam({
+    ...TEAM_DETAIL,
+    decisions: {
+      ...NO_DECISIONS,
+      standing: {
+        "C-001": {
+          item: "C-001",
+          decision: "promoted",
+          hazards: ["HAZ-002"],
+          opened_version: "d".repeat(40),
+        },
+      },
+    },
+  });
+  show(`${RUN}/C-001/add`);
+
+  expect(await screen.findByLabelText(/^Hazard title/)).toBeVisible();
+  expect(screen.queryByText(/is already decided/)).toBeNull();
+});
+
 it("offers no add form for a row that is already decided", async () => {
   answerTheTeam({
     ...TEAM_DETAIL,
@@ -707,7 +752,7 @@ describe("found in the Phase 11 review", () => {
     show(`${RUN}/C-002`);
 
     await userEvent.click(
-      await screen.findByLabelText("Link it to a hazard already in the log"),
+      await screen.findByLabelText("Link it to hazards already in the log"),
     );
 
     expect(await screen.findByText(/could not load the hazard log/i)).toBeInTheDocument();

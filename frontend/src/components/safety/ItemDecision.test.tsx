@@ -13,7 +13,7 @@ import {
   SAMPLE_UNREADABLE,
 } from "@/test/safetyFile";
 import type { DecisionInput } from "@/lib/safety";
-import ItemDecision, { type ItemDecisionProps } from "./ItemDecision";
+import ItemDecision, { NOTHING_COPIED, type ItemDecisionProps } from "./ItemDecision";
 
 const HAZARDS = [
   { id: "HAZ-001", title: "Severe reading is not escalated" },
@@ -46,36 +46,42 @@ describe("ItemDecision", () => {
     await userEvent.click(screen.getByLabelText("Add it to the hazard log as a new hazard"));
     // The add form explains what is filled in, so the choice needs no note of its own.
     expect(screen.queryByText(/carried over/)).toBeNull();
+    // A row Turva read is drafted from its words, so the nothing-copied line is not shown.
+    expect(screen.queryByText(NOTHING_COPIED)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
 
     expect(onPromote).toHaveBeenCalledOnce();
     expect(onDecide).not.toHaveBeenCalled();
   });
 
-  it("links the row to the hazard chosen", async () => {
+  it("links the row to every hazard chosen", async () => {
     const { onDecide } = renderDecision();
 
-    await userEvent.click(screen.getByLabelText("Link it to a hazard already in the log"));
-    await userEvent.click(screen.getByRole("combobox", { name: "The hazard that covers it" }));
+    await userEvent.click(screen.getByLabelText("Link it to hazards already in the log"));
+    const combobox = screen.getByRole("combobox", { name: "The hazards that cover it" });
+    await userEvent.click(combobox);
     await userEvent.click(
       await screen.findByRole("option", { name: "HAZ-001: Severe reading is not escalated" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: "HAZ-002: Another patient's record is shown" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
 
     expect(onDecide).toHaveBeenCalledExactlyOnceWith({
       item: "C-001",
       decision: "linked",
-      hazard: "HAZ-001",
+      hazards: ["HAZ-001", "HAZ-002"],
     });
   });
 
-  it("asks for the hazard before linking", async () => {
+  it("asks for the hazards before linking", async () => {
     const { onDecide } = renderDecision();
 
-    await userEvent.click(screen.getByLabelText("Link it to a hazard already in the log"));
+    await userEvent.click(screen.getByLabelText("Link it to hazards already in the log"));
     await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
 
-    expect(screen.getByText("Choose the hazard that covers this row.")).toBeInTheDocument();
+    expect(screen.getByText("Choose the hazards that cover this row.")).toBeInTheDocument();
     expect(onDecide).not.toHaveBeenCalled();
   });
 
@@ -109,33 +115,98 @@ describe("ItemDecision", () => {
     expect(onPromote).not.toHaveBeenCalled();
   });
 
-  it("acknowledges an unreadable item with a note and the hazards transcribed from it", async () => {
+  it("offers an unreadable item the same three choices, saying nothing is copied", async () => {
+    const { onDecide, onPromote } = renderDecision({ item: SAMPLE_UNREADABLE });
+
+    expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual([
+      "promoted",
+      "linked",
+      "excluded",
+    ]);
+    expect(
+      screen.getByRole("radio", { name: "Add it to the hazard log as a new hazard" }),
+    ).toHaveAccessibleDescription(NOTHING_COPIED);
+    expect(screen.queryByRole("button", { name: "Acknowledge it" })).toBeNull();
+
+    await userEvent.click(screen.getByLabelText("Add it to the hazard log as a new hazard"));
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+
+    expect(onPromote).toHaveBeenCalledOnce();
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it("leaves an unreadable item out only with a reason", async () => {
     const { onDecide } = renderDecision({ item: SAMPLE_UNREADABLE });
 
-    expect(screen.queryByLabelText("Leave it out, with a reason")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Acknowledge it" }));
-    expect(
-      screen.getByText("Say what you checked before acknowledging it."),
-    ).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Leave it out, with a reason"));
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+    expect(screen.getByText("Say why this row is left out.")).toBeInTheDocument();
 
     await userEvent.type(
-      screen.getByLabelText("What you checked in the supplier's document"),
-      "Two hazards, transcribed by hand.",
+      screen.getByLabelText("Why it is left out"),
+      "Heading material, not a hazard.",
     );
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Hazards you transcribed by hand from it" }),
-    );
-    await userEvent.click(
-      await screen.findByRole("option", { name: "HAZ-002: Another patient's record is shown" }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Acknowledge it" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
 
     expect(onDecide).toHaveBeenCalledExactlyOnceWith({
       item: "U-001",
-      decision: "acknowledged",
-      reason: "Two hazards, transcribed by hand.",
-      hazards: ["HAZ-002"],
+      decision: "excluded",
+      reason: "Heading material, not a hazard.",
     });
+  });
+
+  it("lets a row already added give another hazard", async () => {
+    const { onPromote } = renderDecision({ standing: SAMPLE_PROMOTION });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add another hazard from C-001" }),
+    );
+
+    expect(onPromote).toHaveBeenCalledOnce();
+  });
+
+  it("puts each action on a standing decision in its own card, inside the decision", () => {
+    renderDecision({ standing: SAMPLE_PROMOTION });
+
+    const decision = screen.getByTestId("decision-C-001");
+    const another = screen.getByRole("button", { name: "Add another hazard from C-001" });
+    const change = screen.getByRole("button", { name: "Change this decision" });
+
+    expect(decision).toContainElement(another);
+    expect(decision).toContainElement(change);
+    const anotherCard = another.closest(".mantine-Card-root");
+    expect(anotherCard).not.toBe(decision);
+    expect(anotherCard).not.toBeNull();
+    expect(change.closest(".mantine-Card-root")).not.toBeNull();
+    expect(anotherCard).not.toBe(change.closest(".mantine-Card-root"));
+    expect(screen.getByRole("heading", { name: "Add another hazard" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Change the decision" })).toBeInTheDocument();
+  });
+
+  it("offers another hazard only on a promotion the team can still decide", () => {
+    renderDecision({ standing: SAMPLE_EXCLUSION });
+    expect(screen.queryByRole("button", { name: /Add another hazard/ })).toBeNull();
+  });
+
+  it("says an unreadable item's hazards were written by the CSO, copying nothing", () => {
+    renderDecision({
+      item: SAMPLE_UNREADABLE,
+      standing: {
+        item: "U-001",
+        decision: "promoted",
+        hazards: ["HAZ-005", "HAZ-006"],
+        opened_version: "a".repeat(40),
+      },
+    });
+
+    expect(
+      screen.getByText(
+        "Added to the hazard log as HAZ-005 and HAZ-006, written by the CSO from the supplier's row. Nothing was copied from it.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add another hazard from U-001" }),
+    ).toBeInTheDocument();
   });
 
   it("shows a standing decision, and revokes it only with a reason", async () => {

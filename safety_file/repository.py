@@ -785,16 +785,22 @@ class SafetyFileRepository:
         supplier item is never half made (layout rule 12):
 
         - `promoted` records `new_hazard`, in the CSO's own words and with
-          the CSO's own scores, under the next `HAZ` number;
-        - `linked` adds the item to the existing hazard `hazard_id`;
-        - `acknowledged` adds an unreadable item to each hazard in `hazards`,
-          transcribed by hand from it;
+          the CSO's own scores, under the next `HAZ` number. Nothing is
+          taken from the item: for an item Turva could not read, the CSO
+          wrote every word of it. An item already promoted may be promoted
+          again, for another hazard it holds; the new entry names every
+          hazard made from it so far;
+        - `linked` adds the item to each existing hazard in `hazards`, or to
+          `hazard_id` alone;
         - `excluded` touches no hazard;
         - `revoked` withdraws the item's standing decision and takes the item
           off the hazards it named. It never deletes a hazard.
 
-        A decision is made on an outstanding item of the source's latest
-        reading; a decided item is revoked first. `opened_version` must be
+        A candidate and an item Turva could not read take the same decisions
+        (layout rule 15). `acknowledged` is no longer recorded: an entry
+        already in a review is still read. A decision is made on an
+        outstanding item of the source's latest reading; a decided item is
+        revoked first, unless it is promoted again. `opened_version` must be
         the version this write starts from: callers wrap this in
         `edit(expected_head=...)`, so a decision made on an older version is
         refused rather than recorded (ADR 0004).
@@ -822,10 +828,20 @@ class SafetyFileRepository:
                         "Decide its items there."
                     )
 
+            if decision == "acknowledged":
+                raise ValidationError(
+                    "An acknowledgement is no longer recorded. Add the item's hazards to the "
+                    "log, link it to hazards already there, or leave it out with a reason."
+                )
             standing = effective_decisions(self.reviews(source_id, run.id))
             if decision == "revoked" and item_id not in standing:
                 raise ValidationError(f"{item_id} has no decision to revoke")
-            if decision != "revoked" and item_id in standing:
+            another = (
+                decision == "promoted"
+                and item_id in standing
+                and standing[item_id].decision == "promoted"
+            )
+            if decision != "revoked" and item_id in standing and not another:
                 raise ValidationError(
                     f"{item_id} is already {standing[item_id].decision}. Revoke that decision first."
                 )
@@ -835,7 +851,7 @@ class SafetyFileRepository:
                 supplier_id=item.supplier_id if isinstance(item, Candidate) else "",
             )
             changed: list[Hazard] = []
-            named: str | None = None
+            named: list[str] = []
 
             if decision == "promoted":
                 if new_hazard is None:
@@ -854,29 +870,27 @@ class SafetyFileRepository:
                 promoted.__post_init__()
                 self._validate_cross_references(hazard=promoted)
                 changed.append(promoted)
-                named = promoted.id
+                earlier = standing[item_id].named_hazards if another else []
+                named = [*earlier, promoted.id]
             elif new_hazard is not None:
                 raise ValidationError(f"Only a promotion records a new hazard, not {decision}")
 
-            if hazard_id is not None and decision != "linked":
+            covering = [hazard_id] if hazard_id is not None else list(hazards or [])
+            if covering and decision != "linked":
                 raise ValidationError(
-                    f"Only a link names the hazard that covers an item, not {decision}"
+                    f"Only a link names the hazards that cover an item, not {decision}"
                 )
+            if hazard_id is not None and hazards:
+                raise ValidationError("A link names its hazards once")
             if decision == "linked":
-                if hazard_id is None:
-                    raise ValidationError("A link names the hazard that covers the item")
-                changed.append(self._with_reference(self.hazard(hazard_id), reference))
-                named = hazard_id
-
-            transcribed = list(hazards or [])
-            if len(set(transcribed)) != len(transcribed):
-                raise ValidationError("An acknowledgement names each hazard once")
-            if decision == "acknowledged":
+                if not covering:
+                    raise ValidationError("A link names the hazards that cover the item")
+                if len(set(covering)) != len(covering):
+                    raise ValidationError("A link names each hazard once")
                 changed.extend(
-                    self._with_reference(self.hazard(each), reference) for each in transcribed
+                    self._with_reference(self.hazard(each), reference) for each in covering
                 )
-            elif transcribed:
-                raise ValidationError("Only an acknowledgement names hazards transcribed by hand")
+                named = covering
 
             if decision == "revoked":
                 for each in standing[item_id].named_hazards:
@@ -893,8 +907,7 @@ class SafetyFileRepository:
                 item=item_id,
                 decision=decision,
                 opened_version=opened_version,
-                hazard=named,
-                hazards=transcribed,
+                hazards=named,
                 reason=reason,
             )
             self._append_decision(source_id, run.id, entry, changed, author=author)
@@ -935,7 +948,7 @@ class SafetyFileRepository:
             self._write_artefact(hazard)
         self._write_hazard_log()
 
-        named = f" as {entry.hazard}" if entry.hazard else ""
+        named = f" as {', '.join(entry.named_hazards)}" if entry.named_hazards else ""
         git.commit_all(
             self.root,
             f"feat({source_id}): {entry.decision} {extraction_id}/{entry.item}{named}",

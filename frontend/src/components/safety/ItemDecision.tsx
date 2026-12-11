@@ -4,15 +4,19 @@
  * The CSO's decision on one item of a reading of a supplier's document,
  * beneath the item's comparison with its source (TH-010).
  *
- * **An outstanding row Turva read** can be added to the hazard log as a
- * new hazard, linked to a hazard already in the log, or left out with a
- * reason. Adding opens a form for the hazard, through `onPromote`, with
- * the supplier's words filled in for the CSO to check and correct and the
- * scores left for the CSO: the supplier's scores are never carried over. **An outstanding item Turva could not read** is acknowledged with a
- * note on what was checked, naming any hazards transcribed by hand from it.
+ * **Every outstanding item takes the same three decisions** (layout rule
+ * 15): add it to the hazard log as a new hazard, link it to hazards already
+ * in the log, or leave it out with a reason. Adding opens a form for the
+ * hazard, through `onPromote`. For a row Turva read, the form holds the
+ * supplier's words for the CSO to check and correct, and the scores are
+ * left for the CSO: the supplier's are never carried over. **For an item
+ * Turva could not read, nothing is copied**: the form starts empty and the
+ * item is linked to the hazard as evidence, which the choice says before
+ * it is made.
  *
  * **A decided item** shows its decision, and the team can revoke it with a
- * reason. Revoking never deletes a hazard.
+ * reason. Revoking never deletes a hazard. An item added to the log can
+ * give another hazard, for a row that holds two.
  *
  * Someone outside the file's team sees the decision, or that there is none
  * yet, and no controls. The draft lives here, so a refused save keeps it
@@ -30,7 +34,7 @@ import ActionCard from "@/components/action-card";
 import BaseCard from "@/components/base-card/BaseCard";
 import { ButtonPair } from "@/components/button";
 import ActionCardButton from "@/components/button/ActionCardButton";
-import { MultiSelectField, SelectField, TextAreaField } from "@/components/form";
+import { MultiSelectField, TextAreaField } from "@/components/form";
 import RadioField from "@/components/form/RadioField";
 import { IconPencil, IconTrianglePlus2 } from "@/components/icons/appIcons";
 import { BodyText, Heading } from "@/components/typography";
@@ -53,13 +57,13 @@ export interface ItemDecisionProps {
   /** Whether this is the source's latest reading. Only that one is decided. */
   latest: boolean;
   /**
-   * The hazards already in the log, for a link or an acknowledgement, or
-   * null when they could not be loaded. Null is never shown as an empty log.
+   * The hazards already in the log, for a link, or null when they could not
+   * be loaded. Null is never shown as an empty log.
    */
   hazards: HazardChoice[] | null;
-  /** Sends a link, an exclusion, an acknowledgement or a revocation */
+  /** Sends a link, an exclusion or a revocation */
   onDecide: (input: DecisionInput) => void;
-  /** Opens the form for a new hazard, drafted from the supplier's words */
+  /** Opens the form for a new hazard from this item */
   onPromote: () => void;
   /** A decision is being saved */
   saving?: boolean;
@@ -69,9 +73,20 @@ type Choice = "promoted" | "linked" | "excluded";
 
 const CHOICES: { value: Choice; label: string }[] = [
   { value: "promoted", label: "Add it to the hazard log as a new hazard" },
-  { value: "linked", label: "Link it to a hazard already in the log" },
+  { value: "linked", label: "Link it to hazards already in the log" },
   { value: "excluded", label: "Leave it out, with a reason" },
 ];
+
+/** Said under "Add it to the hazard log" for an item Turva could not read. */
+export const NOTHING_COPIED =
+  "Nothing is copied from this row. The new hazard starts empty, and this row is linked to it as evidence.";
+
+/** The choices for one item: for one Turva could not read, saying nothing is copied. */
+function choicesFor(unread: boolean): { value: Choice; label: string; description?: string }[] {
+  return CHOICES.map((choice) =>
+    unread && choice.value === "promoted" ? { ...choice, description: NOTHING_COPIED } : choice,
+  );
+}
 
 const NO_LOG =
   "Turva could not load the hazard log, so there is nothing to choose from. Reload the page to try again.";
@@ -146,18 +161,20 @@ function Revoke({
   );
 }
 
-function DecideCandidate({
+function Decide({
   item,
+  unread,
   hazards,
   onDecide,
   onPromote,
   saving,
 }: Pick<ItemDecisionProps, "hazards" | "onDecide" | "onPromote"> & {
   item: string;
+  unread: boolean;
   saving: boolean;
 }) {
   const [choice, setChoice] = useState<Choice | null>(null);
-  const [hazard, setHazard] = useState<string | null>(null);
+  const [covering, setCovering] = useState<string[]>([]);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -167,11 +184,11 @@ function DecideCandidate({
       return;
     }
     if (choice === "linked") {
-      if (!hazard) {
-        setProblem("Choose the hazard that covers this row.");
+      if (!covering.length) {
+        setProblem("Choose the hazards that cover this row.");
         return;
       }
-      onDecide({ item, decision: "linked", hazard });
+      onDecide({ item, decision: "linked", hazards: covering });
       return;
     }
     if (choice === "excluded") {
@@ -189,7 +206,7 @@ function DecideCandidate({
     <Stack gap="md">
       <RadioField
         label="What happens to this row"
-        options={CHOICES}
+        options={choicesFor(unread)}
         value={choice}
         onChange={(value) => {
           if (isChoice(value)) setChoice(value);
@@ -199,19 +216,19 @@ function DecideCandidate({
         error={choice === null && problem ? problem : undefined}
       />
       {choice === "linked" && (
-        <SelectField
-          label="The hazard that covers it"
+        <MultiSelectField
+          label="The hazards that cover it"
           data={hazardOptions(hazards)}
-          value={hazard}
+          value={covering}
           onChange={(value) => {
-            setHazard(value);
+            setCovering(value);
             setProblem(null);
           }}
           placeholder={
             hazards === null
               ? "Not available"
               : hazards.length
-                ? "Choose a hazard"
+                ? "Choose one or more hazards"
                 : "The hazard log is empty"
           }
           error={hazards === null ? NO_LOG : (problem ?? undefined)}
@@ -221,7 +238,10 @@ function DecideCandidate({
       )}
       {choice === "excluded" && (
         <TextAreaField
-          label="Why it does not apply to this deployment"
+          label={unread ? "Why it is left out" : "Why it does not apply to this deployment"}
+          description={
+            unread ? "For example, heading material from the page, not a hazard." : undefined
+          }
           value={reason}
           onChange={(event) => {
             setReason(event.currentTarget.value);
@@ -243,57 +263,6 @@ function DecideCandidate({
   );
 }
 
-function Acknowledge({
-  item,
-  hazards,
-  onDecide,
-  saving,
-}: Pick<ItemDecisionProps, "hazards" | "onDecide"> & { item: string; saving: boolean }) {
-  const [reason, setReason] = useState("");
-  const [transcribed, setTranscribed] = useState<string[]>([]);
-  const [missing, setMissing] = useState(false);
-
-  return (
-    <Stack gap="md">
-      <TextAreaField
-        label="What you checked in the supplier's document"
-        description="Say what this part of the document holds, and whether any hazard in it is now in the log."
-        value={reason}
-        onChange={(event) => {
-          setReason(event.currentTarget.value);
-          setMissing(false);
-        }}
-        error={missing ? "Say what you checked before acknowledging it." : undefined}
-        disabled={saving}
-        autosize
-        minRows={3}
-      />
-      <MultiSelectField
-        label="Hazards you transcribed by hand from it"
-        data={hazardOptions(hazards)}
-        value={transcribed}
-        onChange={setTranscribed}
-        placeholder={hazards === null ? "Not available" : "None"}
-        error={hazards === null ? NO_LOG : undefined}
-        disabled={saving || hazards === null}
-        searchable
-      />
-      <ButtonPair
-        acceptLabel="Acknowledge it"
-        acceptLoading={saving}
-        acceptDisabled={saving}
-        onAccept={() => {
-          if (!reason.trim()) {
-            setMissing(true);
-            return;
-          }
-          onDecide({ item, decision: "acknowledged", reason, hazards: transcribed });
-        }}
-      />
-    </Stack>
-  );
-}
-
 export default function ItemDecision({
   item,
   standing,
@@ -305,14 +274,7 @@ export default function ItemDecision({
   saving = false,
 }: ItemDecisionProps) {
   function body() {
-    if (standing) {
-      return (
-        <>
-          <BodyText>{decisionText(standing)}</BodyText>
-          {canDecide && <Revoke item={item.id} onDecide={onDecide} saving={saving} />}
-        </>
-      );
-    }
+    if (standing) return <BodyText>{decisionText(standing)}</BodyText>;
     if (!canDecide) return <BodyText>Not yet decided.</BodyText>;
     if (!latest) {
       return (
@@ -322,18 +284,16 @@ export default function ItemDecision({
         </BodyText>
       );
     }
-    if (isCandidate(item)) {
-      return (
-        <DecideCandidate
-          item={item.id}
-          hazards={hazards}
-          onDecide={onDecide}
-          onPromote={onPromote}
-          saving={saving}
-        />
-      );
-    }
-    return <Acknowledge item={item.id} hazards={hazards} onDecide={onDecide} saving={saving} />;
+    return (
+      <Decide
+        item={item.id}
+        unread={!isCandidate(item)}
+        hazards={hazards}
+        onDecide={onDecide}
+        onPromote={onPromote}
+        saving={saving}
+      />
+    );
   }
 
   // What can be done with a standing decision, each in its own card inside it.

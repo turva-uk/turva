@@ -162,6 +162,16 @@ class DecisionSerializer(StrictWriteSerializer):
     )
     new_hazard = PromotedHazardSerializer(required=False)
 
+    def validate_decision(self, value: str) -> str:
+        # Layout rule 15: an acknowledgement already in a review is still
+        # read, but Turva no longer records one.
+        if value == "acknowledged":
+            raise serializers.ValidationError(
+                "An acknowledgement is no longer recorded. Add the item's hazards to the log, "
+                "link it to hazards already there, or leave it out with a reason."
+            )
+        return value
+
 
 def _source_id(source_id: str) -> str:
     if not SOURCE_ID.fullmatch(source_id):

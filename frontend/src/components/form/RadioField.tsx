@@ -16,6 +16,11 @@ interface RadioOption {
   value: string;
   /** Display label */
   label: string;
+  /**
+   * A line under the option's label, saying what choosing it means. A
+   * screen reader reads it with the option.
+   */
+  description?: string;
 }
 
 interface RadioFieldProps {
@@ -54,6 +59,11 @@ const radioStyles = {
   icon: {
     color: "var(--mantine-color-secondary-5)",
   },
+  // At the body size and in the foundation colour, as every other text is.
+  description: {
+    fontSize: "var(--mantine-font-size-md)",
+    color: "var(--mantine-color-text)",
+  },
 };
 
 /**
@@ -86,6 +96,7 @@ export default function RadioField({
             <Radio
               value={opt.value}
               label={opt.label}
+              description={opt.description}
               disabled={disabled}
               styles={radioStyles}
               classNames={{

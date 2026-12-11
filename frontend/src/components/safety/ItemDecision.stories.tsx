@@ -5,7 +5,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 
-import ItemDecision from "./ItemDecision";
+import ItemDecision, { NOTHING_COPIED } from "./ItemDecision";
 import {
   SAMPLE_CANDIDATE,
   SAMPLE_EXCLUSION,
@@ -44,15 +44,37 @@ export const LeavingItOut: Story = {
   },
 };
 
-export const UnreadableToAcknowledge: Story = {
+/** An item Turva could not read: the same choices, saying nothing is copied into a new hazard. */
+export const UnreadableToDecide: Story = {
   args: { item: SAMPLE_UNREADABLE },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(NOTHING_COPIED)).toBeVisible();
+  },
+};
+
+/** An unreadable item added as two hazards, which can give another. */
+export const UnreadableAddedTwice: Story = {
+  args: {
+    item: SAMPLE_UNREADABLE,
+    standing: {
+      item: "U-001",
+      decision: "promoted",
+      hazards: ["HAZ-005", "HAZ-006"],
+      opened_version: "d".repeat(40),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("button", { name: "Add another hazard from U-001" }),
+    ).toBeVisible();
+  },
 };
 
 export const HazardLogUnavailable: Story = {
   args: { hazards: null },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByLabelText("Link it to a hazard already in the log"));
+    await userEvent.click(canvas.getByLabelText("Link it to hazards already in the log"));
     await expect(canvas.getByText(/could not load the hazard log/)).toBeVisible();
   },
 };

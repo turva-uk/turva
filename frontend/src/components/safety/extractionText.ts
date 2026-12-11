@@ -236,42 +236,52 @@ export function processLabel(
   entry: DecisionEntry | undefined,
 ): string {
   const decision = entry?.decision === "revoked" ? undefined : entry;
-
-  if (!isCandidate(item)) {
-    const unread = `Could not be read (${UNREADABLE_LABEL[item.reason].toLowerCase()})`;
-    if (decision?.decision !== "acknowledged") return `${unread}, not yet decided`;
-    return decision.hazards?.length
-      ? `${unread}, imported by hand as ${hazardList(decision.hazards)}`
-      : `${unread}, not imported`;
-  }
+  const named = decision ? hazardList(namedHazards(decision)) : "";
+  const read = isCandidate(item)
+    ? "Extracted"
+    : `Could not be read (${UNREADABLE_LABEL[item.reason].toLowerCase()})`;
 
   switch (decision?.decision) {
     case "promoted":
-      return `Extracted and imported as ${decision.hazard ?? "a new hazard"}`;
+      return `${read} and imported as ${named || "a new hazard"}`;
     case "linked":
-      return `Extracted and imported into pre-existing ${decision.hazard ?? "hazard"}`;
+      return `${read} and imported into pre-existing ${named || "hazard"}`;
     case "excluded":
-      return "Extracted, not imported: left out";
+      return `${read}, not imported: left out`;
+    case "acknowledged":
+      // Written before layout rule 15, when an unreadable item was acknowledged.
+      return named ? `${read}, imported by hand as ${named}` : `${read}, not imported`;
     default:
-      return "Extracted, not yet imported";
+      return isCandidate(item) ? `${read}, not yet imported` : `${read}, not yet decided`;
   }
+}
+
+/**
+ * The hazards a decision names: its `hazards`, or the one `hazard` of an
+ * entry written before layout rule 15.
+ */
+export function namedHazards(entry: DecisionEntry): string[] {
+  if (entry.hazards?.length) return entry.hazards;
+  return entry.hazard ? [entry.hazard] : [];
 }
 
 /** An item's standing decision in a sentence, with its reason. */
 export function decisionText(entry: DecisionEntry): string {
   const reason = entry.reason?.trim();
+  const named = hazardList(namedHazards(entry));
+  const unread = entry.item.startsWith("U-");
 
   switch (entry.decision) {
     case "promoted":
-      return `Added to the hazard log as ${entry.hazard ?? "a new hazard"}, checked and scored by the CSO.`;
+      return unread
+        ? `Added to the hazard log as ${named || "a new hazard"}, written by the CSO from the supplier's row. Nothing was copied from it.`
+        : `Added to the hazard log as ${named || "a new hazard"}, checked and scored by the CSO.`;
     case "linked":
-      return `Imported into pre-existing ${entry.hazard ?? "hazard"}, already in the hazard log.`;
+      return `Imported into pre-existing ${named || "hazard"}, already in the hazard log.`;
     case "excluded":
       return `Left out of the hazard log. Why: ${reason ?? ""}`;
     case "acknowledged": {
-      const transcribed = entry.hazards?.length
-        ? ` Transcribed by hand as ${hazardList(entry.hazards)}.`
-        : "";
+      const transcribed = named ? ` Transcribed by hand as ${named}.` : "";
       return `Acknowledged. What was checked: ${reason ?? ""}${transcribed}`;
     }
     case "revoked":
