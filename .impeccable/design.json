@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T19:17:11Z",
+  "title": "Design System: Turva public website and documentation",
+  "extensions": {
+    "colorMeta": {
+      "purple": {
+        "role": "primary",
+        "displayName": "Turva mark purple",
+        "tonalRamp": [
+          "#474470",
+          "#54507c",
+          "#5f5a8a",
+          "#716c9e",
+          "#8a86ae",
+          "#c5c3d9",
+          "#e3e2f0",
+          "#f3f2ff"
+        ]
+      },
+      "purple-deep": {
+        "role": "primary",
+        "displayName": "Foundation purple",
+        "tonalRamp": [
+          "#474470",
+          "#54507c",
+          "#5f5a8a",
+          "#716c9e",
+          "#8a86ae",
+          "#c5c3d9",
+          "#e3e2f0",
+          "#f3f2ff"
+        ]
+      },
+      "link": {
+        "role": "primary",
+        "displayName": "Reading link purple",
+        "tonalRamp": [
+          "#474470",
+          "#54507c",
+          "#5f5a8a",
+          "#716c9e",
+          "#8a86ae",
+          "#c5c3d9",
+          "#e3e2f0",
+          "#f3f2ff"
+        ]
+      },
+      "link-hover": {
+        "role": "primary",
+        "displayName": "Hovered link purple",
+        "tonalRamp": [
+          "#474470",
+          "#54507c",
+          "#5f5a8a",
+          "#716c9e",
+          "#8a86ae",
+          "#c5c3d9",
+          "#e3e2f0",
+          "#f3f2ff"
+        ]
+      },
+      "yellow": {
+        "role": "secondary",
+        "displayName": "Turva yellow",
+        "tonalRamp": [
+          "#6e5d17",
+          "#a18821",
+          "#d4b32b",
+          "#dec55e",
+          "#e1d396",
+          "#ebe4c8",
+          "#f2eedf",
+          "#faf9f5"
+        ]
+      },
+      "ink-on-yellow": {
+        "role": "neutral",
+        "displayName": "Dark ink on yellow",
+        "tonalRamp": [
+          "oklch(15% 0.012 285)",
+          "oklch(26% 0.03 285)",
+          "oklch(37% 0.035 285)",
+          "oklch(49% 0.035 285)",
+          "oklch(60% 0.035 285)",
+          "oklch(72% 0.03 285)",
+          "oklch(83% 0.02 285)",
+          "oklch(95% 0.006 285)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "White reading surface",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(37% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(83% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "surface-tint": {
+        "role": "neutral",
+        "displayName": "Pale purple surface",
+        "tonalRamp": [
+          "#474470",
+          "#54507c",
+          "#5f5a8a",
+          "#716c9e",
+          "#8a86ae",
+          "#c5c3d9",
+          "#e3e2f0",
+          "#f3f2ff"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Purple separator",
+        "tonalRamp": [
+          "#474470",
+          "#54507c",
+          "#5f5a8a",
+          "#716c9e",
+          "#8a86ae",
+          "#c5c3d9",
+          "#e3e2f0",
+          "#f3f2ff"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Homepage purpose heading",
+        "purpose": "Finlandica hero heading; 48px at max-width 48em and 42px at max-width 30em, limited to 20ch."
+      },
+      "wordmark": {
+        "displayName": "Header wordmark",
+        "purpose": "The header's first title uses Finlandica, separate from ordinary page-title text."
+      },
+      "title": {
+        "displayName": "Article title",
+        "purpose": "Documentation h1."
+      },
+      "headline": {
+        "displayName": "Article section heading",
+        "purpose": "Documentation h2."
+      },
+      "subheading": {
+        "displayName": "Article subheading",
+        "purpose": "Documentation h3; h4-h6 remain bold at the body minimum."
+      },
+      "home-headline": {
+        "displayName": "Homepage section heading",
+        "purpose": "Homepage h2; steps to 30px at max-width 48em."
+      },
+      "home-subheading": {
+        "displayName": "Homepage option heading",
+        "purpose": "Homepage h3; steps to 26px at max-width 48em."
+      },
+      "introduction": {
+        "displayName": "Hero introduction",
+        "purpose": "Short explanation, limited to 60ch; steps to 21px at max-width 48em."
+      },
+      "body": {
+        "displayName": "Reading text",
+        "purpose": "Article paragraphs and lists normally stop at 72ch; the outer body line-height is 1.55."
+      },
+      "label": {
+        "displayName": "Action label",
+        "purpose": "Bold buttons and website links. Search, hints and supporting labels retain the same minimum size. The closed desktop search trigger has min-width 13rem and min-height 2.4rem; its generated shortcut pseudo-element explicitly uses 19px text and line-height 1.4 in the page stylesheet, separately from the open shadow-root theme."
+      }
+    },
+    "shadows": [
+      {
+        "name": "page-focus-surround",
+        "value": "0 0 0 4px var(--turva-yellow, #dec55e)",
+        "purpose": "Keyboard focus only, with a 3px dark-ink outline and 4px offset; not decorative elevation."
+      },
+      {
+        "name": "search-focus-surround",
+        "value": "0 0 0 3px var(--turva-yellow, #dec55e)",
+        "purpose": "Search shadow-root keyboard focus, with a 3px deep-purple outline and 2px offset."
+      }
+    ],
+    "motion": [
+      {
+        "name": "reduced-motion",
+        "value": "scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: 0s !important;",
+        "purpose": "Applied under prefers-reduced-motion: reduce. No custom normal-motion duration or easing is defined."
+      }
+    ],
+    "breakpoints": [
+      { "name": "primary-navigation-title-max", "value": "76.234375em" },
+      { "name": "homepage-single-column-max", "value": "48em" },
+      { "name": "homepage-stacked-actions-max", "value": "30em" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action link",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Deep-purple navigation action. The specimen includes the hero's distinct dark-ink hover/focus state on yellow.",
+      "html": "<div class=\"ds-action-context\"><a class=\"ds-primary\" href=\"#self-hosting\">Explore self-hosting</a></div>",
+      "css": ".ds-action-context { padding: 0.75rem; background: var(--turva-yellow, #dec55e); } .ds-primary { display: inline-block; border: 0.1rem solid var(--turva-purple-deep, #474470); border-radius: 0.25rem; padding: 0.6rem 1rem; background: var(--turva-purple-deep, #474470); color: var(--turva-surface, #ffffff); font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: 19px; font-weight: 700; line-height: 1.4; text-align: center; text-decoration: none; white-space: normal; } .ds-primary:hover, .ds-primary:focus-visible { border-color: var(--turva-ink-on-yellow, #1a1a2e); background: var(--turva-ink-on-yellow, #1a1a2e); color: var(--turva-surface, #ffffff); } .ds-primary:focus-visible { outline: 3px solid var(--turva-ink-on-yellow, #1a1a2e); outline-offset: 4px; box-shadow: 0 0 0 4px var(--turva-yellow, #dec55e); }"
+    },
+    {
+      "name": "Outlined action link",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Outlined action on a white reading surface; hero instances instead use dark ink for their outline and hover fill.",
+      "html": "<a class=\"ds-outline\" href=\"#documentation\">Read the documentation</a>",
+      "css": ".ds-outline { display: inline-block; border: 0.1rem solid var(--turva-purple-deep, #474470); border-radius: 0.25rem; padding: 0.6rem 1rem; color: var(--turva-purple-deep, #474470); background: transparent; font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: 19px; font-weight: 700; line-height: 1.4; text-align: center; text-decoration: none; white-space: normal; } .ds-outline:hover, .ds-outline:focus-visible { border-color: var(--turva-link-hover, #54507c); background: var(--turva-link-hover, #54507c); color: var(--turva-surface, #ffffff); } .ds-outline:focus-visible { outline: 3px solid var(--turva-ink-on-yellow, #1a1a2e); outline-offset: 4px; box-shadow: 0 0 0 4px var(--turva-yellow, #dec55e); }"
+    },
+    {
+      "name": "Website navigation",
+      "kind": "nav",
+      "refersTo": "website-navigation",
+      "description": "Wrapping, underlined public navigation beneath the deep-purple Zensical header.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Turva website\"><a href=\"#self-hosting\" aria-current=\"page\">Self-hosting</a><a href=\"#documentation\">Documentation</a><a href=\"#about\">About</a></nav>",
+      "css": ".ds-nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.75rem; padding: 0.5rem 1rem; background: var(--turva-surface, #ffffff); border-bottom: 1px solid var(--turva-line, #c5c3d9); font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: 19px; } .ds-nav a { padding: 0.2rem 0; color: var(--turva-link, #5f5a8a); font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 0.075em; } .ds-nav a[aria-current], .ds-nav a:hover { text-decoration-thickness: 3px; } .ds-nav a:hover { color: var(--turva-link-hover, #54507c); } .ds-nav a:focus-visible { outline: 3px solid var(--turva-ink-on-yellow, #1a1a2e); outline-offset: 4px; box-shadow: 0 0 0 4px var(--turva-yellow, #dec55e); } @media (max-width: 48em) { .ds-nav { gap: 0.25rem 1rem; padding-right: 0.8rem; padding-left: 0.8rem; } }"
+    },
+    {
+      "name": "Availability note",
+      "kind": "custom",
+      "refersTo": "availability-note",
+      "description": "Readable textual status on a flat tinted background. Dates in the specimen are current homepage plans, not availability to purchase or permanent design tokens.",
+      "html": "<p class=\"ds-availability\"><strong>Coming soon Q1 2027</strong><br>Pricing TBA</p>",
+      "css": ".ds-availability { padding: 0.5rem 0.75rem; color: var(--turva-purple-deep, #474470); background: var(--turva-surface-tint, #f3f2ff); font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: 19px; line-height: 1.6; } .ds-availability strong { font-weight: 700; }"
+    },
+    {
+      "name": "Evidence section",
+      "kind": "custom",
+      "refersTo": "evidence-section",
+      "description": "Open, tinted evidence region with two columns that collapse at the website's 48em query; not a floating card.",
+      "html": "<section class=\"ds-evidence\" aria-labelledby=\"ds-evidence-title\"><div><h2 id=\"ds-evidence-title\">Evidence, with its history</h2><p>Each Clinical Safety Management File is a Git repository.</p><a href=\"#technical-overview\">Read how Turva stores evidence</a></div><ul><li><strong>Hazards and mitigations</strong><br>Keep the risk assessment and the evidence for each control together.</li><li><strong>Attributable changes</strong><br>Record who saved a change and when.</li></ul></section>",
+      "css": ".ds-evidence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem; padding: 2.75rem 2.5rem; color: var(--turva-purple-deep, #474470); background: var(--turva-surface-tint, #f3f2ff); font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: 19px; line-height: 1.6; } .ds-evidence h2 { margin: 0 0 0.75rem; color: var(--turva-purple-deep, #474470); font-size: 36px; font-weight: 700; line-height: 1.3; text-wrap: balance; } .ds-evidence p { margin-top: 0; max-width: 72ch; } .ds-evidence ul { margin-top: 0; margin-bottom: 0; } .ds-evidence li + li { margin-top: 1rem; } .ds-evidence a { color: var(--turva-link, #5f5a8a); text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 0.075em; } .ds-evidence a:hover { color: var(--turva-link-hover, #54507c); text-decoration-thickness: 3px; } .ds-evidence a:focus-visible { outline: 3px solid var(--turva-ink-on-yellow, #1a1a2e); outline-offset: 4px; box-shadow: 0 0 0 4px var(--turva-yellow, #dec55e); } @media (max-width: 48em) { .ds-evidence { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding: 2rem 1.2rem; } .ds-evidence h2 { font-size: 30px; } } @media (max-width: 30em) { .ds-evidence { padding-right: 0.8rem; padding-left: 0.8rem; } }"
+    },
+    {
+      "name": "Search field text and focus",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Typography/focus specimen only. The complete search UI is Zensical's component, themed by same-origin search.css injected through site.js into its open shadow root.",
+      "html": "<label class=\"ds-search\">Search<input class=\"ds-search-input\" type=\"search\" placeholder=\"Search\" aria-label=\"Search documentation\"></label>",
+      "css": ".ds-search, .ds-search-input { color: var(--turva-purple-deep, #474470); font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: 19px; letter-spacing: normal; } .ds-search-input { background: transparent; } .ds-search-input::placeholder { color: var(--turva-purple-deep, #474470); opacity: 1; } .ds-search-input:focus-visible { outline: 3px solid var(--turva-purple-deep, #474470); outline-offset: 2px; box-shadow: 0 0 0 3px var(--turva-yellow, #dec55e); } .ds-search-input::selection { color: var(--turva-ink-on-yellow, #1a1a2e); background: var(--turva-yellow, #dec55e); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Turva's existing identity",
+    "overview": "This system applies only to the public website and documentation built from `docs/`. It records the implemented extension of Turva's accepted seatbelt mark, purple/yellow palette and Finlandica wordmark. It introduces no replacement identity. `frontend/src/theme.ts` remains canonical for application styling; the website's typography roles, spacing and breakpoints do not change the application.\n\nThe website uses recognisable brand regions around white reading surfaces. Dark purple text, readable type and familiar Zensical navigation support clinical safety documentation. Copy is factual British English: visual emphasis must not make planned work look available or turn a safety-status note into small print. Page-specific content and hosting choices remain in `PRODUCT.md` and the surface brief, not in the token system.",
+    "keyCharacteristics": [
+      "The existing seatbelt SVG and Finlandica wordmark identify Turva.",
+      "White reading surfaces use dark purple foundation text.",
+      "Yellow regions carry dark ink; links remain identifiable without colour alone.",
+      "All visible text is at least 19px, including navigation, search and supporting notes.",
+      "Open sections, spacing and rules organise the public homepage without floating feature cards."
+    ],
+    "rules": [
+      {
+        "name": "The Yellow Takes Dark Ink Rule",
+        "body": "Text directly on yellow uses `ink-on-yellow`, never white or the original mark purple. A separately filled button retains its own contrast pair.",
+        "section": "colors"
+      },
+      {
+        "name": "The Foundation Text Rule",
+        "body": "Reading text, supporting notes and headings share `purple-deep` on white or tinted surfaces. Do not introduce a muted grey caption style. Reversed chrome, links and yellow regions retain their explicit semantic pairs.",
+        "section": "colors"
+      },
+      {
+        "name": "The 19px Minimum Rule",
+        "body": "No visible text becomes smaller than 19px at any viewport width. Resolve crowding by wrapping or changing layout, not by shrinking labels, search results or availability notes.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do inherit the existing mark, palette and wordmark; keep application tokens owned by `frontend/src/theme.ts`.",
+      "Do use dark ink on yellow and foundation text on white or tinted reading surfaces.",
+      "Do keep every visible label, note, table cell and search result at least 19px.",
+      "Do underline reading links and website-navigation links, and preserve visible keyboard focus.",
+      "Do preserve semantic HTML, keyboard operation, responsive reflow and the WCAG 2.2 AA baseline.",
+      "Do keep fonts self-hosted with their licence and provenance records.",
+      "Do check the search shadow-root stylesheet as well as the page stylesheet when changing shared type or colours.",
+      "Do state safety limits and planned availability in readable text beside the relevant action."
+    ],
+    "donts": [
+      "Don't treat this website specification as a replacement for the application's theme or breakpoints.",
+      "Don't put white or mark-purple text directly on yellow.",
+      "Don't introduce tiny muted captions, clipped action labels or colour-only availability signals.",
+      "Don't convert public reading sections into floating cards simply to add decoration.",
+      "Don't invent a new logo, brand metaphor, customer endorsement or product screenshot.",
+      "Don't turn hosting dates, a polished page or documentation into a claim of production readiness or clinical acceptance."
+    ]
+  }
+}
