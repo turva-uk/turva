@@ -125,7 +125,13 @@ RULES = [
     # no filenames. Its execution coverage is separate canary/scan evidence.
     Rule("gitleaks", "every file as a staged-scan trigger", lambda path: True),
     Rule("check-dev-details", "every text file", text_file()),
-    Rule("check-yaml", "every YAML file", matches(r"\.ya?ml$")),
+    # Helm templates are not YAML until rendered. The native Helm chart job
+    # checks all deployment phases through s/checks/helm-chart instead.
+    Rule(
+        "check-yaml",
+        "every YAML file except Helm templates",
+        matches(r"\.ya?ml$", r"^helm/[^/]+/templates/"),
+    ),
     # tsconfig files are JSON with comments, which check-json refuses.
     Rule(
         "check-json",
@@ -159,8 +165,8 @@ RULES = [
     Rule("markdownlint", "every Markdown file", matches(r"\.(md|markdown)$")),
     Rule(
         "prettier",
-        "every Markdown, JSON, YAML and CSS file",
-        matches(r"\.(md|markdown|json|ya?ml|css)$"),
+        "every Markdown, JSON, YAML and CSS file except Helm templates",
+        matches(r"\.(md|markdown|json|ya?ml|css)$", r"^helm/[^/]+/templates/"),
     ),
 ]
 

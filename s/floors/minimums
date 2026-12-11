@@ -11,7 +11,7 @@
 bandit-lines 7765  # 90% of 8628, measured 2026-12-09
 mypy-files 30  # 90% of 34, measured 2026-12-09
 cspell-files 51  # 90% of 57, measured 2026-12-09
-zizmor-files 4  # 90% of 5, measured 2026-11-19
+zizmor-files 5  # 90% of 6, measured 2026-12-10
 dev-details-files 716  # 90% of 796, measured 2026-12-09
 safety-file-tests 158  # 90% of 176, measured 2026-12-08
 django-tests 616  # 90% of 685, measured 2026-12-08

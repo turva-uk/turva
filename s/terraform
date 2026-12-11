@@ -22,13 +22,16 @@
 # .pre-commit-config.yaml, and read from there. Safe to run again: an
 # imported ruleset is in the state, so it is not imported twice. See
 # docs/docs/github-settings.md.
-# The default workspace/state, literal top-level branch rulesets and the
-# explicitly imported Pages site are supported. Inherited settings are not adopted.
+# The default workspace/state, literal top-level branch rulesets, the
+# explicitly imported Pages site and the explicit test environment are
+# supported. Inherited settings are not adopted.
 set -euo pipefail
 
 helpers="$(cd "$(dirname "${BASH_SOURCE[0]}")/utils" && pwd)"
 
-# shellcheck source=s/utils/logging.sh
+# SC1091: the pre-commit hook checks only the files that changed, so it
+# cannot follow this one unless it changed too.
+# shellcheck source=s/utils/logging.sh disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/utils/logging.sh" terraform
 
 # Print the pinned Terraform image, or nothing if the pin is missing.
@@ -194,6 +197,34 @@ check_pages_state() {
 	fi
 }
 
+# The first environment has explicit adoption rather than a second generic HCL
+# parser. Never recreate an existing environment (which may hold secrets).
+# Existing environments/policies must be imported together after inspection.
+check_test_environment_state() {
+	local image="$1" repository="$2" response existing known=""
+	if ! grep -q '^resource "github_repository_environment" "turva_test"' terraform/github/*.tf; then
+		return 0
+	fi
+	if [ "$(run_terraform "$image" workspace show)" != default ]; then
+		error "Only the default workspace is supported."
+		return 1
+	fi
+	if [ -f terraform/github/terraform.tfstate ]; then
+		known=$(run_terraform "$image" state list)
+	fi
+	response=$(curl -fsS --connect-timeout 10 --max-time 30 \
+		-H "Authorization: Bearer ${GITHUB_TOKEN}" \
+		-H "Accept: application/vnd.github+json" \
+		"https://api.github.com/repos/${repository}/environments?per_page=100") || return 1
+	existing=$(python3 "${helpers}/github-test-environment.py" <<<"${response}") || return 1
+	if [ "$existing" = exists ] &&
+		{ ! grep -qxF 'github_repository_environment.turva_test' <<<"$known" ||
+			! grep -qxF 'github_repository_environment_deployment_policy.turva_test_main' <<<"$known"; }; then
+		error "turva-test already exists. Inspect its policies and import both environment resources before plan/apply; see docs/docs/github-settings.md."
+		return 1
+	fi
+}
+
 main() {
 	local repository=turva-uk/turva
 	local command="${1:-}"
@@ -249,6 +280,7 @@ main() {
 	case "${command}" in
 	plan | apply)
 		check_pages_state "${image}"
+		check_test_environment_state "${image}" "${repository}"
 		import_existing_rulesets "${image}" "${repository}"
 		;;
 	esac

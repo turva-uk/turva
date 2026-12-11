@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Check the test chart's install, migration and serving phases. Needs Helm 4;
+# CI installs the checksum-verified pin explicitly. Never contacts a cluster.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if ! command -v helm >/dev/null 2>&1; then
+	echo 'Helm is required. Install the reviewed Helm 4 pin from the CI chart job.' >&2
+	exit 1
+fi
+sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+helm lint helm/turva --strict --set-string "imageTag=$sha"
+for phase in 'serving=false,migrate=false' 'serving=false,migrate=true' 'serving=true,migrate=false'; do
+	helm template turva helm/turva --namespace turva-test --set-string "imageTag=$sha" --set "$phase" >/dev/null
+done
+if helm template turva helm/turva --set-string "imageTag=$sha" --set serving=true,migrate=true >/dev/null 2>&1; then
+	echo 'The chart must refuse serving while migrations are enabled.' >&2
+	exit 1
+fi

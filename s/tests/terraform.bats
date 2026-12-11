@@ -17,6 +17,7 @@ setup() {
 	cp "${BATS_TEST_DIRNAME}/../terraform" "${repo}/s/terraform"
 	cp "${BATS_TEST_DIRNAME}/../utils/logging.sh" "${repo}/s/utils/logging.sh"
 	cp "${BATS_TEST_DIRNAME}/../utils/github-rulesets.py" "${repo}/s/utils/github-rulesets.py"
+	cp "${BATS_TEST_DIRNAME}/../utils/github-test-environment.py" "${repo}/s/utils/github-test-environment.py"
 	touch "${repo}/terraform/github/versions.tf"
 	printf '      - id: terraform-fmt\n        entry: %s fmt -check\n' "${IMAGE}" >"${repo}/.pre-commit-config.yaml"
 
@@ -41,6 +42,10 @@ EOF
 	cat >"${bin}/curl" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >>"${BATS_TEST_TMPDIR}/curl.log"
+if [[ "$*" == *"/environments?"* ]]; then
+	printf '%s' "${ENVIRONMENTS}"
+	exit 0
+fi
 if [[ "$*" == *"page=2"* ]]; then
 	if [ -n "${CURL_FAIL_PAGE_2:-}" ]; then
 		exit 22
@@ -74,6 +79,7 @@ EOF
 	export RULESETS_PAGE_2="[]"
 	export CURL_FAIL_PAGE_2=""
 	export WORKSPACE=default
+	export ENVIRONMENTS='{"total_count":0,"environments":[]}'
 
 	touch "${BATS_TEST_TMPDIR}/docker.log" "${BATS_TEST_TMPDIR}/curl.log"
 }
@@ -541,4 +547,75 @@ define_pages() {
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"cannot connect to the Docker daemon"* ]]
 	[ -z "$(curl_calls)" ]
+}
+
+define_test_environment() {
+	printf 'resource "github_repository_environment" "turva_test" {\n}\n' >"${repo}/terraform/github/test-environment.tf"
+}
+
+@test "an absent test environment is left for plan to create" {
+	define_test_environment
+	export ENVIRONMENTS='{"total_count":0,"environments":[]}'
+	run "${repo}/s/terraform" plan
+	[ "$status" -eq 0 ]
+	[[ "$(docker_calls)" == *"${IMAGE} plan"* ]]
+}
+
+@test "an existing test environment with no local state refuses before any import or apply" {
+	define_test_environment
+	define_ruleset main
+	export ENVIRONMENTS='{"total_count":1,"environments":[{"name":"turva-test"}]}'
+	run "${repo}/s/terraform" apply
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"import both environment resources"* ]]
+	[[ "$(docker_calls)" != *" import "* ]]
+	[[ "$(docker_calls)" != *"${IMAGE} apply"* ]]
+}
+
+@test "both imported environment resources permit plan" {
+	define_test_environment
+	touch "${repo}/terraform/github/terraform.tfstate"
+	export STATE_LIST='github_repository_environment.turva_test\ngithub_repository_environment_deployment_policy.turva_test_main\n'
+	export ENVIRONMENTS='{"total_count":1,"environments":[{"name":"turva-test"}]}'
+	run "${repo}/s/terraform" plan
+	[ "$status" -eq 0 ]
+}
+
+@test "an environment without its imported branch policy refuses plan" {
+	define_test_environment
+	touch "${repo}/terraform/github/terraform.tfstate"
+	export STATE_LIST='github_repository_environment.turva_test\n'
+	export ENVIRONMENTS='{"total_count":1,"environments":[{"name":"turva-test"}]}'
+	run "${repo}/s/terraform" plan
+	[ "$status" -ne 0 ]
+	[[ "$(docker_calls)" != *"${IMAGE} plan"* ]]
+}
+
+@test "incomplete environment listings refuse rather than assuming absence" {
+	define_test_environment
+	export ENVIRONMENTS='{"total_count":101,"environments":[]}'
+	run "${repo}/s/terraform" plan
+	[ "$status" -ne 0 ]
+	[[ "$(docker_calls)" != *"${IMAGE} plan"* ]]
+}
+
+@test "the Pages and test-environment guards both run before planning" {
+	define_pages
+	define_test_environment
+	touch "${repo}/terraform/github/terraform.tfstate"
+	export ENVIRONMENTS='{"total_count":1,"environments":[{"name":"turva-test"}]}'
+	export STATE_LIST='github_repository_pages.docs\n'
+
+	run "${repo}/s/terraform" plan
+
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"import both environment resources"* ]]
+	[[ "$(docker_calls)" != *"${IMAGE} plan"* ]]
+
+	export STATE_LIST='github_repository_pages.docs\ngithub_repository_environment.turva_test\ngithub_repository_environment_deployment_policy.turva_test_main\n'
+
+	run "${repo}/s/terraform" plan
+
+	[ "$status" -eq 0 ]
+	[[ "$(docker_calls)" == *"${IMAGE} plan"* ]]
 }

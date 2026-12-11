@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Trusted host-side orchestration, installed at /opt/turva-test/deploy by an
+# administrator. CI supplies images and a commit, never this script or chart.
+# A failure leaves serving disabled. Inspect before recovery; no DB rollback.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+
+deploy_test() {
+	if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^[0-9a-f]{40}$ ]]; then
+		echo 'Usage: apply-test <40-character commit SHA>' >&2
+		exit 2
+	fi
+	local sha="$1" namespace=turva-test chart=/opt/turva-test/chart
+	local deployment pods component
+
+	# Quiesce BEFORE changing database configuration or starting a migration.
+	# Wait for actual pod deletion, not just a scaled Deployment specification.
+	for component in frontend web; do
+		deployment=$(k3s kubectl -n "$namespace" get deployment "turva-${component}" --ignore-not-found -o name)
+		if [ -n "$deployment" ]; then
+			k3s kubectl -n "$namespace" scale deployment "turva-${component}" --replicas=0
+			pods=$(k3s kubectl -n "$namespace" get pods -l "app=turva-${component}" -o name)
+			if [ -n "$pods" ]; then
+				if ! k3s kubectl -n "$namespace" wait --for=delete pod -l "app=turva-${component}" --timeout=180s; then
+					# The pods may already have disappeared between list and wait.
+					pods=$(k3s kubectl -n "$namespace" get pods -l "app=turva-${component}" -o name)
+					[ -z "$pods" ] || return 1
+				fi
+			fi
+		fi
+	done
+	# A previous interrupted migration must finish or be inspected, not overlap.
+	pods=$(k3s kubectl -n "$namespace" get pods -l app=turva-migrate --field-selector=status.phase!=Succeeded,status.phase!=Failed -o name)
+	if [ -n "$pods" ]; then
+		echo 'A previous migration is still running; inspect it before retrying.' >&2
+		exit 1
+	fi
+
+	upgrade() {
+		local waiting=(--wait=watcher --wait-for-jobs)
+		if [ "$1" = false ] && [ "$2" = false ]; then
+			# The evidence PVC uses WaitForFirstConsumer and has no consumer until
+			# the migration phase. Wait explicitly for PostgreSQL below instead.
+			waiting=(--wait=hookOnly)
+		fi
+		helm upgrade --install turva "$chart" --namespace "$namespace" \
+			--set-string "imageTag=${sha}" --set "serving=$1" --set "migrate=$2" \
+			"${waiting[@]}" --timeout 6m --history-max 10
+	}
+	upgrade false false
+	k3s kubectl -n "$namespace" rollout status deployment/turva-postgres --timeout=180s
+	upgrade false true
+	upgrade true false
+	printf 'Turva test deployment ready: %s\n' "$sha"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	deploy_test "$@"
+fi

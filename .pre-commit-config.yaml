@@ -12,6 +12,8 @@ repos:
       - id: end-of-file-fixer
         exclude: \.(svg|cjs)$
       - id: check-yaml
+        exclude: ^helm/[^/]+/templates/
+        args: [--allow-multiple-documents]
       - id: check-json
         # TypeScript configs are JSONC: comments are part of the format
         # TypeScript documents and accepts, and the comments in ours explain
@@ -137,6 +139,7 @@ repos:
       # HTML is deliberately excluded - Prettier mangles Django and Jinja2
       # `{% %}` and `{{ }}` syntax. Do not add `html` to types_or.
       - id: prettier
+        exclude: ^helm/[^/]+/templates/
         types_or: [markdown, json, yaml, css]
         args: [--write]
 

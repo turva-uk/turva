@@ -24,6 +24,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  helm-chart:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install checksum-verified Helm
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO --retry 3 https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz
+          curl -fsSLO --retry 3 https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz.sha256sum
+          sha256sum --check helm-v4.3.3-linux-amd64.tar.gz.sha256sum
+          tar -xzf helm-v4.3.3-linux-amd64.tar.gz linux-amd64/helm
+          mkdir -p "$HOME/.local/bin"
+          install -m 755 linux-amd64/helm "$HOME/.local/bin/helm"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Check install, migration and serving phases
+        run: ./s/checks/helm-chart
+
   styling:
     name: Styling (pre-commit)
     runs-on: ubuntu-latest

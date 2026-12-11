@@ -25,6 +25,7 @@ nav:
   - Technical overview: technical-overview.md
   - GitHub settings: github-settings.md
   - Public website: public-website.md
+  - Test deployment: test-deployment.md
 
   - Code Reference:
       - Safety file storage layer: code/safety-file/index.md

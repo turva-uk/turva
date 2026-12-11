@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-web
+spec:
+  selector:
+    app: {{ .Release.Name }}-web
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-web
+spec:
+  # Never scale this without the storage/writer decision in ADR 0008.
+  replicas: {{ ternary 1 0 .Values.serving }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-web
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-web
+      annotations:
+        turva.org/source-commit: {{ required "imageTag must name the built commit" .Values.imageTag | quote }}
+    spec:
+      {{- include "turva.webPod" (dict "root" . "migration" false "command" (list "gunicorn" "app.config.wsgi:application" "--bind" "0.0.0.0:8000" "--workers" "2" "--timeout" "120" "--graceful-timeout" "100")) | nindent 6 }}

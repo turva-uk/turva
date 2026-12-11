@@ -1,0 +1,31 @@
+# Administrator-applied prerequisites for the authorised single-node test host.
+# These are not supplied by branch/PR deployments.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: turva-test
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.37
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: turva-local-retain
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik

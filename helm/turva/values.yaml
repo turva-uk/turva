@@ -1,0 +1,10 @@
+host: test.turva.org
+imageTag: ""
+existingSecret: turva-runtime
+storageClass: turva-local-retain
+tlsSecret: turva-test-tls
+issuer: letsencrypt
+evidenceSize: 20Gi
+databaseSize: 10Gi
+serving: false
+migrate: false

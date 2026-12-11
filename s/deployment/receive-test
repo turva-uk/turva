@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Root-owned forced-command receiver for the authorised Turva test host only.
+# Installed by an administrator, never updated from a deployment payload.
+# stdin is a docker image archive; no payload paths or commands are executed.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+umask 077
+
+if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^deploy\ ([0-9a-f]{40})\ ([0-9a-f]{64})$ ]]; then
+	echo 'Only deploy <commit SHA> <archive SHA-256> is accepted.' >&2
+	exit 2
+fi
+sha="${BASH_REMATCH[1]}"
+digest="${BASH_REMATCH[2]}"
+
+# One receiver at a time, including upload/import. Neither an interrupted CI
+# runner nor a second manual dispatch can start a concurrent deployment.
+exec 9>/run/lock/turva-test-deploy.lock
+flock -n 9 || { echo 'A test deployment is already running.' >&2; exit 1; }
+archive=$(mktemp /var/tmp/turva-test-images.XXXXXXXX.tar)
+trap 'rm -f -- "$archive"' EXIT
+# Bound disk use and stalled uploads. Never unpack an uploaded archive as root.
+timeout 600 head -c 3221225473 >"$archive"
+if [ "$(stat -c %s "$archive")" -gt 3221225472 ]; then
+	echo 'Image archive exceeds 3 GiB.' >&2
+	exit 1
+fi
+printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --status
+
+for component in web frontend; do
+	image="localhost/turva-${component}:${sha}"
+	# --local makes the prefix filter explicit in containerd's local importer.
+	# Do not let archive tags overwrite Kubernetes or PostgreSQL images.
+	timeout 300 k3s ctr images import --local --base-name "$image" --no-unpack "$archive" >/dev/null
+	k3s ctr images list -q | grep -qxF "$image"
+done
+
+/opt/turva-test/deploy "$sha"

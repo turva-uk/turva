@@ -1,0 +1,116 @@
+# Test deployment
+
+<!-- cspell:ignore Bitwarden kubeconfig KUBECONFIG crds passwordless writable AppArmor ptrace seccomp -->
+
+`https://test.turva.org` is the Hetzner development/test instance. Use fictional safety evidence only. It is not the MBPCC production deployment, a backup service or a clinically accepted release.
+
+## Deploy a branch or PR
+
+After this workflow and its Terraform environment configuration have reached `main`, open [Deploy test instance](https://github.com/turva-uk/turva/actions/workflows/deploy-test.yml), select **Run workflow**, leave the workflow branch as **main**, and enter exactly one of:
+
+- **branch**: a branch name in `turva-uk/turva`, such as `main` or `fix/example`.
+- **pr**: an open PR number whose source branch is in this repository.
+
+The workflow resolves that choice once to its exact commit, builds it without deployment secrets, and sends the images to the server. Nothing deploys on push or PR events. Fork PRs, tags and a workflow launched from a branch other than `main` are refused or skipped. Choosing source is an explicit trust decision: deployed application code receives the test application's credentials and can read its test evidence. Same-repository source is not automatically safe.
+
+The run summary records the selected and deployed commit. Pod annotations record `turva.org/source-commit`. Older source can use the release frontend Dockerfile from the workflow's trusted control checkout; the backend still needs a compatible `app/Dockerfile`. This is not a promise of compatibility with every historical branch or database schema.
+
+## What an upgrade does
+
+The root-owned receiver accepts only `deploy <40-character commit> <archive SHA-256>` and a bounded image archive on standard input. The key cannot open a shell, forward ports, change the chart or pass arbitrary Helm options. The private Kubernetes API stays behind SSH. Containerd imports only image-name prefixes for the requested Turva commit; it does not install uploaded charts or extract the upload into the host filesystem.
+
+The server serialises deployments, stops the frontend and application, and waits for the old application pods to disappear. It then:
+
+1. Applies the trusted chart with serving disabled and waits for PostgreSQL.
+2. Runs a blocking migration Job with no automatic retry.
+3. Starts one application replica and the built React frontend after the Job succeeds.
+
+Expect a short outage. A failed migration leaves serving disabled. Helm rollback cannot reverse database migrations; do not use it as a recovery shortcut. A prior pending or running migration blocks a new deployment. Do not force-delete an old writer, reset a dirty evidence repository or reattach its storage to get a deployment green.
+
+## Server administration
+
+Administration uses the separately managed Bitwarden SSH identity. Do not export that private key for CI. On the host, the kubeconfig is root-only at `/etc/rancher/k3s/k3s.yaml`; set `KUBECONFIG` to that path for Helm.
+
+The single node runs K3s `v1.37.3+k3s1`, Helm `v4.3.3`, Traefik and cert-manager `v1.21.3`. SSH and HTTP/HTTPS are public; port 6443 is not. The `turva-test` namespace enforces the restricted pod security standard. Application/frontend containers run as uid 1000 without a service-account token. PostgreSQL runs as uid 999 with a separate non-superuser application role. Network policies restrict database access to application/migration pods and application access to the frontend.
+
+The trusted host files are installed by an administrator, not by each selected branch:
+
+| Repository source                          | Installed path                              |
+| ------------------------------------------ | ------------------------------------------- |
+| `helm/turva/`                              | `/opt/turva-test/chart/`                    |
+| `s/deployment/apply-test`                  | `/opt/turva-test/deploy`                    |
+| `s/deployment/receive-test`                | `/usr/local/sbin/turva-test-receive`        |
+| `s/deployment/cluster-test.yaml`           | Administrator-applied cluster prerequisites |
+| `s/deployment/containerd-apparmor-profile` | `/etc/apparmor.d/cri-containerd.apparmor.d` |
+
+Keep these root-owned and not writable by `turva-deploy`. Copy updates from reviewed `main`, render/lint the chart and inspect the change before installing them. A branch deployment changes images, not these controls. Set a restrictive umask when generating the runtime secret. Create `turva-runtime` in namespace `turva-test` with independent random `SECRET_KEY`, `DB_PASSWORD` and `POSTGRES_PASSWORD` values; do not print them. It is created once, not regenerated on deploy. Application pods receive only the first two. Changing PostgreSQL password values requires an explicit database password change; changing a Secret alone does not rotate an existing database.
+
+`./s/checks/helm-chart` checks all three chart phases and rejects serving with migrations enabled. It needs Helm but does not contact a cluster. CI installs the reviewed, checksum-verified Helm pin and runs the same command. Generic YAML formatters skip Helm templates because they cannot parse their template syntax.
+
+Provision cert-manager from the official chart before applying the cluster prerequisites:
+
+```bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+helm upgrade --install cert-manager https://charts.jetstack.io/charts/cert-manager-v1.21.3.tgz \
+  --namespace cert-manager --create-namespace --set crds.enabled=true --wait --timeout 5m
+```
+
+The issuer uses Let's Encrypt HTTP-01 through Traefik. DNS must reach this host on ports 80 and 443. Runtime credentials and the ACME account key remain cluster secrets, encrypted at rest by K3s. TLS does not provide a backup of these secrets.
+
+### Deployment identity and GitHub setup
+
+The `turva-deploy` account has no writable home or SSH configuration and no unrestricted sudo. Its root-owned `authorized_keys` entry uses `restrict` and this forced command, with the embedded quotes escaped for `authorized_keys`:
+
+```text
+sudo -- /usr/local/sbin/turva-test-receive "$SSH_ORIGINAL_COMMAND"
+```
+
+Its only passwordless sudo entry permits `/usr/local/sbin/turva-test-receive *`; that receiver validates its single argument before doing anything. Validate sudoers with `visudo -cf`. Keep SSH's normal environment restrictions and do not enable agent forwarding. Test that `ssh` with this key and command `id` is refused. The key is still a deployment capability, not protection against malicious application code chosen by an operator.
+
+Create the `turva-test` environment and its main-only branch policy through [the reviewed Terraform process](github-settings.md). Apply only from merged, up-to-date `main`, after a fresh plan and administrative approval. Then set environment secrets:
+
+- `DEPLOY_KEY`: the dedicated CI SSH private key, not the Bitwarden administration key.
+- `DEPLOY_KNOWN_HOSTS`: the independently pinned server host-key entry for its deployment IP. Never obtain this with an unverified `ssh-keyscan` in CI.
+
+Use `gh secret set --env turva-test NAME < /secure/path` without putting values in shell arguments or logs. The resolver checks that the environment exists with exactly the main-only branch policy before allowing later jobs. This prevents a first dispatch from creating an unprotected empty environment through its Actions environment reference.
+
+Marcus Baw owns this deployment identity. Rotate it by generating a replacement outside the repository, replacing the authorised public key and environment secret, verifying a deployment, then removing the old private copy. Revoke it on suspected disclosure, a change of operators or retirement of this host. Review environment-secret access and the forced command during that rotation. No automatic rotation schedule is implemented.
+
+### Inspect a failed deployment
+
+Run these on the host as its administrator:
+
+```bash
+k3s kubectl -n turva-test get pods,jobs,pvc,certificate
+k3s kubectl -n turva-test describe job <migration-job>
+k3s kubectl -n turva-test logs job/<migration-job>
+helm -n turva-test history turva
+```
+
+Application logs can contain console-mail bearer links. Do not copy them into Actions logs, issues or shared transcripts. Keep a failed migration's pod/logs until inspected. A new deployment removes completed or failed Jobs from the previous Helm revision, so capture any needed diagnostic evidence privately first. If a migration partially applied, fix forward or restore a verified compatible database/evidence pair. Do not automatically resume the old release.
+
+## Storage, email and readiness limits
+
+The evidence and database claims use `turva-local-retain`, backed by this server's local disk. Both PVCs are retained on Helm uninstall and their PVs have a `Retain` reclaim policy. This does not protect against host loss, administrator deletion or corruption. Local-path requested sizes are not filesystem quotas. Image imports also accumulate on the node; monitor disk use and prune only inspected unused images, never evidence or database volumes.
+
+This test deployment deliberately uses the official PostgreSQL image directly rather than introducing a community database chart before the production backup/storage design is settled. It does not satisfy ADR 0008's production database, storage, fencing or restore acceptance. Off-server backups, compatible Git/database recovery points and a restore drill remain required before real evidence is accepted. Never reset or reseed test evidence during a deployment.
+
+Ubuntu 26.04's AppArmor stacking restrictions exposed [containerd #14485](https://github.com/containerd/containerd/issues/14485): the default container profile denied PostgreSQL's own internal signals to peers labelled `cri-containerd.apparmor.d//&unconfined`. Kernel audit logs confirmed these denials; a synchronous-I/O probe did not reliably fix startup. The host profile in `s/deployment/containerd-apparmor-profile` preserves containerd v2.3.7's rootful default and adds only exact same-profile stacked signal/ptrace peers. AppArmor and seccomp stay enabled, and no host-hardening sysctl is disabled. Load it with `apparmor_parser -r /etc/apparmor.d/cri-containerd.apparmor.d`, and order `k3s.service` after `apparmor.service` so it is loaded before containerd on reboot. Revalidate this host-specific workaround against the upstream template after runtime upgrades; remove it when the shipped profile handles stacking correctly. Do not broaden the peer rule to arbitrary profiles.
+
+A failed first PostgreSQL initialisation can leave an existing data directory without the application role/database: inspect and finish that initialisation deliberately, rather than delete the volume or assume changing a Secret will repair it.
+
+Console mail is the initial backend. Registration and reset messages are not delivered to external mailboxes; an administrator must handle those test links privately until SMTP is configured. Do not invite external testers on the assumption that email works. To establish a named administrator, run `k3s kubectl -n turva-test exec -it deployment/turva-web -- python manage.py createsuperuser` on the host; this changes account state and must be an intentional administrative action. Do not seed a shared default password.
+
+The public site serves React at account and safety-file page routes, including verification/reset links. Only API, Django administration, static files and health routes proxy to Django. The interim Django screens remain available through Docker Compose, not under a second colliding set of public test-site routes. This is a test-only exception to ADR 0008's wider interim-screen routing requirement, not removal of those views.
+
+## Suggested human check
+
+Allow 10 minutes after the workflow is merged and configured. Use the deployed branch/commit recorded in the run summary, starting at `https://test.turva.org`, with a named verified CSO test account and fictional data. Creating and changing evidence below is deliberate; use a new disposable file, not someone else's existing case.
+
+1. Open the site over HTTPS and refresh `/login` directly. Expect a valid certificate, the React login page and no redirect loop. Check the narrow-screen layout and keyboard focus.
+2. Sign in, open the profile and create a fictional safety file. Expect a working session, successful CSRF-protected saves and an attributed saved file.
+3. Add a fictional hazard, then open its edit form in two tabs. Save one change, then submit the stale tab. Expect a conflict with the second draft retained, not an overwrite.
+4. Record the file's full source reference and a distinctive phrase. Manually deploy the same trusted branch through Actions. Expect a brief outage, then the same account session, phrase and evidence history after refresh.
+5. Open a draft PDF and inspect its source reference and draft warning. Expect the downloaded evidence to match the opened version; it is not clinical approval.
+
+Migration-failure recovery and an interrupted writer require separate isolated fixtures and operator checks; do not induce either against this shared instance. Suggested human checks are not reported as passed until a person supplies results.

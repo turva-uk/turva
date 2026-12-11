@@ -1,0 +1,15 @@
+.git
+.private
+.venv
+.turva-data
+**/.env
+**/.env.*
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/node_modules
+frontend/dist
+frontend/storybook-static
+docs/site
+terraform
