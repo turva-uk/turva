@@ -178,7 +178,7 @@ function Notice({
   );
 
   return (
-    <Stack maw={800}>
+    <Stack>
       <PageHeader title="Hazard" />
       {colour === "alert" ? <Box role="alert">{card}</Box> : card}
     </Stack>
@@ -257,7 +257,7 @@ function HazardEditor({
   }
 
   return (
-    <Box maw={800}>
+    <Box>
       <Stack gap="lg">
         <PageHeader title={source ? `${source.id}: ${source.title}` : "Record a hazard"} />
         {failure && (
