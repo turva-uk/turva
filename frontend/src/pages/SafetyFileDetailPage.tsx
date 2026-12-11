@@ -11,7 +11,7 @@
 
 import { Box, SimpleGrid, Stack } from "@mantine/core";
 import { useEffect, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
@@ -49,6 +49,7 @@ import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
 import NdaBadge from "../components/safety/NdaBadge";
 import { documentPath, getFile, isNotFound } from "../lib/safety";
+import { isTeamSavedState, teamSavedMessage, type TeamSaved } from "./teamSaved";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
 
@@ -285,12 +286,27 @@ function ValidationProblems({ detail }: { detail: SafetyFileDetail }) {
 }
 
 export function SafetyFileDetailPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  // The team just saved, read once: the state is then cleared, so a reload
+  // or a return later does not say it again.
+  const [teamSaved] = useState(() =>
+    isTeamSavedState(location.state) ? location.state.teamSaved : null,
+  );
+  useEffect(() => {
+    if (teamSaved) void navigate(location.pathname, { replace: true, state: null });
+  }, [teamSaved, navigate, location.pathname]);
+
   return (
     <SafetyFileLoader>
       {/* A new file or version starts afresh, so one's failed download never
           shows on another. */}
       {(detail) => (
-        <Overview key={`${detail.safety_file.slug} ${detail.head_sha}`} detail={detail} />
+        <Overview
+          key={`${detail.safety_file.slug} ${detail.head_sha}`}
+          detail={detail}
+          teamSaved={teamSaved}
+        />
       )}
     </SafetyFileLoader>
   );
@@ -334,7 +350,13 @@ export function goLiveWarning(blocking: string[], unassessed: string[]): string 
   return parts.join(" ");
 }
 
-function Overview({ detail }: { detail: SafetyFileDetail }) {
+function Overview({
+  detail,
+  teamSaved,
+}: {
+  detail: SafetyFileDetail;
+  teamSaved: TeamSaved | null;
+}) {
   const navigate = useNavigate();
   const [pdfFailure, setPdfFailure] = useState<string | null>(null);
   const [pdfPrepared, setPdfPrepared] = useState<string | null>(null);
@@ -366,6 +388,17 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
         action={file.under_nda ? <NdaBadge /> : undefined}
         actionAlign="center"
       />
+
+      {/* After the file team page saves, what was saved, in plain text. */}
+      {teamSaved && (
+        <Box role="status">
+          <StateMessage
+            icon={<IconCheck />}
+            colour="success"
+            {...teamSavedMessage(teamSaved)}
+          />
+        </Box>
+      )}
 
       {pdfFailure && (
         <FormStatus
