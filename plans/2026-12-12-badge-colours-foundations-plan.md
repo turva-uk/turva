@@ -25,13 +25,13 @@ The outcome is a "Badges" story on Foundations/Colours that shows the score purp
 
 ## Phase 2: show the badge colours in Foundations/Colours
 
-- [ ] **Add a `Badges` story** to [`Colours.stories.tsx`](https://github.com/turva-uk/turva/blob/553c367bddc2708246c4c4ab5884ea7643a06bd1/frontend/src/stories/Colours.stories.tsx), after `Status`. It draws the real components, so it cannot drift from the screen:
+- [x] **Add a `Badges` story** to [`Colours.stories.tsx`](https://github.com/turva-uk/turva/blob/553c367bddc2708246c4c4ab5884ea7643a06bd1/frontend/src/stories/Colours.stories.tsx), after `Status`. It draws the real components, so it cannot drift from the screen:
   - **The score purple** - a `ScoreBadge` reading "3" and the `NotScoredBadge`. Below them, a `StoryNote` gives both hexes, `primaryScale[6]` light and `primaryScale[7]` dark, read from `@/theme` rather than typed. It says the purple is for scores and "Not scored", because it is no risk level's colour.
   - **The five risk levels** - a `RiskScoreBadge` for each, from the shared sample `assessment()` in `src/test/safetyFile.ts`: (1, 1) for level 1, (3, 1) for 2, (5, 1) for 3, (5, 2) for 4 and (5, 3) for 5. Beside each, a `StoryNote` gives the colour's name and its hex, `statusColourValues[riskLevelColour(level)]`, and what the level means for go-live. Levels 1 and 2 are acceptable, level 3 is undesirable, and levels 4 and 5 must be reduced before go-live.
   - **The rule** - a closing `StoryNote` says teal, cyan and red are shared with status badges, such as a hazard's Open and Closed. A risk level always shows its number and words, never its colour alone, and a new badge never puts a number on those colours.
-- [ ] **Give it a `play` function** that finds the five risk badges by their accessible names, "Risk level 1" to "Risk level 5", and checks the score badge, the "Not scored" badge and each hex are shown. The `storybook-light` and `storybook-dark` Vitest projects run it, with the axe check against WCAG 2.2 AA, in both schemes.
-- [ ] **Update the file comment** at [lines 1 to 7](https://github.com/turva-uk/turva/blob/553c367bddc2708246c4c4ab5884ea7643a06bd1/frontend/src/stories/Colours.stories.tsx#L1-L7) to list the badge colours.
-- [ ] **Run the story's tests** in both schemes: `npx vitest run --project='storybook-*' src/stories/Colours.stories.tsx` in `frontend/`, with Storybook's dependencies installed. Check that `Foundations/Colours/Badges` appears in a Storybook build's `index.json`.
+- [x] **Give it a `play` function** that finds the five risk badges by their accessible names, "Risk level 1" to "Risk level 5", and checks the score badge, the "Not scored" badge and each hex are shown. The `storybook-light` and `storybook-dark` Vitest projects run it, with the axe check against WCAG 2.2 AA, in both schemes.
+- [x] **Update the file comment** at [lines 1 to 7](https://github.com/turva-uk/turva/blob/553c367bddc2708246c4c4ab5884ea7643a06bd1/frontend/src/stories/Colours.stories.tsx#L1-L7) to list the badge colours.
+- [x] **Run the story's tests** in both schemes: `npx vitest run --project='storybook-*' src/stories/Colours.stories.tsx` in `frontend/`, with Storybook's dependencies installed. Check that `Foundations/Colours/Badges` appears in Storybook's `index.json`: it does, as `foundations-colours--badges`, in the dev server's index.
 
 ## Decisions
 
