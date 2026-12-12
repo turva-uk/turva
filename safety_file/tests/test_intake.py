@@ -376,3 +376,106 @@ class TestPartNames:
 
         assert refused.value.reason == "malformed"
         assert "two parts with the same name" in str(refused.value)
+
+
+class TestActiveContentInPdf:
+    """TH-012: a PDF that runs or fetches content when opened is refused.
+
+    This also keeps such a PDF from Turva's own page drawing (ADR 0012),
+    since a refused PDF is never stored and so never drawn.
+    """
+
+    @pytest.mark.parametrize(
+        ("name", "found"),
+        [
+            ("pdf-javascript-in-object-stream.pdf", "JavaScript"),
+            ("pdf-escaped-javascript.pdf", "JavaScript"),
+            ("pdf-launch-action.pdf", "a launch action"),
+            ("pdf-embedded-file.pdf", "an embedded file"),
+            ("pdf-xfa-form.pdf", "an XFA form"),
+        ],
+    )
+    def test_a_fixture_is_refused_naming_what_was_found(self, name: str, found: str) -> None:
+        assert found in _refused_as_active(fixture(name))
+
+    @pytest.mark.parametrize(
+        ("catalog", "extra", "found"),
+        [
+            # An action run on opening, given in place or by reference.
+            (" /OpenAction << /S /URI /URI (https://supplier.example) >>", [], "runs an action"),
+            (
+                " /OpenAction 5 0 R",
+                [b"<< /S /GoTo /D [3 0 R /Fit] /Next 6 0 R >>"],
+                "runs an action",
+            ),
+            # A reference to nothing cannot be shown to open only a page.
+            (" /OpenAction 9 0 R", [], "runs an action"),
+            # An automatic action on a page, and rich media.
+            (
+                "",
+                [b"<< /O << /S /GoTo /D [3 0 R /Fit] >> >>", b"<< /AA 5 0 R >>"],
+                "automatic action",
+            ),
+            ("", [b"<< /Type /Annot /Subtype /RichMedia >>"], "rich media"),
+            # Named with escapes a plain search of the bytes would miss.
+            ("", [b"<< /S /L#61unch /F (harmless.txt) >>"], "a launch action"),
+        ],
+    )
+    def test_active_content_is_refused(self, catalog: str, extra: list[bytes], found: str) -> None:
+        data = BUILD.active_pdf(catalog=catalog, extra=extra)
+
+        assert found in _refused_as_active(data)
+
+    def test_an_object_added_after_the_first_end_of_file_is_checked(self) -> None:
+        # An incremental update appends objects after the first %%EOF, which a
+        # reader honours. Here the appended object is listed in no table.
+        data = BUILD.active_pdf() + b"9 0 obj\n<< /S /Launch /F (harmless.txt) >>\nendobj\n%%EOF\n"
+
+        assert "a launch action" in _refused_as_active(data)
+
+    def test_an_object_replaced_later_in_the_file_is_still_checked(self) -> None:
+        # The table points a reader at the first object 5, so a harmless
+        # second one must not hide it.
+        data = BUILD.active_pdf(extra=[b"<< /S /Launch /F (harmless.txt) >>"])
+        data += b"5 0 obj\n<< >>\nendobj\n%%EOF\n"
+
+        assert "a launch action" in _refused_as_active(data)
+
+    def test_an_open_action_that_only_opens_a_page_is_accepted(self) -> None:
+        assert detect_media_type(fixture("pdf-open-at-zoom.pdf")) == PDF
+        data = BUILD.active_pdf(catalog=" /OpenAction << /S /GoTo /D [3 0 R /Fit] >>")
+        assert detect_media_type(data) == PDF
+
+    def test_an_object_stream_packed_another_way_is_refused_unread(self) -> None:
+        stream = BUILD._stream(b"6 0 << >>", " /Type /ObjStm /N 1 /First 4 /Filter /LZWDecode")
+
+        with pytest.raises(UnacceptableDocumentError) as refused:
+            detect_media_type(BUILD.active_pdf(extra=[stream]))
+        assert refused.value.reason == "malformed"
+
+    def test_an_object_stream_that_unpacks_too_large_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        data = fixture("pdf-javascript-in-object-stream.pdf")
+        monkeypatch.setattr(intake, "MAX_UNPACKED_BYTES", 10)
+
+        with pytest.raises(UnacceptableDocumentError) as refused:
+            detect_media_type(data)
+        assert refused.value.reason == "malformed"
+        assert "unpacks too large" in str(refused.value)
+
+    def test_a_pdf_with_too_many_objects_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        data = fixture("pdf-open-at-zoom.pdf")
+        assert detect_media_type(data) == PDF
+
+        monkeypatch.setattr(intake, "MAX_PDF_OBJECTS", 3)
+        with pytest.raises(UnacceptableDocumentError) as refused:
+            detect_media_type(data)
+        assert refused.value.reason == "malformed"
+
+    def test_an_encrypt_entry_hidden_by_an_escape_is_still_refused(self) -> None:
+        data = BUILD.active_pdf().replace(b"/Root 1 0 R", b"/Root 1 0 R /Encr#79pt << >>")
+
+        with pytest.raises(UnacceptableDocumentError) as refused:
+            detect_media_type(data)
+        assert refused.value.reason in {"encrypted", "malformed"}

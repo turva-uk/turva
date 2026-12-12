@@ -97,9 +97,10 @@ The [supplier input storage design](specifications/supplier-input-storage.md) ([
 A CSO downloads a supplier's original and opens it in their own Word or PDF reader, to check Turva's reading against it. Turva also draws a supplier PDF's pages on its own server ([ADR 0012](specifications/adr/0012-supplier-pdf-pages-shown-in-place.md)). So a harmful document reaches both. Because the original goes into the safety file's Git history, every check runs before anything is written. TH-012 records this hazard. Mark Bailey sets its severity and likelihood as CSO, and approves its wording and these controls in review. The controls so far:
 
 - **Turva refuses a Word document that can run code or fetch content when it opens**, before anything is written or a source number is used up. That covers macros, ActiveX controls, embedded objects other than a plain workbook or Word document that passes the same checks, links to content outside the document other than hyperlinks, fields that fetch or run content, and another document imported into it. [Supplier documents](docs/docs/supplier-originals.md#what-turva-refuses) lists each one.
+- **Turva refuses a PDF that can run or fetch content when it opens**: JavaScript, launch and automatic actions, an action run on opening, embedded files, rich media and XFA forms. Turva reads every object in the file, including compressed ones and those a cross-reference table leaves out, and decodes escaped names. A refused PDF is never stored, so Turva's own page drawing never reaches it. A PDF Turva cannot read is refused rather than passed unchecked.
 - **Each refusal names what Turva found**, and tells the CSO to ask the supplier for a clean copy rather than open the document to remove it.
 
-**Residual risk:** a refusal list catches only what it names. A Word document can still carry malware that attacks Word itself, and a supplier's PDF is not checked for active content yet. Later work adds PDF refusals and a malware scan of every upload, which narrows this. TH-012 stays open.
+**Residual risk:** a refusal list catches only what it names. A document can still carry malware that attacks Word, a PDF reader or PDFium itself. Later work adds a malware scan of every upload, which narrows this. TH-012 stays open.
 
 ### Planned scoped AI access
 

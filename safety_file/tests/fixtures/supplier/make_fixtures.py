@@ -2346,6 +2346,70 @@ def active_content() -> dict[str, bytes]:
     }
 
 
+def active_pdf(*, catalog: str = "", extra: list[bytes] | None = None) -> bytes:
+    """A one-page fictional PDF, with more in its catalog and objects from 5 on."""
+    content = b"BT /F1 12 Tf 72 720 Td (Fictional hazard log) Tj ET"
+    return _pdf(
+        [
+            f"<< /Type /Catalog /Pages 2 0 R{catalog} >>".encode(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            (
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                b"/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 "
+                b"/BaseFont /Helvetica >> >> >> /Contents 4 0 R >>"
+            ),
+            _stream(content),
+            *(extra or []),
+        ]
+    )
+
+
+def object_stream(objects: dict[int, bytes]) -> bytes:
+    """A compressed object stream holding `objects`, as most PDF writers pack them."""
+    body = b""
+    offsets = []
+    for value in objects.values():
+        offsets.append(len(body))
+        body += value + b" "
+    header = " ".join(f"{number} {offset}" for number, offset in zip(objects, offsets, strict=True))
+    first = header.encode() + b" "
+
+    return _stream(
+        zlib.compress(first + body, 9),
+        f" /Type /ObjStm /N {len(objects)} /First {len(first)} /Filter /FlateDecode",
+    )
+
+
+def active_pdfs() -> dict[str, bytes]:
+    """Every PDF the upload refuses as active content, and one opening at a zoom it takes."""
+    return {
+        # Packed and compressed, so a search of the raw bytes would miss it.
+        "pdf-javascript-in-object-stream.pdf": active_pdf(
+            extra=[object_stream({6: b"<< /S /JavaScript /JS (void 0) >>"})]
+        ),
+        # `#61` is "a" and `#53` is "S": the names a reader sees are
+        # /JavaScript and /JS.
+        "pdf-escaped-javascript.pdf": active_pdf(
+            extra=[b"<< /Type /Action /S /J#61vaScript /J#53 (void 0) >>"]
+        ),
+        "pdf-launch-action.pdf": active_pdf(extra=[b"<< /S /Launch /F (harmless.txt) >>"]),
+        "pdf-embedded-file.pdf": active_pdf(
+            catalog=" /Names << /EmbeddedFiles 6 0 R >>",
+            extra=[
+                _stream(b"Fictional attachment", " /Type /EmbeddedFile"),
+                b"<< /Names [(fictional.txt) 7 0 R] >>",
+                b"<< /Type /Filespec /F (fictional.txt) /EF << /F 5 0 R >> >>",
+            ],
+        ),
+        "pdf-xfa-form.pdf": active_pdf(
+            catalog=" /AcroForm << /Fields [] /XFA 5 0 R >>",
+            extra=[_stream(b'<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"/>')],
+        ),
+        # Accepted: opening at the first page and a zoom runs nothing.
+        "pdf-open-at-zoom.pdf": active_pdf(catalog=" /OpenAction [3 0 R /XYZ null null 1]"),
+    }
+
+
 def build() -> dict[str, bytes]:
     word = word_document()
     return {
@@ -2367,6 +2431,7 @@ def build() -> dict[str, bytes]:
         "messy-dcb0129.docx": messy_word(),
         "messy-dcb0129.pdf": messy_pdf(),
         **active_content(),
+        **active_pdfs(),
     }
 
 

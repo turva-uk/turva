@@ -26,6 +26,8 @@ Turva checks every document before it writes anything. A refused document leaves
 - **A Word document that links to content outside itself**, such as a template on the internet, because Word fetches it when the document opens. Ordinary hyperlinks are accepted: Word follows one only when it is clicked.
 - **A Word document with a field that fetches or runs content**: DDE, DDEAUTO, INCLUDETEXT, INCLUDEPICTURE, their older names INCLUDE and IMPORT, and LINK. A field whose name another field works out is refused too, since that is how these fields are usually hidden.
 - **A Word document that imports another document into itself** when it opens.
+- **A PDF with JavaScript, a launch action or an automatic action**, which a PDF reader can run when the PDF or one of its pages opens. A PDF that runs an action when it opens is refused too. One that only opens at a page or a zoom is accepted.
+- **A PDF with an embedded file, rich media such as video, or an XFA form.**
 
 Each refusal names what Turva found. The CSO should ask the supplier for a copy without it, rather than open the document to take it out, since opening it is the risk.
 

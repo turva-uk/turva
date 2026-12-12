@@ -22,10 +22,17 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from docx.oxml.parser import parse_xml
 from docx.oxml.xmlchemy import BaseOxmlElement
+from pdfminer.pdfdocument import PDFDocument, PDFEncryptionError
+from pdfminer.pdfparser import PDFParser, PDFStreamParser
+from pdfminer.pdftypes import LITERALS_FLATE_DECODE, PDFObjRef, PDFStream
+from pdfminer.psexceptions import PSEOF, PSException
+from pdfminer.psparser import LIT, PSLiteral
 
 from ..errors import UnacceptableDocumentError
 from .models import MEDIA_TYPES
@@ -76,6 +83,14 @@ HYPERLINK_TYPES = frozenset(
 FETCHING_FIELDS = frozenset(
     {"DDE", "DDEAUTO", "INCLUDETEXT", "INCLUDEPICTURE", "INCLUDE", "IMPORT", "LINK"}
 )
+
+#: Bounds on a PDF's objects, so a small upload cannot expand without limit.
+MAX_PDF_OBJECTS = 100_000
+MAX_PDF_DEPTH = 64
+#: Every PDF object, wherever it sits, read from the bytes themselves
+#: rather than from a cross-reference table that could leave one out.
+PDF_OBJECT = re.compile(rb"(?<![0-9])([0-9]{1,10})\s+([0-9]{1,5})\s+obj\b")
+OBJECT_STREAM = LIT("ObjStm")
 
 
 # A file in the wrong format is often one renamed to .docx in the hope it
@@ -145,6 +160,26 @@ DDE_FORMULA = (
 )
 
 
+# Each PDF name that runs or fetches when a reader opens the file, as a key
+# or as a value, such as `/S /Launch`, with what to tell the CSO.
+PDF_JAVASCRIPT = "The PDF contains JavaScript, which a PDF reader can run when it is opened."
+PDF_ACTIVE_NAMES = {
+    "JS": PDF_JAVASCRIPT,
+    "JavaScript": PDF_JAVASCRIPT,
+    "Launch": "The PDF contains a launch action, which can start another program.",
+    "AA": (
+        "The PDF contains an automatic action, which a PDF reader runs when a page or form "
+        "field opens or changes."
+    ),
+    "EmbeddedFile": "The PDF contains an embedded file.",
+    "EmbeddedFiles": "The PDF contains an embedded file.",
+    "RichMedia": "The PDF contains rich media, such as video or Flash content.",
+    "XFA": "The PDF contains an XFA form, which can run scripts when it is opened.",
+}
+PDF_OPEN_ACTION = "The PDF runs an action when it is opened."
+PDF_UNREADABLE = "The PDF could not be read, so Turva could not check what it does."
+
+
 def _refuse(reason: str, message: str) -> UnacceptableDocumentError:
     return UnacceptableDocumentError(reason, message + " Nothing was written.")
 
@@ -194,11 +229,175 @@ def _check_pdf(data: bytes) -> str:
     if b"%%EOF" not in data[-2048:]:
         raise _refuse("malformed", "The PDF is incomplete: it has no end-of-file marker.")
     if b"/Encrypt" in data:
-        raise _refuse(
-            "encrypted",
-            "The PDF is encrypted or password protected, so Turva could not show it to a reviewer.",
-        )
+        raise _refuse("encrypted", PDF_ENCRYPTED)
+
+    _refuse_active_pdf(data)
+
     return PDF
+
+
+PDF_ENCRYPTED = (
+    "The PDF is encrypted or password protected, so Turva could not show it to a reviewer."
+)
+
+
+def _refuse_active_pdf(data: bytes) -> None:
+    """Refuse a PDF with anything a reader runs or fetches when it opens.
+
+    Every object is read from the bytes, including those inside compressed
+    object streams, and names written with `#xx` escapes are decoded, so
+    `/J#61vaScript` is caught. A PDF that cannot be read is refused rather
+    than passed unchecked.
+    """
+    try:
+        found = list(_pdf_objects(data))
+    except (PSException, ValueError, TypeError, KeyError, IndexError, zlib.error) as exc:
+        raise _refuse("malformed", PDF_UNREADABLE) from exc
+
+    # Every copy of a number is kept and checked: the table may point a
+    # reader at an earlier copy than the last one in the file.
+    objects: dict[int, list[object]] = {}
+    for number, value in found:
+        objects.setdefault(number, []).append(value)
+
+    for _, value in found:
+        _refuse_active_pdf_value(value, objects, depth=0)
+
+
+def _pdf_objects(data: bytes) -> Iterator[tuple[int, object]]:
+    """Each object in the file by number, later ones after the earlier they replace."""
+    try:
+        document = PDFDocument(PDFParser(io.BytesIO(data)))
+    except PDFEncryptionError as exc:
+        raise _refuse("encrypted", PDF_ENCRYPTED) from exc
+    if document.encryption is not None:
+        raise _refuse("encrypted", PDF_ENCRYPTED)
+
+    # Fallback mode reads each stream to its `endstream`, so a stream's
+    # length never has to be looked up first.
+    parser = PDFParser(io.BytesIO(data))
+    parser.set_document(document)
+    parser.fallback = True
+    count = 0
+    end = 0
+    unpacked = MAX_UNPACKED_BYTES
+
+    for match in PDF_OBJECT.finditer(data):
+        # A match inside the object just read is part of its stream.
+        if match.start() < end:
+            continue
+        count += 1
+        if count > MAX_PDF_OBJECTS:
+            raise _refuse("malformed", "The PDF holds too many objects to read safely.")
+
+        parser.seek(match.start())
+        for _ in range(3):  # the number, the generation and `obj`
+            parser.nexttoken()
+        (_, value) = parser.nextobject()
+        try:
+            (end, _) = parser.nexttoken()
+        except PSEOF:
+            end = len(data)
+
+        yield int(match.group(1)), value
+
+        if isinstance(value, PDFStream) and value.get("Type") is OBJECT_STREAM:
+            unpacked, inner = _object_stream(value, unpacked, document)
+            count += len(inner)
+            if count > MAX_PDF_OBJECTS:
+                raise _refuse("malformed", "The PDF holds too many objects to read safely.")
+            yield from inner
+
+
+def _object_stream(
+    stream: PDFStream, unpacked: int, document: PDFDocument
+) -> tuple[int, list[tuple[int, object]]]:
+    """The objects packed in a compressed object stream, decompressed within a bound.
+
+    pdfminer would decompress without a limit, so a small upload could
+    expand without bound. Only FlateDecode is undone here, which is what
+    every PDF writer uses for object streams; anything else is refused.
+    """
+    filters = stream.get_filters()
+    if len(filters) > 1 or any(
+        name not in LITERALS_FLATE_DECODE or params for name, params in filters
+    ):
+        raise _refuse("malformed", PDF_UNREADABLE)
+
+    raw = stream.rawdata or b""
+    content = raw
+    if filters:
+        decompressor = zlib.decompressobj()
+        content = decompressor.decompress(raw, unpacked + 1)
+    unpacked -= len(content)
+    if unpacked < 0:
+        raise _refuse("malformed", "The PDF unpacks too large to read safely.")
+
+    parser = PDFStreamParser(content)
+    parser.set_document(document)
+    values: list[object] = []
+    try:
+        while True:
+            (_, value) = parser.nextobject()
+            values.append(value)
+    except PSEOF:
+        pass
+
+    # First a number and an offset for each object, then the objects.
+    count = int(stream.get("N", 0))
+    numbers = values[: 2 * count : 2]
+    contents = values[2 * count :]
+
+    return unpacked, [
+        (number if isinstance(number, int) else -1, value)
+        for number, value in zip(numbers, contents, strict=False)
+    ] + [(-1, value) for value in contents[len(numbers) :]]
+
+
+def _refuse_active_pdf_value(
+    value: object, objects: dict[int, list[object]], *, depth: int
+) -> None:
+    if depth > MAX_PDF_DEPTH:
+        raise _refuse("malformed", "The PDF is nested too deeply to read safely.")
+
+    if isinstance(value, PDFStream):
+        value = value.attrs
+    if isinstance(value, PSLiteral):
+        _check_pdf_name(value.name)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _check_pdf_name(key)
+            if key == "OpenAction":
+                _check_open_action(item, objects)
+            _refuse_active_pdf_value(item, objects, depth=depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            _refuse_active_pdf_value(item, objects, depth=depth + 1)
+
+
+def _check_pdf_name(name: object) -> None:
+    text = name.decode("latin-1") if isinstance(name, bytes) else str(name)
+    found = PDF_ACTIVE_NAMES.get(text)
+    if found:
+        raise _active(found)
+
+
+def _check_open_action(value: object, objects: dict[int, list[object]]) -> None:
+    """Accept an `/OpenAction` that only opens at a page, as Word's own export can write.
+
+    A reference is accepted only when every copy of the object it names is
+    such a page, and refused when there is none.
+    """
+    targets = objects.get(value.objid, []) if isinstance(value, PDFObjRef) else [value]
+    if not targets or not all(_only_opens_a_page(target) for target in targets):
+        raise _active(PDF_OPEN_ACTION)
+
+
+def _only_opens_a_page(value: object) -> bool:
+    if isinstance(value, list):
+        return True
+
+    return isinstance(value, dict) and value.get("S") is LIT("GoTo") and "Next" not in value
 
 
 @dataclass
