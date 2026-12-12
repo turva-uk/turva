@@ -137,6 +137,10 @@ class TestRefusedBeforeWriting:
             "renamed-legacy.docx",  # rejected case 3
             "password-protected.docx",
             "macro-enabled.docx",
+            # TH-012: active content, refused before a number is used up.
+            "activex-control.docx",
+            "dde-field.docx",
+            "embedded-nested.docx",
         ],
     )
     def test_an_unacceptable_document_writes_nothing(

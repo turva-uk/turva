@@ -18,7 +18,7 @@ from docx.enum.text import WD_BREAK
 from docx.shared import Pt
 from PIL import Image
 
-from safety_file.errors import ValidationError
+from safety_file.errors import UnacceptableDocumentError, ValidationError
 from safety_file.sources.originals import sha256_of
 from safety_file.sources.word import (
     Block,
@@ -314,7 +314,11 @@ class TestPictures:
             "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed", outside
         )
 
-        assert word_picture(saved(document), 1) is None
+        # Since TH-012, the upload checks refuse a picture fetched from
+        # outside the document, so the walk never reaches it.
+        with pytest.raises(UnacceptableDocumentError) as refused:
+            word_picture(saved(document), 1)
+        assert refused.value.reason == "active-content"
 
     @pytest.mark.parametrize("number", [0, 2, -1])
     def test_a_picture_number_out_of_range_is_refused(self, number: int) -> None:

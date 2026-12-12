@@ -12,6 +12,23 @@ Each document is committed as `sources/SRC-001/original.docx` or `original.pdf`,
 
 The largest document a CSO may upload is set by `SUPPLIER_UPLOAD_MAX_BYTES`. It is 25 MB by default.
 
+## What Turva refuses
+
+Turva checks every document before it writes anything. A refused document leaves nothing behind, and uses up no source number. Turva refuses:
+
+- **A file that is not a Word document (.docx) or a PDF**, whatever its name says. This covers an old Word document (.doc), a Rich Text Format document (.rtf) and an OpenDocument text file (.odt).
+- **An empty file, or one over the upload limit.**
+- **A password-protected or encrypted document**, because Turva could not show it to a reviewer.
+- **A damaged or incomplete document.**
+- **A Word document with macros.**
+- **A Word document with an ActiveX control**, which can run code when the document opens.
+- **A Word document with an embedded object**, unless the object is a plain Excel workbook (.xlsx) or Word document (.docx) that passes the same checks. A workbook with macros, links to other workbooks or a formula that starts another program (a DDE formula) is refused. So is an object embedded inside an embedded object.
+- **A Word document that links to content outside itself**, such as a template on the internet, because Word fetches it when the document opens. Ordinary hyperlinks are accepted: Word follows one only when it is clicked.
+- **A Word document with a field that fetches or runs content**: DDE, DDEAUTO, INCLUDETEXT, INCLUDEPICTURE, their older names INCLUDE and IMPORT, and LINK. A field whose name another field works out is refused too, since that is how these fields are usually hidden.
+- **A Word document that imports another document into itself** when it opens.
+
+Each refusal names what Turva found. The CSO should ask the supplier for a copy without it, rather than open the document to take it out, since opening it is the risk.
+
 ## Backing up and restoring
 
 Supplier documents are backed up with the safety files, because they are part of them. Nothing else needs backing up for them.

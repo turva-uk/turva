@@ -234,10 +234,13 @@ class TestReviewFindings:
                 package.writestr(info.filename, content)
         data = buffer.getvalue()
 
-        with pytest.raises(ValidationError, match="could not be read"):
+        # Since TH-012's upload checks read every XML part, the package is
+        # refused at the upload checks, before the reader opens it.
+        with pytest.raises(UnacceptableDocumentError, match="could not be read") as refused:
             read_word(
                 data, source_id="SRC-001", source_sha256=sha256_of(data), extraction_id="EXT-001"
             )
+        assert refused.value.reason == "malformed"
 
 
 def a_char(size: float, matrix: tuple[float, float, float, float]) -> dict[str, Any]:

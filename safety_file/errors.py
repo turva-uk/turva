@@ -106,8 +106,8 @@ class UnacceptableDocumentError(SafetyFileError):
     """An upload was refused before anything was written or numbered.
 
     `reason` is a stable code (`empty`, `too-large`, `legacy-format`,
-    `macro-enabled`, `encrypted`, `malformed`, `unsupported-type`) so a caller
-    can say plainly why the document was refused.
+    `macro-enabled`, `encrypted`, `malformed`, `unsupported-type`,
+    `active-content`) so a caller can say plainly why the document was refused.
     """
 
     def __init__(self, reason: str, message: str) -> None:
