@@ -1,0 +1,570 @@
+/* Turva's existing identity, shared by the homepage and every reading page.
+   Canonical palette: frontend/src/theme.ts. Yellow always takes dark ink.
+   Fixed type sizes preserve the 19px minimum at every viewport width. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../assets/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../assets/fonts/atkinson-hyperlegible-next-latin-wght-italic.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Finlandica";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../assets/fonts/finlandica-latin-wght-normal.woff2") format("woff2");
+}
+
+:root {
+  --turva-purple: #716c9e;
+  --turva-purple-deep: #474470;
+  --turva-link: #5f5a8a;
+  --turva-link-hover: #54507c;
+  --turva-yellow: #dec55e;
+  --turva-ink-on-yellow: #1a1a2e;
+  --turva-surface: #ffffff;
+  --turva-surface-tint: #f3f2ff;
+  --turva-line: #c5c3d9;
+  --turva-body-size: 19px;
+  --md-text-font: "Atkinson Hyperlegible Next", sans-serif;
+  --md-text-font-family: "Atkinson Hyperlegible Next", sans-serif;
+  --md-code-font: ui-monospace, monospace;
+  --md-primary-fg-color: var(--turva-purple-deep);
+  --md-primary-fg-color--light: var(--turva-purple);
+  --md-primary-fg-color--dark: var(--turva-purple-deep);
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: #ffffff;
+  --md-accent-fg-color: var(--turva-link-hover);
+  --md-accent-fg-color--transparent: var(--turva-surface-tint);
+  --md-default-fg-color: var(--turva-purple-deep);
+  --md-default-fg-color--light: var(--turva-purple-deep);
+  --md-default-fg-color--lighter: var(--turva-purple-deep);
+  --md-default-bg-color: var(--turva-surface);
+  --md-typeset-color: var(--turva-purple-deep);
+  --md-typeset-a-color: var(--turva-link);
+  --md-code-fg-color: var(--turva-purple-deep);
+  --md-code-bg-color: var(--turva-surface-tint);
+  --md-footer-fg-color: #ffffff;
+  --md-footer-fg-color--light: #ffffff;
+  --md-footer-fg-color--lighter: #ffffff;
+  --md-footer-bg-color: var(--turva-purple-deep);
+  --md-footer-bg-color--dark: var(--turva-purple-deep);
+}
+
+html {
+  font-size: 125%;
+  scroll-padding-top: 5rem;
+  scrollbar-color: var(--turva-purple) var(--turva-surface-tint);
+}
+
+body {
+  font-size: var(--turva-body-size);
+  line-height: 1.55;
+  caret-color: var(--turva-purple-deep);
+}
+
+::selection {
+  color: var(--turva-ink-on-yellow);
+  background: var(--turva-yellow);
+}
+
+:focus-visible {
+  outline: 3px solid var(--turva-ink-on-yellow);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 4px var(--turva-yellow);
+}
+
+a {
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 0.075em;
+}
+
+.md-grid {
+  max-width: 70rem;
+}
+
+.md-header {
+  box-shadow: none;
+}
+
+.md-header__inner {
+  min-height: 3.4rem;
+}
+
+.md-header__button.md-logo {
+  display: flex;
+}
+
+.md-header__button.md-logo img {
+  width: 2rem;
+  height: 2rem;
+}
+
+.md-header__title {
+  height: 2.6rem;
+  font-size: var(--turva-body-size);
+  line-height: 2.6rem;
+}
+
+.md-header__topic:first-child {
+  font-family: "Finlandica", var(--md-text-font);
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.md-header__source,
+.md-search__button,
+.md-source,
+.md-source__repository,
+.md-source__fact,
+.md-search__input,
+.md-search__form,
+.md-search__placeholder,
+.md-search__options,
+.md-search-result__meta,
+.md-search-result__article,
+.md-search-result__teaser,
+.md-search-result__more,
+.md-search-result__title,
+.md-search-result__link,
+.md-search__output,
+.md-nav,
+.md-nav__title,
+.md-nav__link,
+.md-footer,
+.md-footer-meta,
+.md-copyright,
+.md-copyright__highlight,
+.md-typeset,
+.md-typeset code,
+.md-typeset pre,
+.md-typeset table:not([class]),
+.md-typeset .admonition,
+.md-typeset details,
+.md-typeset .md-button,
+.md-tooltip,
+.md-skip,
+.md-typeset .headerlink {
+  font-size: var(--turva-body-size);
+}
+
+.md-search__input::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+.md-search__input {
+  background: transparent;
+}
+
+.md-search__button {
+  min-width: 13rem;
+  min-height: 2.4rem;
+}
+
+.md-search__button::after {
+  font-size: var(--turva-body-size);
+  line-height: 1.4;
+}
+
+.md-search-result__title,
+.md-search-result__teaser,
+.md-search-result__meta {
+  color: var(--turva-purple-deep);
+}
+
+.md-search-result__teaser {
+  line-height: 1.5;
+}
+
+.md-search-result__article--document::before {
+  background-color: var(--turva-purple-deep);
+}
+
+.md-search-result mark {
+  color: var(--turva-ink-on-yellow);
+  background: var(--turva-yellow);
+}
+
+.turva-site-nav {
+  background: var(--turva-surface);
+  border-bottom: 1px solid var(--turva-line);
+}
+
+.turva-site-nav > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.75rem;
+  padding: 0.5rem 1rem;
+}
+
+.turva-site-nav a {
+  padding: 0.2rem 0;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.turva-site-nav a[aria-current] {
+  text-decoration-thickness: 3px;
+}
+
+.turva-site-nav a:hover,
+.md-typeset a:not(.md-button):hover {
+  color: var(--turva-link-hover);
+  text-decoration-thickness: 3px;
+}
+
+.md-nav__link {
+  line-height: 1.4;
+}
+
+/* Zensical's nested/mobile navigation and keyboard hints have more specific
+   small-text rules than its base components. Keep the same minimum there. */
+.md-nav :is(.md-nav__title, .md-nav__link, .md-typeset),
+.md-header .md-search__button,
+.md-search__form kbd,
+.md-search__form kbd::after {
+  font-size: var(--turva-body-size);
+}
+
+.md-nav__link--active,
+.md-nav__link:focus,
+.md-nav__link:hover {
+  color: var(--turva-link-hover);
+  text-decoration: underline;
+}
+
+.md-typeset {
+  line-height: 1.6;
+}
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4,
+.md-typeset h5,
+.md-typeset h6 {
+  color: var(--turva-purple-deep);
+  font-weight: 700;
+  letter-spacing: normal;
+  text-wrap: balance;
+}
+
+.md-typeset h1 {
+  margin-bottom: 1rem;
+  font-size: 38px;
+  line-height: 1.2;
+}
+
+.md-typeset h2 {
+  margin-top: 2rem;
+  font-size: 30px;
+  line-height: 1.3;
+}
+
+.md-typeset h3 {
+  font-size: 24px;
+  line-height: 1.35;
+}
+
+.md-typeset h4,
+.md-typeset h5,
+.md-typeset h6 {
+  font-size: var(--turva-body-size);
+}
+
+.md-typeset a:not(.md-button) {
+  text-decoration: underline;
+}
+
+.md-typeset p,
+.md-typeset li {
+  max-width: 72ch;
+}
+
+.md-typeset code {
+  overflow-wrap: anywhere;
+}
+
+.md-typeset pre code {
+  overflow-wrap: normal;
+}
+
+.md-typeset .md-button {
+  padding: 0.6rem 1rem;
+  border-radius: 0.25rem;
+  border-color: var(--turva-purple-deep);
+  color: var(--turva-purple-deep);
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+}
+
+.md-typeset .md-button--primary {
+  border-color: var(--turva-purple-deep);
+  color: #ffffff;
+  background: var(--turva-purple-deep);
+}
+
+.md-typeset .md-button:hover,
+.md-typeset .md-button:focus-visible {
+  border-color: var(--turva-link-hover);
+  color: #ffffff;
+  background: var(--turva-link-hover);
+}
+
+.md-main:has(.turva-home) .md-main__inner {
+  margin-top: 0;
+}
+
+.md-content__inner:has(> .turva-home) {
+  margin: 0;
+  padding: 0;
+}
+
+.turva-home > section {
+  padding: 2.75rem 2.5rem;
+}
+
+.turva-home h2 {
+  margin: 0 0 0.75rem;
+  font-size: 36px;
+}
+
+.turva-home h3 {
+  margin: 0 0 0.75rem;
+  font-size: 28px;
+}
+
+.turva-home p {
+  margin-top: 0;
+}
+
+.turva-home .turva-hero {
+  padding-top: 2.75rem;
+  padding-bottom: 2rem;
+  color: var(--turva-ink-on-yellow);
+  background: var(--turva-yellow);
+}
+
+.turva-hero h1 {
+  max-width: 20ch;
+  margin: 0 0 1rem;
+  color: var(--turva-ink-on-yellow);
+  font-family: "Finlandica", var(--md-text-font);
+  font-size: 64px;
+  line-height: 1.05;
+}
+
+.turva-hero__intro {
+  max-width: 60ch;
+  font-size: 24px;
+  line-height: 1.45;
+}
+
+.turva-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1.25rem 0;
+}
+
+.turva-hero .md-button:not(.md-button--primary) {
+  border-color: var(--turva-ink-on-yellow);
+  color: var(--turva-ink-on-yellow);
+}
+
+.turva-hero .md-button:hover,
+.turva-hero .md-button:focus-visible {
+  border-color: var(--turva-ink-on-yellow);
+  color: #ffffff;
+  background: var(--turva-ink-on-yellow);
+}
+
+.turva-hero .turva-hero__status {
+  max-width: 86ch;
+  margin-bottom: 0;
+}
+
+.turva-hero__status a,
+.turva-hero__status a:hover {
+  color: var(--turva-ink-on-yellow);
+}
+
+.turva-self-host {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: center;
+  margin: 1.75rem 0;
+  padding: 1.75rem 0;
+  border-top: 2px solid var(--turva-purple-deep);
+  border-bottom: 2px solid var(--turva-purple-deep);
+}
+
+.turva-self-host p:last-child {
+  margin-bottom: 0;
+}
+
+.turva-self-host__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.turva-hosting-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem;
+  margin: 2rem 0;
+}
+
+.turva-hosting-options section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.turva-hosting-options section > a {
+  margin-top: auto;
+}
+
+.turva-availability {
+  padding: 0.5rem 0.75rem;
+  background: var(--turva-surface-tint);
+}
+
+.turva-evidence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem;
+  background: var(--turva-surface-tint);
+}
+
+.turva-evidence ul {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.turva-evidence li + li {
+  margin-top: 1rem;
+}
+
+.turva-home .turva-boundary {
+  max-width: 55rem;
+}
+
+.md-footer-meta__inner {
+  padding: 1rem;
+}
+
+.md-copyright,
+.md-copyright a,
+.md-footer-meta a {
+  color: #ffffff;
+}
+
+.md-footer-meta a {
+  text-decoration: underline;
+}
+
+@media (max-width: 76.234375em) {
+  .md-nav--primary .md-nav__title {
+    color: #ffffff;
+    background: var(--turva-purple-deep);
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 48em) {
+  .turva-site-nav > div {
+    gap: 0.25rem 1rem;
+    padding-right: 0.8rem;
+    padding-left: 0.8rem;
+  }
+
+  .turva-home > section {
+    padding: 2rem 1.2rem;
+  }
+
+  .turva-home .turva-hero {
+    padding: 2rem 1.2rem 1.5rem;
+  }
+
+  .turva-hero h1 {
+    font-size: 48px;
+  }
+
+  .turva-hero__intro {
+    font-size: 21px;
+  }
+
+  .turva-home h2 {
+    font-size: 30px;
+  }
+
+  .turva-home h3 {
+    font-size: 26px;
+  }
+
+  .turva-self-host,
+  .turva-hosting-options,
+  .turva-evidence {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .turva-hosting-options {
+    gap: 2rem;
+  }
+
+  .turva-hosting-options section + section {
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--turva-line);
+  }
+}
+
+@media (max-width: 30em) {
+  .md-header__title {
+    margin-left: 0;
+  }
+
+  .turva-hero h1 {
+    font-size: 42px;
+  }
+
+  .turva-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .turva-home > section,
+  .turva-home .turva-hero {
+    padding-right: 0.8rem;
+    padding-left: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

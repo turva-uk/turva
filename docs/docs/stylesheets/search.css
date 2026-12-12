@@ -1,0 +1,46 @@
+/* Loaded inside Zensical's open search shadow root. Use semantic elements,
+   not the search component's private, generated class names. */
+:host {
+  --color-foreground: 71 68 112;
+  --color-background: 255 255 255;
+  --color-background-subtle: 243 242 255;
+  --md-text-font-family: "Atkinson Hyperlegible Next", sans-serif;
+}
+
+dialog[open],
+dialog[open] *,
+dialog[open] :is(input, button, a, p, span, ul, li, h2, h3, mark, code, small) {
+  color: var(--turva-purple-deep, #474470);
+  font-family: var(--md-text-font-family);
+  font-size: 19px;
+  letter-spacing: normal;
+}
+
+dialog :is(p, li, h2, h3) {
+  opacity: 1;
+}
+
+dialog input::placeholder {
+  color: var(--turva-purple-deep, #474470);
+  opacity: 1;
+}
+
+dialog li {
+  white-space: normal;
+}
+
+dialog mark {
+  color: var(--turva-ink-on-yellow, #1a1a2e);
+  background: var(--turva-yellow, #dec55e);
+}
+
+dialog :is(button, a, input):focus-visible {
+  outline: 3px solid var(--turva-purple-deep, #474470);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px var(--turva-yellow, #dec55e);
+}
+
+::selection {
+  color: var(--turva-ink-on-yellow, #1a1a2e);
+  background: var(--turva-yellow, #dec55e);
+}

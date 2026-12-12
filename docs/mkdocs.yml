@@ -1,11 +1,23 @@
-site_name: Turva Documentation
+site_name: Turva
+site_description: Open-source clinical safety evidence management for healthcare IT systems.
 site_url: https://turva.org/
 repo_url: https://github.com/turva-uk/turva
 copyright: Copyright &copy; 2026 Turva
 
 theme:
   variant: classic
+  custom_dir: overrides
+  logo: assets/turva-mark.svg
+  favicon: assets/turva-mark.svg
+  font: false
+  language: en
   navigation_depth: 4
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/site.js
 
 plugins:
   - search
@@ -20,12 +32,19 @@ plugins:
             heading_level: 2
 
 nav:
-  - Introduction: index.md
-  - Getting started: getting-started.md
-  - Technical overview: technical-overview.md
-  - GitHub settings: github-settings.md
-  - Public website: public-website.md
-  - Test deployment: test-deployment.md
-
-  - Code Reference:
-      - Safety file storage layer: code/safety-file/index.md
+  - Home: index.md
+  - Self-hosting:
+      - Self-hosting Turva: self-hosting/index.md
+      - Planning a deployment: self-hosting/planning-a-deployment.md
+      - Backup and recovery: self-hosting/backup-and-recovery.md
+  - Documentation:
+      - Start here: documentation.md
+      - Try Turva locally: getting-started.md
+      - Technical overview: technical-overview.md
+      - Test deployment: test-deployment.md
+      - GitHub settings: github-settings.md
+      - Public website: public-website.md
+      - Code reference:
+          - Codebase overview: code/index.md
+          - Safety file storage layer: code/safety-file/index.md
+  - About Turva: about.md

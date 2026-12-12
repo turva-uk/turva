@@ -1,32 +1,19 @@
-# Code Reference
+# Codebase overview
 
-Unified documentation for Turva's codebase.
+Turva's web interface is a React and Mantine application over a Django REST Framework API. The API calls the services that own evidence writes and access checks. See [the technical overview](../technical-overview.md) and [ADR 0003](https://github.com/turva-uk/turva/blob/main/specifications/adr/0003-react-frontend-over-drf.md).
 
-## The Django application (`app/`)
+## Application and interface
 
-Django 6.1 serving server-rendered pages, progressively enhanced with HTMX.
-There is no separate frontend build: the application that enforces the rules also
-renders the screens, so each one is written once.
+- `frontend/`: the React application, built with Vite.
+- `app/config/`: Django settings, URLs and server entry points.
+- `app/accounts/`: users, registration, email verification and authentication.
+- `app/safetyfiles/`: safety-file API endpoints and application services.
+- `app/templates/` and `app/static/`: interim server-rendered screens and assets.
 
-- `app/config/` - settings, URLs, WSGI entry point
-- `app/accounts/` - users, registration, email verification, authentication
-- `app/templates/`, `app/static/` - pages and assets
+Authentication uses Django's database-backed sessions, with CSRF protection for unsafe requests. PostgreSQL holds accounts, operational access identities and an index over the safety-file repositories; it is not the authoritative store for safety evidence.
 
-## The safety file storage layer (`safety_file/`)
+## Safety-file storage
 
-A standalone Python package with no web framework dependency. It is the only
-code that reads or writes a Clinical Safety Management File, and it enforces the
-rules that make one trustworthy: derived risk levels, attributed commits,
-identifiers that are never reused.
+The standalone `safety_file/` package has no web-framework dependency. It reads and writes Clinical Safety Management Files, enforcing derived risk levels, explicit commit attribution and identifiers that are never reused. Each safety file is a separate Git repository containing a Zensical documentation site.
 
-Keeping it framework-free is deliberate. It is unit-testable without a server,
-and it survived the move from FastAPI to Django untouched. See
-[ADR 0001](https://github.com/turva-uk/turva/blob/main/specifications/adr/0001-use-django-for-phase-one.md).
-
-## Architecture
-
-- **Interface**: Django templates plus HTMX, vendored rather than loaded from a CDN
-- **Application**: Django 6.1, synchronous views - Git and PDF work is blocking
-- **Database**: PostgreSQL via psycopg 3, holding users, sessions and an index over the safety files
-- **Authentication**: Django sessions in the database, Argon2 password hashing
-- **Safety files**: each Clinical Safety Management File is a Git repository on disk, holding a Zensical documentation site
+See the [storage-layer reference](safety-file/index.md), [safety-file layout](https://github.com/turva-uk/turva/blob/main/specifications/safety-file-layout.md) and [architecture principles](https://github.com/turva-uk/turva/blob/main/specifications/architecture-principles.md).

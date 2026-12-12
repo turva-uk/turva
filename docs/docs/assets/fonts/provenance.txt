@@ -1,0 +1,23 @@
+Self-hosted Turva website fonts
+
+These are unmodified WOFF2 assets copied from the application's existing
+Fontsource dependencies, each version 5.3.0 in frontend/package-lock.json.
+No font service or frontend package installation is required to build the docs.
+
+Atkinson Hyperlegible Next, Latin variable normal and italic:
+  @fontsource-variable/atkinson-hyperlegible-next
+  https://fontsource.org/fonts/atkinson-hyperlegible-next
+  https://github.com/googlefonts/atkinson-hyperlegible-next
+  Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+  Licence: OFL-1.1; see atkinson-hyperlegible-next-licence.txt.
+
+Finlandica, Latin variable normal (the established Turva wordmark face):
+  @fontsource-variable/finlandica
+  https://fontsource.org/fonts/finlandica
+  https://github.com/HelsinkiTypeStudio/Finlandica
+  Copyright 2015 The Finlandica Project Authors
+  Licence: OFL-1.1; see finlandica-licence.txt.
+
+The adjacent ../turva-mark.svg is copied unchanged from
+frontend/public/favicon.svg. It is Turva's existing seatbelt mark by Nadia
+Kuftinoff, not a generated replacement or a third-party icon.

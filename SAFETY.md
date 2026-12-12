@@ -44,6 +44,10 @@ Phase one is in development against [specifications/phase-one-scope.md](specific
 
 Turva's own assessment should be carried out in Turva once it can hold one. Until then it lives here.
 
+### Public website and hosting descriptions
+
+The December 2026 branded website retains the pre-release restriction beside its primary actions and distinguishes planned hosting services from availability to purchase. Self-hosting is an explicit option, but production deployment and backup/recovery pages identify themselves as incomplete guidance, not operational or clinical assurance (TH-001/TH-003/TH-011). Published Q1/Q2 2027 hosting dates are plans, not clinical acceptance or proof of production readiness. The website does not claim supplier import, AI assistance or formal sign-off is delivered. The local evaluation guide uses fictional data and no longer recommends deleting database volumes as routine troubleshooting. No runtime evidence, audit attribution, permission policy, risk derivation or safety-file rendering is changed; all hazards remain open.
+
 ## Draft hazard log
 
 Scales as defined in [specifications/core-specification.md](specifications/core-specification.md). Risk level is derived, never chosen.

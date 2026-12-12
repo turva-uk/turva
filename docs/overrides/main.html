@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  <meta name="theme-color" content="#474470">
+  <link rel="preload" href="{{ 'assets/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+{% endblock %}
+
+{% block header %}
+  {{ super() }}
+  <nav class="turva-site-nav" aria-label="Turva website">
+    <div class="md-grid">
+      <a href="{{ 'self-hosting/' | url }}"{% if 'self-hosting/' in page.url %} aria-current="true"{% endif %}>Self-hosting</a>
+      <a href="{{ 'documentation/' | url }}"{% if page.url == 'documentation/' %} aria-current="page"{% endif %}>Documentation</a>
+      <a href="{{ 'about/' | url }}"{% if page.url == 'about/' %} aria-current="page"{% endif %}>About</a>
+    </div>
+  </nav>
+{% endblock %}
