@@ -187,6 +187,19 @@ class TestSavingHazards:
             hazard.__post_init__()
         assert repo.hazards() == []
 
+    def test_a_commit_message_holding_a_nul_is_refused_before_writing(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        # Git cannot take a NUL in a message. Found too late, the hazard and
+        # the log are already written, and the tree is left dirty.
+        head = repo.head_sha
+
+        with pytest.raises(ValidationError):
+            repo.save_hazard(hazard, author, message="feat(HAZ-001): a\0b")
+
+        assert repo.head_sha == head
+        assert repo.is_clean
+
 
 class TestIdentifierAllocation:
     def test_identifiers_are_sequential(
@@ -370,6 +383,80 @@ class TestAuditTrail:
         """
         repo.save_hazard(hazard, author)
         assert repo.history()[0].author_email == "a.patel@riverbank.example.nhs.uk"
+
+
+class TestHistoryBetween:
+    """The saves after the version somebody opened, for settling a conflict."""
+
+    def test_gives_the_saves_after_the_opened_version_oldest_first(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author, other_author: Author
+    ) -> None:
+        opened = repo.head_sha
+        first = repo.save_hazard(hazard, author)
+        hazard.residual = Assessment(severity=4, likelihood=2)
+        second = repo.save_hazard(hazard, other_author)
+        path = repo.path_for(repo.hazard("HAZ-001"))
+
+        commits = repo.history_between(path, opened, repo.head_sha)
+
+        assert [commit.sha for commit in commits] == [first, second]
+        assert [commit.author_name for commit in commits] == [author.name, other_author.name]
+
+    def test_leaves_out_saves_to_other_files_and_the_opened_version(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author, other_author: Author
+    ) -> None:
+        repo.save_hazard(hazard, author)
+        path = repo.path_for(repo.hazard("HAZ-001"))
+        opened = repo.head_sha
+        other = Hazard(
+            id="HAZ-002",
+            title="A second fictional hazard",
+            status="open",
+            owner="j.okafor@riverbank.example.nhs.uk",
+            initial=Assessment(severity=2, likelihood=2),
+            residual=Assessment(severity=2, likelihood=1),
+            created=date(2026, 3, 1),
+            updated=date(2026, 3, 1),
+        )
+        repo.save_hazard(other, other_author)
+
+        assert repo.history_between(path, opened, repo.head_sha) == []
+
+    def test_nothing_after_the_head(self, repo: SafetyFileRepository) -> None:
+        assert repo.history_between("docs/index.md", repo.head_sha, repo.head_sha) == []
+
+    @pytest.mark.parametrize("revision", ["abc123", "A" * 40, "-" + "a" * 39, "--output=x", ""])
+    def test_refuses_anything_but_a_full_reference(
+        self, repo: SafetyFileRepository, revision: str
+    ) -> None:
+        with pytest.raises(ValueError, match="full commit reference"):
+            repo.history_between("docs/index.md", revision, repo.head_sha)
+        with pytest.raises(ValueError, match="full commit reference"):
+            repo.is_ancestor(revision, repo.head_sha)
+
+
+class TestIsAncestor:
+    def test_an_earlier_version_and_the_head_itself_are_ancestors(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        opened = repo.head_sha
+        repo.save_hazard(hazard, author)
+
+        assert repo.is_ancestor(opened, repo.head_sha)
+        assert repo.is_ancestor(repo.head_sha, repo.head_sha)
+
+    def test_a_later_version_is_not(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        opened = repo.head_sha
+        repo.save_hazard(hazard, author)
+
+        assert not repo.is_ancestor(repo.head_sha, opened)
+
+    def test_a_version_this_repository_does_not_hold_is_not(
+        self, repo: SafetyFileRepository
+    ) -> None:
+        assert not repo.is_ancestor("f" * 40, repo.head_sha)
 
 
 class TestHazardLogGeneration:

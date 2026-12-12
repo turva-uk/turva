@@ -1,0 +1,254 @@
+[
+  {
+    "title": "A script tag and a comment, with a space in front.",
+    "typed": " <script>alert(\"hi\")</script> & <!-- hidden -->",
+    "context": "type",
+    "outcome": "refused",
+    "stored": null,
+    "words": null,
+    "reason": "Nothing was saved. The line “<script>alert(\"hi\")</script> & <!-- hidd…” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table."
+  },
+  {
+    "title": "Styling in curly brackets.",
+    "typed": "Approved by the board {: .hidden }",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "Approved by the board \\{: .hidden }",
+    "words": "Approved by the board {: .hidden }",
+    "reason": null
+  },
+  {
+    "title": "A folder path ending in a backslash.",
+    "typed": "Saved in C:\\Shared\\Safety\\",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "Saved in C:\\\\Shared\\\\Safety\\\\",
+    "words": "Saved in C:\\Shared\\Safety\\",
+    "reason": null
+  },
+  {
+    "title": "A number and a bracket.",
+    "typed": "1) Check the NHS number",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "1\\) Check the NHS number",
+    "words": "1) Check the NHS number",
+    "reason": null
+  },
+  {
+    "title": "A hash and a space.",
+    "typed": "# hello",
+    "context": "type",
+    "outcome": "saves",
+    "stored": "# hello",
+    "words": "hello",
+    "reason": null
+  },
+  {
+    "title": "Bullet and line shortcuts.",
+    "typed": "- one",
+    "context": "type",
+    "outcome": "saves",
+    "stored": "- one",
+    "words": "one",
+    "reason": null
+  },
+  {
+    "title": "Bullet and line shortcuts.",
+    "typed": "+ two",
+    "context": "type",
+    "outcome": "saves",
+    "stored": "- two",
+    "words": "two",
+    "reason": null
+  },
+  {
+    "title": "Bullet and line shortcuts.",
+    "typed": "* three",
+    "context": "type",
+    "outcome": "saves",
+    "stored": "- three",
+    "words": "three",
+    "reason": null
+  },
+  {
+    "title": "Bullet and line shortcuts.",
+    "typed": "---",
+    "context": "type",
+    "outcome": "saves",
+    "stored": "---",
+    "words": "",
+    "reason": null
+  },
+  {
+    "title": "Symbols some readers replace.",
+    "typed": "(c) 2026 Turva --> see page 3, dose +/- 1 mg",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "(c) 2026 Turva --&gt; see page 3, dose +/- 1 mg",
+    "words": "(c) 2026 Turva --> see page 3, dose +/- 1 mg",
+    "reason": null
+  },
+  {
+    "title": "Highlight and other marks.",
+    "typed": "==important== and ^^inserted^^ and ~small~ and ++Ctrl++",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "==important== and ^^inserted^^ and &#126;small&#126; and ++Ctrl++",
+    "words": "==important== and ^^inserted^^ and ~small~ and ++Ctrl++",
+    "reason": null
+  },
+  {
+    "title": "Template tags.",
+    "typed": "Dear {{ patient_name }}, {% if urgent %}call now{% endif %}",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "Dear \\{\\{ patient\\_name }}, \\{% if urgent %}call now\\{% endif %}",
+    "words": "Dear {{ patient_name }}, {% if urgent %}call now{% endif %}",
+    "reason": null
+  },
+  {
+    "title": "A hidden character.",
+    "typed": "Dose​five mg",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "Dosefive mg",
+    "words": "Dosefive mg",
+    "reason": null
+  },
+  {
+    "title": "A collapsible box.",
+    "typed": "??? note \"Details\"",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "&#63;?? note \"Details\"",
+    "words": "??? note \"Details\"",
+    "reason": null
+  },
+  {
+    "title": "Question marks around a worry.",
+    "typed": "??? I have no idea what to do here ???",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "&#63;?? I have no idea what to do here ???",
+    "words": "??? I have no idea what to do here ???",
+    "reason": null
+  },
+  {
+    "title": "A box that is not a box.",
+    "typed": "!!! Stop and check the dose",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "&#33;!! Stop and check the dose",
+    "words": "!!! Stop and check the dose",
+    "reason": null
+  },
+  {
+    "title": "A heading by underline.",
+    "typed": "===",
+    "context": "type after a line break",
+    "outcome": "saves",
+    "stored": "Title  \n&#61;==",
+    "words": "Title===",
+    "reason": null
+  },
+  {
+    "title": "A `javascript:` link.",
+    "typed": "javascript:alert(1)",
+    "context": "link address",
+    "outcome": "saves",
+    "stored": "the link",
+    "words": "the link",
+    "reason": null
+  },
+  {
+    "title": "One very long word.",
+    "typed": "Pneumonoultramicroscopicsilicovolcanoconiosis-and-then-some-more-text-with-no-spaces-at-all-that-keeps-going-and-going-and-going-until-it-is-far-wider-than-the-page",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "Pneumonoultramicroscopicsilicovolcanoconiosis-and-then-some-more-text-with-no-spaces-at-all-that-keeps-going-and-going-and-going-until-it-is-far-wider-than-the-page",
+    "words": "Pneumonoultramicroscopicsilicovolcanoconiosis-and-then-some-more-text-with-no-spaces-at-all-that-keeps-going-and-going-and-going-until-it-is-far-wider-than-the-page",
+    "reason": null
+  },
+  {
+    "title": "A hash with no space.",
+    "typed": "#1 priority is the alert",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "\\#1 priority is the alert",
+    "words": "#1 priority is the alert",
+    "reason": null
+  },
+  {
+    "title": "Angle brackets.",
+    "typed": "Enter <patient name> in the box",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "Enter &lt;patient name&gt; in the box",
+    "words": "Enter <patient name> in the box",
+    "reason": null
+  },
+  {
+    "title": "A space you cannot see.",
+    "typed": " Starts with a non-breaking space",
+    "context": "paste",
+    "outcome": "refused",
+    "stored": null,
+    "words": null,
+    "reason": "Nothing was saved. The line “Starts with a non-breaking space” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table."
+  },
+  {
+    "title": "A non-breaking space opening a heading.",
+    "typed": "##  Scope",
+    "context": "type",
+    "outcome": "refused",
+    "stored": null,
+    "words": null,
+    "reason": "Nothing was saved. The line “Scope” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table."
+  },
+  {
+    "title": "A non-breaking space opening a bullet.",
+    "typed": "-  Check the dose",
+    "context": "type",
+    "outcome": "refused",
+    "stored": null,
+    "words": null,
+    "reason": "Nothing was saved. The line “Check the dose” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table."
+  },
+  {
+    "title": "A non-breaking space inside a line.",
+    "typed": "Take 10 mg twice a day",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "Take 10 mg twice a day",
+    "words": "Take 10 mg twice a day",
+    "reason": null
+  },
+  {
+    "title": "A bar in a table cell.",
+    "typed": "yes | no",
+    "context": "table cell",
+    "outcome": "saves",
+    "stored": "| Answer    | Note |\n| --------- | ---- |\n| yes \\| no | kept |",
+    "words": "AnswerNoteyes | nokept",
+    "reason": null
+  },
+  {
+    "title": "Square brackets and a colon.",
+    "typed": "[Note]: see appendix B",
+    "context": "paste",
+    "outcome": "saves",
+    "stored": "\\[Note\\]: see appendix B",
+    "words": "[Note]: see appendix B",
+    "reason": null
+  },
+  {
+    "title": "A code sample ending in a backslash.",
+    "typed": "C:\\folder\\",
+    "context": "code sample",
+    "outcome": "saves",
+    "stored": "```\nC:\\folder\\\n```",
+    "words": "C:\\folder\\",
+    "reason": null
+  }
+]

@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { IconAlertTriangle } from "@/components/icons/appIcons";
 import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
@@ -92,5 +93,32 @@ describe("GuidanceNote", () => {
     expect(link).toHaveAttribute("href", "/settings/profile");
     expect(link).toHaveAttribute("data-variant", "outline");
     expect(screen.getByTestId("guidance-note")).toContainElement(link);
+  });
+
+  it("offers actions run on the page as buttons, side by side", async () => {
+    const unlock = vi.fn();
+    const remove = vi.fn();
+
+    renderWithMantine(
+      <GuidanceNote
+        icon={<IconAlertTriangle />}
+        title="This part is locked"
+        description="It is kept exactly as it is."
+        action={[
+          { label: "Unlock to edit", onClick: unlock },
+          { label: "Delete this part", onClick: remove },
+        ]}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Unlock to edit" }));
+
+    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(remove).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Delete this part" })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 });

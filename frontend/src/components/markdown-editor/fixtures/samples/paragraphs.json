@@ -1,0 +1,110 @@
+[
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A plain paragraph of text."
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A paragraph with "
+      },
+      {
+        "type": "emphasis",
+        "children": [
+          {
+            "type": "text",
+            "text": "emphasis"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "strong",
+        "children": [
+          {
+            "type": "text",
+            "text": "strong text"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": "."
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A paragraph with "
+      },
+      {
+        "type": "link",
+        "href": "https://example.org/plan",
+        "children": [
+          {
+            "type": "text",
+            "text": "a link"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "link",
+        "href": "https://example.org/case",
+        "children": [
+          {
+            "type": "text",
+            "text": "a link with a title"
+          }
+        ],
+        "title": "The safety case"
+      },
+      {
+        "type": "text",
+        "text": "."
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "A paragraph with "
+      },
+      {
+        "type": "inline_code",
+        "text": "inline code"
+      },
+      {
+        "type": "text",
+        "text": ", and a second line that carries on without a line break."
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Fish & chips, 5 < 6, and a price of £3.50."
+      }
+    ]
+  }
+]

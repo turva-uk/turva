@@ -24,9 +24,11 @@ import type {
   MitigationDetail,
   MitigationOptions,
   SafetyDocumentDetail,
+  SafetyDocumentSave,
   SafetyFile,
   SafetyFileDetail,
 } from "@/api/types";
+import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
 import type {
   AssessmentPreview,
@@ -62,14 +64,50 @@ export function documentPath(slug: string, key: string): string {
  * One of a file's documents, as the typed nodes the server built from its
  * committed Markdown, with the commit it was read at.
  *
- * @throws Error before any request if the slug or key is not an identifier.
+ * With `since`, the version an editor opened, the answer also says who
+ * changed which part after it, in `changed_since`, for somebody who may
+ * edit. Turva refuses a `since` that is not an earlier version of the file.
+ *
+ * @throws Error before any request if the slug or key is not an identifier,
+ *   or `since` is not a full commit reference.
  */
 export function getDocument(
   slug: string,
   key: string,
   signal?: AbortSignal,
+  since?: string,
 ): Promise<SafetyDocumentDetail> {
-  return api.get<SafetyDocumentDetail>(documentPath(slug, key), signal);
+  const path = documentPath(slug, key);
+
+  if (since === undefined) return api.get<SafetyDocumentDetail>(path, signal);
+  if (!/^[a-f0-9]{40}$/.test(since)) {
+    throw new Error("The version to compare from is not a full commit reference.");
+  }
+
+  return api.get<SafetyDocumentDetail>(`${path}?since=${since}`, signal);
+}
+
+/**
+ * Save a document's parts against the version the editor opened. Turva
+ * answers with the document read afresh, as `getDocument` gives it, so the
+ * page shows what Git now holds.
+ *
+ * `expectedHead` is the `head_sha` the blocks were read with, never a
+ * fresher one: a document that changed since is refused with a 409, and
+ * the draft is kept (ADR 0004).
+ *
+ * @throws Error before any request if the slug or key is not an identifier.
+ * @throws ApiError when Turva does not save it.
+ */
+export function saveDocument(
+  slug: string,
+  key: string,
+  entries: SaveEntry[],
+  expectedHead: string,
+): Promise<SafetyDocumentDetail> {
+  const body: SafetyDocumentSave = { expected_head: expectedHead, entries };
+
+  return api.put<SafetyDocumentDetail>(documentPath(slug, key), body);
 }
 
 /* ------------------------------------------------------------------ */

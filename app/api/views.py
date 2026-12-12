@@ -49,6 +49,8 @@ from app.api.serializers import (
     PDFRequestSerializer,
     ProfileUpdateSerializer,
     RegistrationSerializer,
+    SafetyDocumentSinceSerializer,
+    SafetyDocumentWriteSerializer,
     SafetyFileCreateSerializer,
     SafetyFileSerializer,
     UserSerializer,
@@ -61,18 +63,25 @@ from app.safetyfiles.access import (
     read_evidence,
     responsible_name,
 )
+from app.safetyfiles.blocks import open_blocks
+from app.safetyfiles.document_changes import DocumentChanges, changes_since
+from app.safetyfiles.document_saves import SITE_READS_WHOLE, SITE_SETTINGS_UNKNOWN, SaveRefused
 from app.safetyfiles.documents import (
     BY_KEY,
     DOCUMENTS,
+    MAX_SOURCE_BYTES,
     SafetyDocument,
     read_document,
+    site_reading_at,
     summarise_document,
 )
 from app.safetyfiles.pdf_contract import PDFExportError
 from app.safetyfiles.pdf_export import safety_file_pdf
 from app.safetyfiles.services import (
+    GENERATED_DOCUMENTS,
     SafetyFileDetails,
     create_safety_file,
+    save_document,
     save_hazard,
     save_mitigation,
     visible_to,
@@ -80,6 +89,9 @@ from app.safetyfiles.services import (
 from safety_file import SafetyFileRepository
 from safety_file.errors import (
     DirtyRepositoryError,
+    DocumentIntegrityError,
+    DocumentReadBackError,
+    DocumentTooLargeError,
     InvalidRiskScore,
     RepositoryBusyError,
     SafetyFileError,
@@ -420,6 +432,38 @@ class RepositoryView(PrivateAPIView):
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         if isinstance(exc, RepositoryBusyError):
             return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if isinstance(exc, DocumentReadBackError):
+            # Something was saved, so this never says nothing was.
+            logger.error(
+                "A document save was committed as %s but reads back differently", exc.commit
+            )
+            return Response(
+                {
+                    "detail": (
+                        "Turva saved a new version, but what was stored is not exactly what you "
+                        "wrote. Do not rely on that version. Keep your draft and ask an "
+                        "administrator to inspect the safety file's latest change."
+                    ),
+                    "commit": exc.commit,
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        if isinstance(exc, SaveRefused):
+            return Response(
+                {"detail": str(exc), "entries": list(exc.entries)},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        if isinstance(exc, DocumentIntegrityError) and self.request.method not in {"GET", "HEAD"}:
+            return Response(
+                {
+                    "detail": (
+                        "Nothing was saved, because Turva could not guarantee the document "
+                        f"would stay exactly as written. {exc}"
+                    ),
+                    "entries": [],
+                },
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
         if isinstance(exc, (SafetyFileError, OSError, DatabaseError)):
             logger.exception("Could not read or write safety evidence")
             return Response(
@@ -681,22 +725,90 @@ class HazardDetailView(RepositoryView):
 
 
 class SafetyDocumentView(RepositoryView):
-    """One controlled safety document, read-only, at the snapshot's HEAD.
+    """One controlled safety document, read at the snapshot's HEAD, and saved.
 
     The document is chosen by a fixed key from the controlled scope, never by
     a path, so nothing else in the repository is reachable through this view.
-    Authority is rechecked under the same snapshot the document is read from.
+    Authority is rechecked under the same snapshot the document is read from,
+    and again under the lock a save takes.
     """
 
     def get(self, request: Request, slug: str, key: str) -> Response:
+        """The document, and for an editor its blocks.
+
+        With `?since=`, the version an editor opened, the response also says
+        who changed each part after it, so a conflict can be settled in the
+        editor with each colleague's change named.
+        """
         safety_file = get_object_or_404(visible_to(request.user), slug=slug)
         document = BY_KEY.get(key)
         if document is None:
             raise Http404
+
+        # A plain mapping, not the query string, so `?since=` with nothing
+        # after it is refused rather than read as no version at all.
+        since = request.query_params.get("since")
+        query = SafetyDocumentSinceSerializer(data={} if since is None else {"since": since})
+        query.is_valid(raise_exception=True)
+
+        return self.document_response(
+            request, safety_file, document, since=query.validated_data.get("since")
+        )
+
+    def put(self, request: Request, slug: str, key: str) -> Response:
+        """Save a person's edit, part by part, against the version they opened.
+
+        Answers with the document as `get()` does, read afresh, so the page
+        shows what Git now holds and the version to save against next.
+        """
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        document = BY_KEY.get(key)
+        if document is None:
+            raise Http404
+
+        serializer = SafetyDocumentWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            save_document(
+                safety_file,
+                request.user,
+                document.key,
+                serializer.validated_data["entries"],
+                expected_head=serializer.validated_data["expected_head"],
+            )
+        except ValidationError as exc:
+            return Response({"non_field_errors": [str(exc)]}, status=400)
+
+        return self.document_response(request, safety_file, document)
+
+    def document_response(
+        self, request: Request, safety_file, document: SafetyDocument, *, since: str | None = None
+    ) -> Response:
         with read_evidence(safety_file, request.user) as repository:
             payload = read_document(repository, document)
             first = payload.pop("first_saved")
             last = payload.pop("last_changed")
+            editor = can_edit(safety_file, request.user, repository)
+            blocks, unavailable = (
+                editing_blocks(repository, document, payload) if editor else (None, None)
+            )
+
+            # Only an editor settles a conflict, and only an editor is shown
+            # the blocks the changes are named against.
+            changed = None
+            if since is not None and editor:
+                if not repository.is_ancestor(since, repository.head_sha):
+                    return Response(
+                        {
+                            "since": [
+                                "That version is not an earlier version of this safety file, "
+                                "so Turva cannot say what changed after it."
+                            ]
+                        },
+                        status=400,
+                    )
+                changed = changes_since(repository, payload["path"], since, repository.head_sha)
+
             return Response(
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
@@ -705,5 +817,85 @@ class SafetyDocumentView(RepositoryView):
                     "first_saved": CommitSerializer(first).data if first else None,
                     "last_changed": CommitSerializer(last).data if last else None,
                     "head_sha": repository.head_sha,
+                    "can_edit": editor,
+                    "blocks": blocks,
+                    "editing_unavailable": unavailable,
+                    "changed_since": None if changed is None else changed_since_data(changed),
                 }
             )
+
+
+def changed_since_data(changed: DocumentChanges) -> dict:
+    """Who changed what after the version an editor opened, as the API gives it.
+
+    Each part names its save by its place in `commits`, so a save made of
+    many parts is sent once.
+    """
+    return {
+        "commits": CommitSerializer(changed.commits, many=True).data,
+        "blocks": changed.blocks,
+        "deleted": None
+        if changed.deleted is None
+        else [{"id": block, "commit": commit} for block, commit in changed.deleted],
+        "unavailable": changed.unavailable,
+    }
+
+
+def editing_blocks(
+    repository: SafetyFileRepository, document: SafetyDocument, payload: dict
+) -> tuple[list[dict] | None, str | None]:
+    """The blocks an editor works on, or why the document cannot be edited.
+
+    Given only to someone who may edit, because a block holds the source,
+    including the template notes the PDF hides. Call under the
+    same snapshot as `read_document()`, so the blocks are those of the
+    version shown.
+    """
+    if document.key in GENERATED_DOCUMENTS:
+        return None, (
+            "The hazard log is written by Turva from the hazards themselves, so it cannot be "
+            "edited. Change a hazard instead."
+        )
+    if not payload.get("available"):
+        return None, (
+            "Turva cannot show this document faithfully, so it cannot be edited here. Ask an "
+            "administrator to look at the safety file."
+        )
+
+    source = repository.committed_text(
+        payload["source_commit"], payload["path"], max_bytes=MAX_SOURCE_BYTES
+    )
+    site = site_reading_at(repository, payload["source_commit"])
+    if site is None:
+        return None, (
+            f"{SITE_SETTINGS_UNKNOWN}, so it cannot be edited here. Ask an administrator to "
+            "look at the safety file."
+        )
+
+    try:
+        opened = open_blocks(source.encode("utf-8"), site=site)
+    except DocumentTooLargeError:
+        return None, (
+            "This file is too large for Turva to open. Ask an administrator to look at the "
+            "safety file."
+        )
+    except DocumentIntegrityError:
+        return None, (
+            "Turva cannot divide this document into parts it can check, so it cannot be "
+            "edited here. Ask an administrator to look at the safety file."
+        )
+
+    if any(block.site_structure is None for block in opened):
+        return None, f"{SITE_READS_WHOLE} So it cannot be edited here."
+
+    return [
+        {
+            "id": block.id,
+            "kind": str(block.kind),
+            "text": block.text,
+            "sha256": block.sha256,
+            "structure": block.structure,
+            "editable": block.editable,
+        }
+        for block in opened
+    ], None

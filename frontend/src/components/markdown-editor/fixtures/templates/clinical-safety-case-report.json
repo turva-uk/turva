@@ -1,0 +1,283 @@
+[
+  {
+    "type": "heading",
+    "level": 1,
+    "id": "clinical-safety-case-report",
+    "children": [
+      {
+        "type": "text",
+        "text": "Clinical Safety Case Report"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "1-system",
+    "children": [
+      {
+        "type": "text",
+        "text": "1. System"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "strong",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ name }}"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": ", deployed by {{ organisation }}."
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "{{ intended_use }}"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "2-clinical-context",
+    "children": [
+      {
+        "type": "text",
+        "text": "2. Clinical context"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "{{ clinical_context }}"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "3-safety-argument",
+    "children": [
+      {
+        "type": "text",
+        "text": "3. Safety argument"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "This report argues that the deployment of {{ name }} within {{ organisation }} is acceptably safe for its intended use, on the following grounds:"
+      }
+    ]
+  },
+  {
+    "type": "list",
+    "ordered": true,
+    "start": 1,
+    "items": [
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "The hazards arising from this deployment have been systematically identified, and are recorded in the "
+          },
+          {
+            "type": "link",
+            "href": "hazards/index.md",
+            "children": [
+              {
+                "type": "text",
+                "text": "hazard log"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Each hazard has been assessed for severity and likelihood, with risk level derived consistently rather than assigned"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Controls have been specified for each hazard, preferring design and technical controls over procedural ones"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Residual risk has been reassessed after those controls, and no hazard remains at a risk level requiring mandatory elimination"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Evidence of implementation is recorded against each control"
+          }
+        ]
+      },
+      {
+        "children": [
+          {
+            "type": "text",
+            "text": "Arrangements are in place to detect and respond to safety issues after go-live"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "4-hazard-summary",
+    "children": [
+      {
+        "type": "text",
+        "text": "4. Hazard summary"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "See the "
+      },
+      {
+        "type": "link",
+        "href": "hazards/index.md",
+        "children": [
+          {
+            "type": "text",
+            "text": "hazard log"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": " for the complete record."
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "5-residual-risk",
+    "children": [
+      {
+        "type": "text",
+        "text": "5. Residual risk"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "{{ residual_risk_statement }}"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "6-conclusion-and-sign-off",
+    "children": [
+      {
+        "type": "text",
+        "text": "6. Conclusion and sign-off"
+      }
+    ]
+  },
+  {
+    "type": "comment",
+    "text": " This section is completed by the Clinical Safety Officer at approval. It is\n     deliberately left incomplete in a new safety file: an unsigned safety case\n     should look unsigned. "
+  },
+  {
+    "type": "table",
+    "align": [
+      null,
+      null
+    ],
+    "header": [
+      [],
+      []
+    ],
+    "rows": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "Clinical Safety Officer"
+          }
+        ],
+        []
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Professional registration"
+          }
+        ],
+        []
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Signature date"
+          }
+        ],
+        []
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Approved for go-live"
+          }
+        ],
+        []
+      ]
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "Approval is a judgement made by a named, registered individual on the evidence in this file. It is not produced by generating this document."
+      }
+    ]
+  }
+]

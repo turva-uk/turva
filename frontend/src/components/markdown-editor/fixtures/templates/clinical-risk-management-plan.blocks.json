@@ -1,0 +1,1024 @@
+[
+  {
+    "id": 0,
+    "kind": "heading",
+    "text": "# Clinical Risk Management Plan",
+    "sha256": "f376a5a943adfd702afc10068aae89b9370dfa119df0c0ab1c9ea678002a555f",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 1,
+        "id": "clinical-risk-management-plan",
+        "children": [
+          {
+            "type": "text",
+            "text": "Clinical Risk Management Plan"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "heading",
+    "text": "## 1. Scope",
+    "sha256": "4023e36cfbae8b903c6a526e4d05f0309d588f71f7690cb85f087624545239b9",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "1-scope",
+        "children": [
+          {
+            "type": "text",
+            "text": "1. Scope"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "This plan applies to the deployment of **{{ name }}** by {{ organisation }}. It describes how clinical risk is identified, assessed, controlled, and reviewed for this deployment, in accordance with DCB0160.",
+    "sha256": "35aaf77a7e780cb68bef6dfa4141d01c70f07745de6f9f8508f45e50553f5854",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "This plan applies to the deployment of "
+          },
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "{{ name }}"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " by {{ organisation }}. It describes how clinical risk is identified, assessed, controlled, and reviewed for this deployment, in accordance with DCB0160."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 3,
+    "kind": "heading",
+    "text": "## 2. Clinical Safety Officer",
+    "sha256": "79a28d83bfe2d5d5b33e8305344e16ec6931905a448c29aa28ca829372d73636",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "2-clinical-safety-officer",
+        "children": [
+          {
+            "type": "text",
+            "text": "2. Clinical Safety Officer"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 4,
+    "kind": "table",
+    "text": "|                           |                        |\n| ------------------------- | ---------------------- |\n| Name                      | {{ cso_name }}         |\n| Professional registration | {{ cso_registration }} |\n| Contact                   | <{{ cso_email }}>      |",
+    "sha256": "225cce769cb9c70a017164f99b6164003e869cbc5c4d10ad2b810842e4c522de",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [],
+          []
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "Name"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "{{ cso_name }}"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Professional registration"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "{{ cso_registration }}"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Contact"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "<{{ cso_email }}>"
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 5,
+    "kind": "paragraph",
+    "text": "The Clinical Safety Officer is accountable for the clinical safety of this deployment and has the authority to halt or delay it.",
+    "sha256": "3a81381ab41cca916e19da79fcefb4f36184d5b6386ee478739b85789d04b9cb",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "The Clinical Safety Officer is accountable for the clinical safety of this deployment and has the authority to halt or delay it."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 6,
+    "kind": "paragraph",
+    "text": "These details are as supplied by the person named above. They have not been verified against the regulator's public register by the system that produced this document. Anyone relying on this safety case should confirm the registration independently.",
+    "sha256": "09ee7a614c51c280c564643d2492d5bec6237b6612c3fe1bf27d57acccf1ce7c",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "These details are as supplied by the person named above. They have not been verified against the regulator's public register by the system that produced this document. Anyone relying on this safety case should confirm the registration independently."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 7,
+    "kind": "heading",
+    "text": "## 3. Hazard identification",
+    "sha256": "b11bf685a04264327a6cbc9762cae0811636e89890f3134316257034e390a5df",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "3-hazard-identification",
+        "children": [
+          {
+            "type": "text",
+            "text": "3. Hazard identification"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 8,
+    "kind": "paragraph",
+    "text": "Hazards are identified through:",
+    "sha256": "e670cb9916529cf3ef8de5622552e5c327c49af8a9ddedd2a1f2596e13154623",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Hazards are identified through:"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 9,
+    "kind": "list",
+    "text": "- Review of the supplier's DCB0129 safety case and its stated deployment assumptions\n- Workshops with clinical and operational staff who will use the system\n- Walkthrough of the intended care pathway, before and after deployment\n- Review of incidents from comparable deployments elsewhere",
+    "sha256": "932856afc2ae8478065d89eddfde19e0decfe732fab495a9df0b486497acaba0",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Review of the supplier's DCB0129 safety case and its stated deployment assumptions"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Workshops with clinical and operational staff who will use the system"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Walkthrough of the intended care pathway, before and after deployment"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Review of incidents from comparable deployments elsewhere"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 10,
+    "kind": "paragraph",
+    "text": "Hazard identification is repeated when the system, the pathway, or the user group changes.",
+    "sha256": "0783f199cf27190a120dafcba5c1bc1df1b1c9ffb30528aaf2139b54830cc964",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Hazard identification is repeated when the system, the pathway, or the user group changes."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 11,
+    "kind": "heading",
+    "text": "## 4. Risk assessment",
+    "sha256": "18154e56fd693b30870e7114c269386b1e4dde90494a6104f0f69dba0b2ec997",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "4-risk-assessment",
+        "children": [
+          {
+            "type": "text",
+            "text": "4. Risk assessment"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 12,
+    "kind": "paragraph",
+    "text": "Each hazard is assessed for severity of harm and likelihood of occurrence on the five-point scales below. **Risk level is derived from the two and is never selected directly.**",
+    "sha256": "31996f0c36a7a35272d28365bf203d6ddced0a39b767ba204f84078931d41400",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Each hazard is assessed for severity of harm and likelihood of occurrence on the five-point scales below. "
+          },
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "Risk level is derived from the two and is never selected directly."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 13,
+    "kind": "heading",
+    "text": "### Severity",
+    "sha256": "139bb25ff87fa2df01219ba2f67bb28ff0887f026c231caea5b70afde4fe48d5",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 3,
+        "id": "severity",
+        "children": [
+          {
+            "type": "text",
+            "text": "Severity"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 14,
+    "kind": "table",
+    "text": "|     |                                                     |\n| --- | --------------------------------------------------- |\n| 1   | Minor - negligible consequence                      |\n| 2   | Significant - minor injury with long-term effects   |\n| 3   | Considerable - severe injury with expected recovery |\n| 4   | Major - one death or life-changing incapacity       |\n| 5   | Catastrophic - multiple deaths or severe injuries   |",
+    "sha256": "5be3c5fdcb34e2c480f9fbcfa0212aee0852c304cfdb956e97e157d570ace382",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [],
+          []
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Minor - negligible consequence"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Significant - minor injury with long-term effects"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Considerable - severe injury with expected recovery"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Major - one death or life-changing incapacity"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "5"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Catastrophic - multiple deaths or severe injuries"
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 15,
+    "kind": "heading",
+    "text": "### Likelihood",
+    "sha256": "92e56010947e12975c9424e1a5bd76b135284cbe1cb72b19a9dd34094c46bf79",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 3,
+        "id": "likelihood",
+        "children": [
+          {
+            "type": "text",
+            "text": "Likelihood"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 16,
+    "kind": "table",
+    "text": "|     |                                                   |\n| --- | ------------------------------------------------- |\n| 1   | Very low - nearly negligible possibility          |\n| 2   | Low - could occur but usually will not            |\n| 3   | Medium - may occur occasionally                   |\n| 4   | High - expected to occur in the majority of cases |\n| 5   | Very high - certain or almost certain             |",
+    "sha256": "e594705408565e510350d2c6516f0b135f30a9c74e305ed307d4c10451868692",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [],
+          []
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Very low - nearly negligible possibility"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Low - could occur but usually will not"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Medium - may occur occasionally"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "High - expected to occur in the majority of cases"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "5"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Very high - certain or almost certain"
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 17,
+    "kind": "heading",
+    "text": "### Resulting risk level",
+    "sha256": "bb36ce11464f496e9cbd0fbd63ef8be74faaa901dbd63636116ec783934e2b22",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 3,
+        "id": "resulting-risk-level",
+        "children": [
+          {
+            "type": "text",
+            "text": "Resulting risk level"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 18,
+    "kind": "table",
+    "text": "|     |                                                           |\n| --- | --------------------------------------------------------- |\n| 1   | Acceptable - no further action required                   |\n| 2   | Acceptable if the cost of reduction exceeds the benefit   |\n| 3   | Undesirable - attempts should be made to eliminate        |\n| 4   | Mandatory elimination - must be reduced before deployment |\n| 5   | Unacceptable - cannot proceed until reduced               |",
+    "sha256": "fd9be95d945c189f069b0b968479f952ac87b6a23da7c8c5e26292acf55e493e",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [],
+          []
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Acceptable - no further action required"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Acceptable if the cost of reduction exceeds the benefit"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Undesirable - attempts should be made to eliminate"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Mandatory elimination - must be reduced before deployment"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "5"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Unacceptable - cannot proceed until reduced"
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 19,
+    "kind": "paragraph",
+    "text": "Each hazard is assessed twice: an **initial** assessment before new controls, and a **residual** assessment after the controls in this file are in place.",
+    "sha256": "c8b5c3f1a7cebabb3365990fc82910d1bf5e8672cf432e65992308efc77463ae",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Each hazard is assessed twice: an "
+          },
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "initial"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " assessment before new controls, and a "
+          },
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "residual"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " assessment after the controls in this file are in place."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 20,
+    "kind": "heading",
+    "text": "## 5. Risk acceptability",
+    "sha256": "846ebc126b908fbb93aa4cbdfcf238c97d6e0f14301eec94c9a3f2025b2ee35c",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "5-risk-acceptability",
+        "children": [
+          {
+            "type": "text",
+            "text": "5. Risk acceptability"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 21,
+    "kind": "paragraph",
+    "text": "{{ risk_acceptability_criteria }}",
+    "sha256": "615fe37665b4e0d272faa80d046a1e0cb89f33f7005cbe9520b2cfb8c8efc569",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ risk_acceptability_criteria }}"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 22,
+    "kind": "paragraph",
+    "text": "No hazard with a residual risk level of 4 or 5 may remain open at go-live. Residual risk level 3 requires documented justification and the Clinical Safety Officer's explicit acceptance.",
+    "sha256": "f6a5669ea9609b20b8cd021f6fc397a5d30d8e787f90c3d0ddfe93fbcf064a9e",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "No hazard with a residual risk level of 4 or 5 may remain open at go-live. Residual risk level 3 requires documented justification and the Clinical Safety Officer's explicit acceptance."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 23,
+    "kind": "heading",
+    "text": "## 6. Hierarchy of controls",
+    "sha256": "299a62d882c0918addc0471ca04f1a2d8ca3e06d8e1fd3dac4a7d004bc7668f2",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "6-hierarchy-of-controls",
+        "children": [
+          {
+            "type": "text",
+            "text": "6. Hierarchy of controls"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 24,
+    "kind": "paragraph",
+    "text": "Controls are preferred in this order, strongest first:",
+    "sha256": "6c4e52b012d23a632c1e02178fbca44545293cfb6521606ae0663ab5100f55a7",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Controls are preferred in this order, strongest first:"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 25,
+    "kind": "list",
+    "text": "1. Eliminate the hazard through design or configuration\n2. Reduce risk through technical controls\n3. Warnings and alerts\n4. Training and procedures",
+    "sha256": "650720ae10856eebf49419d9b7d6ca2cf346222516c854143dbd54d2afefcdaa",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": true,
+        "start": 1,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Eliminate the hazard through design or configuration"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Reduce risk through technical controls"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Warnings and alerts"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Training and procedures"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 26,
+    "kind": "paragraph",
+    "text": "A safety argument resting mainly on training and procedure is weaker than one resting on design, and is treated as such in review.",
+    "sha256": "f611d9c19021da688db4c09f8703e1af0e94b8de6abbd44ee940c502070a3c5f",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A safety argument resting mainly on training and procedure is weaker than one resting on design, and is treated as such in review."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 27,
+    "kind": "heading",
+    "text": "## 7. Governance",
+    "sha256": "13f24ba5a96b5315e03d4a8951a45a75f002beb8f646553b61c49660117d1f50",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "7-governance",
+        "children": [
+          {
+            "type": "text",
+            "text": "7. Governance"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 28,
+    "kind": "paragraph",
+    "text": "{{ governance }}",
+    "sha256": "5517ae176e2d9f22a7f744be5cb0bc0664bc30a2470a34bedbddd6304c7f4449",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "{{ governance }}"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 29,
+    "kind": "heading",
+    "text": "## 8. Review",
+    "sha256": "f771ac39dd2ef4dc825987f49200fae4dade8a2bc6ddef682a10abb6ae1f8e8e",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "8-review",
+        "children": [
+          {
+            "type": "text",
+            "text": "8. Review"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 30,
+    "kind": "paragraph",
+    "text": "This file is reviewed:",
+    "sha256": "d30b2bacc7d05321687918ea768e524e580f729cfcfb7f65947f16a8f9ef92e0",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "This file is reviewed:"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 31,
+    "kind": "list",
+    "text": "- Before go-live\n- On any change to the system, the care pathway, or the user group\n- Following any clinical safety incident involving the system\n- At least annually",
+    "sha256": "79c05c17aa4d6dc33181014ba2b2ba6cb81bbbc232f2270f5cf6b9cb2e70a1eb",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Before go-live"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "On any change to the system, the care pathway, or the user group"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Following any clinical safety incident involving the system"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "At least annually"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 32,
+    "kind": "paragraph",
+    "text": "A safety decision is valid only for the system state in which it was made. When that state changes, affected assessments are revisited rather than assumed to still hold.",
+    "sha256": "ae0692241210a89a74df7d7ebc4057cf36196009c8d155e5ca79cb93810eb1d2",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A safety decision is valid only for the system state in which it was made. When that state changes, affected assessments are revisited rather than assumed to still hold."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

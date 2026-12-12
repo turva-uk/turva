@@ -8,6 +8,15 @@ theme:
 plugins:
   - search
 
+# Only these, so the site shows every document exactly as it was written:
+# nothing is turned into a symbol, a fraction, a link, maths or hidden
+# styling. Turva's PDF is built with the same list.
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - tables
+
 nav:
   - Overview: index.md
   - Clinical risk management plan: clinical-risk-management-plan.md

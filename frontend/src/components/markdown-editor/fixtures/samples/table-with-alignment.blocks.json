@@ -1,0 +1,115 @@
+[
+  {
+    "id": 0,
+    "kind": "table",
+    "text": "| Role | Name | Sessions | Notes |\n| :--- | :---: | ---: | --- |\n| Clinical Safety Officer | Dr A. Example | 2 | **Accountable** |\n| Deputy | Dr B. Example | 1 | See [the plan](https://example.org/plan) |",
+    "sha256": "8ddb58874b6429ece460be10492cde5d8c5f167ff5ca09d13443653645214069",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          "left",
+          "center",
+          "right",
+          null
+        ],
+        "header": [
+          [
+            {
+              "type": "text",
+              "text": "Role"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Name"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Sessions"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Notes"
+            }
+          ]
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "Clinical Safety Officer"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Dr A. Example"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "strong",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Accountable"
+                  }
+                ]
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Deputy"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Dr B. Example"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "See "
+              },
+              {
+                "type": "link",
+                "href": "https://example.org/plan",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "the plan"
+                  }
+                ]
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

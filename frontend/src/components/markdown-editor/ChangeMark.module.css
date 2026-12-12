@@ -1,0 +1,74 @@
+/*
+ * ChangeMark styles
+ *
+ * A tinted strip holds Turva's words and buttons; the document's text sits
+ * beneath it on the page's own background. Every strip has the same tint,
+ * so the strip says "this is Turva", and the bar down the left edge, in
+ * the colour of whose change it is, carries the tone. The strip's words
+ * stay in the page's text colour, so they keep their contrast in light
+ * and dark.
+ */
+
+.mark {
+  --change-mark-colour: var(--info-color);
+
+  margin: 0.75rem 0;
+  border-left: 0.25rem solid var(--change-mark-colour);
+}
+
+.mark[data-tone="mine"] {
+  --change-mark-colour: var(--accent-color);
+}
+
+.mark[data-tone="clash"] {
+  --change-mark-colour: var(--warning-color);
+}
+
+.mark[data-tone="decided"] {
+  --change-mark-colour: var(--success-color);
+}
+
+/* Mantine's pale primary wash, the same for every kind of change. */
+.strip {
+  padding: 0.5rem 0.75rem;
+  background-color: var(--mantine-color-primary-light);
+  user-select: none;
+}
+
+/* The pale wash all but vanishes on a dark page, so dark mode takes
+   primary shade 9, as DataTable's stripe does: Turva's purples are pale,
+   and a lighter shade would leave the page's text below AA on it. */
+[data-mantine-color-scheme="dark"] .strip {
+  background-color: var(--mantine-color-primary-9);
+}
+
+/* The label and its detail on the left, the buttons on the right; where
+   the strip is too narrow for both, the buttons go beneath. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.words {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.actions {
+  flex: 0 1 auto;
+}
+
+/* The document's text, inset from the bar as the strip's words are. */
+.body {
+  padding: 0.5rem 0.75rem 0;
+}
+
+/* A button in the strip keeps the page's own background behind its
+   words, so its text has the contrast it has everywhere else, and it
+   stands out from the tint as a thing to press. */
+.strip :global(.mantine-Button-root)[data-variant="outline"]:not(:hover) {
+  background-color: var(--mantine-color-body);
+}

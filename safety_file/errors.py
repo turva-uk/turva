@@ -55,6 +55,41 @@ class DirtyRepositoryError(SafetyFileError):
     """Uncommitted changes need inspection before any new attributable save."""
 
 
+class DocumentIntegrityError(SafetyFileError):
+    """A document cannot be opened or saved with proof that nothing else changes.
+
+    Raised when the pieces of a document do not add up to the stored file,
+    when a save would alter something the person did not change, or when
+    what was committed is not what was meant to be written. The caller
+    refuses, loudly, and never saves or shows a guess.
+
+    The name carries "Document" so it is not taken for a database error of
+    nearly the same name.
+    """
+
+
+class DocumentTooLargeError(DocumentIntegrityError):
+    """A document is too large, or has too many parts, to open for editing.
+
+    Kept apart from other integrity failures so the person can be told the
+    real reason, rather than that Turva cannot divide the document.
+    """
+
+
+class DocumentReadBackError(DocumentIntegrityError):
+    """A document was committed, but Git holds different text from what was meant.
+
+    Unlike every other `DocumentIntegrityError`, something *was* saved: the
+    commit exists and is left in place for an administrator, never reset. So a
+    caller must not tell the person that nothing was saved. `commit` is the
+    full SHA of the commit to inspect.
+    """
+
+    def __init__(self, message: str, *, commit: str) -> None:
+        self.commit = commit
+        super().__init__(message)
+
+
 class UnreadableSourceError(SafetyFileError):
     """A committed source cannot be read as bounded text; never show part of it.
 

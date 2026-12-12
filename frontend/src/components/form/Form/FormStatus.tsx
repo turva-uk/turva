@@ -5,7 +5,8 @@
  * Subscribes to Form context in production, accepts props in Storybook.
  *
  * - Renders nothing in idle/validating/submitting states
- * - Scrolls into view when status changes
+ * - Scrolls into view when status changes, unless `stayPut` is set for
+ *   news that arrives while somebody is working further down the page
  * - Dismissible by the user, never auto-dismissed
  * - Uses role="status" for success, role="alert" for errors
  * - Can show one button, such as "Open latest version" after a refused
@@ -97,6 +98,13 @@ interface FormStatusPropsManual {
   action?: FormStatusAction;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
+  /**
+   * Leave the page where it is as the card appears. For news that arrives
+   * on its own, such as a newer version saved while somebody types further
+   * down: scrolling to it would take them away from their work. Not for a
+   * failure, which takes focus so it is heard.
+   */
+  stayPut?: boolean;
 }
 
 export type FormStatusProps = FormStatusPropsFromContext | FormStatusPropsManual;
@@ -154,6 +162,7 @@ function FormStatusCard({
   onDismiss,
   action,
   retainsDraft = false,
+  stayPut = false,
 }: {
   variant: FormStatusVariant;
   title: string;
@@ -161,6 +170,7 @@ function FormStatusCard({
   onDismiss?: () => void;
   action?: FormStatusAction;
   retainsDraft?: boolean;
+  stayPut?: boolean;
 }) {
   const config = VARIANT_CONFIG[variant];
   const ref = useRef<HTMLDivElement>(null);
@@ -184,6 +194,8 @@ function FormStatusCard({
     // Focus at once, as the card appears, so nothing else is focused in
     // between; the scroll waits for the layout to settle.
     if (failure) ref.current?.focus({ preventScroll: true });
+    if (stayPut && !failure) return;
+
     const id = requestAnimationFrame(() => {
       ref.current?.scrollIntoView({
         behavior: reducedMotion ? "instant" : "smooth",
@@ -191,7 +203,7 @@ function FormStatusCard({
       });
     });
     return () => cancelAnimationFrame(id);
-  }, [reducedMotion, failure]);
+  }, [reducedMotion, failure, stayPut]);
 
   return (
     // The role sits on the element that takes focus, so a screen reader
@@ -286,6 +298,7 @@ export default function FormStatus(props: FormStatusProps) {
         onDismiss={props.onDismiss}
         action={props.action}
         retainsDraft={props.retainsDraft}
+        stayPut={props.stayPut}
       />
     );
   }

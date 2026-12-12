@@ -1,0 +1,100 @@
+[
+  {
+    "id": 0,
+    "kind": "list",
+    "text": "- First item\n- Second item\n    - Nested item\n    - Another nested item\n        - Third level\n- Last item, with **strong text** and [a link](https://example.org)",
+    "sha256": "8b39aacf3ba40fbf3b17cc8aa70aae16539cf2174b18f94acc3a75068518fc9f",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "First item"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Second item"
+              },
+              {
+                "type": "list",
+                "ordered": false,
+                "items": [
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Nested item"
+                      }
+                    ]
+                  },
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Another nested item"
+                      },
+                      {
+                        "type": "list",
+                        "ordered": false,
+                        "items": [
+                          {
+                            "children": [
+                              {
+                                "type": "text",
+                                "text": "Third level"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Last item, with "
+              },
+              {
+                "type": "strong",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "strong text"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "link",
+                "href": "https://example.org",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a link"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

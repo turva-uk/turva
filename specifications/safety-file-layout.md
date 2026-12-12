@@ -30,6 +30,8 @@ Hazards are edited independently by different people, and a per-hazard file mean
 
 `docs/hazards/index.md` is generated from the individual hazard files. It is committed, because the Zensical site needs it and because a reader cloning the repository should see the log without running a build step. It carries a generated-file banner.
 
+`mkdocs.yml` names only the Markdown extensions the PDF is built with, `STRICT_EXTENSIONS` in `app/safetyfiles/pdf_contract.py`. The site then shows every document exactly as it was written: nothing typed is turned into a symbol, a fraction, a link, maths or hidden styling. A safety file created before 9 December 2026 names none, so its site reads with Zensical's defaults, which do all of those. Turva checks an edit against whichever the file names, and does not edit a file whose settings name anything else.
+
 ## Identifiers
 
 `HAZ-001`, `MIT-001`. Zero-padded to three digits, allocated sequentially per safety file, never reused.

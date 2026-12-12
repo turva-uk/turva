@@ -8,7 +8,8 @@ import { useState } from "react";
 import { Button, Stack } from "@mantine/core";
 import { StoryNote } from "@/stories/variants";
 import MarkdownEditor from "./MarkdownEditor";
-import type { MarkdownEditorProps } from "./MarkdownEditor";
+import { SAMPLE_WORD_CLIPBOARD } from "./sampleDocument";
+import type { NarrativeEditorProps } from "./MarkdownEditor";
 
 const TEXT = `## 5. Residual risk
 
@@ -19,9 +20,14 @@ still required for these example hazards:
 - **HAZ-004**, patients unable to use the service
 `;
 
-const meta: Meta<typeof MarkdownEditor> = {
+/** The editor holding a narrative, the form these stories show. */
+function NarrativeMarkdownEditor(props: NarrativeEditorProps) {
+  return <MarkdownEditor {...props} />;
+}
+
+const meta: Meta<typeof NarrativeMarkdownEditor> = {
   title: "Forms/Markdown editor",
-  component: MarkdownEditor,
+  component: NarrativeMarkdownEditor,
   parameters: { layout: "padded" },
   args: { label: "Residual risk statement", value: TEXT, onChange: fn() },
   decorators: [
@@ -38,7 +44,7 @@ const meta: Meta<typeof MarkdownEditor> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof MarkdownEditor>;
+type Story = StoryObj<typeof NarrativeMarkdownEditor>;
 
 export const Default: Story = {};
 
@@ -99,25 +105,69 @@ export const TableAndNoteDarkMode: Story = {
   globals: { colorScheme: "dark" },
 };
 
-export const UnsupportedEvidence: Story = {
+/**
+ * A narrative the editor cannot keep exactly, here for an inline note and
+ * an image, opens as one locked part: drawn as the hazard page draws it,
+ * under Turva's note, and never as Markdown. Left alone, it saves unchanged.
+ */
+export const NarrativeLockedWhole: Story = {
   args: {
     label: "Evidence source",
     value: "Review <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)",
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const input = canvas.getByRole("textbox", { name: "Evidence source" });
-    await expect(input).toHaveValue(args.value);
-    await expect(canvas.getByRole("alert")).toHaveTextContent("source is shown unchanged");
-    await userEvent.type(input, "\nReviewed as a fictional example.");
-    await expect(args.onChange).toHaveBeenLastCalledWith(
-      `${args.value}\nReviewed as a fictional example.`,
-    );
-    await expect(canvasElement.querySelector("img,iframe,[contenteditable=true]")).toBeNull();
+
+    await expect(canvas.getByText("This part is locked")).toBeVisible();
+    await expect(canvas.queryByRole("textbox", { name: "Evidence source" })).toBeNull();
+    await expect(
+      canvasElement.querySelector("img,iframe,textarea,[contenteditable=true]"),
+    ).toBeNull();
+    await expect(args.onChange).not.toHaveBeenCalled();
   },
 };
 
-function RevocationDemo(args: MarkdownEditorProps) {
+/**
+ * The same narrative unlocked: the original above, read-only, naming what
+ * the editor cannot show, and the editor's copy below, with the tick box.
+ */
+export const NarrativeUnlocked: Story = {
+  args: NarrativeLockedWhole.args,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Unlock to edit" }));
+
+    const dialog = await page.findByRole("dialog", { name: "Unlock this part?" });
+
+    await expect(within(dialog).getByTestId("lost-words")).toHaveTextContent(
+      "Reviewed, diagram",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
+    await expect(
+      await canvas.findByRole("textbox", { name: "Evidence source" }),
+    ).toHaveAttribute("contenteditable", "true");
+    await expect(canvas.getByRole("group", { name: "Original text" })).toBeVisible();
+    await expect(
+      canvas.getByRole("checkbox", { name: "I have checked this part" }),
+    ).not.toBeChecked();
+    await expect(args.onChange).toHaveBeenCalled();
+    await expect(canvasElement.querySelector("img,iframe,textarea")).toBeNull();
+  },
+};
+
+export const NarrativeLockedWholeDarkMode: Story = {
+  ...NarrativeLockedWhole,
+  globals: { colorScheme: "dark" },
+};
+
+export const NarrativeUnlockedDarkMode: Story = {
+  ...NarrativeUnlocked,
+  globals: { colorScheme: "dark" },
+};
+
+function RevocationDemo(args: NarrativeEditorProps) {
   const [value, setValue] = useState(args.value);
   const [readOnly, setReadOnly] = useState(false);
   return (
@@ -146,6 +196,16 @@ function focusAtEnd(input: HTMLElement) {
   const selection = input.ownerDocument.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
+}
+
+/**
+ * Put the cursor at the end, then wait for the editor to read it: the
+ * browser tells the editor about a moved cursor a moment later, and a
+ * paste sent at once would land where the cursor was before.
+ */
+async function cursorAtEnd(input: HTMLElement) {
+  focusAtEnd(input);
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 }
 
 export const RetainedDraftAndRevocation: Story = {
@@ -180,22 +240,87 @@ export const RetainedDraftAndRevocation: Story = {
   },
 };
 
+/**
+ * A paste of formatted content, through the allowlist: the bold text kept,
+ * the image left out and named, and nothing loaded from the clipboard.
+ */
 export const SafeFormattedPaste: Story = {
   args: { label: "Evidence draft", value: "Draft. " },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByRole("textbox", { name: "Evidence draft" });
-    focusAtEnd(input);
+    await cursorAtEnd(input);
     const data = new DataTransfer();
-    data.setData("text/plain", "Review >= 5 mg. <img src=unapproved>");
-    data.setData("text/html", '<img src="https://blocked.example.test/scan.png"><b>Review</b>');
+    data.setData("text/plain", "Review the dose.");
+    data.setData(
+      "text/html",
+      '<img src="https://blocked.example.test/scan.png"><b>Review</b> the dose.',
+    );
     data.setData("vscode-editor-data", "untrusted metadata is not JSON");
     input.dispatchEvent(
       new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
     );
-    await expect(input).toHaveTextContent("Review >= 5 mg. <img src=unapproved>");
+    await waitFor(() => expect(input.querySelector("strong")).toHaveTextContent("Review"));
     await expect(canvasElement.querySelector("img,iframe")).toBeNull();
-    await expect(canvas.getByRole("status")).toHaveTextContent("Pasted as plain text");
-    await expect(args.onChange).toHaveBeenLastCalledWith(expect.stringContaining("5 mg"));
+    await expect(canvas.getByRole("status")).toHaveTextContent("Left out: images");
+    await expect(args.onChange).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^Draft\. \*\*Review\*\* the dose\.\s*$/),
+    );
   },
 };
+
+/**
+ * A passage pasted from Word: its heading, bold and italic text, lists,
+ * table and link kept, and the notice naming what was left out.
+ */
+export const WordPaste: Story = {
+  args: { label: "Evidence draft", value: "Draft." },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByRole("textbox", { name: "Evidence draft" });
+    await cursorAtEnd(input);
+    const data = new DataTransfer();
+    data.setData("text/plain", "Hazard review");
+    data.setData("text/html", SAMPLE_WORD_CLIPBOARD);
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+    await waitFor(() => expect(input.querySelector("table")).not.toBeNull());
+    await expect(input.firstElementChild).toHaveTextContent(/^Draft\.$/);
+    await expect(input.querySelector("h2")).toHaveTextContent("Hazard review");
+    await expect(input.querySelectorAll("li")).toHaveLength(4);
+    await expect(canvas.getByRole("status")).toHaveTextContent("Left out: styles and fonts.");
+  },
+};
+
+/**
+ * A paragraph whose source runs over two lines is drawn on one, as every
+ * reader shows it. The line ending stays in the text, so it is written
+ * back as it was.
+ */
+export const ParagraphWrittenOverTwoLines: Story = {
+  args: { label: "Wrapped paragraph", value: "One line\nand the next." },
+  play: async ({ canvasElement }) => {
+    const editor = await within(canvasElement).findByRole("textbox", {
+      name: "Wrapped paragraph",
+    });
+    const ending = await waitFor(() => {
+      const found = editor.querySelector("[data-source-line-ending]");
+      if (!found) throw new Error("The line ending is not marked");
+
+      return found;
+    });
+    const paragraph = editor.querySelector("p");
+    if (!paragraph) throw new Error("The editor holds no paragraph");
+    const whole = document.createRange();
+    whole.selectNodeContents(paragraph);
+
+    await expect(getComputedStyle(ending).whiteSpace).toBe("normal");
+    await expect(
+      new Set([...whole.getClientRects()].map((box) => Math.round(box.top))).size,
+    ).toBe(1);
+    await expect(paragraph.textContent).toBe("One line\nand the next.");
+  },
+};
+
+export const WordPasteDarkMode: Story = { ...WordPaste, globals: { colorScheme: "dark" } };

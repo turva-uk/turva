@@ -1,0 +1,79 @@
+[
+  {
+    "id": 0,
+    "kind": "list",
+    "text": "1. First step\n2. Second step\n    1. Nested step\n    2. Another nested step\n3. Third step\n    - A bullet inside a numbered step",
+    "sha256": "ecd2aa78b80b3563fde2b20462ef94d80de0cdb325575ba973ad8a21125a4223",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": true,
+        "start": 1,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "First step"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Second step"
+              },
+              {
+                "type": "list",
+                "ordered": true,
+                "start": 1,
+                "items": [
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Nested step"
+                      }
+                    ]
+                  },
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "Another nested step"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Third step"
+              },
+              {
+                "type": "list",
+                "ordered": false,
+                "items": [
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "A bullet inside a numbered step"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

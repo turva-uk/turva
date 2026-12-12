@@ -7,7 +7,7 @@
 
 /* eslint-disable react-refresh/only-export-components */
 
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { expect } from "vitest";
 import type { RenderOptions } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
@@ -279,8 +279,12 @@ export function expectDirectlyBelowTitle(element: HTMLElement): void {
       title.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING &&
       element.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_PRECEDING;
 
-    // Mantine puts some of its styles in the body, which nobody reads.
-    if (isBetween && !text.parentElement?.closest("style") && text.textContent?.trim()) {
+    // Mantine puts some of its styles in the body, which nobody reads. The
+    // title's own action, such as an Edit button, sits beside it in the
+    // same row, so it is part of the title, not something below it.
+    const ignored = text.parentElement?.closest("style, [data-page-header-action]");
+
+    if (isBetween && !ignored && text.textContent?.trim()) {
       between.push(text.textContent);
     }
   }
@@ -290,4 +294,20 @@ export function expectDirectlyBelowTitle(element: HTMLElement): void {
     "the element comes after the title",
   ).toBeTruthy();
   expect(between, "text between the title and the element").toEqual([]);
+}
+
+/**
+ * Assert that the `FieldNotice` on screen says *title* in bold, then
+ * *description* beneath it. They are separate lines, so each is checked on
+ * its own rather than run together.
+ *
+ * @example
+ * expectFieldNotice("Nothing was pasted", "A locked part cannot be pasted over: ...");
+ */
+export function expectFieldNotice(title: string, description: string): void {
+  const notice = screen.getByTestId("field-notice");
+
+  expect(notice).toHaveAttribute("role", "status");
+  expect(within(notice).getByText(title)).toBeInTheDocument();
+  expect(within(notice).getByText(description)).toBeInTheDocument();
 }

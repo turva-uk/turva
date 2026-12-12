@@ -1,0 +1,65 @@
+[
+  {
+    "id": 0,
+    "kind": "list",
+    "text": "- An item with one paragraph.\n\n- An item with two paragraphs.\n\n    The second paragraph of the item.\n\n- The last item.",
+    "sha256": "ebc0fc566d95f9f3bf0011d48412dff12662cd9d1c3134645e35daf693ddb169",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "An item with one paragraph."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "An item with two paragraphs."
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "The second paragraph of the item."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "The last item."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]
