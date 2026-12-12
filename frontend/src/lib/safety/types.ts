@@ -7,7 +7,7 @@
  * severity and likelihood; no type a request sends carries one (TH-008).
  *
  * Below the re-exports are the types for features Turva's API does not
- * have yet: documents, supplier extraction, the process, sign-off,
+ * have yet: documents, the process, sign-off,
  * assignments and workshops. The components ported from Quill show
  * these, and their stories say so. Each is written in Turva's naming
  * (`slug`, `head_sha`, `organisation`) and may change when its route is
@@ -31,7 +31,61 @@ export type {
   SafetyDocumentSummary,
   SafetyFile,
   SafetyFileDetail,
+  SupplierOriginal,
+  SupplierSource,
+  SupplierSourceDetail,
+  SupplierSourceList,
+  SupplierSourceWrite,
+  SupplierBlock,
+  SupplierBreak,
+  SupplierCell,
+  SupplierDocument,
+  SupplierPage,
+  SupplierPdf,
+  PageBox,
+  SupplierParagraph,
+  SupplierPicture,
+  SupplierRow,
+  SupplierTable,
+  SupplierText,
+  ColumnMap,
+  Extraction,
+  ExtractionCandidate,
+  ExtractionCounts,
+  ExtractionDetail,
+  ExtractionField,
+  ExtractionSummary,
+  ExtractionWrite,
+  ItemLocation,
+  UnreadableItem,
+  UnreadableReason,
+  Decision,
+  DecisionEntry,
+  DecisionWrite,
+  ExtractionDecisions,
+  ReviewStatus,
+  SupplierReference,
 } from "@/api/types";
+
+export { EXTRACTION_FIELDS } from "@/api/types";
+
+/** What the CSO enters about a supplier document. Turva computes the rest from the file. */
+export interface SupplierSourceInput {
+  title: string;
+  supplier: string;
+  supplier_reference: string;
+  supplier_version: string;
+  /** An ISO date, or empty when the document gives none. */
+  supplier_date: string;
+  /** The CSO confirms the document holds no patient data. Nothing uploads without it. */
+  no_patient_data: boolean;
+}
+
+/** The file types a supplier document may be: a Word document or a PDF. */
+export const SUPPLIER_DOCUMENT_TYPES = [
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/pdf",
+] as const;
 
 /* ------------------------------------------------------------------ */
 /*  The values Turva's API accepts                                     */
@@ -107,10 +161,22 @@ export interface HazardInput {
   effect: string;
   harm: string;
   initial: AssessmentInput;
-  residual: AssessmentInput;
+  /** Null while the hazard is open and its residual risk is not yet assessed (layout rule 14). */
+  residual: AssessmentInput | null;
   justification: string;
   body: string;
 }
+
+/**
+ * One decision the CSO sends about one item of a reading. A promotion
+ * carries the hazard in the CSO's own words, with their own scores; it never
+ * carries the supplier's, or a risk level (TH-008, TH-010).
+ */
+export type DecisionInput =
+  | { item: string; decision: "promoted"; new_hazard: HazardInput }
+  | { item: string; decision: "linked"; hazards: string[] }
+  | { item: string; decision: "excluded"; reason: string }
+  | { item: string; decision: "revoked"; reason: string };
 
 /** An opened form may have unchosen scores; these are never a valid write input. */
 export type AssessmentDraft = { severity: RiskScore | null; likelihood: RiskScore | null };
@@ -187,51 +253,6 @@ export interface SafetySource {
   path: string;
 }
 
-/** The fields a column of a supplier's table can feed. Not yet in Turva's API. */
-export const EXTRACTION_FIELDS = [
-  "supplier_id",
-  "title",
-  "cause",
-  "effect",
-  "harm",
-  "controls",
-  "severity",
-  "likelihood",
-] as const;
-
-export type ExtractionField = (typeof EXTRACTION_FIELDS)[number];
-
-/** Which column, from 0, feeds which field; null for none. Not yet in Turva's API. */
-export type ColumnMap = Record<ExtractionField, number | null>;
-
-/**
- * One row of a supplier's table, and the hazard it would become. Not
- * yet in Turva's API. Its assessment, when it has one, is the server's,
- * so the level is derived there as everywhere else.
- */
-export interface ExtractionRow {
-  row: number;
-  cells: string[];
-  supplier_id: string;
-  title: string;
-  cause: string;
-  effect: string;
-  harm: string;
-  controls: string;
-  severity: number | null;
-  likelihood: number | null;
-  /** Why it cannot be imported as it stands; empty if it can. */
-  problems: string[];
-}
-
-/** A supplier's table, as read under a column map. Not yet in Turva's API. */
-export interface Extraction {
-  source: string;
-  headers: string[];
-  column_map: ColumnMap;
-  rows: ExtractionRow[];
-}
-
 /** A safety post in the file's organisation, and who holds it. Not yet in Turva's API. */
 export interface Post {
   kind: string;
@@ -270,6 +291,8 @@ export interface SignOffs {
   two_factor_enabled: boolean;
   /** Every sign-off tag, such as `approved/2026-11-07` */
   tags: string[];
+  /** Open hazards whose residual risk is not yet assessed. Sign-off is refused while any is named. */
+  unassessed_residual: string[];
 }
 
 /** One mitigation out with somebody, for the officer's view. Not yet in Turva's API. */

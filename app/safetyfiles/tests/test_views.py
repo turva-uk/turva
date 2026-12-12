@@ -254,3 +254,32 @@ class TestRiskIsNeverColourAlone:
         # derived: S4 L3 -> 4, S4 L1 -> 2
         assert "<strong>4</strong>" in body
         assert "<strong>2</strong>" in body
+
+    def test_an_unassessed_residual_reads_not_yet_assessed_and_blocks_go_live(self, client, cso):
+        """Layout rule 14: never a score, and never read as a low risk."""
+        from datetime import date
+
+        from safety_file import Author
+        from safety_file.models import Assessment, Hazard
+
+        safety_file = a_safety_file(cso)
+        safety_file.repository().save_hazard(
+            Hazard(
+                id="HAZ-001",
+                title="Reading not escalated",
+                status="open",
+                owner=cso.email,
+                created=date(2026, 2, 11),
+                updated=date(2026, 2, 11),
+                initial=Assessment(severity=1, likelihood=1),
+                residual=None,
+            ),
+            Author(name=cso.get_full_name(), email=cso.email),
+        )
+
+        client.force_login(cso)
+        body = prose(client.get(safety_file.get_absolute_url()))
+
+        assert "Not yet assessed" in body
+        assert "Residual risk requires elimination before go-live" in body
+        assert "or no residual assessment yet" in body

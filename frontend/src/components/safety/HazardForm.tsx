@@ -28,7 +28,7 @@
  */
 
 import { Alert, Button, Fieldset, Stack } from "@mantine/core";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import ButtonPair from "@/components/button/ButtonPair";
@@ -40,8 +40,11 @@ import MarkdownEditor from "@/components/markdown-editor";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import {
   blankHazard,
-  hazardInputFrom,
+  hazardDraftFrom,
   hazardProblems,
+  isUnassessed,
+  needsResidual,
+  raisedScores,
   isHazardStatus,
   isRiskScore,
   previewAssessment as askTheServer,
@@ -53,6 +56,7 @@ import {
   type RiskScore,
 } from "@/lib/safety";
 
+import { NotScoredBadge } from "./HazardScores";
 import RiskScoreBadge from "./RiskScoreBadge";
 import { useAssessmentPreview, type PreviewAssessment } from "./useAssessmentPreview";
 
@@ -70,6 +74,8 @@ function AssessmentFields({
   tried,
   readOnly,
   errors,
+  optional = false,
+  description,
 }: {
   stage: "initial" | "residual";
   value: AssessmentDraft;
@@ -80,9 +86,29 @@ function AssessmentFields({
   readOnly: boolean;
   /** The server's messages for this assessment's scores */
   errors: { severity?: string; likelihood?: string };
+  /** Both boxes may be left empty, and cleared, as an open hazard's residual may (layout rule 14) */
+  optional?: boolean;
+  /** A line under the title saying when to fill the boxes in, shown only while they are optional */
+  description?: string;
 }) {
-  const title = stage === "initial" ? "Initial assessment" : "Residual assessment";
+  const title = stage === "initial" ? "Your initial assessment" : "Your residual assessment";
   const level = useAssessmentPreview(value.severity, value.likelihood, preview);
+  // An optional pair may be empty, but never half chosen.
+  const started = value.severity !== null || value.likelihood !== null;
+  // A chosen score is cleared by choosing it again, only where blank is
+  // allowed. Not `clearable`: the pages rule bans its cross, and Mantine
+  // hides the cross from the keyboard and from screen readers.
+  const deselectable = optional && !readOnly;
+  // An optional box says so in its placeholder, as the pages rule asks.
+  const placeholder = optional ? "Not yet assessed" : "Select a score";
+
+  function missing(which: "severity" | "likelihood"): string | undefined {
+    if (!tried || value[which] !== null || (optional && !started)) return undefined;
+
+    return optional
+      ? `Choose a ${which} score too, or clear both to leave this assessment for later.`
+      : `Choose a ${which} score.`;
+  }
 
   function score(next: string | null): RiskScore | null {
     const number = Number(next);
@@ -92,54 +118,61 @@ function AssessmentFields({
 
   return (
     <BaseCard>
-      <Fieldset legend={<BodyTextInline bold>{title}</BodyTextInline>} variant="unstyled">
+      <Fieldset legend={<Heading>{title}</Heading>} variant="unstyled">
         <Stack gap="sm">
+          {description && optional && <BodyText>{description}</BodyText>}
           <SelectField
             label={`Severity - ${stage}`}
-            required
+            required={!optional}
             readOnly={readOnly}
             aria-readonly={readOnly}
             data={options.severity}
             value={value.severity === null ? null : String(value.severity)}
-            placeholder="Select a score"
-            error={
-              errors.severity ??
-              (tried && value.severity === null ? "Choose a severity score." : undefined)
-            }
-            allowDeselect={false}
+            placeholder={placeholder}
+            error={errors.severity ?? missing("severity")}
+            allowDeselect={deselectable}
             onChange={(next) => {
               const severity = score(next);
-              if (severity) onChange({ ...value, severity });
+              // A deselect clears this score alone; the other is kept.
+              if (severity || (deselectable && next === null)) onChange({ ...value, severity });
             }}
           />
           <SelectField
             label={`Likelihood - ${stage}`}
-            required
+            required={!optional}
             readOnly={readOnly}
             aria-readonly={readOnly}
             data={options.likelihood}
             value={value.likelihood === null ? null : String(value.likelihood)}
-            placeholder="Select a score"
-            error={
-              errors.likelihood ??
-              (tried && value.likelihood === null ? "Choose a likelihood score." : undefined)
-            }
-            allowDeselect={false}
+            placeholder={placeholder}
+            error={errors.likelihood ?? missing("likelihood")}
+            allowDeselect={deselectable}
             onChange={(next) => {
               const likelihood = score(next);
-              if (likelihood) onChange({ ...value, likelihood });
+              // A deselect clears this score alone; the other is kept.
+              if (likelihood || (deselectable && next === null))
+                onChange({ ...value, likelihood });
             }}
           />
           {level.state === "ready" && (
             <Stack gap={4}>
               <BodyText c="dimmed">Derived risk preview - not saved</BodyText>
-              <RiskScoreBadge assessment={level.assessment} withScores />
+              {/* The level alone: the scores are in the two boxes just above. */}
+              <RiskScoreBadge assessment={level.assessment} />
             </Stack>
           )}
           {level.state === "none" && (
-            <BodyText c="dimmed">
-              Select both scores to see the derived risk. No low-risk value is assumed.
-            </BodyText>
+            <Stack gap={4} data-testid={`${stage}-not-scored`}>
+              {optional && !started ? (
+                <BodyText c="dimmed">Not yet assessed. No risk level is assumed.</BodyText>
+              ) : (
+                <BodyText c="dimmed">
+                  Select both scores to see the derived risk. No low-risk value is assumed.
+                </BodyText>
+              )}
+              {/* As on the hazard's page: a badge saying so, never a level's colour. */}
+              <NotScoredBadge />
+            </Stack>
           )}
           {level.state === "working" && (
             <BrandSpinner label={`Working out the ${stage} risk level`} size="2rem" />
@@ -189,6 +222,12 @@ export interface HazardFormProps {
   reference?: string;
   /** The mitigations the recorded hazard relies on, which this form does not change. Leave out for a new hazard. */
   linkedMitigations?: readonly string[];
+  /**
+   * Read-only scores to compare with, shown just above the initial
+   * assessment, such as the supplier's scores for a row being added
+   * (ADR 0010). They are never copied into the form's own scores.
+   */
+  comparison?: ReactNode;
 }
 
 type OpenedHazard =
@@ -197,7 +236,7 @@ type OpenedHazard =
 function openHazard(record: Hazard | HazardDraft | undefined): OpenedHazard {
   if (!record) return { value: blankHazard() };
   try {
-    const value = "id" in record ? hazardInputFrom(record) : record;
+    const value = "id" in record ? hazardDraftFrom(record) : record;
     if (!isHazardStatus(value.status))
       throw new Error(`Unsupported recorded status: ${String(value.status)}.`);
     for (const which of ["initial", "residual"] as const) {
@@ -258,20 +297,34 @@ function ReadOnlyHazard({
       <TextAreaField label="Cause" value={record.cause} readOnly autosize />
       <TextAreaField label="Effect" value={record.effect} readOnly autosize />
       <TextAreaField label="Potential harm" value={record.harm} readOnly autosize />
-      {(["initial", "residual"] as const).map((which) => (
-        <TextField
-          key={which}
-          label={`Recorded ${which} assessment`}
-          value={`Severity ${String(record[which].severity)}, likelihood ${String(record[which].likelihood)}`}
-          readOnly
-        />
-      ))}
+      {(["initial", "residual"] as const).map((which) => {
+        const scores = record[which];
+
+        return (
+          <TextField
+            key={which}
+            label={`Recorded ${which} assessment`}
+            value={
+              scores === null
+                ? "Not yet assessed"
+                : `Severity ${String(scores.severity)}, likelihood ${String(scores.likelihood)}`
+            }
+            readOnly
+          />
+        );
+      })}
       {"id" in record &&
         (["initial", "residual"] as const).map((which) => (
           <TextAreaField
             key={`${which}-level`}
             label={`Recorded ${which} risk level`}
-            value={`${String(record[which].risk_level)} - ${record[which].risk_label}`}
+            value={(() => {
+              const scores = record[which];
+
+              return scores === null
+                ? "Not yet assessed"
+                : `${String(scores.risk_level)} - ${scores.risk_label}`;
+            })()}
             readOnly
             autosize
             minRows={1}
@@ -305,11 +358,29 @@ function EditableHazardForm({
   version,
   reference,
   linkedMitigations,
+  comparison,
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
   const [tried, setTried] = useState(false);
 
   const problems = hazardProblems(value);
+  // A residual score above its initial one is shown on its box as soon as it is
+  // chosen, until a justification says why (layout rule 6).
+  const raised = raisedScores(value.initial, value.residual);
+
+  // Layout rule 14: an open hazard may wait for its residual assessment; a
+  // closed or transferred one may not. Said on both boxes as soon as the
+  // status is chosen.
+  const residualOptional = !needsResidual(value.status);
+  const residualNeeded = !residualOptional && isUnassessed(value.residual);
+
+  function raisedError(score: "severity" | "likelihood"): string | undefined {
+    if (residualNeeded)
+      return `Choose the residual ${score}. A ${value.status} hazard needs its residual risk assessed.`;
+    if (!raised.includes(score) || value.justification.trim()) return undefined;
+
+    return `Higher than your initial ${score}. Say why in the risk justification, or swap the scores if they are the wrong way round.`;
+  }
   if (!value.owner.trim()) problems.push("Give the email address of the hazard's owner.");
 
   const statuses = options.statuses.map((status) => ({
@@ -328,17 +399,19 @@ function EditableHazardForm({
     if (saving || readOnly || problems.length !== 0) return;
     const { severity: initialSeverity, likelihood: initialLikelihood } = value.initial;
     const { severity: residualSeverity, likelihood: residualLikelihood } = value.residual;
-    if (
-      !isRiskScore(initialSeverity) ||
-      !isRiskScore(initialLikelihood) ||
-      !isRiskScore(residualSeverity) ||
-      !isRiskScore(residualLikelihood)
-    )
-      return;
+    if (!isRiskScore(initialSeverity) || !isRiskScore(initialLikelihood)) return;
+
+    // Both residual boxes empty is an assessment not yet made, sent as null.
+    let residual: HazardInput["residual"] = null;
+    if (!isUnassessed(value.residual)) {
+      if (!isRiskScore(residualSeverity) || !isRiskScore(residualLikelihood)) return;
+      residual = { severity: residualSeverity, likelihood: residualLikelihood };
+    }
+
     onSubmit({
       ...value,
       initial: { severity: initialSeverity, likelihood: initialLikelihood },
-      residual: { severity: residualSeverity, likelihood: residualLikelihood },
+      residual,
     });
   }
 
@@ -354,7 +427,6 @@ function EditableHazardForm({
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Do not enter patient data"
-          description="This is a draft record, not clinical approval."
         />
         <Fieldset variant="unstyled" legend={<Heading>Hazard details</Heading>}>
           <Stack gap="lg">
@@ -430,6 +502,7 @@ function EditableHazardForm({
               onChange={(event) => set("harm", event.currentTarget.value)}
               error={fieldErrors["harm"]}
             />
+            {comparison}
             <AssessmentFields
               stage="initial"
               value={value.initial}
@@ -451,18 +524,16 @@ function EditableHazardForm({
               onChange={(next) => set("residual", next)}
               tried={tried}
               readOnly={readOnly}
+              optional={residualOptional}
+              description="Leave this blank until this hazard's mitigations are in place. It must be scored before the hazard is closed or transferred."
               errors={{
-                severity: fieldErrors["residual.severity"],
-                likelihood: fieldErrors["residual.likelihood"],
+                severity: fieldErrors["residual.severity"] ?? raisedError("severity"),
+                likelihood: fieldErrors["residual.likelihood"] ?? raisedError("likelihood"),
               }}
             />
-            <BodyText c="dimmed">
-              Residual severity and likelihood cannot exceed the initial scores. Risk level is
-              calculated on the server and cannot be entered.
-            </BodyText>
             <TextAreaField
               label="Risk justification or closure reason"
-              required={value.status === "closed"}
+              required={value.status === "closed" || raised.length > 0}
               readOnly={readOnly}
               autosize
               minRows={3}

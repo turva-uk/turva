@@ -260,3 +260,8 @@ storybook-static/
 # Keep legacy private files ignored during migration. Scanners neither create
 # nor implicitly read this directory; new optional files belong in .private/.
 /local/
+
+# Real published clinical safety documents, downloaded to try the supplier
+# document reader against. They belong to their publishers, so they stay on
+# the machine and are never committed.
+/example_safety_files/

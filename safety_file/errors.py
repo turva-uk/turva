@@ -65,3 +65,49 @@ class UnreadableSourceError(SafetyFileError):
     def __init__(self, reason: str, message: str) -> None:
         self.reason = reason
         super().__init__(message)
+
+
+class UnacceptableDocumentError(SafetyFileError):
+    """An upload was refused before anything was written or numbered.
+
+    `reason` is a stable code (`empty`, `too-large`, `legacy-format`,
+    `macro-enabled`, `encrypted`, `malformed`, `unsupported-type`) so a caller
+    can say plainly why the document was refused.
+    """
+
+    def __init__(self, reason: str, message: str) -> None:
+        self.reason = reason
+        super().__init__(message)
+
+
+class DuplicateSourceError(SafetyFileError):
+    """The same bytes are already a source; a withdrawn one is never reinstated."""
+
+    def __init__(self, existing: str) -> None:
+        self.existing = existing
+        super().__init__(
+            f"This document is already {existing}: its checksum matches. Nothing was written."
+        )
+
+
+class SupplierClashError(SafetyFileError):
+    """Another source states the same supplier reference and version, with other bytes."""
+
+    def __init__(self, existing: list[str]) -> None:
+        self.existing = existing
+        super().__init__(
+            f"{', '.join(existing)} already states this supplier reference and version, "
+            "but its bytes differ. Confirm with a reason to keep both. Nothing was written."
+        )
+
+
+class OriginalMismatchError(SafetyFileError):
+    """An original's bytes no longer match the checksum it is filed under."""
+
+
+class UnknownSourceError(ValidationError):
+    """No supplier source has that identifier in this safety file."""
+
+
+class UnknownSupplierItemError(UnknownSourceError):
+    """The source has no such reading, or the reading no such item."""

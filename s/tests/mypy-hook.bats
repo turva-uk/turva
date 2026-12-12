@@ -12,7 +12,7 @@ manifest = yaml.safe_load((root / '.pre-commit-config.yaml').read_text())
 hook = next(hook for repo in manifest['repos'] for hook in repo['hooks'] if hook['id'] == 'mypy')
 locked = dict(re.findall(r'^([a-z0-9-]+)==([^\s]+)$', (root / 'app/requirements.dev.txt').read_text(), re.M))
 declared = dict(package.lower().split('==', 1) for package in hook['additional_dependencies'])
-for package in ('jinja2', 'markupsafe', 'pyyaml', 'pytest', 'django'):
+for package in ('jinja2', 'lxml', 'markupsafe', 'pyyaml', 'pdfminer-six', 'pdfplumber', 'pytest', 'python-docx', 'typing-extensions', 'django'):
     assert declared.get(package) == locked[package], (package, declared.get(package), locked[package])
 assert 'types-pyyaml' in declared
 assert 'django-stubs' in declared and 'pre-commit' in declared

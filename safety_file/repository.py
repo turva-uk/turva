@@ -27,26 +27,46 @@ from typing import Any, Self
 import yaml
 
 from . import frontmatter, git
+from .confidentiality import Confidentiality
 from .errors import (
     DirtyRepositoryError,
+    DuplicateSourceError,
     NotASafetyFileError,
+    OriginalMismatchError,
     SchemaVersionError,
     StaleVersionError,
+    SupplierClashError,
+    UnknownSourceError,
+    UnknownSupplierItemError,
     UnreadableSourceError,
     ValidationError,
 )
 from .git import Author, Commit
 from .locking import RepositoryLock
-from .models import Hazard, Manifest, Mitigation
+from .models import Hazard, Manifest, Mitigation, SupplierReference
 from .render import render_hazard_log
+from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
+from .sources.intake import DEFAULT_MAX_BYTES, detect_media_type
+from .sources.models import Candidate, Decision, Original
+from .sources.originals import original_name, sha256_of
 from .team import FileTeam
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
 TEAM_PATH = Path(".turva") / "team.yaml"
+#: The NDA setting (ADR 0011). Absent until a CSO first sets it.
+CONFIDENTIALITY_PATH = Path(".turva") / "confidentiality.yaml"
 DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
 HAZARD_LOG_PATH = HAZARDS_DIR / "index.md"
+#: Supplier sources, outside docs/ so the site and the PDF never publish them.
+SOURCES_DIR = Path("sources")
+#: The entries a source directory holds beside its original, which is named by
+#: its media type, such as `original.pdf` (ADR 0011).
+SOURCE_ENTRIES = {"source.yaml", "extractions", "reviews"}
+SOURCE_DIRECTORY_PATTERN = re.compile(r"^SRC-\d{3}$")
+#: The only name a file in `extractions/` or `reviews/` may have.
+RUN_FILE_PATTERN = re.compile(r"^EXT-\d{3}\.yaml$")
 
 _SLUG_STRIP = re.compile(r"[^a-z0-9]+")
 
@@ -72,6 +92,29 @@ class ArtefactFile:
 
     path: str
     artefact: Hazard | Mitigation
+
+
+@dataclass(frozen=True)
+class ReviewStatus:
+    """Where review of a source stands, for its latest reading."""
+
+    #: The latest reading, or None before the source has been read
+    extraction: str | None
+    #: The items of that reading with no standing decision, in its order
+    outstanding: list[str]
+
+    @property
+    def complete(self) -> bool:
+        """Every item of the latest reading is decided. Not proof the reading found everything."""
+        return self.extraction is not None and not self.outstanding
+
+
+@dataclass(frozen=True)
+class ReviewDecision:
+    """One decision as recorded, and the hazard it promoted or linked, if any."""
+
+    entry: ReviewEntry
+    hazard: Hazard | None
 
 
 class SafetyFileRepository:
@@ -142,6 +185,7 @@ class SafetyFileRepository:
                     f"{HAZARDS_DIR}/HAZ-*.md",
                     f"{MITIGATIONS_DIR}/MIT-*.md",
                     str(TEAM_PATH),
+                    str(CONFIDENTIALITY_PATH),
                     str(MANIFEST_PATH),
                 ],
                 cwd=self.root,
@@ -270,7 +314,9 @@ class SafetyFileRepository:
                 if git.run(["check-ignore", "--", str(path)], cwd=self.root, check=False).strip():
                     raise ValidationError("Git ignores the team or manifest; nothing was written")
             manifest = yaml.safe_load((self.root / MANIFEST_PATH).read_text(encoding="utf-8"))
-            manifest["schema_version"] = 2
+            # Adoption moves a version-1 file to 2. A later version keeps its
+            # number: saving a team never downgrades a file's layout.
+            manifest["schema_version"] = max(manifest["schema_version"], 2)
             (self.root / MANIFEST_PATH).write_text(
                 yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8"
             )
@@ -280,6 +326,99 @@ class SafetyFileRepository:
             )
             return git.commit_all(
                 self.root, "feat(team): record named CSOs and accountability", author=author
+            )
+
+    def confidentiality(self) -> Confidentiality | None:
+        """The file's NDA setting, or None when it has never been set (ADR 0011).
+
+        Only a file with a team can hold one, since only a CSO named on the
+        team may set it.
+        """
+        path = self.root / CONFIDENTIALITY_PATH
+        if not path.exists() and not path.is_symlink():
+            return None
+        if self.manifest.schema_version == 1:
+            raise ValidationError("A version-1 file cannot record an NDA setting")
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(".turva/confidentiality.yaml must be a file")
+        try:
+            return Confidentiality.from_dict(yaml.safe_load(path.read_text(encoding="utf-8")))
+        except yaml.YAMLError as exc:
+            raise ValidationError("The NDA setting YAML could not be read") from exc
+
+    @property
+    def under_nda(self) -> bool:
+        """Whether the file is held under an NDA, and so must never be shared."""
+        setting = self.confidentiality()
+        return setting is not None and setting.under_nda
+
+    def set_confidentiality(self, *, under_nda: bool, reason: str, author: Author) -> str | None:
+        """Turn the NDA setting on, or off with a reason, in one attributable commit.
+
+        Who may is the application's decision: a CSO named on the file's team.
+        Turning it off never removes a supplier document already in history.
+        """
+        setting = Confidentiality(under_nda=under_nda, reason="" if under_nda else reason)
+        with self.edit():
+            if self.manifest.schema_version == 1:
+                raise ValidationError(
+                    "Adopt this safety file into an organisation with a file team before "
+                    "marking it as under an NDA."
+                )
+            self._refuse_invalid("changing the NDA setting")
+            if self.under_nda == under_nda:
+                raise ValidationError(
+                    "This safety file is already under an NDA."
+                    if under_nda
+                    else "This safety file is not under an NDA."
+                )
+            self._refuse_ignored(CONFIDENTIALITY_PATH)
+            (self.root / CONFIDENTIALITY_PATH).write_text(
+                yaml.safe_dump(setting.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            return git.commit_all(
+                self.root,
+                "feat(confidentiality): mark this safety file as under an NDA"
+                if under_nda
+                else f"feat(confidentiality): this safety file is no longer under an NDA: {_one_line(reason)}",
+                author=author,
+            )
+
+    @property
+    def supports_sources(self) -> bool:
+        """Whether this file's layout allows supplier sources (version 3)."""
+        return self.manifest.schema_version >= 3
+
+    def enable_supplier_sources(self, author: Author) -> str | None:
+        """The explicit, per-file upgrade from version 2 to 3. Never automatic.
+
+        A version-1 file must adopt a file team first: supplier input is
+        reviewed by named CSOs, so it needs a team to review it.
+        """
+        with self.edit():
+            version = self.manifest.schema_version
+            if version == 1:
+                raise ValidationError(
+                    "Adopt this safety file into an organisation with a file team before "
+                    "adding supplier documents to it."
+                )
+            if version >= 3:
+                raise ValidationError("This safety file can already hold supplier documents.")
+            self._refuse_invalid("enabling supplier documents")
+            if git.run(
+                ["check-ignore", "--", str(MANIFEST_PATH)], cwd=self.root, check=False
+            ).strip():
+                raise ValidationError("Git ignores the manifest; nothing was written")
+            manifest = yaml.safe_load((self.root / MANIFEST_PATH).read_text(encoding="utf-8"))
+            manifest["schema_version"] = 3
+            (self.root / MANIFEST_PATH).write_text(
+                yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8"
+            )
+            return git.commit_all(
+                self.root,
+                "feat(sources): allow supplier sources in this safety file",
+                author=author,
             )
 
     # ----------------------------------------------------------------- reading
@@ -297,8 +436,552 @@ class SafetyFileRepository:
             metadata, body = frontmatter.read(path)
             hazard = Hazard.from_frontmatter(metadata, body)
             self._check_id_matches_filename(hazard.id, path)
+            if hazard.source and not self.supports_sources:
+                raise ValidationError(
+                    f"{hazard.id} names a supplier source, but this safety file's layout "
+                    "does not allow supplier sources. Refusing to read it."
+                )
             hazards.append(hazard)
         return sorted(hazards, key=lambda hazard: hazard.id)
+
+    # ----------------------------------------------------------- supplier input
+
+    def _source_directories(self) -> list[Path]:
+        absolute = self.root / SOURCES_DIR
+        if not absolute.exists():
+            return []
+        if not self.supports_sources:
+            raise ValidationError(
+                "This safety file holds a sources/ directory, but its layout does not "
+                "allow supplier sources. Refusing to read it."
+            )
+        if not absolute.is_dir() or absolute.is_symlink():
+            raise ValidationError("sources/ must be a directory")
+        return sorted(
+            path
+            for path in absolute.iterdir()
+            if SOURCE_DIRECTORY_PATTERN.fullmatch(path.name)
+            and path.is_dir()
+            and not path.is_symlink()
+        )
+
+    def sources(self) -> list[Source]:
+        """Every supplier source, ordered by identifier."""
+        sources = []
+        for directory in self._source_directories():
+            sources.append(self._read_source(directory))
+        return sources
+
+    def source(self, source_id: str) -> Source:
+        directory = self.root / SOURCES_DIR / source_id
+        if source_id not in {path.name for path in self._source_directories()}:
+            raise UnknownSourceError(f"There is no supplier source {source_id}")
+        return self._read_source(directory)
+
+    def original_path(self, source: Source) -> Path:
+        """Where a source's original is committed, relative to the repository."""
+        return SOURCES_DIR / source.id / original_name(source.original.media_type)
+
+    def original(self, source_id: str, *, version: str | None = None) -> bytes:
+        """A source's original document, as committed at `version`, or as it is now.
+
+        Refused, never returned, when the bytes do not match the checksum the
+        source records at that version, so no one reads or compares against
+        different bytes. `FileNotFoundError` when it is not there at all.
+        """
+        if version is None:
+            source = self.source(source_id)
+            path = self.root / self.original_path(source)
+            if not path.is_file() or path.is_symlink():
+                raise FileNotFoundError(f"{source_id} has no original")
+            data = path.read_bytes()
+        else:
+            record = git.show(
+                self.root, version, f"{SOURCES_DIR.as_posix()}/{source_id}/source.yaml"
+            )
+            source = Source.from_dict(yaml.safe_load(record))
+            entry = git.tree_entry(self.root, version, self.original_path(source).as_posix())
+            if entry is None or entry[1] != "blob" or entry[0] not in ("100644", "100755"):
+                raise FileNotFoundError(f"{source_id} has no original at {version}")
+            data = git.blob_bytes(self.root, entry[2])
+        if sha256_of(data) != source.original.sha256:
+            raise OriginalMismatchError(
+                f"{source_id}'s original no longer matches its recorded checksum. "
+                "It is not shown, so no one compares against different bytes."
+            )
+        return data
+
+    def original_available(self, source: Source) -> bool:
+        """Whether a source's original is committed whole, matching its checksum."""
+        try:
+            self.original(source.id)
+        except OSError, OriginalMismatchError:
+            return False
+        return True
+
+    def _read_source(self, directory: Path) -> Source:
+        path = directory / "source.yaml"
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(f"{directory.name} has no source.yaml")
+        source = Source.from_dict(self._yaml(path))
+        if source.id != directory.name:
+            raise ValidationError(f"{directory.name}/source.yaml records the id {source.id}")
+        return source
+
+    def extractions(self, source_id: str) -> list[Extraction]:
+        """Every extraction run of one source, ordered by identifier."""
+        directory = self.root / SOURCES_DIR / source_id / "extractions"
+        self.source(source_id)
+        if not directory.is_dir():
+            return []
+        runs = []
+        for path in sorted(directory.glob("EXT-*.yaml")):
+            extraction = Extraction.from_dict(self._yaml(path))
+            if extraction.id != path.stem or extraction.source != source_id:
+                raise ValidationError(
+                    f"{source_id}/extractions/{path.name} records another identity"
+                )
+            runs.append(extraction)
+        return runs
+
+    def reviews(self, source_id: str, extraction_id: str) -> list[ReviewEntry]:
+        """The CSO's decisions about one extraction run, oldest first."""
+        path = self.root / SOURCES_DIR / source_id / "reviews" / f"{extraction_id}.yaml"
+        if not path.exists():
+            return []
+        return parse_reviews(self._yaml(path))
+
+    # ------------------------------------------------------ adding supplier input
+
+    def next_source_id(self) -> str:
+        """The next `SRC` number, never one used before, even if since removed."""
+        pattern = re.compile(r"(?:^|/)SRC-(\d{3})(?:/|$)")
+        names = [path.name for path in (self.root / SOURCES_DIR).glob("SRC-*")]
+        names += git.run(
+            ["log", "--format=", "--name-only", "--", SOURCES_DIR.as_posix()], cwd=self.root
+        ).split()
+        numbers = {int(match.group(1)) for name in names if (match := pattern.search(name))}
+        return f"SRC-{max(numbers, default=0) + 1:03d}"
+
+    def add_source(
+        self,
+        data: bytes,
+        *,
+        author: Author,
+        title: str,
+        supplier: str,
+        supplier_reference: str,
+        supplier_version: str,
+        supplier_date: date | None,
+        supplied_filename: str,
+        supersedes: str | None = None,
+        confirm_clash: bool = False,
+        max_bytes: int = DEFAULT_MAX_BYTES,
+        enable_sources: bool = False,
+    ) -> Source:
+        """Commit a supplier document and its record to the safety file.
+
+        The bytes are committed as `sources/SRC-00N/original.docx` or
+        `original.pdf`, beside `source.yaml`, which records their SHA-256, in
+        one attributable commit (ADR 0011). Everything that
+        can refuse an upload runs before anything is written, so a refused
+        upload leaves no file, no commit and no used `SRC` number.
+
+        With `enable_sources`, a file that cannot hold supplier documents yet
+        is upgraded to layout version 3 first, in its own commit, but only
+        once every check on the upload has passed: a refused first upload
+        leaves the file as it was.
+
+        Callers that opened an earlier version wrap this in
+        `edit(expected_head=...)`, as for hazards (ADR 0004).
+        """
+        media_type = detect_media_type(data, max_bytes=max_bytes)
+        checksum = sha256_of(data)
+
+        with self.edit():
+            upgrade = not self.supports_sources
+            if upgrade and not enable_sources:
+                raise ValidationError(
+                    "This safety file cannot hold supplier documents yet. Enable supplier "
+                    "sources for it first."
+                )
+            if upgrade and supersedes is not None:
+                raise ValidationError(
+                    f"This safety file holds no supplier documents yet, so this one cannot "
+                    f"supersede {supersedes}. Nothing was written."
+                )
+            self._refuse_invalid("adding a supplier document")
+            existing = [] if upgrade else self.sources()
+            for other in existing:
+                if other.original.sha256 == checksum:
+                    raise DuplicateSourceError(other.id)
+            clashes = [
+                other.id
+                for other in existing
+                if supplier_reference.strip()
+                and other.supplier_reference == supplier_reference
+                and other.supplier_version == supplier_version
+            ]
+            if clashes and not confirm_clash:
+                raise SupplierClashError(clashes)
+            previous = self.source(supersedes) if supersedes is not None else None
+            if previous is not None and previous.status != "active":
+                raise ValidationError(
+                    f"{previous.id} is {previous.status}; only an active source can be superseded"
+                )
+
+            source = Source(
+                id=self.next_source_id(),
+                kind="supplier-dcb0129",
+                status="active",
+                title=title,
+                supplier=supplier,
+                supplier_reference=supplier_reference,
+                supplier_version=supplier_version,
+                supplier_date=supplier_date,
+                original=Original(
+                    media_type=media_type,
+                    size_bytes=len(data),
+                    sha256=checksum,
+                    supplied_filename=supplied_filename,
+                ),
+                supersedes=supersedes,
+            )
+            pending = [source]
+            if previous is not None:
+                pending.append(replace(previous, status="superseded", superseded_by=source.id))
+            for record in pending:
+                record.__post_init__()
+            original = SOURCES_DIR / source.id / original_name(media_type)
+            self._refuse_ignored(SOURCES_DIR / source.id / "source.yaml")
+            self._refuse_ignored(original)
+            if upgrade:
+                # The explicit upgrade, only now that nothing can refuse the upload.
+                self.enable_supplier_sources(author)
+
+            for record in pending:
+                self._write_source(record)
+            (self.root / original).write_bytes(data)
+            git.commit_all(
+                self.root,
+                f"feat({source.id}): add supplier document {_one_line(title)}",
+                author=author,
+            )
+            return source
+
+    def withdraw_source(self, source_id: str, *, reason: str, author: Author) -> Source:
+        """Withdraw a source with a reason, as a new commit. Nothing is unlinked or deleted.
+
+        Hazards promoted from it keep their reference, and its original stays
+        in the file's history. Removing a mistaken upload means rewriting that
+        history, through the procedure outside Turva, recorded as an incident
+        (ADR 0011).
+        """
+        with self.edit():
+            self._refuse_invalid("withdrawing a supplier document")
+            source = self.source(source_id)
+            if source.status == "withdrawn":
+                raise ValidationError(f"{source_id} is already withdrawn")
+            withdrawn = replace(source, status="withdrawn", withdrawn_reason=reason)
+            withdrawn.__post_init__()
+            self._write_source(withdrawn)
+            git.commit_all(
+                self.root, f"feat({source_id}): withdraw supplier document", author=author
+            )
+            return withdrawn
+
+    def next_extraction_id(self, source_id: str) -> str:
+        """The next `EXT` number for one source, never one used before."""
+        pattern = re.compile(r"(?:^|/)EXT-(\d{3})\.yaml$")
+        folder = SOURCES_DIR / source_id / "extractions"
+        names = [path.name for path in (self.root / folder).glob("EXT-*.yaml")]
+        names += git.run(
+            ["log", "--format=", "--name-only", "--", folder.as_posix()], cwd=self.root
+        ).split()
+        numbers = {int(match.group(1)) for name in names if (match := pattern.search(name))}
+        return f"EXT-{max(numbers, default=0) + 1:03d}"
+
+    def add_extraction(self, extraction: Extraction, *, author: Author) -> Extraction:
+        """Record one extraction run of a source, in its own attributable commit.
+
+        The run gets the source's next `EXT` number here, under the lock, so
+        two readings never share one. Re-reading a source adds a run; earlier
+        runs are kept unchanged (layout rule 11). The run must be of this
+        source's exact bytes (rule 10), and a withdrawn source is not read.
+
+        Callers that opened an earlier version wrap this in
+        `edit(expected_head=...)`, as for hazards (ADR 0004).
+        """
+        with self.edit():
+            self._refuse_invalid("saving an extraction")
+            source = self.source(extraction.source)
+            if source.status == "withdrawn":
+                raise ValidationError(
+                    f"{source.id} is withdrawn; nothing more is extracted from it"
+                )
+            if extraction.source_sha256 != source.original.sha256:
+                raise ValidationError(
+                    f"This extraction is of different bytes than {source.id} records. Nothing was written."
+                )
+
+            recorded = replace(extraction, id=self.next_extraction_id(source.id))
+            recorded.__post_init__()
+            path = SOURCES_DIR / source.id / "extractions" / f"{recorded.id}.yaml"
+            self._refuse_ignored(path)
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(
+                yaml.safe_dump(recorded.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            git.commit_all(
+                self.root,
+                f"feat({source.id}): record {recorded.id}, read by "
+                f"{recorded.extractor_name} version {recorded.extractor_version}",
+                author=author,
+            )
+            return recorded
+
+    def extraction(self, source_id: str, extraction_id: str) -> Extraction:
+        """One reading of a source; `UnknownSupplierItemError` if it has none by that id."""
+        for run in self.extractions(source_id):
+            if run.id == extraction_id:
+                return run
+        raise UnknownSupplierItemError(f"{source_id} has no extraction {extraction_id}")
+
+    def review_status(self, source_id: str) -> ReviewStatus:
+        """Whether every item in the source's latest reading has a standing decision.
+
+        Complete is a statement about review, not proof that the reading
+        found every hazard the document holds.
+        """
+        runs = self.extractions(source_id)
+        if not runs:
+            return ReviewStatus(extraction=None, outstanding=[])
+
+        latest = runs[-1]
+        standing = effective_decisions(self.reviews(source_id, latest.id))
+        outstanding = [item.id for item in latest.items if item.id not in standing]
+
+        return ReviewStatus(extraction=latest.id, outstanding=outstanding)
+
+    def record_decision(
+        self,
+        source_id: str,
+        extraction_id: str,
+        item_id: str,
+        decision: Decision,
+        *,
+        author: Author,
+        opened_version: str,
+        reason: str = "",
+        hazard_id: str | None = None,
+        hazards: list[str] | None = None,
+        new_hazard: Hazard | None = None,
+    ) -> ReviewDecision:
+        """Append one CSO decision about one item, in its own attributable commit.
+
+        The decision and every hazard it touches are one commit, with the
+        regenerated hazard log, so the reference between a hazard and its
+        supplier item is never half made (layout rule 12):
+
+        - `promoted` records `new_hazard`, in the CSO's own words and with
+          the CSO's own scores, under the next `HAZ` number. Nothing is
+          taken from the item: for an item Turva could not read, the CSO
+          wrote every word of it. An item already promoted may be promoted
+          again, for another hazard it holds; the new entry names every
+          hazard made from it so far;
+        - `linked` adds the item to each existing hazard in `hazards`, or to
+          `hazard_id` alone;
+        - `excluded` touches no hazard;
+        - `revoked` withdraws the item's standing decision and takes the item
+          off the hazards it named. It never deletes a hazard.
+
+        A candidate and an item Turva could not read take the same decisions
+        (layout rule 15). `acknowledged` is no longer recorded: an entry
+        already in a review is still read. A decision is made on an
+        outstanding item of the source's latest reading; a decided item is
+        revoked first, unless it is promoted again. `opened_version` must be
+        the version this write starts from: callers wrap this in
+        `edit(expected_head=...)`, so a decision made on an older version is
+        refused rather than recorded (ADR 0004).
+        """
+        with self.edit():
+            self._refuse_invalid("recording a decision")
+            if opened_version != self.head_sha:
+                raise StaleVersionError(
+                    "This safety file has changed since the decision was opened. "
+                    "Nothing was written."
+                )
+
+            source = self.source(source_id)
+            run = self.extraction(source_id, extraction_id)
+            item = run.item(item_id)
+            if item is None:
+                raise UnknownSupplierItemError(f"{source_id}/{extraction_id} has no item {item_id}")
+            runs = self.extractions(source_id)
+            if decision != "revoked":
+                if source.status == "withdrawn":
+                    raise ValidationError(f"{source_id} is withdrawn; its items are not decided")
+                if run.id != runs[-1].id:
+                    raise ValidationError(
+                        f"{run.id} is not {source_id}'s latest extraction, {runs[-1].id}. "
+                        "Decide its items there."
+                    )
+
+            if decision == "acknowledged":
+                raise ValidationError(
+                    "An acknowledgement is no longer recorded. Add the item's hazards to the "
+                    "log, link it to hazards already there, or leave it out with a reason."
+                )
+            standing = effective_decisions(self.reviews(source_id, run.id))
+            if decision == "revoked" and item_id not in standing:
+                raise ValidationError(f"{item_id} has no decision to revoke")
+            another = (
+                decision == "promoted"
+                and item_id in standing
+                and standing[item_id].decision == "promoted"
+            )
+            if decision != "revoked" and item_id in standing and not another:
+                raise ValidationError(
+                    f"{item_id} is already {standing[item_id].decision}. Revoke that decision first."
+                )
+
+            reference = SupplierReference(
+                ref=f"{source_id}/{run.id}/{item_id}",
+                supplier_id=item.supplier_id if isinstance(item, Candidate) else "",
+            )
+            changed: list[Hazard] = []
+            named: list[str] = []
+
+            if decision == "promoted":
+                if new_hazard is None:
+                    raise ValidationError("A promotion needs the hazard in the CSO's own words")
+                if new_hazard.source:
+                    raise ValidationError("A new hazard's supplier reference is set by Turva")
+                if new_hazard.mitigations:
+                    # Rule 5 needs both sides of a link, which only a hazard save writes.
+                    raise ValidationError(
+                        "A promoted hazard is recorded without mitigations; link them after"
+                    )
+                promoted = replace(new_hazard, id=self.next_hazard_id(), source=[reference])
+                promoted.initial.__post_init__()
+                if promoted.residual is not None:
+                    promoted.residual.__post_init__()
+                promoted.__post_init__()
+                self._validate_cross_references(hazard=promoted)
+                changed.append(promoted)
+                earlier = standing[item_id].named_hazards if another else []
+                named = [*earlier, promoted.id]
+            elif new_hazard is not None:
+                raise ValidationError(f"Only a promotion records a new hazard, not {decision}")
+
+            covering = [hazard_id] if hazard_id is not None else list(hazards or [])
+            if covering and decision != "linked":
+                raise ValidationError(
+                    f"Only a link names the hazards that cover an item, not {decision}"
+                )
+            if hazard_id is not None and hazards:
+                raise ValidationError("A link names its hazards once")
+            if decision == "linked":
+                if not covering:
+                    raise ValidationError("A link names the hazards that cover the item")
+                if len(set(covering)) != len(covering):
+                    raise ValidationError("A link names each hazard once")
+                changed.extend(
+                    self._with_reference(self.hazard(each), reference) for each in covering
+                )
+                named = covering
+
+            if decision == "revoked":
+                for each in standing[item_id].named_hazards:
+                    hazard = self.hazard(each)
+                    changed.append(
+                        replace(
+                            hazard,
+                            source=[r for r in hazard.source if r.ref != reference.ref],
+                            updated=date.today(),
+                        )
+                    )
+
+            entry = ReviewEntry(
+                item=item_id,
+                decision=decision,
+                opened_version=opened_version,
+                hazards=named,
+                reason=reason,
+            )
+            self._append_decision(source_id, run.id, entry, changed, author=author)
+
+            return ReviewDecision(entry=entry, hazard=changed[0] if named else None)
+
+    def _with_reference(self, hazard: Hazard, reference: SupplierReference) -> Hazard:
+        """The hazard with one more supplier item it covers."""
+        if any(existing.ref == reference.ref for existing in hazard.source):
+            raise ValidationError(f"{hazard.id} already references {reference.ref}")
+
+        return replace(hazard, source=[*hazard.source, reference], updated=date.today())
+
+    def _append_decision(
+        self,
+        source_id: str,
+        extraction_id: str,
+        entry: ReviewEntry,
+        hazards: list[Hazard],
+        *,
+        author: Author,
+    ) -> None:
+        """Write the appended review file, each changed hazard and the log, then commit."""
+        path = SOURCES_DIR / source_id / "reviews" / f"{extraction_id}.yaml"
+        hazard_paths = [self.path_for(hazard) for hazard in hazards]
+        # Check every destination before the first write, so an ignored path
+        # never leaves half a decision on disk.
+        for relative in [path.as_posix(), *hazard_paths, str(HAZARD_LOG_PATH)]:
+            self._refuse_ignored(Path(relative))
+
+        entries = [existing.to_dict() for existing in self.reviews(source_id, extraction_id)]
+        entries.append(entry.to_dict())
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(
+            yaml.safe_dump(entries, sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
+        for hazard in hazards:
+            self._write_artefact(hazard)
+        self._write_hazard_log()
+
+        named = f" as {', '.join(entry.named_hazards)}" if entry.named_hazards else ""
+        git.commit_all(
+            self.root,
+            f"feat({source_id}): {entry.decision} {extraction_id}/{entry.item}{named}",
+            author=author,
+        )
+
+    def _write_source(self, source: Source) -> None:
+        path = self.root / SOURCES_DIR / source.id / "source.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            yaml.safe_dump(source.to_dict(), sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
+
+    def _refuse_invalid(self, action: str) -> None:
+        """Every write refuses a file that does not validate, as hazard saves do."""
+        if problems := self.validate():
+            raise ValidationError(
+                f"This safety file does not validate. Ask an administrator to inspect it "
+                f"before {action}: " + "; ".join(problems)
+            )
+
+    def _refuse_ignored(self, path: Path) -> None:
+        if git.run(["check-ignore", "--", path.as_posix()], cwd=self.root, check=False).strip():
+            raise ValidationError(f"Git ignores {path.as_posix()}; nothing was written")
+
+    @staticmethod
+    def _yaml(path: Path) -> Any:
+        if path.is_symlink():
+            raise ValidationError(f"{path.name} must not be a symbolic link")
+        try:
+            return yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise ValidationError(f"{path.name} could not be read as YAML") from exc
 
     def mitigations(self) -> list[Mitigation]:
         """Every mitigation, ordered by identifier."""
@@ -394,7 +1077,8 @@ class SafetyFileRepository:
             # Dataclasses are mutable. Constructor validation alone does not
             # protect a caller that edits a loaded object before saving it.
             hazard.initial.__post_init__()
-            hazard.residual.__post_init__()
+            if hazard.residual is not None:
+                hazard.residual.__post_init__()
             hazard.__post_init__()
             self._validate_cross_references(hazard=hazard)
             return self._save(
@@ -478,17 +1162,26 @@ class SafetyFileRepository:
                     "Git ignores this safety evidence path. Ask an administrator to inspect the ignore rules before saving; nothing from this save was written."
                 )
         for item in pending:
-            relative = self.path_for(item)
-            target = self.root / relative
-            # A retitle moves the file without changing its permanent identity.
-            for existing in self._artefact_paths(Path(relative).parent, item.id.split("-")[0]):
-                if existing.name.startswith(f"{item.id}-") and existing != target:
-                    git.run(
-                        ["rm", "--quiet", "--", str(existing.relative_to(self.root))], cwd=self.root
-                    )
-            frontmatter.write(target, item.to_frontmatter(), item.body)
+            self._write_artefact(item)
         self._write_hazard_log()
         return git.commit_all(self.root, message, author=author)
+
+    def _write_artefact(self, item: Hazard | Mitigation) -> None:
+        """Write one artefact to its file, named from its title.
+
+        A retitle, or a file named by hand, moves to that name without
+        changing the artefact's permanent identity, so one id never has two files.
+        """
+        relative = self.path_for(item)
+        target = self.root / relative
+
+        for existing in self._artefact_paths(Path(relative).parent, item.id.split("-")[0]):
+            if existing.name.startswith(f"{item.id}-") and existing != target:
+                git.run(
+                    ["rm", "--quiet", "--", str(existing.relative_to(self.root))], cwd=self.root
+                )
+
+        frontmatter.write(target, item.to_frontmatter(), item.body)
 
     def close_hazard(
         self,
@@ -599,6 +1292,213 @@ class SafetyFileRepository:
                             f"does not list {mitigation.id}"
                         )
 
+        problems.extend(self._validate_sources(hazards))
+        try:
+            self.confidentiality()
+        except ValidationError as exc:
+            problems.append(str(exc))
+        return problems
+
+    def _validate_sources(self, hazards: list[Hazard]) -> list[str]:
+        """Layout rules 9 to 13, for supplier sources, extractions and decisions."""
+        problems: list[str] = []
+        if not self.supports_sources:
+            if (self.root / SOURCES_DIR).exists():
+                problems.append("sources/ exists, but this file's layout does not allow it")
+            return problems
+        try:
+            directories = self._source_directories()
+        except Exception as exc:  # noqa: BLE001 - reporting, not handling
+            return [f"could not read sources: {exc}"]
+        problems.extend(self._validate_nothing_removed())
+        if (self.root / SOURCES_DIR).is_dir():
+            problems.extend(self._validate_sources_root(directories))
+        source_ids = {directory.name for directory in directories}
+
+        # Every decision naming a hazard, keyed by its full reference.
+        named: dict[str, set[str]] = {}
+        items: set[str] = set()
+        for directory in directories:
+            try:
+                source = self._read_source(directory)
+            except Exception as exc:  # noqa: BLE001
+                problems.append(f"{directory.name}: {exc}")
+                continue
+            problems.extend(self._validate_source_entries(directory, source))
+            problems.extend(self._validate_checksum_unchanged(source))
+            for name in ("supersedes", "superseded_by"):
+                other = getattr(source, name)
+                if other is not None and other not in source_ids:
+                    problems.append(f"{source.id}.{name} names {other}, which does not exist")
+            try:
+                runs = self.extractions(source.id)
+            except Exception as exc:  # noqa: BLE001
+                problems.append(f"{source.id}: could not read extractions: {exc}")
+                continue
+            for run in runs:
+                prefix = f"{source.id}/{run.id}"
+                # Rule 10: an extraction is of these exact bytes.
+                if run.source_sha256 != source.original.sha256:
+                    problems.append(
+                        f"{prefix} was read from different bytes than {source.id} records"
+                    )
+                # Rule 11: an extraction is never modified, and reviews only append.
+                problems.extend(
+                    self._validate_unmodified(
+                        SOURCES_DIR / source.id / "extractions" / f"{run.id}.yaml"
+                    )
+                )
+                review_path = SOURCES_DIR / source.id / "reviews" / f"{run.id}.yaml"
+                problems.extend(self._validate_append_only(review_path))
+                try:
+                    entries = self.reviews(source.id, run.id)
+                except Exception as exc:  # noqa: BLE001
+                    problems.append(f"{prefix}: could not read reviews: {exc}")
+                    continue
+                for entry in entries:
+                    if run.item(entry.item) is None:
+                        problems.append(
+                            f"{prefix}: a decision names {entry.item}, which this run does not hold"
+                        )
+                for item_id in (item.id for item in run.items):
+                    items.add(f"{prefix}/{item_id}")
+                for item_id, entry in effective_decisions(entries).items():
+                    for hazard_id in entry.named_hazards:
+                        named.setdefault(f"{prefix}/{item_id}", set()).add(hazard_id)
+
+        # Rule 12: hazard source references resolve, in both directions.
+        listed: dict[str, set[str]] = {}
+        for hazard in hazards:
+            for reference in hazard.source:
+                listed.setdefault(reference.ref, set()).add(hazard.id)
+                if reference.ref not in items:
+                    problems.append(f"{hazard.id} references unknown {reference.ref}")
+                elif hazard.id not in named.get(reference.ref, set()):
+                    problems.append(
+                        f"{hazard.id} references {reference.ref}, but no standing decision "
+                        f"on {reference.ref} names {hazard.id}"
+                    )
+        for ref, hazard_ids in named.items():
+            for hazard_id in hazard_ids - listed.get(ref, set()):
+                problems.append(
+                    f"A decision on {ref} names {hazard_id}, but {hazard_id} does not reference it"
+                )
+        return problems
+
+    def _validate_sources_root(self, directories: list[Path]) -> list[str]:
+        # Rule 9: `sources/` holds source directories and nothing else, so an
+        # original is always inside the source it belongs to.
+        known = set(directories)
+        problems = []
+        for path in sorted((self.root / SOURCES_DIR).iterdir()):
+            if path in known:
+                continue
+            found = sorted(path.rglob("*")) if path.is_dir() and not path.is_symlink() else []
+            names = ", ".join(item.relative_to(self.root).as_posix() for item in found) or path.name
+            problems.append(f"sources/ holds {names}, outside any source directory")
+        return problems
+
+    def _validate_source_entries(self, directory: Path, source: Source) -> list[str]:
+        # Rule 9 and ADR 0011: a source directory holds its record, its
+        # extractions, its reviews and exactly one original, named by its media
+        # type, whose bytes match the checksum the record holds.
+        name = original_name(source.original.media_type)
+        problems = [
+            f"{directory.name} holds {path.name}, which a source must not contain"
+            for path in sorted(directory.iterdir())
+            if path.name not in SOURCE_ENTRIES | {name}
+        ]
+        original = directory / name
+        if not original.is_file() or original.is_symlink():
+            problems.append(f"{directory.name} has no {name}")
+        elif sha256_of(original.read_bytes()) != source.original.sha256:
+            problems.append(f"{directory.name}/{name} does not match its recorded checksum")
+        runs: set[str] = set()
+        for folder in ("extractions", "reviews"):
+            path = directory / folder
+            if not path.exists():
+                continue
+            if not path.is_dir() or path.is_symlink():
+                problems.append(f"{directory.name}/{folder} must be a directory")
+                continue
+            for entry in sorted(path.iterdir()):
+                if not RUN_FILE_PATTERN.fullmatch(entry.name) or not entry.is_file():
+                    problems.append(
+                        f"{directory.name}/{folder} holds {entry.name}, which a source must not contain"
+                    )
+                elif folder == "extractions":
+                    runs.add(entry.name)
+                elif entry.name not in runs:
+                    problems.append(
+                        f"{directory.name}/reviews/{entry.name} records decisions about a run "
+                        "that does not exist"
+                    )
+        return problems
+
+    def _validate_nothing_removed(self) -> list[str]:
+        # Rules 9 and 11: supplier records are appended to, never deleted. A
+        # withdrawn source stays, with its reason.
+        added = git.run(
+            ["log", "--no-renames", "--diff-filter=A", "--format=", "--name-only", "--", "sources"],
+            cwd=self.root,
+        ).split()
+        return [
+            f"{path} has been removed; supplier records are never deleted"
+            for path in sorted(set(added))
+            if not (self.root / path).exists()
+        ]
+
+    def _committed_versions(self, file_path: Path) -> list[str]:
+        """Every committed version of a file at exactly this path, oldest first.
+
+        Not `history()`, which follows renames: a new extraction that resembles
+        an old one must not be read as the old one's later version.
+        """
+        path = file_path.as_posix()
+        shas = git.run(
+            ["log", "--no-renames", "--diff-filter=AM", "--format=%H", "--", path], cwd=self.root
+        ).split()
+        return [self.version_at(sha, path) for sha in reversed(shas)]
+
+    def _validate_checksum_unchanged(self, source: Source) -> list[str]:
+        # Rule 9: the recorded checksum is the identity; it never changes.
+        path = SOURCES_DIR / source.id / "source.yaml"
+        versions = self._committed_versions(path)
+        if not versions:
+            return []
+        try:
+            first = Source.from_dict(yaml.safe_load(versions[0]))
+        except Exception as exc:  # noqa: BLE001
+            return [f"{source.id}: its first committed record could not be read: {exc}"]
+        if first.original.to_dict() != source.original.to_dict():
+            return [f"{source.id}: its recorded original has changed since it was first committed"]
+        return []
+
+    def _validate_unmodified(self, file_path: Path) -> list[str]:
+        versions = self._committed_versions(file_path)
+        current = (self.root / file_path).read_text(encoding="utf-8")
+        if len(versions) > 1 or (versions and versions[-1] != current):
+            return [f"{file_path.as_posix()} has been modified; an extraction is never changed"]
+        return []
+
+    def _validate_append_only(self, file_path: Path) -> list[str]:
+        versions = self._committed_versions(file_path)
+        if (self.root / file_path).exists():
+            versions.append((self.root / file_path).read_text(encoding="utf-8"))
+        problems = []
+        previous: list[Any] = []
+        for text in versions:
+            try:
+                entries = yaml.safe_load(text) or []
+            except yaml.YAMLError:
+                problems.append(f"{file_path.as_posix()} could not be read as YAML")
+                break
+            if not isinstance(entries, list) or entries[: len(previous)] != previous:
+                problems.append(
+                    f"{file_path.as_posix()} changed an earlier decision; reviews only append"
+                )
+                break
+            previous = entries
         return problems
 
     # ------------------------------------------------------------- audit trail
@@ -668,3 +1568,9 @@ class SafetyFileRepository:
     @property
     def is_clean(self) -> bool:
         return git.is_clean(self.root)
+
+
+def _one_line(text: str) -> str:
+    """Text for a commit subject: whitespace collapsed, kept short."""
+    words = " ".join(text.split())
+    return words if len(words) <= 60 else words[:57].rstrip() + "..."

@@ -7,6 +7,10 @@
  *
  * All content is passed via props - icon, title, description, and colour.
  * The colour prop is constrained to the design system's StatusColourName.
+ *
+ * **Never put a link in it.** A link's colour cannot be read on the card's
+ * coloured background. Name the thing in plain text, such as "HAZ-003",
+ * and put any link on the page around the card.
  */
 
 import type { ReactElement, ReactNode } from "react";
@@ -25,7 +29,7 @@ export interface StateMessageProps {
   icon: ReactElement;
   /** Bold title text */
   title: string;
-  /** Body text or JSX content */
+  /** Body text or JSX content, such as a list. Never a link. */
   description: ReactNode;
   /** Status colour name from the design system (defaults to "info") */
   colour?: StatusColourName;

@@ -105,8 +105,28 @@ def name_from_history(email: str, history: list[Commit]) -> str | None:
     return None
 
 
+def is_public(safety_file, repository):
+    """Public to anyone, unless its NDA setting is on (ADR 0011).
+
+    The setting is read from Git, never from the index, so a file marked as
+    under an NDA is private whatever its visibility says.
+    """
+    return safety_file.visibility == Visibility.PUBLIC and not repository.under_nda
+
+
 def can_read(safety_file, actor, repository):
-    return safety_file.visibility == Visibility.PUBLIC or can_edit(safety_file, actor, repository)
+    return is_public(safety_file, repository) or can_edit(safety_file, actor, repository)
+
+
+def can_set_confidentiality(safety_file, actor, repository):
+    """Only a CSO named on the file's team, with a live appointment (ADR 0006, 0011).
+
+    An organisation administrator with no named authority is refused, and a
+    file without a team cannot be marked at all.
+    """
+    team = repository.team()
+
+    return team is not None and named_membership(team, actor) is not None
 
 
 def can_manage_team(safety_file, actor, repository):
@@ -133,7 +153,13 @@ def visible_to(actor):
     """
     current = current_actor(actor)
     if current is None:
-        return SafetyFile.objects.filter(visibility=Visibility.PUBLIC)
+        return SafetyFile.objects.filter(
+            pk__in=[
+                safety_file.pk
+                for safety_file in SafetyFile.objects.filter(visibility=Visibility.PUBLIC)
+                if _public_on_disk(safety_file)
+            ]
+        )
     organisations = Membership.objects.filter(user=current, active=True).values("organisation_id")
     candidates = SafetyFile.objects.filter(
         Q(visibility=Visibility.PUBLIC)
@@ -142,7 +168,7 @@ def visible_to(actor):
     )
     allowed = []
     for safety_file in candidates:
-        if safety_file.visibility == Visibility.PUBLIC:
+        if safety_file.visibility == Visibility.PUBLIC and _public_on_disk(safety_file):
             allowed.append(safety_file.pk)
             continue
         if not safety_file.team_managed and safety_file.owner_id == current.pk:
@@ -162,6 +188,20 @@ def visible_to(actor):
             # the repository, not fabricate an empty team or owner fallback.
             continue
     return SafetyFile.objects.filter(pk__in=allowed)
+
+
+def _public_on_disk(safety_file):
+    """Whether a public file is still public once its NDA setting is read from Git.
+
+    A file whose repository cannot be read is not listed as public: an
+    operator inspects it, rather than its visibility being trusted alone.
+    """
+    try:
+        repository = safety_file.repository()
+        with repository.snapshot():
+            return is_public(safety_file, repository)
+    except SafetyFileError, OSError:
+        return False
 
 
 @contextmanager

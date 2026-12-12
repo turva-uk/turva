@@ -10,7 +10,7 @@ a second `include()` rather than a branch inside every view.
 
 from django.urls import path
 
-from app.api import organisations, views
+from app.api import confidentiality, organisations, sources, views
 
 app_name = "v1"
 
@@ -50,6 +50,11 @@ urlpatterns = [
         "safety-files/<slug:slug>/team/",
         organisations.FileTeamView.as_view(),
         name="safety-file-team",
+    ),
+    path(
+        "safety-files/<slug:slug>/confidentiality/",
+        confidentiality.ConfidentialityView.as_view(),
+        name="safety-file-confidentiality",
     ),
     # Session and authentication. `session/` also sets the CSRF cookie, so the
     # client calls it before its first unsafe request.
@@ -95,6 +100,66 @@ urlpatterns = [
         "safety-files/<slug:slug>/mitigations/<str:mitigation_id>/",
         views.MitigationDetailView.as_view(),
         name="mitigation-detail",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/",
+        sources.SourceListView.as_view(),
+        name="source-list",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/",
+        sources.SourceDetailView.as_view(),
+        name="source-detail",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/withdraw/",
+        sources.SourceWithdrawView.as_view(),
+        name="source-withdraw",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/extractions/",
+        sources.ExtractionListView.as_view(),
+        name="extraction-list",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/extractions/preview/",
+        sources.ExtractionPreviewView.as_view(),
+        name="extraction-preview",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/extractions/<str:extraction_id>/",
+        sources.ExtractionDetailView.as_view(),
+        name="extraction-detail",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/extractions/<str:extraction_id>/decisions/",
+        sources.DecisionView.as_view(),
+        name="extraction-decisions",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/original/",
+        sources.SourceOriginalView.as_view(),
+        name="source-original",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/document/",
+        sources.SupplierDocumentView.as_view(),
+        name="source-document",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/document/pictures/<int:number>/",
+        sources.SupplierPictureView.as_view(),
+        name="source-document-picture",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/document/pages/",
+        sources.SupplierPagesView.as_view(),
+        name="source-document-pages",
+    ),
+    path(
+        "safety-files/<slug:slug>/sources/<str:source_id>/document/pages/<int:number>/",
+        sources.SupplierPageView.as_view(),
+        name="source-document-page",
     ),
     path(
         "safety-files/<slug:slug>/hazards/",

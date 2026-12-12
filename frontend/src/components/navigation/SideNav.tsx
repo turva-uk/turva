@@ -6,8 +6,8 @@
  * "Settings", shows beneath its link only while its own page is open: the
  * link's page already offers it. A page can add its own with
  * `usePageSublink`, such as an organisation's name under "Organisations",
- * or a trail two deep, such as a safety file's name under "Safety files"
- * and "File team" under that. It sits on the left of every signed-in page
+ * or a trail up to four deep, such as a safety file's name under "Safety
+ * files" and "File team" under that. It sits on the left of every signed-in page
  * on a wide screen, and inside the navigation drawer on a narrow one.
  *
  * @example
@@ -47,7 +47,7 @@ export default function SideNav({ onSignOut, signingOut = false, onNavigate }: S
   /** The sublinks beneath `parent` that lead to the open page, each with its own beneath it. */
   function sublinksOf(
     parent: string,
-    level: 1 | 2 | 3,
+    level: 1 | 2 | 3 | 4,
     fixed?: readonly NavChild[],
   ): ReactNode {
     return beneath(parent, fixed)
@@ -61,7 +61,7 @@ export default function SideNav({ onSignOut, signingOut = false, onNavigate }: S
             exact={beneath(child.to).length > 0}
             onNavigate={onNavigate}
           />
-          {level < 3 && sublinksOf(child.to, level === 1 ? 2 : 3)}
+          {level < 4 && sublinksOf(child.to, level === 1 ? 2 : level === 2 ? 3 : 4)}
         </Fragment>
       ));
   }

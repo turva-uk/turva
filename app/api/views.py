@@ -77,6 +77,7 @@ from app.safetyfiles.services import (
     save_mitigation,
     visible_to,
 )
+from app.safetyfiles.sources import count_sources
 from safety_file import SafetyFileRepository
 from safety_file.errors import (
     DirtyRepositoryError,
@@ -640,7 +641,17 @@ class SafetyFileDetailView(RepositoryView):
                     for hazard in hazards
                     if hazard.status == "open" and hazard.requires_elimination
                 ],
+                # Open hazards whose residual risk is not yet assessed. Each
+                # blocks go-live and sign-off (layout rule 14).
+                "unassessed_residual": [
+                    hazard.id
+                    for hazard in hazards
+                    if hazard.status == "open" and hazard.residual_unassessed
+                ],
                 "history": CommitSerializer(repository.history(limit=10), many=True).data,
+                # The page offers the upload itself while there is nothing
+                # to list. None when a record cannot be read, never 0.
+                "source_count": count_sources(repository),
                 "problems": repository.validate(),
                 "head_sha": repository.head_sha,
             }

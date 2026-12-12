@@ -27,9 +27,21 @@ import { OrganisationsPage } from "./pages/OrganisationsPage";
 import { OrganisationPage } from "./pages/OrganisationPage";
 import { InvitationPage } from "./pages/InvitationPage";
 import { FileTeamPage } from "./pages/FileTeamPage";
+import { SafetyFileSettingsPage } from "./pages/SafetyFileSettingsPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { VerificationConfirmPage, VerificationNoticePage } from "./pages/VerificationPage";
 import { PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/PasswordResetPage";
+import {
+  ExtractionItemPage,
+  ExtractionPage,
+  ExtractionPromotePage,
+  ExtractionReadPage,
+} from "./pages/ExtractionPages";
+import {
+  SupplierSourcePage,
+  SupplierSourcesPage,
+  SupplierSourceUploadPage,
+} from "./pages/SupplierSourcePages";
 
 /**
  * Gate a route behind a session.
@@ -101,6 +113,14 @@ export function App() {
             element={
               <RequireSession verified>
                 <FileTeamPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/settings"
+            element={
+              <RequireSession verified>
+                <SafetyFileSettingsPage />
               </RequireSession>
             }
           />
@@ -255,6 +275,62 @@ export function App() {
             element={
               <RequireSession verified>
                 <SafetyFileDocumentsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/new"
+            element={
+              <RequireSession verified>
+                <SupplierSourceUploadPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId/read"
+            element={
+              <RequireSession verified>
+                <ExtractionReadPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId/add"
+            element={
+              <RequireSession verified>
+                <ExtractionPromotePage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId"
+            element={
+              <RequireSession verified>
+                <ExtractionItemPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId"
+            element={
+              <RequireSession verified>
+                <ExtractionPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources/:sourceId"
+            element={
+              <RequireSession verified>
+                <SupplierSourcePage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/sources"
+            element={
+              <RequireSession verified>
+                <SupplierSourcesPage />
               </RequireSession>
             }
           />

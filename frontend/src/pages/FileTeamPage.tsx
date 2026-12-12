@@ -23,6 +23,7 @@ import {
 } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import { apiFailure } from "../lib/forms";
+import { teamSavedState } from "./teamSaved";
 
 type Recorded = NonNullable<FileTeamDetail["team"]>;
 type Person = Recorded["accountable"];
@@ -47,7 +48,7 @@ export function FileTeamPage() {
 
   if (error) {
     return (
-      <Stack maw={900}>
+      <Stack>
         <PageHeader title="File team" />
         <Box role="alert">
           <StateMessage
@@ -241,6 +242,21 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
     [recorded.accountable, ...recorded.collaborators].some((person) => !current(person));
   const path = `/safety-files/${detail.slug}`;
 
+  // Back on the file's page, which says what was saved below its title.
+  function saved(values: TeamValues) {
+    const organisation = detail.choices.find((choice) => choice.id === values.organisation_id);
+    const accountable = organisation?.csos.find(
+      (member) => member.id === values.accountable_id,
+    );
+
+    return teamSavedState({
+      adopted: recorded === null,
+      fileName: detail.file_name,
+      organisation: organisation?.name ?? "the organisation",
+      accountable: accountable?.name ?? "the chosen CSO",
+    });
+  }
+
   async function save(values: TeamValues): Promise<FormSubmitResult<TeamValues>> {
     // The appointments as they were when this form opened, for the people
     // chosen. The server refuses the save if any has changed since.
@@ -297,7 +313,7 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
   );
 
   return (
-    <Box maw={900}>
+    <Box>
       <Stack gap="lg">
         <PageHeader title={`File team: ${detail.file_name}`} />
 
@@ -331,7 +347,7 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
               reason: recorded?.reason ?? "",
             }}
             onSubmit={save}
-            onSuccess={() => void navigate("/safety-files")}
+            onSuccess={(values) => void navigate(path, { state: saved(values) })}
             submitLabel={recorded ? "Save file team" : "Adopt file into this organisation"}
             submittingLabel="Saving…"
           >

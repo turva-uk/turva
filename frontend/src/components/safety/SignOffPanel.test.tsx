@@ -37,6 +37,24 @@ describe("SignOffPanel", () => {
     await waitFor(() => expect(onSign).toHaveBeenCalledWith("approved", "123456", SAMPLE_HEAD));
   });
 
+  it("refuses sign-off while a hazard's residual risk is unassessed, naming it (layout rule 14)", () => {
+    const signOffs = SAMPLE_EXTRAS_FOR_CSO.sign_offs;
+    if (!signOffs) throw new Error("The sample officer can sign.");
+    renderPanel({
+      ...SAMPLE_EXTRAS_FOR_CSO,
+      sign_offs: { ...signOffs, unassessed_residual: ["HAZ-004"] },
+    });
+
+    expect(
+      screen.getByText(
+        "HAZ-004 has no residual assessment yet. Assess the residual risk of every hazard before signing.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Approve the safety case" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("offers nothing to somebody who may not sign", () => {
     renderPanel({ ...SAMPLE_EXTRAS, sign_offs: null });
 
@@ -53,6 +71,7 @@ describe("SignOffPanel", () => {
         can_accept: false,
         two_factor_enabled: false,
         tags: [],
+        unassessed_residual: [],
       },
     });
 
@@ -73,6 +92,7 @@ describe("SignOffPanel", () => {
         can_accept: false,
         two_factor_enabled: true,
         tags: ["approved/2026-11-07"],
+        unassessed_residual: [],
       },
     });
 

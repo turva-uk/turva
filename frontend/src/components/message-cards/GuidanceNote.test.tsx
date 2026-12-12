@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { List } from "@mantine/core";
 import { screen } from "@testing-library/react";
 
 import { IconAlertTriangle } from "@/components/icons/appIcons";
@@ -36,6 +37,39 @@ describe("GuidanceNote", () => {
     expect(
       screen.getByText("Check competence through your organisation's own governance."),
     ).toBeInTheDocument();
+  });
+
+  it("shows its title alone when it has no description", () => {
+    renderWithMantine(
+      <GuidanceNote
+        icon={<IconAlertTriangle />}
+        colour="warning"
+        title="Do not enter patient data"
+      />,
+    );
+
+    const note = screen.getByTestId("guidance-note");
+    expect(note).toHaveTextContent(/^Do not enter patient data$/);
+  });
+
+  it("shows a list given as its description as a list, not inside a line of text", () => {
+    renderWithMantine(
+      <GuidanceNote
+        icon={<IconAlertTriangle />}
+        title="Before you record it"
+        description={
+          <List>
+            <List.Item>Check each row.</List.Item>
+            <List.Item>Check each column.</List.Item>
+          </List>
+        }
+      />,
+    );
+
+    const list = screen.getByRole("list");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    // A list cannot sit inside the inline text a plain description uses
+    expect(list.closest("span")).toBeNull();
   });
 
   it("is a plain card, not filled with colour as a StateMessage is", () => {

@@ -27,6 +27,10 @@
  *
  * `withScores` puts the severity and likelihood in front, as "S4 L3", so a
  * reader sees what the level was derived from without opening the hazard.
+ *
+ * A null assessment is a residual risk not yet assessed (layout rule 14).
+ * It reads "Not yet assessed" in the foundation text colour, never in a
+ * badge's colour, so it cannot be taken for a low risk.
  */
 
 import { Badge, Group } from "@mantine/core";
@@ -41,8 +45,8 @@ import { BodyText, ErrorMessage } from "@/components/typography";
 import { isRiskScore, type Assessment } from "@/lib/safety";
 
 type Props = {
-  /** The assessment, with the level the server derived */
-  assessment: Assessment;
+  /** The assessment, with the level the server derived, or null when not yet assessed */
+  assessment: Assessment | null;
   /** Show the level's number alone, with its words in a tooltip */
   compact?: boolean;
   /** Show the severity and likelihood in front of the level, as "S4 L3" */
@@ -69,6 +73,8 @@ export default function RiskScoreBadge({
   compact = false,
   withScores = false,
 }: Props) {
+  if (assessment === null) return <BodyText>Not yet assessed</BodyText>;
+
   if (
     !isRiskScore(assessment.risk_level) ||
     !isRiskScore(assessment.severity) ||

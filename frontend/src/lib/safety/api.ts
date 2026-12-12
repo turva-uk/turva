@@ -16,9 +16,13 @@
  * take their data as props.
  */
 
-import { api, ApiError } from "@/api/client";
+import { api, ApiError, apiUrl } from "@/api/client";
 import { isRiskScore } from "./risk";
 import type {
+  ColumnMap,
+  DecisionWrite,
+  ExtractionDetail,
+  ExtractionWrite,
   HazardDetail,
   HazardOptions,
   MitigationDetail,
@@ -26,17 +30,26 @@ import type {
   SafetyDocumentDetail,
   SafetyFile,
   SafetyFileDetail,
+  SupplierDocument,
+  SupplierPage,
+  SupplierPdf,
+  SupplierSourceDetail,
+  SupplierSourceList,
+  SupplierSourceWrite,
 } from "@/api/types";
 
 import type {
   AssessmentPreview,
+  DecisionInput,
   HazardInput,
   HazardWrite,
   MitigationInput,
   MitigationWrite,
   RiskScore,
   SafetyFileInput,
+  SupplierSourceInput,
 } from "./types";
+import { SUPPLIER_DOCUMENT_TYPES } from "./types";
 
 const FILES = "/safety-files/";
 
@@ -220,6 +233,228 @@ export async function previewAssessment(
 /** The file moved on since it was read: somebody else saved first. */
 export function isConflict(error: unknown): boolean {
   return error instanceof ApiError && error.status === 409;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Supplier documents                                                 */
+/* ------------------------------------------------------------------ */
+
+function sourcePath(slug: string, sourceId: string): string {
+  if (!/^SRC-[0-9]{3}$/.test(sourceId)) throw new Error("Invalid supplier source identifier.");
+  return `${filePath(slug)}sources/${sourceId}/`;
+}
+
+/** The supplier documents a file records, and whether each original is held. */
+export function listSources(slug: string, signal?: AbortSignal): Promise<SupplierSourceList> {
+  return api.get<SupplierSourceList>(`${filePath(slug)}sources/`, signal);
+}
+
+/** One supplier document, with its history. */
+export function getSource(
+  slug: string,
+  sourceId: string,
+  signal?: AbortSignal,
+): Promise<SupplierSourceDetail> {
+  return api.get<SupplierSourceDetail>(sourcePath(slug, sourceId), signal);
+}
+
+/**
+ * Uploads a supplier document. `confirmClash` keeps a second document
+ * that states the same supplier reference and version as one already
+ * recorded, which the server otherwise refuses with 409.
+ */
+export function addSource(
+  slug: string,
+  input: SupplierSourceInput,
+  file: File,
+  headSha: string,
+  confirmClash = false,
+): Promise<SupplierSourceWrite> {
+  const form = new FormData();
+
+  form.append("expected_head", headSha);
+  form.append("file", file);
+  form.append("title", input.title);
+  form.append("supplier", input.supplier);
+  form.append("supplier_reference", input.supplier_reference);
+  form.append("supplier_version", input.supplier_version);
+  if (input.supplier_date) form.append("supplier_date", input.supplier_date);
+  form.append("no_patient_data", input.no_patient_data ? "true" : "false");
+  if (confirmClash) form.append("confirm_clash", "true");
+
+  return api.upload<SupplierSourceWrite>(`${filePath(slug)}sources/`, form);
+}
+
+/** The original, exactly as recorded at the version the page opened. */
+export function downloadSource(slug: string, sourceId: string, headSha: string): Promise<Blob> {
+  return api.download(
+    `${sourcePath(slug, sourceId)}original/?version=${encodeURIComponent(headSha)}`,
+    SUPPLIER_DOCUMENT_TYPES,
+  );
+}
+
+/**
+ * The supplier's whole Word document, as Turva read it, at the version the
+ * page opened. Only the file's team may have it, as for the original.
+ */
+export async function getSupplierDocument(
+  slug: string,
+  sourceId: string,
+  headSha: string,
+  signal?: AbortSignal,
+): Promise<SupplierDocument> {
+  const response = await api.get<unknown>(
+    `${sourcePath(slug, sourceId)}document/?version=${encodeURIComponent(headSha)}`,
+    signal,
+  );
+  if (!hasSupplierDocument(response)) {
+    throw new Error("Turva sent the supplier's document in a form this page cannot show.");
+  }
+  return response.document;
+}
+
+/** A supplier's PDF at `headSha`: every page's size, each drawn by the server as a picture. */
+export async function getSupplierPdf(
+  slug: string,
+  sourceId: string,
+  headSha: string,
+  signal?: AbortSignal,
+): Promise<SupplierPdf> {
+  const response = await api.get<unknown>(
+    `${sourcePath(slug, sourceId)}document/pages/?version=${encodeURIComponent(headSha)}`,
+    signal,
+  );
+  if (!hasSupplierPages(response)) {
+    throw new Error("Turva sent the supplier's PDF in a form this page cannot show.");
+  }
+  return { pages: response.pages };
+}
+
+/** Whether a response lists a PDF's pages, each with a whole number and a size. */
+function hasSupplierPages(value: unknown): value is { pages: SupplierPage[] } {
+  if (typeof value !== "object" || value === null || !("pages" in value)) return false;
+  const pages = value.pages;
+  return (
+    Array.isArray(pages) &&
+    pages.every(
+      (page: unknown) =>
+        typeof page === "object" &&
+        page !== null &&
+        "number" in page &&
+        Number.isInteger(page.number) &&
+        "width" in page &&
+        typeof page.width === "number" &&
+        page.width > 0 &&
+        "height" in page &&
+        typeof page.height === "number" &&
+        page.height > 0,
+    )
+  );
+}
+
+/** Where page `number` of the supplier's PDF is served, drawn as a PNG. */
+export function supplierPageUrl(
+  slug: string,
+  sourceId: string,
+  headSha: string,
+  number: number,
+): string {
+  if (!Number.isInteger(number) || number < 1) throw new Error("Invalid page number.");
+  return apiUrl(
+    `${sourcePath(slug, sourceId)}document/pages/${number}/?version=${encodeURIComponent(headSha)}`,
+  );
+}
+
+/** Whether a response carries a supplier document the frame can draw. */
+function hasSupplierDocument(value: unknown): value is { document: SupplierDocument } {
+  if (typeof value !== "object" || value === null || !("document" in value)) return false;
+  const document = value.document;
+  return (
+    typeof document === "object" &&
+    document !== null &&
+    "blocks" in document &&
+    Array.isArray(document.blocks) &&
+    "walk_version" in document &&
+    typeof document.walk_version === "number"
+  );
+}
+
+/** Where picture `number` of the supplier's document is served, redrawn as a PNG. */
+export function supplierPictureUrl(
+  slug: string,
+  sourceId: string,
+  headSha: string,
+  number: number,
+): string {
+  if (!Number.isInteger(number) || number < 1) throw new Error("Invalid picture number.");
+  return apiUrl(
+    `${sourcePath(slug, sourceId)}document/pictures/${number}/?version=${encodeURIComponent(headSha)}`,
+  );
+}
+
+function extractionPath(slug: string, sourceId: string, extractionId: string): string {
+  if (!/^EXT-[0-9]{3}$/.test(extractionId)) throw new Error("Invalid extraction identifier.");
+  return `${sourcePath(slug, sourceId)}extractions/${extractionId}/`;
+}
+
+/**
+ * What Turva reads from the supplier's original, with its own guess at
+ * the column map or with `columnMap`. Saves nothing.
+ */
+export function previewExtraction(
+  slug: string,
+  sourceId: string,
+  columnMap?: ColumnMap,
+): Promise<ExtractionWrite> {
+  return api.post<ExtractionWrite>(
+    `${sourcePath(slug, sourceId)}extractions/preview/`,
+    columnMap ? { column_map: columnMap } : {},
+  );
+}
+
+/**
+ * Records a reading with the confirmed column map. Only the map is sent:
+ * the server reads the original again, so the rows recorded are always
+ * Turva's own reading of the exact bytes.
+ */
+export function recordExtraction(
+  slug: string,
+  sourceId: string,
+  columnMap: ColumnMap,
+  headSha: string,
+): Promise<ExtractionWrite> {
+  return api.post<ExtractionWrite>(`${sourcePath(slug, sourceId)}extractions/`, {
+    expected_head: headSha,
+    column_map: columnMap,
+  });
+}
+
+/**
+ * Records one CSO decision about one item, at the version the page opened.
+ * The server answers 409 when the file has moved on, so the caller keeps
+ * the CSO's draft and says so.
+ */
+export function recordDecision(
+  slug: string,
+  sourceId: string,
+  extractionId: string,
+  input: DecisionInput,
+  headSha: string,
+): Promise<DecisionWrite> {
+  return api.post<DecisionWrite>(`${extractionPath(slug, sourceId, extractionId)}decisions/`, {
+    expected_head: headSha,
+    ...input,
+  });
+}
+
+/** One recorded reading, with every candidate and every unreadable item. */
+export function getExtraction(
+  slug: string,
+  sourceId: string,
+  extractionId: string,
+  signal?: AbortSignal,
+): Promise<ExtractionDetail> {
+  return api.get<ExtractionDetail>(extractionPath(slug, sourceId, extractionId), signal);
 }
 
 /** No such file, hazard or mitigation, or one the person may not see. */

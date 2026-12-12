@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import type { Hazard } from "@/api/types";
 
-import { blankHazard, hazardInputFrom, hazardProblems } from "./hazardInput";
+import { SAMPLE_CANDIDATE } from "@/test/safetyFile";
+
+import {
+  blankHazard,
+  hazardDraftFrom,
+  hazardFromSupplierRow,
+  hazardInputFrom,
+  hazardProblems,
+  raisedScores,
+} from "./hazardInput";
 import { isRiskScore, RISK_SCORES } from "./risk";
 
 const HAZARD: Hazard = {
@@ -35,6 +44,77 @@ describe("blankHazard", () => {
 
   it("has nothing to say about risk level", () => {
     expect(JSON.stringify(blankHazard())).not.toMatch(/risk_/);
+  });
+});
+
+describe("raisedScores", () => {
+  it("names each residual score above its initial one", () => {
+    expect(
+      raisedScores({ severity: 2, likelihood: 2 }, { severity: 3, likelihood: 3 }),
+    ).toEqual(["severity", "likelihood"]);
+    expect(
+      raisedScores({ severity: 2, likelihood: 4 }, { severity: 2, likelihood: 5 }),
+    ).toEqual(["likelihood"]);
+  });
+
+  it("names none when the residual is equal or lower, or not chosen yet", () => {
+    expect(
+      raisedScores({ severity: 4, likelihood: 3 }, { severity: 4, likelihood: 1 }),
+    ).toEqual([]);
+    expect(
+      raisedScores({ severity: null, likelihood: 1 }, { severity: 5, likelihood: null }),
+    ).toEqual([]);
+  });
+});
+
+describe("hazardFromSupplierRow", () => {
+  const ROW = {
+    ...SAMPLE_CANDIDATE,
+    title: "  Wrong patient\n record shown ",
+    effect: "A clinician reads another patient's results.",
+    harm: "Treatment based on the wrong results.",
+    controls: "NHS number shown on every screen.\n\n  Banner turns amber on a mismatch.  ",
+  };
+
+  it("fills in the supplier's words for the CSO to check, with the owner given", () => {
+    const draft = hazardFromSupplierRow(ROW, "cso@example.nhs.uk");
+
+    expect(draft).toMatchObject({
+      title: "Wrong patient record shown",
+      status: "open",
+      owner: "cso@example.nhs.uk",
+      cause: "A fault in the calculation library.",
+      effect: "A clinician reads another patient's results.",
+      harm: "Treatment based on the wrong results.",
+      justification: "",
+    });
+  });
+
+  it("takes the hazard only, leaving the supplier's reference and controls behind", () => {
+    const draft = hazardFromSupplierRow(ROW);
+
+    expect(draft.body).toBe("");
+    expect(JSON.stringify(draft)).not.toMatch(/dGC-49|NHS number|Banner turns amber/);
+  });
+
+  it("never carries the supplier's scores over, however they scored it", () => {
+    const draft = hazardFromSupplierRow(ROW);
+
+    expect(ROW.supplier_assessment).toEqual({ severity: 4, likelihood: 1 });
+    expect(draft.initial).toEqual({ severity: null, likelihood: null });
+    expect(draft.residual).toEqual({ severity: null, likelihood: null });
+  });
+});
+
+describe("hazardDraftFrom", () => {
+  it("opens an unassessed residual as two empty boxes, with no level", () => {
+    const draft = hazardDraftFrom({ ...HAZARD, residual: null });
+
+    expect(draft.residual).toEqual({ severity: null, likelihood: null });
+  });
+
+  it("keeps a null residual null in the write input", () => {
+    expect(hazardInputFrom({ ...HAZARD, residual: null }).residual).toBeNull();
   });
 });
 
@@ -83,37 +163,81 @@ describe("hazardInputFrom", () => {
 });
 
 describe("hazardProblems", () => {
-  const valid = hazardInputFrom(HAZARD);
+  const valid = hazardDraftFrom(HAZARD);
 
   it("finds nothing wrong with a valid hazard", () => {
     expect(hazardProblems(valid)).toEqual([]);
   });
 
-  it("requires all four clinical choices in an unassessed draft", () => {
+  it("requires the initial scores, and lets an open hazard wait for its residual (layout rule 14)", () => {
     expect(hazardProblems({ ...blankHazard(), title: "Fictional draft" })).toEqual([
       "Choose the initial severity.",
       "Choose the initial likelihood.",
-      "Choose the residual severity.",
+    ]);
+    expect(
+      hazardProblems({ ...valid, residual: { severity: null, likelihood: null } }),
+    ).toEqual([]);
+  });
+
+  it("refuses a residual half chosen", () => {
+    expect(hazardProblems({ ...valid, residual: { severity: 2, likelihood: null } })).toEqual([
       "Choose the residual likelihood.",
     ]);
   });
+
+  it.each(["closed", "transferred"] as const)(
+    "refuses a %s hazard with no residual assessment (layout rule 14)",
+    (status) => {
+      const problems = hazardProblems({
+        ...valid,
+        status,
+        justification: "Fictional reason.",
+        residual: { severity: null, likelihood: null },
+      });
+
+      expect(problems).toEqual([
+        `Assess the residual risk before the hazard is ${status}: choose the residual severity and likelihood.`,
+      ]);
+    },
+  );
 
   it("asks for a title", () => {
     expect(hazardProblems({ ...valid, title: "  " })).toEqual(["Give the hazard a title."]);
   });
 
-  it("refuses a residual severity above the initial one (layout rule 6)", () => {
-    const problems = hazardProblems({ ...valid, residual: { severity: 5, likelihood: 2 } });
+  it("asks why a residual severity is above the initial one (layout rule 6)", () => {
+    const raised = { ...valid, residual: { severity: 5, likelihood: 2 } as const };
 
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/Residual severity/);
+    expect(hazardProblems({ ...raised, justification: " " })).toEqual([
+      "Your residual severity is higher than your initial severity. Say why in the risk justification, or swap the scores if they are the wrong way round.",
+    ]);
+    expect(hazardProblems({ ...raised, justification: "The alert adds to fatigue." })).toEqual(
+      [],
+    );
   });
 
-  it("refuses a residual likelihood above the initial one (layout rule 6)", () => {
-    const problems = hazardProblems({ ...valid, residual: { severity: 3, likelihood: 4 } });
+  it("asks why a residual likelihood is above the initial one (layout rule 6)", () => {
+    const raised = {
+      ...valid,
+      residual: { severity: 3, likelihood: 4 } as const,
+      justification: "",
+    };
 
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/Residual likelihood/);
+    expect(hazardProblems(raised)).toEqual([
+      "Your residual likelihood is higher than your initial likelihood. Say why in the risk justification, or swap the scores if they are the wrong way round.",
+    ]);
+  });
+
+  it("asks once when both residual scores are higher", () => {
+    const raised = {
+      ...valid,
+      residual: { severity: 5, likelihood: 5 } as const,
+      justification: "",
+    };
+
+    expect(hazardProblems(raised)).toEqual([
+      "Your residual severity and likelihood are higher than your initial ones. Say why in the risk justification, or swap the scores if they are the wrong way round.",
+    ]);
   });
 
   it("asks a closed hazard for a justification (layout rule 7)", () => {

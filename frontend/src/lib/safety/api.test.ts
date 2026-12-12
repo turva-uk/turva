@@ -10,6 +10,7 @@ import {
   downloadPdf,
   documentPath,
   getDocument,
+  getExtraction,
   getFile,
   getHazard,
   getMitigation,
@@ -19,11 +20,14 @@ import {
   listFiles,
   mitigationOptions,
   previewAssessment,
+  previewExtraction,
+  recordDecision,
+  recordExtraction,
   updateHazard,
   updateMitigation,
 } from "./api";
 import { hazardInputFrom } from "./hazardInput";
-import type { MitigationInput, RiskScore } from "./types";
+import type { ColumnMap, MitigationInput, RiskScore } from "./types";
 
 /**
  * Each call's method, path and body, against a mocked `fetch`.
@@ -337,6 +341,85 @@ describe("documents", () => {
 
   it("refuses a key that is not an identifier, before any request", () => {
     expect(() => getDocument("ward-list", "../members")).toThrow(/identifier/i);
+  });
+});
+
+describe("supplier readings", () => {
+  const MAP: ColumnMap = {
+    supplier_id: 0,
+    title: 1,
+    cause: 2,
+    effect: null,
+    harm: null,
+    controls: null,
+    severity: 3,
+    likelihood: 4,
+  };
+
+  it("previews with Turva's own guess when no map is given", async () => {
+    respond(200, {});
+    await previewExtraction("ward-list", "SRC-001");
+
+    expect(sent()).toMatchObject({
+      url: "/api/v1/safety-files/ward-list/sources/SRC-001/extractions/preview/",
+      method: "POST",
+      body: {},
+    });
+  });
+
+  it("previews with the CSO's map", async () => {
+    respond(200, {});
+    await previewExtraction("ward-list", "SRC-001", MAP);
+
+    expect(sent().body).toEqual({ column_map: MAP });
+  });
+
+  it("records only the map and the version the reading was opened at, never rows", async () => {
+    respond(201, {});
+    await recordExtraction("ward-list", "SRC-001", MAP, HEAD);
+
+    expect(sent()).toMatchObject({
+      url: "/api/v1/safety-files/ward-list/sources/SRC-001/extractions/",
+      method: "POST",
+    });
+    expect(sent().body).toEqual({ expected_head: HEAD, column_map: MAP });
+  });
+
+  it("records a decision at the version the page opened", async () => {
+    respond(201, {});
+    await recordDecision(
+      "ward-list",
+      "SRC-001",
+      "EXT-001",
+      { item: "C-002", decision: "excluded", reason: "Not enabled here." },
+      HEAD,
+    );
+
+    expect(sent()).toMatchObject({
+      url: "/api/v1/safety-files/ward-list/sources/SRC-001/extractions/EXT-001/decisions/",
+      method: "POST",
+    });
+    expect(sent().body).toEqual({
+      expected_head: HEAD,
+      item: "C-002",
+      decision: "excluded",
+      reason: "Not enabled here.",
+    });
+  });
+
+  it("reads one recorded reading", async () => {
+    respond(200, {});
+    await getExtraction("ward-list", "SRC-001", "EXT-002");
+
+    expect(sent()).toMatchObject({
+      url: "/api/v1/safety-files/ward-list/sources/SRC-001/extractions/EXT-002/",
+      method: "GET",
+    });
+  });
+
+  it("refuses an identifier that is not a reading's, before any request", () => {
+    expect(() => getExtraction("ward-list", "SRC-001", "../original")).toThrow(/identifier/i);
+    expect(() => previewExtraction("ward-list", "SRC-1")).toThrow(/identifier/i);
   });
 });
 

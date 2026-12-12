@@ -70,7 +70,7 @@ function OpenedHazard({ slug, hazardId }: { slug: string; hazardId: string }) {
 
   if (error) {
     return (
-      <Stack maw={960}>
+      <Stack>
         <PageHeader title="Hazard" />
         <Box role="alert">
           <StateMessage
@@ -101,7 +101,7 @@ function Hazard({
   const { hazard } = data;
 
   return (
-    <Box maw={960}>
+    <Box>
       <Stack gap="lg">
         <PageHeader
           title={`${hazard.id}: ${hazard.title}`}
@@ -144,6 +144,13 @@ function Hazard({
           onSelectMitigation={(mitigation) =>
             void navigate(`/safety-files/${slug}/mitigations/${mitigation.id}`)
           }
+          onSelectSource={(reference) => {
+            // SRC-001/EXT-001/C-001 is the item's own page under its source.
+            const [source, extraction, item] = reference.ref.split("/");
+            void navigate(
+              `/safety-files/${slug}/sources/${source}/extractions/${extraction}/${item}`,
+            );
+          }}
           mitigationAction={
             data.can_edit ? (
               <Group justify="flex-end">

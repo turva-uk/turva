@@ -7,12 +7,14 @@ at the line.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import pytest
 
 from safety_file.errors import InvalidRiskScore, ValidationError
 from safety_file.models import Assessment, Hazard, Manifest, Mitigation
+from safety_file.render import render_hazard_log
 
 
 class TestAssessment:
@@ -83,16 +85,20 @@ class TestHazardIdentity:
             )
 
 
-class TestResidualCannotExceedInitial:
+class TestResidualAboveInitialNeedsJustification:
     """Layout rule 6.
 
     The realistic failure is transposition - typing the initial and residual
     figures the wrong way round - which would record a mitigation as having made
-    things worse, or worse, record a reduction that never happened.
+    things worse, or worse, record a reduction that never happened. But a
+    control can genuinely make a hazard worse, and that is the CSO's judgement,
+    so a higher residual is allowed when a justification says why.
     """
 
-    def test_residual_severity_above_initial_is_rejected(self, hazard: Hazard) -> None:
-        with pytest.raises(ValidationError, match="residual severity"):
+    def test_residual_severity_above_initial_without_justification_is_rejected(
+        self, hazard: Hazard
+    ) -> None:
+        with pytest.raises(ValidationError, match=r"residual severity \(4, initial 2\)"):
             Hazard(
                 id="HAZ-001",
                 title=hazard.title,
@@ -104,8 +110,10 @@ class TestResidualCannotExceedInitial:
                 residual=Assessment(severity=4, likelihood=3),
             )
 
-    def test_residual_likelihood_above_initial_is_rejected(self, hazard: Hazard) -> None:
-        with pytest.raises(ValidationError, match="residual likelihood"):
+    def test_residual_likelihood_above_initial_without_justification_is_rejected(
+        self, hazard: Hazard
+    ) -> None:
+        with pytest.raises(ValidationError, match=r"residual likelihood \(4, initial 2\)"):
             Hazard(
                 id="HAZ-001",
                 title=hazard.title,
@@ -116,6 +124,36 @@ class TestResidualCannotExceedInitial:
                 initial=Assessment(severity=4, likelihood=2),
                 residual=Assessment(severity=4, likelihood=4),
             )
+
+    def test_a_blank_justification_does_not_count(self, hazard: Hazard) -> None:
+        with pytest.raises(ValidationError, match="severity .* and likelihood .* are higher"):
+            Hazard(
+                id="HAZ-001",
+                title=hazard.title,
+                status="open",
+                owner=hazard.owner,
+                created=hazard.created,
+                updated=hazard.updated,
+                initial=Assessment(severity=2, likelihood=2),
+                residual=Assessment(severity=3, likelihood=3),
+                justification="   ",
+            )
+
+    def test_residual_above_initial_with_a_justification_is_allowed(self, hazard: Hazard) -> None:
+        """A control can make a hazard worse; the CSO records why."""
+        raised = Hazard(
+            id="HAZ-001",
+            title=hazard.title,
+            status="open",
+            owner=hazard.owner,
+            created=hazard.created,
+            updated=hazard.updated,
+            initial=Assessment(severity=3, likelihood=2),
+            residual=Assessment(severity=3, likelihood=4),
+            justification="The new alert adds to alert fatigue on the ward.",
+        )
+
+        assert raised.residual_above_initial
 
     def test_equal_assessments_are_allowed(self, hazard: Hazard) -> None:
         """A hazard may be recorded before any mitigation exists."""
@@ -180,11 +218,12 @@ class TestHazardRoundTrip:
 
     def test_missing_required_field_is_named(self, hazard: Hazard) -> None:
         data = hazard.to_frontmatter()
-        del data["residual"]
-        with pytest.raises(ValidationError, match="residual"):
+        del data["initial"]
+        with pytest.raises(ValidationError, match="initial"):
             Hazard.from_frontmatter(data)
 
     def test_requires_elimination_reflects_residual_risk(self, hazard: Hazard) -> None:
+        assert hazard.residual is not None
         assert hazard.residual.risk_level == 2
         assert hazard.requires_elimination is False
 
@@ -253,13 +292,33 @@ def test_malformed_or_duplicate_link_lists_are_not_coerced(
         Mitigation.from_frontmatter({**mitigation.to_frontmatter(), "hazards": reference})
 
 
-@pytest.mark.parametrize("field", ["source", "review", "future_content"])
+@pytest.mark.parametrize("field", ["review", "future_content"])
 def test_extended_v1_hazards_fail_instead_of_silently_losing_evidence(
     hazard: Hazard, field: str
 ) -> None:
     """TH-003/TH-010: Quill provenance requires an explicit schema upgrade."""
     with pytest.raises(ValidationError, match="unsupported fields"):
         Hazard.from_frontmatter({**hazard.to_frontmatter(), field: "unrecognised evidence"})
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "unrecognised evidence",
+        {"document": "Supplier safety case", "section": "4.2"},
+        [{"document": "Supplier safety case"}],
+        [{"ref": "SRC-001/EXT-001/C-001", "section": "4.2"}],
+        [{"ref": "SRC-001/C-001"}],
+    ],
+)
+def test_a_source_not_in_the_version_3_shape_is_refused(hazard: Hazard, value: object) -> None:
+    """TH-003/TH-010: `source` is now a list of supplier references, and only that.
+
+    Any other shape, including the extended version-1 provenance this field
+    used to stand for, is refused rather than read and silently re-saved.
+    """
+    with pytest.raises(ValidationError, match="source"):
+        Hazard.from_frontmatter({**hazard.to_frontmatter(), "source": value})
 
 
 def test_unknown_mitigation_and_assessment_fields_cannot_be_dropped(mitigation: Mitigation) -> None:
@@ -295,3 +354,88 @@ class TestManifest:
                 template_version=1,
                 created=date(2026, 2, 10),
             )
+
+
+class TestTheLogFlagsAHigherResidual:
+    """A residual above the initial is the CSO's judgement, so a reader sees it."""
+
+    def test_the_log_flags_a_residual_above_the_initial(self, hazard: Hazard) -> None:
+        hazard.residual = Assessment(severity=5, likelihood=1)
+        hazard.justification = "The workaround delays the ward round."
+
+        log = render_hazard_log(hazards=[hazard], mitigations=[], name="Fictional file")
+
+        assert re.search(r"S5 L1 → \*\*\d\*\* \(higher than initial\)", log)
+        assert '!!! warning "Residual risk higher than initial"' in log
+
+    def test_the_log_says_nothing_when_the_residual_is_lower(self, hazard: Hazard) -> None:
+        log = render_hazard_log(hazards=[hazard], mitigations=[], name="Fictional file")
+
+        assert "higher than initial" not in log
+
+
+class TestAHazardCanWaitForItsResidualAssessment:
+    """Layout rule 14: an open hazard may be saved before its residual risk is assessed.
+
+    A residual assessment records the risk left after the mitigations, so it
+    is never invented. Until there is one, the hazard counts as the worst risk.
+    """
+
+    def test_an_open_hazard_without_a_residual_round_trips(self, hazard: Hazard) -> None:
+        hazard.residual = None
+
+        data = hazard.to_frontmatter()
+        read = Hazard.from_frontmatter(data, body=hazard.body)
+
+        assert "residual" not in data
+        assert read.residual is None
+        assert read.residual_unassessed
+        assert read == hazard
+
+    @pytest.mark.parametrize("status", ["closed", "transferred"])
+    def test_a_closed_or_transferred_hazard_needs_one(self, hazard: Hazard, status: str) -> None:
+        data = {**hazard.to_frontmatter(), "status": status, "justification": "Fictional."}
+        del data["residual"]
+
+        with pytest.raises(ValidationError, match=f"a {status} hazard must have a residual"):
+            Hazard.from_frontmatter(data)
+
+    def test_it_counts_as_the_worst_risk_whatever_its_initial_one(self, hazard: Hazard) -> None:
+        hazard.initial = Assessment(severity=1, likelihood=1)
+        hazard.residual = None
+
+        assert hazard.requires_elimination
+        assert not hazard.residual_above_initial
+
+    def test_a_null_residual_in_the_file_is_refused_not_read_as_missing(
+        self, hazard: Hazard
+    ) -> None:
+        with pytest.raises(ValidationError, match="residual"):
+            Hazard.from_frontmatter({**hazard.to_frontmatter(), "residual": None})
+
+    def test_the_log_says_not_yet_assessed_and_blocks_go_live(self, hazard: Hazard) -> None:
+        hazard.initial = Assessment(severity=1, likelihood=1)
+        hazard.residual = None
+
+        log = render_hazard_log(hazards=[hazard], mitigations=[], name="Fictional file")
+
+        assert "Not yet assessed" in log
+        assert "Residual risk requires elimination before go-live: HAZ-001" in log
+        assert "HAZ-001 has no residual assessment yet, so it counts as the highest risk." in log
+        assert "| Residual | Not yet assessed | Not yet assessed | Not yet assessed |" in log
+        assert "No open hazard has a residual risk level requiring elimination" not in log
+
+    def test_the_log_names_scored_and_unassessed_hazards_apart(self, hazard: Hazard) -> None:
+        scored = Hazard.from_frontmatter(
+            {
+                **hazard.to_frontmatter(),
+                "id": "HAZ-002",
+                "residual": {"severity": 4, "likelihood": 3},
+            }
+        )
+        hazard.residual = None
+
+        log = render_hazard_log(hazards=[hazard, scored], mitigations=[], name="Fictional file")
+
+        assert "HAZ-002 has a derived residual risk level of 4 or 5." in log
+        assert "HAZ-001 has no residual assessment yet" in log

@@ -3,16 +3,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import {
-  blankHazard,
-  hazardInputFrom,
-  type Assessment,
-  type HazardDraft,
-  type HazardInput,
-} from "@/lib/safety";
+import { blankHazard, hazardDraftFrom, type Assessment, type HazardInput } from "@/lib/safety";
 import { renderWithMantine } from "@/test/test-utils";
 import {
   assessment,
@@ -25,7 +19,7 @@ import HazardForm from "./HazardForm";
 import type { PreviewAssessment } from "./useAssessmentPreview";
 
 function renderForm({
-  initial = hazardInputFrom(MITIGATED_HAZARD) as HazardDraft,
+  initial = hazardDraftFrom(MITIGATED_HAZARD),
   preview = vi.fn<PreviewAssessment>(samplePreview),
   onSubmit = vi.fn<(hazard: HazardInput) => void>(),
   error = null as string | null,
@@ -65,6 +59,40 @@ describe("HazardForm", () => {
     expect(heading.closest("legend")?.parentElement).toBe(group);
   });
 
+  it.each(["Your initial assessment", "Your residual assessment"])(
+    "heads the %s card with an h2 that also names its group",
+    (title) => {
+      renderForm();
+
+      const heading = screen.getByRole("heading", { name: title, level: 2 });
+
+      expect(screen.getByRole("group", { name: title })).toContainElement(heading);
+    },
+  );
+
+  it("says a residual score is higher as soon as it is chosen, until a justification says why", async () => {
+    renderForm({ initial: { ...hazardDraftFrom(MITIGATED_HAZARD), justification: "" } });
+
+    // Nothing is said while the residual is lower than the initial assessment.
+    expect(screen.queryByText(/Higher than your initial/)).toBeNull();
+    expect(screen.queryByText(/cannot exceed the initial/)).toBeNull();
+
+    const [, residualLikelihood] = screen.getAllByRole("combobox", { name: /^Likelihood/ });
+    if (!residualLikelihood) throw new Error("No residual likelihood select");
+    await userEvent.click(residualLikelihood);
+    await userEvent.click(await screen.findByRole("option", { name: /^5/ }));
+
+    expect(screen.getByText(/^Higher than your initial likelihood\./)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /^Risk justification/ })).toBeRequired();
+
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /^Risk justification/ }),
+      "Fictional: the alert adds to alert fatigue.",
+    );
+
+    expect(screen.queryByText(/Higher than your initial/)).toBeNull();
+  });
+
   it("puts its fields in HazardDetail's order", async () => {
     renderForm();
     await screen.findByRole("textbox", { name: "Additional narrative" });
@@ -94,7 +122,7 @@ describe("HazardForm", () => {
   ])("says what it does not change, given mitigations %j", (linkedMitigations, words) => {
     renderWithMantine(
       <HazardForm
-        initial={hazardInputFrom(MITIGATED_HAZARD)}
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
         previewAssessment={samplePreview}
         onSubmit={vi.fn()}
@@ -107,13 +135,42 @@ describe("HazardForm", () => {
     expect(screen.queryByText(/^Version|reference/i)).not.toBeInTheDocument();
   });
 
+  it("shows scores to compare with just above the initial assessment, without filling them in", () => {
+    renderWithMantine(
+      <HazardForm
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={samplePreview}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        comparison={<p>The supplier scored this 4 and 1</p>}
+      />,
+    );
+
+    const comparison = screen.getByText("The supplier scored this 4 and 1");
+    const [initialSeverity] = screen.getAllByRole("combobox", { name: /^Severity/ });
+    const harm = screen.getByRole("textbox", { name: "Potential harm" });
+
+    expect(
+      harm.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      comparison.compareDocumentPosition(initialSeverity as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    for (const score of screen.getAllByRole("combobox", { name: /^(Severity|Likelihood)/ })) {
+      expect(score).toHaveValue("");
+    }
+  });
+
   describe("the level shown", () => {
     it("is the one the server gives each assessment", async () => {
       const { preview } = renderForm();
 
       expect(
         await screen.findByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-      ).toHaveTextContent(/^S4 L3\s*4\s*Mandatory elimination$/);
+      ).toHaveTextContent(/^4\s*Mandatory elimination$/);
+      // The scores are in the boxes above, so the preview does not repeat them.
+      expect(screen.queryByText(/^S\d L\d$/)).toBeNull();
       expect(
         await screen.findByRole("img", {
           name: /^Risk level 2, Acceptable if cost of reduction exceeds benefit/,
@@ -240,6 +297,139 @@ describe("HazardForm", () => {
         screen.getByText("Give the email address of the hazard's owner."),
       ).toBeInTheDocument();
     });
+
+    it("sends an unassessed residual as null while the hazard is open (layout rule 14)", async () => {
+      const user = userEvent.setup();
+      const { onSubmit } = renderForm({
+        initial: {
+          ...hazardDraftFrom(MITIGATED_HAZARD),
+          residual: { severity: null, likelihood: null },
+        },
+      });
+
+      expect(
+        screen.getByText(/^Leave this blank until this hazard's mitigations/),
+      ).toBeVisible();
+      expect(screen.getByText("Not yet assessed. No risk level is assumed.")).toBeVisible();
+      const [, residualSeverity] = screen.getAllByRole("combobox", { name: /^Severity/ });
+      expect(residualSeverity).not.toBeRequired();
+
+      await user.click(screen.getByRole("button", { name: "Save hazard" }));
+
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit.mock.calls[0]![0].residual).toBeNull();
+    });
+
+    it("badges a risk with no scores chosen as not scored, on both assessments", () => {
+      renderForm({
+        initial: {
+          ...hazardDraftFrom(MITIGATED_HAZARD),
+          initial: { severity: null, likelihood: null },
+          residual: { severity: null, likelihood: null },
+        },
+      });
+
+      for (const stage of ["initial", "residual"]) {
+        const preview = screen.getByTestId(`${stage}-not-scored`);
+        const badge = within(preview).getByText("Not scored").closest(".mantine-Badge-root");
+        expect(badge).not.toBeNull();
+        // Never a risk level's colour, so it cannot read as a low risk.
+        expect(badge?.getAttribute("style") ?? "").not.toMatch(
+          /--(success|warning|alert|neutral)-color/,
+        );
+      }
+    });
+
+    it("clears a saved residual score by choosing it again while the hazard is open", async () => {
+      const user = userEvent.setup();
+      const { onSubmit } = renderForm();
+      const [, residualSeverity] = screen.getAllByRole("combobox", { name: /^Severity/ });
+      const [, residualLikelihood] = screen.getAllByRole("combobox", { name: /^Likelihood/ });
+
+      await user.click(residualSeverity!);
+      await user.click(await screen.findByRole("option", { name: "4 - Major" }));
+
+      // One score cleared alone keeps the other.
+      expect(residualSeverity).toHaveValue("");
+      expect(residualLikelihood).toHaveValue("1 - Very low");
+      expect(
+        screen.getAllByText(
+          "Select both scores to see the derived risk. No low-risk value is assumed.",
+        ),
+      ).toHaveLength(1);
+
+      await user.click(residualLikelihood!);
+      await user.click(await screen.findByRole("option", { name: "1 - Very low" }));
+
+      expect(residualLikelihood).toHaveValue("");
+      expect(screen.getByText("Not yet assessed. No risk level is assumed.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /^Clear the .* assessment$/ })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Save hazard" }));
+
+      expect(onSubmit.mock.calls[0]![0].residual).toBeNull();
+    });
+
+    it("keeps a chosen initial score when it is chosen again, since the initial assessment is required", async () => {
+      const user = userEvent.setup();
+      renderForm();
+      const [initialSeverity] = screen.getAllByRole("combobox", { name: /^Severity/ });
+
+      await user.click(initialSeverity!);
+      await user.click(await screen.findByRole("option", { name: "4 - Major" }));
+
+      expect(initialSeverity).toHaveValue("4 - Major");
+      expect(initialLikelihood()).toHaveValue("3 - Medium");
+    });
+
+    it("refuses one residual score without the other, on the empty box", async () => {
+      const user = userEvent.setup();
+      const { onSubmit } = renderForm({
+        initial: {
+          ...hazardDraftFrom(MITIGATED_HAZARD),
+          residual: { severity: 2, likelihood: null },
+        },
+      });
+
+      await user.click(screen.getByRole("button", { name: "Save hazard" }));
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(
+          "Choose a likelihood score too, or clear both to leave this assessment for later.",
+        ),
+      ).toBeVisible();
+    });
+
+    it.each(["closed", "transferred"] as const)(
+      "refuses a %s hazard with no residual, on both residual boxes",
+      async (status) => {
+        const user = userEvent.setup();
+        const { onSubmit } = renderForm({
+          initial: {
+            ...hazardDraftFrom(MITIGATED_HAZARD),
+            status,
+            justification: "Fictional reason.",
+            residual: { severity: null, likelihood: null },
+          },
+        });
+
+        expect(
+          screen.getByText(
+            `Choose the residual severity. A ${status} hazard needs its residual risk assessed.`,
+          ),
+        ).toBeVisible();
+        expect(
+          screen.getByText(
+            `Choose the residual likelihood. A ${status} hazard needs its residual risk assessed.`,
+          ),
+        ).toBeVisible();
+        // Leaving it blank is not an option once the hazard is closed or transferred.
+        expect(screen.queryByText(/^Leave this blank until/)).toBeNull();
+
+        await user.click(screen.getByRole("button", { name: "Save hazard" }));
+        expect(onSubmit).not.toHaveBeenCalled();
+      },
+    );
 
     it("shows the save's own error", () => {
       renderForm({ error: "Somebody else saved this file after you opened it." });

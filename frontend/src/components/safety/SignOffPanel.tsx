@@ -65,6 +65,14 @@ function signOffProblem(file: SafetyFileExtras, head: string | null): string | n
     return "The reported approval has no supplied approval reference. Sign-off information is incomplete.";
   if (file.status === "accepted" && !tags.some((tag) => tag.startsWith("accepted/")))
     return "The reported acceptance has no supplied acceptance reference. Sign-off information is incomplete.";
+  // Layout rule 14: a hazard whose residual risk is unassessed counts as the
+  // highest risk, so nothing is signed while one remains. Not supplied is
+  // refused too, never read as none.
+  const { unassessed_residual: unassessed } = file.sign_offs;
+  if (!Array.isArray(unassessed))
+    return "Which hazards still need a residual assessment is unavailable. Nothing can be signed.";
+  if (unassessed.length > 0)
+    return `${unassessed.join(", ")} ${unassessed.length === 1 ? "has" : "have"} no residual assessment yet. Assess the residual risk of every hazard before signing.`;
   for (const kind of ["approved", "accepted"] as const) {
     const may = kind === "approved" ? can_approve : can_accept;
     if (!may) continue;

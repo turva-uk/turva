@@ -21,6 +21,11 @@
 
 const API_ROOT = import.meta.env.VITE_API_ROOT ?? "/api/v1";
 
+/** The full address of an API path, for an element that fetches it itself, such as an image. */
+export function apiUrl(path: string): string {
+  return `${API_ROOT}${path}`;
+}
+
 /** A field-keyed map of validation messages, as DRF returns them. */
 export type FieldErrors = Record<string, string[]>;
 
@@ -101,19 +106,27 @@ async function describeFailure(response: Response): Promise<ApiError> {
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
+  /** A form with a file in it, sent as multipart. The browser sets its type. */
+  form?: FormData;
   signal?: AbortSignal;
   responseType?: "json" | "blob";
+  /** For a blob, the content types it may be. A PDF unless given. */
+  blobTypes?: readonly string[];
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
+  const blobTypes = options.blobTypes ?? ["application/pdf"];
   const headers: Record<string, string> = {
     Accept:
       options.responseType === "blob"
-        ? "application/pdf, application/json"
+        ? `${blobTypes.join(", ")}, application/json`
         : "application/json",
   };
 
+  if (options.body !== undefined && options.form !== undefined) {
+    throw new Error("A request sends a JSON body or a form, not both.");
+  }
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
@@ -129,7 +142,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       // Send and accept the session cookie. Without this the API treats every
       // request as anonymous, whatever the user did on the login screen.
       credentials: "include",
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body:
+        options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: options.signal,
     });
   } catch (cause) {
@@ -154,10 +168,13 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     return undefined as T;
   }
   if (options.responseType === "blob") {
-    if (!response.headers.get("Content-Type")?.startsWith("application/pdf")) {
+    const type = response.headers.get("Content-Type") ?? "";
+    if (!blobTypes.some((expected) => type.startsWith(expected))) {
       throw new ApiError(
         response.status,
-        "Turva did not return a PDF. No download was prepared.",
+        blobTypes.length === 1 && blobTypes[0] === "application/pdf"
+          ? "Turva did not return a PDF. No download was prepared."
+          : "Turva did not return the expected file. No download was prepared.",
       );
     }
     return (await response.blob()) as T;
@@ -166,7 +183,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 }
 
 export const api = {
-  download: (path: string) => request<Blob>(path, { responseType: "blob" }),
+  download: (path: string, blobTypes?: readonly string[]) =>
+    request<Blob>(path, { responseType: "blob", blobTypes }),
+  upload: <T>(path: string, form: FormData) => request<T>(path, { method: "POST", form }),
   get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { method: "GET", signal }),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: "PATCH", body }),

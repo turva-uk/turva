@@ -9,7 +9,7 @@ import { EmptyState, PageHeader } from "../components/typography";
  */
 export function InboxPage() {
   return (
-    <Box maw={960}>
+    <Box>
       <Stack>
         <PageHeader title="Inbox" />
         <EmptyState>Nothing is waiting for you.</EmptyState>

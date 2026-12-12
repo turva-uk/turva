@@ -7,7 +7,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { IconAlertTriangle, IconUser } from "@/components/icons/appIcons";
+import { List, Text } from "@mantine/core";
+
+import { IconAlertCircle, IconAlertTriangle, IconUser } from "@/components/icons/appIcons";
+import { BodyText } from "@/components/typography";
 import GuidanceNote from "./GuidanceNote";
 
 const meta: Meta<typeof GuidanceNote> = {
@@ -75,6 +78,50 @@ export const WithAction: Story = {
       Math.abs(words.top - box.top - (box.bottom - words.bottom)),
     ).toBeLessThanOrEqual(1);
   },
+};
+
+/** Several points as a list, as the reading page gives them. */
+export const WithList: Story = {
+  args: {
+    icon: <IconAlertCircle />,
+    colour: "info",
+    title: "Copies, not the original document",
+    description: (
+      <List>
+        <List.Item>
+          <BodyText>The 6th table in the Word document was read.</BodyText>
+        </List.Item>
+        <List.Item>
+          <BodyText>
+            The supplier's table has{" "}
+            <Text component="strong" inherit fw={700} c="var(--error-color)">
+              3 rows
+            </Text>
+            . Turva{" "}
+            <Text component="strong" inherit fw={700} c="var(--error-color)">
+              copied 2
+            </Text>{" "}
+            and{" "}
+            <Text component="strong" inherit fw={700} c="var(--error-color)">
+              could not copy 1
+            </Text>
+            .
+          </BodyText>
+        </List.Item>
+        <List.Item>
+          <BodyText>
+            Please open your copy of the supplier's document and check that every hazard in it
+            appears below. Turva may have missed one.
+          </BodyText>
+        </List.Item>
+      </List>
+    ),
+  },
+};
+
+export const WithListDarkMode: Story = {
+  ...WithList,
+  globals: { colorScheme: "dark" },
 };
 
 export const WithActionDarkMode: Story = {

@@ -260,14 +260,16 @@ function toKebabCase(property: string): string {
 
 /**
  * Assert that nothing is written between the page's title and an element,
- * such as the error from a failed save.
+ * such as the error from a failed save. A subtitle is part of the title:
+ * `PageHeader` groups the two in an `hgroup`.
  *
  * @example
  * expectDirectlyBelowTitle(await screen.findByRole("alert"));
  */
 export function expectDirectlyBelowTitle(element: HTMLElement): void {
-  const title = document.querySelector("h1");
-  if (!title) throw new Error("The page has no title");
+  const heading = document.querySelector("h1");
+  if (!heading) throw new Error("The page has no title");
+  const title = heading.closest("hgroup") ?? heading;
 
   const between: string[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

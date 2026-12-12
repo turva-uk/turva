@@ -133,12 +133,15 @@ describe("StateMessage Component", () => {
       renderWithMantine(
         <StateMessage
           icon={<IconShieldCheck />}
-          title="Contact us"
-          description={<a href="mailto:test@example.com">test@example.com</a>}
+          title="Problems found"
+          description={
+            <ul>
+              <li>HAZ-003 has no mitigation</li>
+            </ul>
+          }
         />,
       );
-      const link = screen.getByRole("link", { name: "test@example.com" });
-      expect(link).toHaveAttribute("href", "mailto:test@example.com");
+      expect(screen.getByRole("listitem")).toHaveTextContent("HAZ-003 has no mitigation");
     });
 
     it("renders string description", () => {
