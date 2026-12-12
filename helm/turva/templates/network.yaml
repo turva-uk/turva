@@ -15,6 +15,9 @@ spec:
         - podSelector:
             matchLabels:
               app: {{ .Release.Name }}-migrate
+        - podSelector:
+            matchLabels:
+              app: {{ .Release.Name }}-scanner-watch
       ports:
         - port: 5432
 ---
@@ -34,3 +37,25 @@ spec:
               app: {{ .Release.Name }}-frontend
       ports:
         - port: 8000
+---
+# Only the pods that scan uploads or watch the scanner may reach it. It has
+# no egress policy, so freshclam can reach ClamAV's mirrors over HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-clamav
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ .Release.Name }}-clamav
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: {{ .Release.Name }}-web
+        - podSelector:
+            matchLabels:
+              app: {{ .Release.Name }}-scanner-watch
+      ports:
+        - port: 3310

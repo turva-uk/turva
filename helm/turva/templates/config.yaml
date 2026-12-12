@@ -13,6 +13,10 @@ data:
   DB_DATABASE: turva
   SAFETY_FILE_ROOT: /srv/.turva-data/safety-files
   SAFETY_FILE_EXPORT_ROOT: /tmp/pdf-cache
+  # The malware scanner every supplier upload passes (ADR 0013).
+  CLAMD_HOST: {{ printf "%s-clamav" .Release.Name | quote }}
+  CLAMD_PORT: "3310"
+  CLAMD_TIMEOUT: "60"
   # Console mail is visible only to cluster administrators. Configure SMTP
   # before inviting external testers; do not publish account links in CI logs.
   EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend

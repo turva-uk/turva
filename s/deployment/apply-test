@@ -51,6 +51,10 @@ deploy_test() {
 	}
 	upgrade false false
 	k3s kubectl -n "$namespace" rollout status deployment/turva-postgres --timeout=180s
+	# The malware scanner's first start downloads and loads its signatures,
+	# which can outlast the later phases' 6-minute wait. Later deployments
+	# find it already running.
+	k3s kubectl -n "$namespace" rollout status deployment/turva-clamav --timeout=15m
 	upgrade false true
 	upgrade true false
 	printf 'Turva test deployment ready: %s\n' "$sha"

@@ -1,0 +1,114 @@
+# The malware scanner every supplier upload passes before it is stored
+# (ADR 0013). Run as Compose's `scanner` profile runs it, from the same image
+# and the same clamd.conf, kept in files/ because a chart reads only files
+# inside itself.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-clamd
+data:
+  clamd.conf: |
+{{ .Files.Get "files/clamd.conf" | indent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-clamav
+spec:
+  selector:
+    app: {{ .Release.Name }}-clamav
+  ports:
+    - port: 3310
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-clamav
+spec:
+  # Running while serving is false too, so a deployment never has to wait
+  # for the signatures to download and load again.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-clamav
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-clamav
+      annotations:
+        # A changed clamd.conf restarts clamd, which reads it only at start.
+        turva.org/clamd-conf: {{ .Files.Get "files/clamd.conf" | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: clamav
+          # The current stable release on ClamAV's Docker Hub page, 12
+          # December 2026, the same as docker-compose.yml.
+          image: clamav/clamav-debian:1.5.5
+          command: [/init-unprivileged]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - containerPort: 3310
+          # The first start downloads and loads the signatures, which can
+          # take several minutes: up to 15 are allowed, as s/deployment/
+          # apply-test waits.
+          startupProbe:
+            exec:
+              command: [clamdcheck.sh]
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            exec:
+              command: [clamdcheck.sh]
+            periodSeconds: 30
+            timeoutSeconds: 10
+          # About 1 GiB once loaded, measured with 1.5.5, and about twice
+          # that briefly while new signatures load.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1536Mi
+            limits:
+              memory: 3Gi
+          volumeMounts:
+            - name: signatures
+              mountPath: /var/lib/clamav
+            - name: config
+              mountPath: /etc/clamav/clamd.conf
+              subPath: clamd.conf
+              readOnly: true
+            # clamd's local socket, and freshclam's config for the first
+            # download.
+            - name: temporary
+              mountPath: /tmp
+            # freshclam's log. Without it freshclam cannot start, and the
+            # signatures quietly go stale while clamd still reports ready.
+            - name: logs
+              mountPath: /var/log/clamav
+      volumes:
+        - name: signatures
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-signatures
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-clamd
+        - name: temporary
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: logs
+          emptyDir:
+            sizeLimit: 64Mi

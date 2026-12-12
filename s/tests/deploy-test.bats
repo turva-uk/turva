@@ -142,6 +142,20 @@ assert all('--rollback' not in line for line in helm)
 PY
 }
 
+@test "the malware scanner is ready before migrations and serving" {
+	run bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 0 ]
+	python3 - "$DEPLOY_LOG" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+helm = [i for i, line in enumerate(lines) if line.startswith('helm ')]
+waits = [i for i, line in enumerate(lines) if 'rollout status deployment/turva-clamav --timeout=15m' in line]
+assert len(waits) == 1
+assert helm[0] < waits[0] < helm[1]
+PY
+}
+
 @test "a failed migration never starts serving or rolls back automatically" {
 	run env MODE=migration-error bash "${BATS_TEST_TMPDIR}/orchestrate"
 	[ "$status" -ne 0 ]

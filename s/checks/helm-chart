@@ -8,9 +8,84 @@ if ! command -v helm >/dev/null 2>&1; then
 	exit 1
 fi
 sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+# Print the rendered document of one kind and name, or fail.
+document() {
+	local rendered="$1"
+	local kind="$2"
+	local name="$3"
+
+	printf '%s\n' "$rendered" | python3 -c '
+import sys
+kind, name = sys.argv[1:]
+for document in sys.stdin.read().split("\n---\n"):
+    lines = document.splitlines()
+    if f"kind: {kind}" in lines and f"  name: {name}" in lines:
+        print(document)
+        sys.exit(0)
+sys.exit(1)
+' "$kind" "$name"
+}
+
+# Fail unless `text` holds the line `wanted`, saying what was missing.
+require() {
+	local text="$1"
+	local wanted="$2"
+	local what="$3"
+
+	if ! grep -qxF -- "$wanted" <<<"$text"; then
+		echo "${what}: missing '${wanted}'" >&2
+		exit 1
+	fi
+}
+
+# The malware scanner runs restricted in every phase, and its watch only
+# while serving (ADR 0013).
+check_scanner() {
+	local rendered="$1"
+	local phase="$2"
+	local clamav
+	local watch
+	local setting
+
+	clamav=$(document "$rendered" Deployment turva-clamav) || {
+		echo "${phase}: no clamav Deployment" >&2
+		exit 1
+	}
+	for setting in \
+		'  replicas: 1' \
+		'        runAsNonRoot: true' \
+		'        runAsUser: 1000' \
+		'        runAsGroup: 1000' \
+		'        fsGroup: 1000' \
+		'          type: RuntimeDefault' \
+		'          command: [/init-unprivileged]' \
+		'            allowPrivilegeEscalation: false' \
+		'            readOnlyRootFilesystem: true' \
+		'              drop: [ALL]' \
+		'      automountServiceAccountToken: false'; do
+		require "$clamav" "$setting" "${phase}: clamav"
+	done
+	require "$(document "$rendered" ConfigMap turva-clamd)" '    AlertExceedsMax yes' "${phase}: clamd.conf"
+
+	watch=$(document "$rendered" CronJob turva-scanner-watch) || {
+		echo "${phase}: no scanner-watch CronJob" >&2
+		exit 1
+	}
+	if [[ "$phase" == serving=true* ]]; then
+		require "$watch" '  suspend: false' "${phase}: scanner-watch"
+	else
+		require "$watch" '  suspend: true' "${phase}: scanner-watch"
+	fi
+	if grep -qF 'turva-evidence' <<<"$watch"; then
+		echo "${phase}: scanner-watch must not mount the evidence" >&2
+		exit 1
+	fi
+}
 helm lint helm/turva --strict --set-string "imageTag=$sha"
 for phase in 'serving=false,migrate=false' 'serving=false,migrate=true' 'serving=true,migrate=false'; do
-	helm template turva helm/turva --namespace turva-test --set-string "imageTag=$sha" --set "$phase" >/dev/null
+	rendered=$(helm template turva helm/turva --namespace turva-test --set-string "imageTag=$sha" --set "$phase")
+	check_scanner "$rendered" "$phase"
 done
 if helm template turva helm/turva --set-string "imageTag=$sha" --set serving=true,migrate=true >/dev/null 2>&1; then
 	echo 'The chart must refuse serving while migrations are enabled.' >&2

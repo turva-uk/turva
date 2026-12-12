@@ -21,7 +21,7 @@ The root-owned receiver accepts only `deploy <40-character commit> <archive SHA-
 
 The server serialises deployments, stops the frontend and application, and waits for the old application pods to disappear. It then:
 
-1. Applies the trusted chart with serving disabled and waits for PostgreSQL.
+1. Applies the trusted chart with serving disabled, and waits for PostgreSQL and the malware scanner.
 2. Runs a blocking migration Job with no automatic retry.
 3. Starts one application replica and the built React frontend after the Job succeeds.
 
@@ -31,7 +31,7 @@ Expect a short outage. A failed migration leaves serving disabled. Helm rollback
 
 Administration uses the separately managed Bitwarden SSH identity. Do not export that private key for CI. On the host, the kubeconfig is root-only at `/etc/rancher/k3s/k3s.yaml`; set `KUBECONFIG` to that path for Helm.
 
-The single node runs K3s `v1.37.3+k3s1`, Helm `v4.3.3`, Traefik and cert-manager `v1.21.3`. SSH and HTTP/HTTPS are public; port 6443 is not. The `turva-test` namespace enforces the restricted pod security standard. Application/frontend containers run as uid 1000 without a service-account token. PostgreSQL runs as uid 999 with a separate non-superuser application role. Network policies restrict database access to application/migration pods and application access to the frontend.
+The single node runs K3s `v1.37.3+k3s1`, Helm `v4.3.3`, Traefik and cert-manager `v1.21.3`. SSH and HTTP/HTTPS are public; port 6443 is not. The `turva-test` namespace enforces the restricted pod security standard. Application/frontend containers run as uid 1000 without a service-account token. PostgreSQL runs as uid 999 with a separate non-superuser application role. Network policies restrict database access to application, migration and scanner-watch pods, application access to the frontend, and malware scanner access to application and scanner-watch pods.
 
 The trusted host files are installed by an administrator, not by each selected branch:
 
@@ -45,7 +45,17 @@ The trusted host files are installed by an administrator, not by each selected b
 
 Keep these root-owned and not writable by `turva-deploy`. Copy updates from reviewed `main`, render/lint the chart and inspect the change before installing them. A branch deployment changes images, not these controls. Set a restrictive umask when generating the runtime secret. Create `turva-runtime` in namespace `turva-test` with independent random `SECRET_KEY`, `DB_PASSWORD` and `POSTGRES_PASSWORD` values; do not print them. It is created once, not regenerated on deploy. Application pods receive only the first two. Changing PostgreSQL password values requires an explicit database password change; changing a Secret alone does not rotate an existing database.
 
-`./s/checks/helm-chart` checks all three chart phases and rejects serving with migrations enabled. It needs Helm but does not contact a cluster. CI installs the reviewed, checksum-verified Helm pin and runs the same command. Generic YAML formatters skip Helm templates because they cannot parse their template syntax.
+### Malware scanner
+
+The chart runs ClamAV's `clamd` beside the application, and a `scanner-watch` CronJob that emails an alert before the scanner stops uploads ([ADR 0013](https://github.com/turva-uk/turva/blob/main/specifications/adr/0013-scan-supplier-uploads-with-clamav.md)). The application refuses to start without either, so an administrator does these jobs before the first deployment of a commit that has them. Until then, such a deployment stops at the migration Job's system check, with serving left off.
+
+1. **Add `SCANNER_ALERT_EMAILS` to `turva-runtime`**, a comma-separated list of the people to tell, without printing it: write `{"stringData": {"SCANNER_ALERT_EMAILS": "..."}}` to a root-only file, then run `k3s kubectl -n turva-test patch secret turva-runtime --type merge --patch-file /secure/path`. Application pods fail to start without this key.
+2. **Install the new chart and `apply-test` from reviewed `main`**, as the table above says. The deploy script now waits up to 15 minutes for the scanner's first start, which downloads its signatures.
+3. **Check the node has room for `clamd`.** It requests 1.5 GiB of memory and may use up to 3 GiB while new signatures load.
+4. **Allow outbound HTTPS to ClamAV's mirrors**, `database.clamav.net`, so `freshclam` can update the signatures. Uploads are refused once they are 7 days old.
+5. **Read the alerts in the logs until SMTP is set up.** With console mail, an alert reaches no mailbox: it appears only in `k3s kubectl -n turva-test logs -l app=turva-scanner-watch`.
+
+`./s/checks/helm-chart` checks all three chart phases and rejects serving with migrations enabled. In each phase it also checks that the malware scanner runs restricted and that its watch runs only while serving, with no evidence mounted. It needs Helm but does not contact a cluster. CI installs the reviewed, checksum-verified Helm pin and runs the same command. Generic YAML formatters skip Helm templates because they cannot parse their template syntax.
 
 Provision cert-manager from the official chart before applying the cluster prerequisites:
 
@@ -91,7 +101,7 @@ Application logs can contain console-mail bearer links. Do not copy them into Ac
 
 ## Storage, email and readiness limits
 
-The evidence and database claims use `turva-local-retain`, backed by this server's local disk. Both PVCs are retained on Helm uninstall and their PVs have a `Retain` reclaim policy. This does not protect against host loss, administrator deletion or corruption. Local-path requested sizes are not filesystem quotas. Image imports also accumulate on the node; monitor disk use and prune only inspected unused images, never evidence or database volumes.
+The evidence, database and malware signature claims use `turva-local-retain`, backed by this server's local disk. The signatures are not evidence, so their claim is not kept on uninstall. Both PVCs are retained on Helm uninstall and their PVs have a `Retain` reclaim policy. This does not protect against host loss, administrator deletion or corruption. Local-path requested sizes are not filesystem quotas. Image imports also accumulate on the node; monitor disk use and prune only inspected unused images, never evidence or database volumes.
 
 This test deployment deliberately uses the official PostgreSQL image directly rather than introducing a community database chart before the production backup/storage design is settled. It does not satisfy ADR 0008's production database, storage, fencing or restore acceptance. Off-server backups, compatible Git/database recovery points and a restore drill remain required before real evidence is accepted. Never reset or reseed test evidence during a deployment.
 
