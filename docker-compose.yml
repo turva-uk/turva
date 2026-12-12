@@ -140,10 +140,11 @@ services:
       start_period: 5s
 
   # The malware scanner every supplier upload passes (ADR 0013). Off by
-  # default, since clamd needs 1 to 1.5 GB of memory and each worktree runs
-  # its own stack: start it with `docker compose --profile scanner up -d` and
-  # set CLAMD_HOST="clamav" in app/.env. Without it, a DEBUG stack scans with
-  # a stand-in that flags only the EICAR test string.
+  # default, since clamd needs about 1 GiB of memory and each worktree runs
+  # its own stack: set COMPOSE_PROFILES=scanner in the root .env and
+  # CLAMD_HOST="clamav" in app/.env, then run ./s/up -d. Without it, a DEBUG
+  # stack scans with a stand-in that flags only the EICAR test string. See
+  # docs/docs/malware-scanning.md.
   #
   # Run as the Helm chart runs it, so this profile proves those settings: the
   # image's unprivileged start script, as its own clamav user (uid 1000, the
@@ -166,8 +167,10 @@ services:
       - /var/log/clamav:uid=1000,gid=1000
     volumes:
       # Signatures survive a restart rather than being downloaded again, as
-      # ClamAV's Docker notes recommend.
-      - clamav_signatures:/var/lib/clamav
+      # ClamAV's Docker notes recommend. CI's malware scanner job points
+      # TURVA_CLAMAV_SIGNATURES at a cached folder instead, since ClamAV's
+      # mirrors limit repeated downloads.
+      - ${TURVA_CLAMAV_SIGNATURES:-clamav_signatures}:/var/lib/clamav
       # The same settings the Helm chart builds its ConfigMap from.
       - ./helm/turva/files/clamd.conf:/etc/clamav/clamd.conf:ro
     # clamd takes a minute or two to download and load its signatures the

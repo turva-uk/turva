@@ -35,6 +35,7 @@ locals {
     "GitHub Actions security",
     "GitHub settings (Terraform validate)",
     "Helm chart",
+    "Malware scanner (real ClamAV)",
     "Safety file storage layer",
     "Script tests (bats)",
     "Secret scan (gitleaks)",

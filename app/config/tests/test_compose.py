@@ -149,7 +149,7 @@ class TestScanner:
 
         writable = [entry.split(":")[0] for entry in clamav["tmpfs"]]
         assert writable == [socket_folder, "/var/log/clamav"]
-        assert "clamav_signatures:/var/lib/clamav" in clamav["volumes"]
+        assert "${TURVA_CLAMAV_SIGNATURES:-clamav_signatures}:/var/lib/clamav" in clamav["volumes"]
         assert "clamav_signatures" in yaml.safe_load(COMPOSE_FILE.read_text())["volumes"]
 
     def test_it_reads_the_settings_the_helm_chart_reads(self) -> None:

@@ -434,3 +434,54 @@ jobs:
       - name: Cleanup containers
         if: always()
         run: docker compose down -v
+
+  # The scanning client against a real ClamAV with real signatures (ADR 0013),
+  # which the Django tests replace with a stand-in. It scans the EICAR test
+  # file, which every scanner flags and which does no harm; the tests put it
+  # together at run time, so no file in the repository holds it.
+  malware-scanner:
+    name: Malware scanner (real ClamAV)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Copy CI/CD env file
+        run: cp app/.env.cicd app/.env
+
+      - name: Name today, for the signature cache
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      # ClamAV's mirrors limit repeated downloads, so the signatures are kept
+      # for a day and brought up to date by freshclam when the scanner starts.
+      - name: Cache ClamAV's signatures
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/clamav-signatures
+          key: clamav-signatures-${{ steps.day.outputs.day }}
+          restore-keys: |
+            clamav-signatures-
+
+      # The scanner runs as uid 1000, not the runner's user, so it is given
+      # write access to the cached folder.
+      - name: Start ClamAV and the application
+        env:
+          TURVA_CLAMAV_SIGNATURES: ${{ runner.temp }}/clamav-signatures
+        run: |
+          mkdir -p "$TURVA_CLAMAV_SIGNATURES"
+          chmod -R a+rwX "$TURVA_CLAMAV_SIGNATURES"
+          docker compose up -d --wait clamav web
+
+      - name: Scan with the real ClamAV
+        run: docker compose exec -T -e TURVA_LIVE_CLAMD=1 web pytest -v app/safetyfiles/tests/test_clamd_live.py
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color clamav web
+
+      - name: Cleanup containers
+        if: always()
+        run: docker compose down -v
