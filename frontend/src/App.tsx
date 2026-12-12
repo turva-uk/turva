@@ -1,10 +1,12 @@
-import { Alert, Text } from "@mantine/core";
+import { Alert, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import { useSession } from "./auth/useSession";
 import { MainLayout } from "./components/layouts";
 import { PageSpinner } from "./components/loading-spinner";
+import SessionUnavailable from "./components/session-unavailable/SessionUnavailable";
+import { PageHeader } from "./components/typography";
 import { LoginPage } from "./pages/LoginPage";
 import {
   SafetyFileAuditTrailPage,
@@ -54,6 +56,25 @@ function RequireSession({
   return <>{children}</>;
 }
 
+/** Only an unresolved initial check blocks routes. Later outages keep drafts mounted. */
+function SessionRoutes({ children }: { children: ReactNode }) {
+  const { status, unavailable, checking, refresh } = useSession();
+  if (status === "unavailable") {
+    return (
+      <Stack maw={720}>
+        <PageHeader title="Connect to Turva" />
+        <SessionUnavailable retrying={checking} onRetry={() => void refresh()} />
+      </Stack>
+    );
+  }
+  return (
+    <>
+      {unavailable && <SessionUnavailable retrying={checking} onRetry={() => void refresh()} />}
+      <Routes>{children}</Routes>
+    </>
+  );
+}
+
 export function App() {
   const { user, loading, signOutError, signOut, signingOut } = useSession();
 
@@ -73,7 +94,7 @@ export function App() {
             {signOutError}
           </Alert>
         )}
-        <Routes>
+        <SessionRoutes>
           <Route
             path="/organisations"
             element={
@@ -300,7 +321,7 @@ export function App() {
           />
           <Route path="/" element={<Navigate to="/safety-files" replace />} />
           <Route path="*" element={<Text>That page does not exist.</Text>} />
-        </Routes>
+        </SessionRoutes>
       </MainLayout>
     </>
   );

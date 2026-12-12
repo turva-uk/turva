@@ -13,7 +13,7 @@
  * request at startup.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ApiError, api } from "../api/client";
@@ -21,22 +21,102 @@ import type { RegistrationInput, Session, User } from "../api/types";
 import { SessionContext } from "./sessionContext";
 import type { SessionValue } from "./sessionContext";
 
+const RETRY_DELAYS = [1_000, 3_000, 7_000];
+const SESSION_TIMEOUT = 10_000;
+
+interface PendingRead {
+  controller: AbortController;
+  timeout: ReturnType<typeof setTimeout>;
+  promise: Promise<void>;
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<SessionValue["status"]>("loading");
+  const [unavailable, setUnavailable] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [failures, setFailures] = useState(0);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const generation = useRef(0);
+  const pending = useRef<PendingRead | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const read = useCallback(async () => {
-    try {
-      const session = await api.get<Session>("/auth/session/");
-      setUser(session.user);
-    } catch {
-      // An unreachable API is indistinguishable from being signed out as far
-      // as this component can tell, and the login screen is the safe landing
-      // place for both.
-      setUser(null);
+  const stopReads = useCallback(() => {
+    generation.current += 1;
+    clearTimeout(retryTimer.current);
+    if (pending.current) {
+      clearTimeout(pending.current.timeout);
+      pending.current.controller.abort();
+      pending.current = null;
     }
+  }, []);
+
+  const acceptSession = useCallback(
+    (nextUser: User | null) => {
+      // A session read started before a successful account action must not
+      // replace its result, even if the aborted read still delivers a reply.
+      stopReads();
+      setUser(nextUser);
+      setStatus("ready");
+      setUnavailable(false);
+      setChecking(false);
+      setFailures(0);
+    },
+    [stopReads],
+  );
+
+  const read = useCallback((): Promise<void> => {
+    if (pending.current) return pending.current.promise;
+    clearTimeout(retryTimer.current);
+    const current = ++generation.current;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), SESSION_TIMEOUT);
+    setChecking(true);
+    const promise = api
+      .get<Session>("/auth/session/", controller.signal)
+      .then((session) => {
+        if (current !== generation.current) return;
+        if (
+          !session ||
+          (session.authenticated === false
+            ? session.user !== null
+            : session.authenticated !== true ||
+              !session.user ||
+              typeof session.user !== "object" ||
+              Array.isArray(session.user))
+        ) {
+          throw new Error("Invalid session response");
+        }
+        setUser(session.user);
+        setStatus("ready");
+        setUnavailable(false);
+        setFailures(0);
+      })
+      .catch((error: unknown) => {
+        if (current !== generation.current) return;
+        if (error instanceof ApiError && error.isUnauthenticated) {
+          setUser(null);
+          setStatus("ready");
+          setUnavailable(false);
+          setFailures(0);
+        } else {
+          // An outage is not sign-out. Keep a resolved page mounted so a
+          // background/profile refresh cannot discard its unsaved draft.
+          setUnavailable(true);
+          setStatus((previous) => (previous === "ready" ? previous : "unavailable"));
+          setFailures((count) => count + 1);
+        }
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        if (current === generation.current) {
+          pending.current = null;
+          setChecking(false);
+        }
+      });
+    pending.current = { controller, timeout, promise };
+    return promise;
   }, []);
 
   useEffect(() => {
@@ -45,36 +125,51 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // send and would be refused - and the failure would appear at the login
     // screen rather than here, where the cause is.
     //
-    // The rule below is about cascading renders from synchronous setState.
-    // Reading the session from the server is the "subscribe to an external
-    // system" case it exempts; `setLoading(false)` runs when the answer
-    // arrives, not during the effect body.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void read().finally(() => setLoading(false));
-  }, [read]);
+    // Reading the session is the subscribe-to-an-external-system case, not
+    // derived state. Cleanup also makes Strict Mode's abandoned read harmless.
+    void read();
+    return stopReads;
+  }, [read, stopReads]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const session = await api.post<Session>("/auth/login/", { email, password });
-    setUser(session.user);
-    setSignOutError(null);
-  }, []);
+  useEffect(() => {
+    const delay = RETRY_DELAYS[failures - 1];
+    if (!unavailable || checking || delay === undefined) return;
+    // Only this idempotent GET retries automatically, never a save or any
+    // other account action. Manual retries share the same outstanding read.
+    retryTimer.current = setTimeout(() => {
+      void read();
+    }, delay);
+    return () => clearTimeout(retryTimer.current);
+  }, [unavailable, checking, failures, read]);
 
-  const register = useCallback(async (details: RegistrationInput) => {
-    const session = await api.post<Session & { confirmation_email_sent: boolean }>(
-      "/auth/register/",
-      details,
-    );
-    setUser(session.user);
-    setSignOutError(null);
-    return session.confirmation_email_sent;
-  }, []);
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      const session = await api.post<Session>("/auth/login/", { email, password });
+      acceptSession(session.user);
+      setSignOutError(null);
+    },
+    [acceptSession],
+  );
+
+  const register = useCallback(
+    async (details: RegistrationInput) => {
+      const session = await api.post<Session & { confirmation_email_sent: boolean }>(
+        "/auth/register/",
+        details,
+      );
+      acceptSession(session.user);
+      setSignOutError(null);
+      return session.confirmation_email_sent;
+    },
+    [acceptSession],
+  );
 
   const signOut = useCallback(async () => {
     setSigningOut(true);
     setSignOutError(null);
     try {
       await api.post<Session>("/auth/logout/");
-      setUser(null);
+      acceptSession(null);
     } catch (error) {
       // Never claim a logout succeeded while the server session may still be
       // usable on a shared workstation. Keep the user visible and offer retry.
@@ -86,12 +181,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally {
       setSigningOut(false);
     }
-  }, []);
+  }, [acceptSession]);
 
   const value = useMemo<SessionValue>(
     () => ({
       user,
-      loading,
+      loading: status === "loading",
+      status,
+      unavailable,
+      checking,
       signIn,
       register,
       signOut,
@@ -99,7 +197,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signingOut,
       refresh: read,
     }),
-    [user, loading, signIn, register, signOut, signOutError, signingOut, read],
+    [
+      user,
+      status,
+      unavailable,
+      checking,
+      signIn,
+      register,
+      signOut,
+      signOutError,
+      signingOut,
+      read,
+    ],
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;

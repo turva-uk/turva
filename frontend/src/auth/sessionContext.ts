@@ -7,6 +7,11 @@ export interface SessionValue {
   /** True until the first `auth/session/` call resolves. Rendering routes
    *  before this settles would flash the login screen at a signed-in user. */
   loading: boolean;
+  /** An initial failed check is not evidence that the person is signed out. */
+  status: "loading" | "unavailable" | "ready";
+  /** Also shown after a failed refresh, without unmounting an open draft. */
+  unavailable: boolean;
+  checking: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   register: (details: RegistrationInput) => Promise<boolean>;
   signOut: () => Promise<void>;
