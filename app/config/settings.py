@@ -352,6 +352,15 @@ SAFETY_FILE_TEMPLATE_ROOT = BASE_DIR / "safety-file-templates"
 #: The largest supplier document an upload may be, in bytes. 25 MB by default.
 SUPPLIER_UPLOAD_MAX_BYTES = env_int("SUPPLIER_UPLOAD_MAX_BYTES", 25 * 1024 * 1024)
 
+#: The ClamAV daemon that scans every supplier upload before it is stored
+#: (ADR 0013). With no host, a developer's stack uses a stand-in that flags
+#: only the EICAR test string, and only while DEBUG is on; a production
+#: installation refuses to start. A scan that takes longer than the timeout,
+#: in seconds, refuses the upload.
+CLAMD_HOST = env_str("CLAMD_HOST", "")
+CLAMD_PORT = env_int("CLAMD_PORT", 3310)
+CLAMD_TIMEOUT = env_int("CLAMD_TIMEOUT", 60)
+
 # -------------------------------------------------------------------- logging
 
 LOGGING = {

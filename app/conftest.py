@@ -38,3 +38,16 @@ def _safety_files_in_tmp(settings, tmp_path):
     settings.SAFETY_FILE_ROOT = root
     settings.SAFETY_FILE_EXPORT_ROOT = tmp_path / "pdf-cache"
     return root
+
+
+@pytest.fixture(autouse=True)
+def _stand_in_malware_scanner(monkeypatch):
+    """Scan uploads with the stand-in that flags only the EICAR test string.
+
+    No test reaches a real ClamAV: tests run with `DEBUG` off, where the
+    configured scanner would refuse every upload. A test of the scanner
+    choice itself imports `configured_scanner` directly, before this runs.
+    """
+    from app.safetyfiles import scanners
+
+    monkeypatch.setattr(scanners, "configured_scanner", scanners.StandInScanner)

@@ -107,11 +107,25 @@ class UnacceptableDocumentError(SafetyFileError):
 
     `reason` is a stable code (`empty`, `too-large`, `legacy-format`,
     `macro-enabled`, `encrypted`, `malformed`, `unsupported-type`,
-    `active-content`) so a caller can say plainly why the document was refused.
+    `active-content`, `malware-found`, `scan-unavailable`) so a caller can
+    say plainly why the document was refused.
     """
 
     def __init__(self, reason: str, message: str) -> None:
         self.reason = reason
+        super().__init__(message)
+
+
+class ScanUnavailableError(SafetyFileError):
+    """A malware scanner could not say whether a document is clean.
+
+    The message is for the administrator's log. `stale` is set when the
+    scanner answered but its signatures are too old to trust, which the
+    person uploading is told, since only an administrator can fix it.
+    """
+
+    def __init__(self, message: str, *, stale: bool = False) -> None:
+        self.stale = stale
         super().__init__(message)
 
 

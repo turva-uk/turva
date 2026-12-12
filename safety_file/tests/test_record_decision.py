@@ -21,8 +21,11 @@ from safety_file.models import Assessment, Hazard, Mitigation, SupplierReference
 from safety_file.repository import ReviewDecision
 from safety_file.sources import Extraction
 from safety_file.sources.originals import sha256_of
+from safety_file.sources.scanning import check_upload
 from safety_file.sources.word import read_word
 from safety_file.team import FileTeam, TeamPerson
+
+from .scanners import CLEAN
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "supplier"
 WORD = (FIXTURES / "example-dcb0129.docx").read_bytes()
@@ -51,7 +54,7 @@ def unread(repo: SafetyFileRepository, author: Author, tmp_path: Path) -> Safety
     )
     repo.enable_supplier_sources(author)
     repo.add_source(
-        WORD,
+        check_upload(WORD, scanner=CLEAN),
         author=author,
         title="ExampleRecord clinical safety case report",
         supplier="Example Supplier Ltd (fictional)",

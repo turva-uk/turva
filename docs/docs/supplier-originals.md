@@ -28,6 +28,9 @@ Turva checks every document before it writes anything. A refused document leaves
 - **A Word document that imports another document into itself** when it opens.
 - **A PDF with JavaScript, a launch action or an automatic action**, which a PDF reader can run when the PDF or one of its pages opens. A PDF that runs an action when it opens is refused too. One that only opens at a page or a zoom is accepted.
 - **A PDF with an embedded file, rich media such as video, or an XFA form.**
+- **A document Turva's malware scanner finds known malware in.** The message names what the scanner found.
+- **A document Turva could not scan for malware**, because the scanner is down, did not answer in time or could not scan the whole document. Try again later, or tell your administrator.
+- **Any document while the scanner's malware signatures are more than 7 days old.** Tell your administrator.
 
 Each refusal names what Turva found. The CSO should ask the supplier for a copy without it, rather than open the document to take it out, since opening it is the risk.
 

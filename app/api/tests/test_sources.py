@@ -21,6 +21,7 @@ from app.api.tests.test_organisations import team_context as team_context
 from app.safetyfiles.models import Visibility
 from safety_file import git
 from safety_file.repository import SafetyFileRepository
+from safety_file.tests.scanners import FakeScanner
 
 pytestmark = pytest.mark.django_db
 
@@ -566,3 +567,100 @@ class TestPhase12Findings:
         assert response.status_code in {400, 404}, response.content
         assert head(adopted) == before
         assert not adopted["file"].repository().supports_sources
+
+
+class TestMalwareScan:
+    """TH-012: every upload is scanned before it is stored, and refused unless clean."""
+
+    @pytest.fixture
+    def scanner(self, monkeypatch):
+        """Scan with whatever the test sets on the returned list's first item."""
+        from app.safetyfiles import scanners
+
+        chosen = [FakeScanner()]
+        monkeypatch.setattr(scanners, "configured_scanner", lambda: chosen[0])
+        return chosen
+
+    def assert_nothing_written(self, context, before):
+        repository = context["file"].repository()
+        assert repository.head_sha == before
+        assert not repository.supports_sources or repository.sources() == []
+
+    def test_an_infected_upload_is_refused_and_nothing_is_written(
+        self, adopted, owner_client, scanner
+    ):
+        scanner[0] = FakeScanner(signature="Fictional.Test.Signature")
+        before = head(adopted)
+
+        response = upload(owner_client, adopted)
+
+        assert response.status_code == 400
+        assert response.json()["refused_because"] == "malware-found"
+        assert "Fictional.Test.Signature" in response.json()["file"][0]
+        self.assert_nothing_written(adopted, before)
+
+    def test_an_upload_the_scanner_cannot_check_is_refused(self, adopted, owner_client, scanner):
+        scanner[0] = FakeScanner(unavailable="clamd at clamav:3310 did not answer")
+        before = head(adopted)
+
+        response = upload(owner_client, adopted)
+
+        assert response.status_code == 400
+        assert response.json()["refused_because"] == "scan-unavailable"
+        assert "did not answer" not in response.json()["file"][0]
+        self.assert_nothing_written(adopted, before)
+
+    def test_production_without_a_scanner_refuses_every_upload(
+        self, adopted, owner_client, scanner
+    ):
+        from app.safetyfiles.scanners import NoScanner
+
+        scanner[0] = NoScanner()
+
+        response = upload(owner_client, adopted)
+
+        assert response.json()["refused_because"] == "scan-unavailable"
+
+    def test_the_stand_in_catches_the_eicar_test_string(self, adopted, owner_client):
+        from app.safetyfiles.scanners import EICAR
+
+        # The stand-in looks for the string anywhere. A real clamd matches the
+        # EICAR file itself, alone or inside a package, as Phase 6's CI job
+        # shows.
+        document = PDF.replace(b"%%EOF", b"%" + EICAR + b"\n%%EOF", 1)
+
+        response = upload(owner_client, adopted, document)
+
+        assert response.json()["refused_because"] == "malware-found"
+
+    def test_the_scan_runs_before_any_lock_is_taken(self, adopted, owner_client, scanner):
+        import fcntl
+
+        lock = adopted["file"].repository().root / ".git" / "turva.lock"
+        seen: list[bool] = []
+
+        class Watching(FakeScanner):
+            def scan(self, data):
+                with lock.open("a+") as handle:
+                    try:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        seen.append(True)
+                    else:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                        seen.append(False)
+                return super().scan(data)
+
+        scanner[0] = Watching()
+
+        assert upload(owner_client, adopted).status_code == 201
+        assert seen == [False]
+
+    def test_someone_who_cannot_edit_the_file_is_refused_before_any_scan(self, adopted, scanner):
+        client = Client()
+        client.force_login(adopted["admin"])
+
+        response = upload(client, adopted)
+
+        assert response.status_code in {403, 404}
+        assert scanner[0].scanned == []

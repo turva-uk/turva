@@ -27,6 +27,9 @@ services:
       # run this stack: no fixed container names, and every published port
       # read from the environment.
       - ./docker-compose.yml:/srv/docker-compose.yml:ro
+      # Read-only, and only so a test can check clamd's limits cover what
+      # Turva accepts.
+      - ./helm/turva/files/clamd.conf:/srv/helm/turva/files/clamd.conf:ro
       # The launcher regressions run a copied script with fake external commands.
       - ./s/up:/srv/s/up:ro
       - ./s/utils/frontend-directory.sh:/srv/s/utils/frontend-directory.sh:ro
@@ -136,7 +139,48 @@ services:
       retries: 15
       start_period: 5s
 
+  # The malware scanner every supplier upload passes (ADR 0013). Off by
+  # default, since clamd needs 1 to 1.5 GB of memory and each worktree runs
+  # its own stack: start it with `docker compose --profile scanner up -d` and
+  # set CLAMD_HOST="clamav" in app/.env. Without it, a DEBUG stack scans with
+  # a stand-in that flags only the EICAR test string.
+  #
+  # Run as the Helm chart runs it, so this profile proves those settings: the
+  # image's unprivileged start script, as its own clamav user (uid 1000, the
+  # same as Turva's), with a read-only root filesystem.
+  clamav:
+    # The current stable release on ClamAV's Docker Hub page, 12 December 2026.
+    image: clamav/clamav-debian:1.5.5
+    profiles: [scanner]
+    entrypoint: ["/init-unprivileged"]
+    user: "1000:1000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      # clamd's local socket, and freshclam's config for the first download.
+      - /tmp
+      # freshclam's log file. Without it freshclam cannot start, and the
+      # signatures quietly go stale while clamd still reports healthy.
+      - /var/log/clamav:uid=1000,gid=1000
+    volumes:
+      # Signatures survive a restart rather than being downloaded again, as
+      # ClamAV's Docker notes recommend.
+      - clamav_signatures:/var/lib/clamav
+      # The same settings the Helm chart builds its ConfigMap from.
+      - ./helm/turva/files/clamd.conf:/etc/clamav/clamd.conf:ro
+    # clamd takes a minute or two to download and load its signatures the
+    # first time.
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+
 volumes:
   caddy_data:
   caddy_config:
   postgres_data:
+  clamav_signatures:

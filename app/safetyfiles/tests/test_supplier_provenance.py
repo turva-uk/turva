@@ -25,7 +25,9 @@ from app.safetyfiles.services import SafetyFileDetails, create_safety_file
 from app.safetyfiles.sources import originals_available
 from demo.build import build as build_demo
 from safety_file import Author, SafetyFileRepository
+from safety_file.sources.scanning import check_upload
 from safety_file.team import FileTeam, TeamPerson
+from safety_file.tests.scanners import CLEAN
 
 FIXTURES = Path(storage_layer.__file__).resolve().parent / "tests" / "fixtures" / "supplier"
 WORD = (FIXTURES / "example-dcb0129.docx").read_bytes()
@@ -52,7 +54,7 @@ def with_a_source(repository: SafetyFileRepository) -> SafetyFileRepository:
     )
     repository.enable_supplier_sources(AUTHOR)
     repository.add_source(
-        WORD,
+        check_upload(WORD, scanner=CLEAN),
         author=AUTHOR,
         title="ExampleRecord clinical safety case report",
         supplier="Example Supplier Ltd (fictional)",
