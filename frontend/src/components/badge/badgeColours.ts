@@ -11,7 +11,7 @@
 
 /** Semantic badge colour names */
 export type BadgeColour =
-  "success" | "warning" | "outstanding" | "info" | "neutral" | "accent" | "alert";
+  "success" | "warning" | "outstanding" | "info" | "neutral" | "accent" | "alert" | "score";
 
 export type BadgeColourConfig = {
   /** Mantine background colour */
@@ -25,13 +25,21 @@ export type BadgeColourConfig = {
  * are the status tokens from `theme.ts`, dark enough that white text on
  * them meets WCAG AA; neutral is the one pale fill and takes dark text.
  *
- * - success: teal - active, completed, final, pass
- * - warning: cyan - draft, pending
+ * - success: teal - risk levels 1 and 2; active, completed, final, pass
+ * - warning: cyan - risk level 3; draft, pending
  * - outstanding: pink - deactivated, cancelled, fail
- * - info: blue - upcoming, amended, admin, unread
+ * - info: purple, the brand primary - upcoming, amended, admin, unread.
+ *   A badge's info is not the blue `--info-color` the status colours use.
  * - neutral: yellow - staff, default
  * - accent: violet - incomplete, special states
- * - alert: red - attention needed
+ * - alert: red - risk levels 4 and 5; attention needed
+ * - score: purple, the brand primary - a severity or likelihood, and
+ *   "Not scored"
+ *
+ * Teal, cyan and red are shared by the risk levels and status badges,
+ * such as a hazard's Open and Closed. A risk level always shows its
+ * number and words, never its colour alone, so a new badge never puts a
+ * number on those three.
  */
 export const badgeColours: Record<BadgeColour, BadgeColourConfig> = {
   success: { bg: "var(--success-color)", text: "white" },
@@ -41,6 +49,10 @@ export const badgeColours: Record<BadgeColour, BadgeColourConfig> = {
   neutral: { bg: "var(--neutral-color)", text: "dark" },
   accent: { bg: "var(--accent-color)", text: "white" },
   alert: { bg: "var(--alert-color)", text: "white" },
+  // `primary` shade 6 in light mode and shade 7 in dark. Kept for scores
+  // because purple is no risk level's colour, so a score, or a score not
+  // given yet, cannot be read as a level.
+  score: { bg: "primary", text: "white" },
 };
 
 /** Standard variant for all badges */

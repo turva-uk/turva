@@ -6,7 +6,8 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Badge, Box, Stack } from "@mantine/core";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
+import { VariantRow } from "@/stories/variants";
 import { badgeColours, BADGE_VARIANT, type BadgeColour } from "./badgeColours";
 import BadgeSkeleton from "./BadgeSkeleton";
 import ActiveStatusBadge from "./ActiveStatusBadge";
@@ -26,7 +27,11 @@ const allColours = Object.entries(badgeColours) as [
   { bg: string; text: string },
 ][];
 
-/** All available badge colours displayed in a column. */
+/**
+ * All available badge colours displayed in a column, then the loading
+ * placeholder under its own label. The placeholder has no text, so without
+ * the label it reads as a badge that has lost its words.
+ */
 export const AllColours: Story = {
   render: () => (
     <Stack gap="md" align="flex-start">
@@ -35,9 +40,28 @@ export const AllColours: Story = {
           {name}
         </Badge>
       ))}
-      <BadgeSkeleton />
+      <VariantRow label="Loading" horizontal={false}>
+        <BadgeSkeleton />
+      </VariantRow>
     </Stack>
   ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const badges = canvasElement.querySelectorAll<HTMLElement>(".mantine-Badge-root");
+
+    await expect(badges).toHaveLength(allColours.length);
+    for (const [name] of allColours) {
+      await expect(canvas.getByText(name)).toBeVisible();
+    }
+
+    const label = canvas.getByText("Loading");
+    const placeholder = label.parentElement!.querySelector(".mantine-Skeleton-root");
+
+    await expect(placeholder).not.toBeNull();
+    await expect(label.compareDocumentPosition(placeholder!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  },
 };
 
 /** Loading skeleton. */

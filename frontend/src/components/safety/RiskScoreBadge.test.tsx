@@ -2,14 +2,45 @@
  * RiskScoreBadge Component Tests
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
+import type { RiskScore } from "@/lib/safety";
 import { assessment } from "@/test/safetyFile";
 import RiskScoreBadge from "./RiskScoreBadge";
+import { riskLevelColour } from "./riskLevelColour";
+
+describe("riskLevelColour", () => {
+  it("gives levels 1 and 2 teal, 3 cyan, and 4 and 5 red", () => {
+    expect(([1, 2, 3, 4, 5] as const).map(riskLevelColour)).toEqual([
+      "success",
+      "success",
+      "warning",
+      "alert",
+      "alert",
+    ]);
+  });
+
+  it("takes only a level on the 1 to 5 scale", () => {
+    // A 0 or a 6 would otherwise be drawn in teal, the colour of an
+    // acceptable risk; the type stops it compiling.
+    expectTypeOf(riskLevelColour).parameter(0).toEqualTypeOf<RiskScore>();
+  });
+});
 
 describe("RiskScoreBadge", () => {
+  it.each([
+    [1, 1, "var(--success-color)"],
+    [5, 1, "var(--warning-color)"],
+    [5, 3, "var(--alert-color)"],
+  ] as const)("draws severity %i and likelihood %i in %s", (severity, likelihood, colour) => {
+    renderWithMantine(<RiskScoreBadge assessment={assessment(severity, likelihood)} />);
+
+    const badge = document.querySelector<HTMLElement>(".mantine-Badge-root");
+    expect(badge?.style.getPropertyValue("--badge-bg")).toBe(colour);
+  });
+
   it("says an unassessed residual is not yet assessed, as text and not a badge", () => {
     renderWithMantine(<RiskScoreBadge assessment={null} withScores />);
 

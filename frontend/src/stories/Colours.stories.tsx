@@ -69,7 +69,9 @@ export const Status: Story = {
   render: () => (
     <Stack gap="md">
       {(Object.keys(statusColours) as StatusColourName[]).map((name) => (
-        <Group key={name} gap="md" wrap="nowrap">
+        // Wraps on a narrow screen, so the swatches keep their width and a
+        // name is never broken in the middle.
+        <Group key={name} gap="md">
           <Box
             w={160}
             px="sm"

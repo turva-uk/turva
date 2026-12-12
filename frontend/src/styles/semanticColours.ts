@@ -60,13 +60,13 @@ export const statusColours: Record<StatusColourName, StatusColourConfig> = {
     bg: "var(--success-color)",
     fg: "var(--success-text-color)",
     text: "white",
-    usage: "Active, completed, final, pass",
+    usage: "Risk levels 1 and 2; active, completed, final, pass",
   },
   warning: {
     bg: "var(--warning-color)",
     fg: "var(--warning-text-color)",
     text: "white",
-    usage: "Draft, pending",
+    usage: "Risk level 3; draft, pending",
   },
   outstanding: {
     bg: "var(--outstanding-color)",
@@ -74,6 +74,8 @@ export const statusColours: Record<StatusColourName, StatusColourConfig> = {
     text: "white",
     usage: "Deactivated, cancelled, fail",
   },
+  // A badge's `info` is the brand purple, not this blue: see
+  // `badgeColours.ts`.
   info: {
     bg: "var(--info-color)",
     fg: "var(--info-text-color)",
@@ -97,7 +99,7 @@ export const statusColours: Record<StatusColourName, StatusColourConfig> = {
     bg: "var(--alert-color)",
     fg: "var(--alert-text-color)",
     text: "white",
-    usage: "Attention needed",
+    usage: "Risk levels 4 and 5; attention needed",
   },
   update: {
     bg: "var(--update-color)",
