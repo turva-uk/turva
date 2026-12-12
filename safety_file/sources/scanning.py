@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from ..errors import ScanUnavailableError, UnacceptableDocumentError
+from ..errors import RefusedDownloadError, ScanUnavailableError, UnacceptableDocumentError
 from .intake import DEFAULT_MAX_BYTES, detect_media_type
 
 Verdict = Literal["clean", "infected"]
@@ -74,14 +74,57 @@ class CheckedUpload:
     scan: ScanResult
 
 
-SCAN_UNAVAILABLE = (
-    "Turva could not check this document for malware, so it was not stored. Try again later, "
-    "or tell your administrator."
-)
-SCAN_STALE = (
-    "Turva could not check this document for malware, because the scanner's malware "
-    "signatures are out of date, so it was not stored. Tell your administrator."
-)
+Action = Literal["upload", "download"]
+
+_UNAVAILABLE = {
+    "upload": (
+        "Turva could not check this document for malware, so it was not stored. Try again "
+        "later, or tell your administrator."
+    ),
+    "download": (
+        "Turva could not check this document for malware, so it was not downloaded. Try again "
+        "later, or tell your administrator."
+    ),
+}
+_STALE = {
+    "upload": (
+        "Turva could not check this document for malware, because the scanner's malware "
+        "signatures are out of date, so it was not stored. Tell your administrator."
+    ),
+    "download": (
+        "Turva could not check this document for malware, because the scanner's malware "
+        "signatures are out of date, so it was not downloaded. Tell your administrator."
+    ),
+}
+
+
+def _found(signature: str | None, action: Action) -> str:
+    if action == "upload":
+        return (
+            f"Turva's malware scanner found {signature} in this document. Nothing was written. "
+            "Ask the supplier for a clean copy."
+        )
+
+    return (
+        f"Turva's malware scanner found {signature} in this supplier's original, so it was not "
+        "downloaded. Do not open another copy of it. Tell your administrator."
+    )
+
+
+def _scan(
+    scanner: MalwareScanner, data: bytes, action: Action
+) -> tuple[ScanResult | None, str, str]:
+    """Scan, returning the clean result, or None with the refusal's reason and message."""
+    try:
+        result = scanner.scan(data)
+    except ScanUnavailableError as exc:
+        messages = _STALE if exc.stale else _UNAVAILABLE
+        return None, "scan-unavailable", messages[action]
+
+    if result.verdict != "clean":
+        return None, "malware-found", _found(result.signature, action)
+
+    return result, "", ""
 
 
 def check_upload(
@@ -99,17 +142,26 @@ def check_upload(
     """
     media_type = detect_media_type(data, max_bytes=max_bytes)
 
-    try:
-        result = scanner.scan(data)
-    except ScanUnavailableError as exc:
-        message = SCAN_STALE if exc.stale else SCAN_UNAVAILABLE
-        raise UnacceptableDocumentError("scan-unavailable", message) from exc
-
-    if result.verdict != "clean":
-        raise UnacceptableDocumentError(
-            "malware-found",
-            f"Turva's malware scanner found {result.signature} in this document. Nothing was "
-            "written. Ask the supplier for a clean copy.",
-        )
+    result, reason, message = _scan(scanner, data, "upload")
+    if result is None:
+        raise UnacceptableDocumentError(reason, message)
 
     return CheckedUpload(data=data, media_type=media_type, scan=result)
+
+
+def check_download(data: bytes, *, scanner: MalwareScanner) -> ScanResult:
+    """Rescan a stored original before it is given out, with current signatures.
+
+    The same rules as an upload, so malware that was unknown when the
+    document was uploaded is caught, and nothing is given out while the
+    scanner is down or its signatures are out of date.
+
+    Raises:
+        RefusedDownloadError: The rescan was not clean, with the reason
+            `malware-found` or `scan-unavailable`.
+    """
+    result, reason, message = _scan(scanner, data, "download")
+    if result is None:
+        raise RefusedDownloadError(reason, message)
+
+    return result

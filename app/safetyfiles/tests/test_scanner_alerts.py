@@ -58,7 +58,7 @@ class TestSignatureAge:
         assert message.subject == (
             "Turva's malware signatures are 4 days old: https://turva.example"
         )
-        assert "will be refused from 18 December 2026 08:24 UTC" in message.body
+        assert "downloads will be refused from 18 December 2026 08:24 UTC" in message.body
         assert "database.clamav.net" in message.body
         assert "freshclam" in message.body
 
@@ -88,7 +88,7 @@ class TestSignatureAge:
         check_and_alert(scanner, PUBLISHED + timedelta(days=8))
 
         [message] = mail.outbox
-        assert "have been refused since 18 December 2026 08:24 UTC" in message.body
+        assert "downloads have been refused since 18 December 2026 08:24 UTC" in message.body
 
     def test_recovery_sends_one_all_clear(self, clamd) -> None:
         fake, scanner = clamd
@@ -129,7 +129,7 @@ class TestUnreachable:
             "Turva's malware scanner cannot be reached: https://turva.example"
         )
         assert "since 12 December 2026 09:00 UTC" in message.body
-        assert "Every supplier upload is refused" in message.body
+        assert "Every supplier upload and download is refused" in message.body
 
     def test_a_restart_that_recovers_in_time_sends_no_all_clear(self, clamd) -> None:
         _, scanner = clamd

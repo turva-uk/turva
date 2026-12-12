@@ -160,3 +160,14 @@ class UnknownSourceError(ValidationError):
 
 class UnknownSupplierItemError(UnknownSourceError):
     """The source has no such reading, or the reading no such item."""
+
+
+class RefusedDownloadError(SafetyFileError):
+    """A stored original was not given out, because its rescan was not clean.
+
+    `reason` is `malware-found` or `scan-unavailable`, as for an upload.
+    """
+
+    def __init__(self, reason: str, message: str) -> None:
+        self.reason = reason
+        super().__init__(message)

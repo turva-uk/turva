@@ -37,7 +37,7 @@ from safety_file.repository import ReviewDecision
 from safety_file.sources import Extraction, Source
 from safety_file.sources.models import Decision
 from safety_file.sources.pdf import read_pdf
-from safety_file.sources.scanning import check_upload
+from safety_file.sources.scanning import check_download, check_upload
 from safety_file.sources.word import WordDocument, read_word, walk_word, word_picture
 
 if TYPE_CHECKING:
@@ -198,6 +198,28 @@ def read_original(safety_file: SafetyFile, actor: User, source_id: str, version:
         if source.id != source_id:
             raise ValidationError(f"{source_id} is not recorded at that version.")
         return Original(data=repository.original(source_id, version=version), source=source)
+
+
+def download_original(
+    safety_file: SafetyFile, actor: User, source_id: str, version: str
+) -> Original:
+    """The original for download, rescanned for malware first (ADR 0013).
+
+    Rescanned with current signatures, after the repository is let go, so
+    malware unknown when it was uploaded is caught, and nothing is given out
+    while the scanner is down or its signatures are out of date. Only the
+    download is rescanned: the reading pages never send the original itself.
+    """
+    original = read_original(safety_file, actor, source_id, version)
+    scanner = LoggedScanner(
+        scanners.configured_scanner(),
+        user_id=actor.pk,
+        safety_file=safety_file.slug,
+        purpose="download",
+    )
+    check_download(original.data, scanner=scanner)
+
+    return original
 
 
 def _word_original(safety_file: SafetyFile, actor: User, source_id: str, version: str) -> bytes:

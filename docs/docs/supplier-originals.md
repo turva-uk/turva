@@ -32,6 +32,8 @@ Turva checks every document before it writes anything. A refused document leaves
 - **A document Turva could not scan for malware**, because the scanner is down, did not answer in time or could not scan the whole document. Try again later, or tell your administrator.
 - **Any document while the scanner's malware signatures are more than 7 days old.** Tell your administrator.
 
+Turva scans the original again before each download. A download is refused while the scanner cannot check it, and when the scanner finds malware in it: tell your administrator, who can rescan every stored original, as [Malware scanning](malware-scanning.md#rescanning-what-is-stored) says.
+
 Each refusal names what Turva found. The CSO should ask the supplier for a copy without it, rather than open the document to take it out, since opening it is the risk.
 
 ## Backing up and restoring

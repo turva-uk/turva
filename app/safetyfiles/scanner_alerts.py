@@ -116,7 +116,7 @@ def _body(state: ScannerAlertState, found: Found, now: datetime) -> str:
     if found.condition == ScannerCondition.FINE:
         return (
             f"Turva's malware scanner at {site} is working again, with signatures "
-            f"version {_version(found).signature_version}. Supplier uploads are accepted "
+            f"version {_version(found).signature_version}. Supplier uploads and downloads work "
             "again.\n"
         )
 
@@ -124,17 +124,17 @@ def _body(state: ScannerAlertState, found: Found, now: datetime) -> str:
         return (
             f"Turva at {site} has not been able to reach its malware scanner since "
             f"{_when(state.since or now)}.\n\n"
-            "Every supplier upload is refused until it answers again, since Turva does not "
-            "store a document it could not scan.\n\n"
+            "Every supplier upload and download is refused until it answers again, since "
+            "Turva neither stores nor gives out a document it could not scan.\n\n"
             f"The last error was: {found.reason}\n\n{WHAT_TO_CHECK}\n"
         )
 
     version = _version(found)
     refused_from = version.published + SIGNATURE_MAX_AGE
     if now > refused_from:
-        when = f"Supplier uploads have been refused since {_when(refused_from)}"
+        when = f"Supplier uploads and downloads have been refused since {_when(refused_from)}"
     else:
-        when = f"Supplier uploads will be refused from {_when(refused_from)}"
+        when = f"Supplier uploads and downloads will be refused from {_when(refused_from)}"
     return (
         f"The malware signatures Turva at {site} scans with are version "
         f"{version.signature_version}, which is {(now - version.published).days} "

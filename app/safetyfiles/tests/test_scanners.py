@@ -113,6 +113,24 @@ class TestLog:
         assert record.levelno == logging.WARNING
         assert "result=infected signature=Fictional.Test.Signature" in record.getMessage()
 
+    @pytest.mark.parametrize(
+        ("purpose", "said"),
+        [
+            ("upload", "an upload"),
+            ("download", "a download"),
+            ("stored original", "a stored original"),
+        ],
+    )
+    def test_the_log_says_what_the_scan_was_for(self, caplog, purpose, said) -> None:
+        scanner = LoggedScanner(
+            FakeScanner(), user_id=42, safety_file="bp-at-home", purpose=purpose
+        )
+
+        with caplog.at_level(logging.INFO, logger="app.safetyfiles.scanners"):
+            scanner.scan(DOCUMENT)
+
+        assert caplog.records[0].getMessage().startswith(f"Malware scan of {said}:")
+
     def test_a_scan_that_could_not_run_is_logged_and_still_refused(self, caplog) -> None:
         inner = FakeScanner(unavailable="clamd at clamav:3310 did not answer", stale=True)
 

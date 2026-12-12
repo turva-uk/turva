@@ -664,3 +664,78 @@ class TestMalwareScan:
 
         assert response.status_code in {403, 404}
         assert scanner[0].scanned == []
+
+
+class TestDownloadRescan:
+    """TH-012: an original is rescanned with current signatures before every download."""
+
+    @pytest.fixture
+    def scanner(self, monkeypatch):
+        from app.safetyfiles import scanners
+
+        chosen = [FakeScanner()]
+        monkeypatch.setattr(scanners, "configured_scanner", lambda: chosen[0])
+        return chosen
+
+    def test_a_clean_original_is_rescanned_then_downloaded(
+        self, adopted, owner_client, uploaded, scanner
+    ):
+        response = download(owner_client, adopted)
+
+        assert response.status_code == 200
+        assert response.content == WORD
+        assert scanner[0].scanned == [WORD]
+
+    def test_an_original_found_infected_is_not_downloaded(
+        self, adopted, owner_client, uploaded, scanner
+    ):
+        scanner[0] = FakeScanner(signature="Fictional.Test.Signature")
+
+        response = download(owner_client, adopted)
+
+        assert response.status_code == 409
+        assert response.json()["refused_because"] == "malware-found"
+        assert "Fictional.Test.Signature" in response.json()["detail"]
+        assert "Tell your administrator" in response.json()["detail"]
+        assert WORD not in response.content
+
+    def test_nothing_is_downloaded_while_the_scanner_cannot_answer(
+        self, adopted, owner_client, uploaded, scanner
+    ):
+        scanner[0] = FakeScanner(unavailable="clamd at clamav:3310 did not answer")
+
+        response = download(owner_client, adopted)
+
+        assert response.status_code == 503
+        assert response.json()["refused_because"] == "scan-unavailable"
+        assert "Try again later" in response.json()["detail"]
+        assert "did not answer" not in response.json()["detail"]
+
+    def test_nothing_is_downloaded_while_the_signatures_are_out_of_date(
+        self, adopted, owner_client, uploaded, scanner
+    ):
+        scanner[0] = FakeScanner(unavailable="Signatures 8 days old", stale=True)
+
+        response = download(owner_client, adopted)
+
+        assert response.status_code == 503
+        assert "signatures are out of date" in response.json()["detail"]
+
+    def test_the_reading_pages_are_not_rescanned(self, adopted, owner_client, uploaded, scanner):
+        response = owner_client.get(
+            url("source-document", adopted, source_id="SRC-001"), {"version": head(adopted)}
+        )
+
+        assert response.status_code == 200
+        assert scanner[0].scanned == []
+
+    def test_someone_who_may_not_download_is_refused_before_any_scan(
+        self, adopted, uploaded, scanner
+    ):
+        client = Client()
+        client.force_login(adopted["admin"])
+
+        response = download(client, adopted)
+
+        assert response.status_code in {403, 404}
+        assert scanner[0].scanned == []

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import Literal
 
 from django.conf import settings
 from django.core.checks import CheckMessage, Error, register
@@ -73,6 +74,8 @@ class LoggedScanner:
     scanner: MalwareScanner
     user_id: object
     safety_file: str
+    #: What the scan was for: an upload, a download or a rescan of a stored original.
+    purpose: Literal["upload", "download", "stored original"] = "upload"
 
     def scan(self, data: bytes) -> ScanResult:
         checksum = sha256_of(data)
@@ -81,8 +84,9 @@ class LoggedScanner:
             result = self.scanner.scan(data)
         except ScanUnavailableError as exc:
             logger.warning(
-                "Malware scan of an upload could not run: user=%s safety_file=%s sha256=%s "
+                "Malware scan of %s could not run: user=%s safety_file=%s sha256=%s "
                 "stale=%s reason=%s",
+                self._what(),
                 self.user_id,
                 self.safety_file,
                 checksum,
@@ -93,8 +97,9 @@ class LoggedScanner:
 
         log = logger.info if result.verdict == "clean" else logger.warning
         log(
-            "Malware scan of an upload: result=%s signature=%s user=%s safety_file=%s "
+            "Malware scan of %s: result=%s signature=%s user=%s safety_file=%s "
             "sha256=%s scanner=%s signatures=%s",
+            self._what(),
             result.verdict,
             result.signature or "-",
             self.user_id,
@@ -105,6 +110,11 @@ class LoggedScanner:
         )
 
         return result
+
+    def _what(self) -> str:
+        return {"upload": "an upload", "download": "a download"}.get(
+            self.purpose, "a stored original"
+        )
 
 
 @register()

@@ -21,6 +21,7 @@ from safety_file.errors import (
     DuplicateSourceError,
     GitError,
     OriginalMismatchError,
+    RefusedDownloadError,
     StaleVersionError,
     SupplierClashError,
     UnacceptableDocumentError,
@@ -30,7 +31,7 @@ from safety_file.models import Hazard
 from safety_file.sources import Source
 from safety_file.sources.intake import DOCX, PDF
 from safety_file.sources.originals import sha256_of
-from safety_file.sources.scanning import MalwareScanner, check_upload
+from safety_file.sources.scanning import MalwareScanner, check_download, check_upload
 from safety_file.team import FileTeam, TeamPerson
 
 from .scanners import FakeScanner
@@ -496,3 +497,39 @@ class TestTheOriginalInGit:
         git.commit_all(v3.root, "a second original added outside Turva", author=author)
 
         assert "SRC-001 holds original.pdf, which a source must not contain" in v3.validate()
+
+
+class TestDownloadRescan:
+    """TH-012: a stored original is rescanned before it is given out, by the same rules."""
+
+    def test_a_clean_original_passes(self) -> None:
+        scanner = FakeScanner()
+
+        result = check_download(WORD, scanner=scanner)
+
+        assert result.verdict == "clean"
+        assert scanner.scanned == [WORD]
+
+    def test_an_infected_original_is_refused_telling_the_cso_to_tell_their_administrator(
+        self,
+    ) -> None:
+        with pytest.raises(RefusedDownloadError) as refused:
+            check_download(WORD, scanner=FakeScanner(signature="Fictional.Test.Signature"))
+
+        assert refused.value.reason == "malware-found"
+        assert "Fictional.Test.Signature" in str(refused.value)
+        assert "Tell your administrator" in str(refused.value)
+
+    @pytest.mark.parametrize(
+        ("stale", "said"), [(False, "Try again later"), (True, "signatures are out of date")]
+    )
+    def test_nothing_is_given_out_unscanned(self, stale: bool, said: str) -> None:
+        scanner = FakeScanner(unavailable="clamd did not answer", stale=stale)
+
+        with pytest.raises(RefusedDownloadError) as refused:
+            check_download(WORD, scanner=scanner)
+
+        assert refused.value.reason == "scan-unavailable"
+        assert said in str(refused.value)
+        assert "not downloaded" in str(refused.value)
+        assert "did not answer" not in str(refused.value)
