@@ -25,7 +25,7 @@
 }
 
 .frame:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--focus-ring-colour);
   outline-offset: 2px;
 }
 

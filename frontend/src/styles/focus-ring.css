@@ -1,0 +1,48 @@
+/**
+ * Focus rings
+ *
+ * Buttons, links, checkboxes and radios show keyboard focus with Mantine's
+ * focus ring: a 2px purple outline, 2px out from the control. Mantine
+ * gives its text boxes, selects and date fields no ring: it changes their
+ * 1px border colour instead, which is much fainter. The Markdown editor's
+ * writing area showed no focus at all. This draws the same ring around
+ * each of them, so focus looks the same across the app.
+ *
+ * A text box, and the editor's writing area, match :focus-visible on any
+ * focus, a mouse click included, because browsers expect typing next.
+ * The password and multi-select fields draw their box around an inner
+ * input, so the ring goes on the box while that input has focus, and the
+ * editor's ring goes round the whole editor, its toolbar included.
+ *
+ * The ring's colour is `--focus-ring-colour`. In light mode it is the
+ * primary filled colour, shade 6, 4.84:1 on white. In dark mode Mantine's
+ * filled colour is shade 7, which measures only 2.1 to 2.7:1 on the dark
+ * page, cards and panels, below the 3:1 a focus indicator needs, so dark
+ * mode uses shade 4, 4.0 to 5.0:1. The same colour goes on Mantine's own
+ * ring, which buttons, links, checkboxes and radios draw, and on any
+ * component that draws a ring of its own.
+ *
+ * Mantine's own rules set `outline: none` on a focused input, and draw its
+ * ring in the filled colour; this file loads after Mantine's stylesheet
+ * and wins on source order at equal specificity.
+ */
+
+:root {
+  --focus-ring-colour: var(--mantine-primary-color-filled);
+}
+
+[data-mantine-color-scheme="dark"] {
+  --focus-ring-colour: var(--mantine-color-primary-4);
+}
+
+.mantine-focus-auto:focus-visible,
+.mantine-focus-always:focus {
+  outline-color: var(--focus-ring-colour);
+}
+
+.mantine-Input-input:focus-visible,
+.mantine-Input-input:has(input:focus-visible),
+.mantine-RichTextEditor-root:has(.ProseMirror:focus-visible) {
+  outline: 2px solid var(--focus-ring-colour);
+  outline-offset: calc(0.125rem * var(--mantine-scale));
+}
