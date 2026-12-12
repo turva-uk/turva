@@ -62,6 +62,7 @@ class TestStandIn:
 class TestStartUpCheck:
     def test_production_without_a_scanner_will_not_start(self, settings) -> None:
         settings.CLAMD_HOST = ""
+        settings.SCANNER_ALERT_EMAILS = ["scanner-alerts@turva.test"]
         settings.DEBUG = False
 
         [error] = scanner_is_configured()
@@ -71,6 +72,7 @@ class TestStartUpCheck:
 
     def test_production_with_a_scanner_starts(self, settings) -> None:
         settings.CLAMD_HOST = "clamav"
+        settings.SCANNER_ALERT_EMAILS = ["scanner-alerts@turva.test"]
         settings.DEBUG = False
 
         assert scanner_is_configured() == []

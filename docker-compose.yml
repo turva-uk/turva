@@ -179,6 +179,37 @@ services:
       retries: 3
       start_period: 300s
 
+  # Checks the scanner every 15 minutes and emails SCANNER_ALERT_EMAILS
+  # before it stops uploads: when its signatures reach 4 days old, or when it
+  # has not answered for 15 minutes (ADR 0013). In the `scanner` profile with
+  # clamav. Set SCANNER_ALERT_EMAILS in app/.env first; with the console mail
+  # backend, the alert appears in this service's log.
+  scanner-watch:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    profiles: [scanner]
+    # The code, as `web` mounts it, and nothing else: this job reads no
+    # safety file.
+    volumes:
+      - ./app:/srv/app
+      - ./safety_file:/srv/safety_file
+      - ./manage.py:/srv/manage.py
+      - ./pyproject.toml:/srv/pyproject.toml
+    env_file:
+      - app/.env
+    environment:
+      CLAMD_HOST: clamav
+    command:
+      - sh
+      - -c
+      - while true; do python manage.py check_scanner || echo "check_scanner failed" >&2; sleep 900; done
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+
 volumes:
   caddy_data:
   caddy_config:

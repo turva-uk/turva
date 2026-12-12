@@ -128,3 +128,31 @@ class SafetyFile(models.Model):
         would make an expensive, failure-prone call look free.
         """
         return SafetyFileRepository(self.repository_path)
+
+
+class ScannerCondition(models.TextChoices):
+    FINE = "fine", _("Fine")
+    STALE = "stale", _("Signatures getting old")
+    UNREACHABLE = "unreachable", _("Cannot be reached")
+
+
+class ScannerAlertState(models.Model):
+    """What the scanner watch last found, and which alert it last sent (ADR 0013).
+
+    Operational state about this deployment's malware scanner, not safety
+    evidence, so it has no place in a safety file and the index stays
+    rebuildable from Git without it. One row, made on first use.
+    """
+
+    condition = models.CharField(
+        max_length=20, choices=ScannerCondition.choices, default=ScannerCondition.FINE
+    )
+    #: When the current condition was first seen.
+    since = models.DateTimeField(null=True, blank=True)
+    #: When the last alert about the current condition was sent.
+    last_alert_at = models.DateTimeField(null=True, blank=True)
+    #: An alert about a problem was sent and its all-clear has not been yet.
+    alert_open = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = _("scanner alert state")

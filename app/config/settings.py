@@ -361,6 +361,11 @@ CLAMD_HOST = env_str("CLAMD_HOST", "")
 CLAMD_PORT = env_int("CLAMD_PORT", 3310)
 CLAMD_TIMEOUT = env_int("CLAMD_TIMEOUT", 60)
 
+#: Who is emailed when the scanner's signatures reach 4 days old, 3 days
+#: before uploads are refused, or when it cannot be reached for 15 minutes.
+#: A comma-separated list. With DEBUG off, Turva refuses to start without one.
+SCANNER_ALERT_EMAILS = env_list("SCANNER_ALERT_EMAILS")
+
 # -------------------------------------------------------------------- logging
 
 LOGGING = {

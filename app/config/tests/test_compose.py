@@ -163,3 +163,29 @@ class TestScanner:
 
         assert healthcheck["test"] == ["CMD", "clamdcheck.sh"]
         assert healthcheck["start_period"] == "300s"
+
+
+class TestScannerWatch:
+    """TH-012: the alert job runs with the scanner, every 15 minutes, away from the evidence."""
+
+    def watch(self) -> dict[str, Any]:
+        return load_services()["scanner-watch"]
+
+    def test_it_runs_only_with_the_scanner(self) -> None:
+        watch = self.watch()
+
+        assert watch["profiles"] == ["scanner"]
+        assert watch["depends_on"]["clamav"]["condition"] == "service_healthy"
+
+    def test_it_checks_the_scanner_every_fifteen_minutes(self) -> None:
+        watch = self.watch()
+        command = " ".join(watch["command"])
+
+        assert watch["environment"]["CLAMD_HOST"] == "clamav"
+        assert "python manage.py check_scanner" in command
+        assert "sleep 900" in command
+
+    def test_it_is_given_no_safety_file(self) -> None:
+        mounts = [str(volume).split(":")[1] for volume in self.watch()["volumes"]]
+
+        assert SAFETY_FILES_IN_CONTAINER not in mounts

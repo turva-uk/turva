@@ -109,18 +109,32 @@ class LoggedScanner:
 
 @register()
 def scanner_is_configured(app_configs: object = None, **kwargs: object) -> list[CheckMessage]:
-    """Stop a production installation from starting without a malware scanner.
+    """Stop a production installation from starting without a scanner or its alert.
 
     Without `CLAMD_HOST`, every supplier upload would be refused, and the
     stand-in that development uses must never stand in for a real scanner.
+    Without `SCANNER_ALERT_EMAILS`, no one would hear that the signatures
+    were getting old until uploads stopped.
     """
-    if settings.CLAMD_HOST or settings.DEBUG:
+    if settings.DEBUG:
         return []
 
-    return [
-        Error(
-            "No malware scanner is configured, so every supplier upload would be refused.",
-            hint="Set CLAMD_HOST to the host name of the ClamAV daemon (ADR 0013).",
-            id="safetyfiles.E001",
+    errors: list[CheckMessage] = []
+    if not settings.CLAMD_HOST:
+        errors.append(
+            Error(
+                "No malware scanner is configured, so every supplier upload would be refused.",
+                hint="Set CLAMD_HOST to the host name of the ClamAV daemon (ADR 0013).",
+                id="safetyfiles.E001",
+            )
         )
-    ]
+    if not settings.SCANNER_ALERT_EMAILS:
+        errors.append(
+            Error(
+                "No one would be told that the malware scanner had stopped uploads.",
+                hint="Set SCANNER_ALERT_EMAILS to the addresses of the people running Turva.",
+                id="safetyfiles.E002",
+            )
+        )
+
+    return errors
