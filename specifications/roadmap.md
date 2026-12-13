@@ -6,7 +6,7 @@ This roadmap lists remaining work, not completed features. Completed entries are
 
 Legend: [ ] not started, [~] partially implemented with work remaining. Every task has a stable `R<number>` code. Keep codes when moving or editing tasks; never renumber or reuse them. R1-R9 are completed and retired. Consolidated duplicate entries have one code, not several competing copies.
 
-**Overnight coding is assigned through human-approved GitHub issues, not this roadmap.** Follow [the overnight policy](nightly-triage.md); roadmap items can only become proposals when its empty-queue conditions are met.
+**Overnight coding is assigned through human-approved GitHub issues, not this roadmap.** Follow [the overnight policy](nightly.md); roadmap items can only become proposals when its empty-queue conditions are met.
 
 GitHub is a focused queue for team discussion and explicitly approved overnight slices, not a mirror of every roadmap item. Straightforward daytime work does not need an issue merely to repeat this file. Keep issue descriptions short, state dependencies and link the corresponding stable codes here; avoid unnecessary comments, mentions and notifications. The [live Ready queue](https://github.com/turva-uk/turva/issues?q=is%3Aissue%20is%3Aopen%20label%3Astatus%3Aready) is authoritative for overnight approval, not a copied status list in this document.
 
