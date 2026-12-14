@@ -285,6 +285,8 @@ The 10 December 2026 Hetzner test implementation adds a single-writer chart and 
 
 On 2026-11-10, Django was updated to 6.1.3, which fixes six security issues, including private-data cache isolation and password-hash disclosure in certain custom-user admin configurations. These upstream fixes support the controls for TH-005; they do not close it. The complete application suite, including authentication, CSRF and safety-file permissions, passed against PostgreSQL with Django 6.1.3, Python 3.14.9 and psycopg 3.3.8. See the [upstream release notes](https://docs.djangoproject.com/en/6.1/releases/6.1.3/) for the affected configurations and limits of each fix. No risk calculation, audit attribution or permission policy was changed.
 
+On 2026-12-14, Django was updated to 6.1.4, a security release whose fixes include SQL injection through `Range` and `In` lookups, cache poisoning through dot segments, and `ModelAdmin` lookup checks. These upstream fixes support the controls for TH-005; they do not close it. The complete application suite passed against PostgreSQL with Django 6.1.4, Python 3.14.10 and psycopg 3.3.9. See the [upstream release notes](https://docs.djangoproject.com/en/6.1/releases/6.1.4/) for the affected configurations and limits of each fix. No risk calculation, audit attribution or permission policy was changed.
+
 ## Medical-device applicability
 
 Required at inception as a governance record. **This record is incomplete and must be completed and dated by a named person before release.** A draft position is offered to start from; it is not a conclusion.
