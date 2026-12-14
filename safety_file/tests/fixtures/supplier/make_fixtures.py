@@ -2147,6 +2147,269 @@ def messy_pdf() -> bytes:
     return _pdf(objects, details=15)
 
 
+# Documents that run or fetch content when opened (TH-012). None holds a
+# working payload: each field, formula or link names a harmless, made-up
+# target, which is all the upload checks need to see.
+SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+OLE_OBJECT_TYPE = "application/vnd.openxmlformats-officedocument.oleObject"
+SHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+XLSX_MAIN = f"{SHEET_TYPE}.sheet.main+xml"
+XLSM_MAIN = "application/vnd.ms-excel.sheet.macroEnabled.main+xml"
+DOCX_PACKAGE = f"{WORD_TYPE}.document"
+XLSX_PACKAGE = f"{SHEET_TYPE}.sheet"
+
+
+def _relationships(*relationships: str) -> str:
+    return (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<Relationships xmlns="{PACKAGE_RELS}">{"".join(relationships)}</Relationships>'
+    )
+
+
+def _relationship(number: int, kind: str, target: str, *, external: bool = False) -> str:
+    mode = ' TargetMode="External"' if external else ""
+    return f'<Relationship Id="rId{number}" Type="{R}/{kind}" Target="{target}"{mode}/>'
+
+
+def active_word(
+    *,
+    body: str = "",
+    types: str = "",
+    relationships: tuple[str, ...] = (),
+    parts: dict[str, str | bytes] | None = None,
+) -> bytes:
+    """The example report, with an extra paragraph, parts and relationships."""
+    document = document_xml().replace(
+        f'<w:document xmlns:w="{W}">', f'<w:document xmlns:w="{W}" xmlns:r="{R}">'
+    )
+    extra = (
+        {"word/_rels/document.xml.rels": _relationships(*relationships)} if relationships else {}
+    )
+
+    return _zip(
+        {
+            "[Content_Types].xml": CONTENT_TYPES.format(main=DOCX_MAIN).replace(
+                "</Types>", f"{types}</Types>"
+            ),
+            "_rels/.rels": RELS,
+            "word/document.xml": document.replace("</w:body>", f"{body}</w:body>"),
+            **extra,
+            **(parts or {}),
+        }
+    )
+
+
+def _field_runs(*pieces: str) -> str:
+    """A complex field whose instruction is split across several runs."""
+    instruction = "".join(
+        f'<w:r><w:instrText xml:space="preserve">{escape(piece, quote=False)}</w:instrText></w:r>'
+        for piece in pieces
+    )
+    return (
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        f"{instruction}"
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+        "<w:r><w:t>Fictional result</w:t></w:r>"
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+    )
+
+
+def workbook(
+    *, main: str = XLSX_MAIN, formula: str = "", extra: dict[str, str | bytes] | None = None
+) -> bytes:
+    """A one-sheet fictional workbook, with a formula in A2 when one is given."""
+    cell = f'<c r="A2"><f>{escape(formula, quote=False)}</f><v>0</v></c>' if formula else ""
+    sheet = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<worksheet xmlns="{SML}"><sheetData>'
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>Fictional hazard</t></is></c></row>'
+        f'<row r="2">{cell}</row>'
+        "</sheetData></worksheet>"
+    )
+    workbook_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<workbook xmlns="{SML}" xmlns:r="{R}"><sheets>'
+        '<sheet name="Hazards" sheetId="1" r:id="rId1"/></sheets></workbook>'
+    )
+    types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        f'<Override PartName="/xl/workbook.xml" ContentType="{main}"/>'
+        f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{SHEET_TYPE}.worksheet+xml"/>'
+        "</Types>"
+    )
+
+    return _zip(
+        {
+            "[Content_Types].xml": types,
+            "_rels/.rels": _relationships(_relationship(1, "officeDocument", "xl/workbook.xml")),
+            "xl/workbook.xml": workbook_xml,
+            "xl/_rels/workbook.xml.rels": _relationships(
+                _relationship(1, "worksheet", "worksheets/sheet1.xml")
+            ),
+            "xl/worksheets/sheet1.xml": sheet,
+            **(extra or {}),
+        }
+    )
+
+
+def embedding(data: bytes, extension: str, package_type: str) -> bytes:
+    """The example report with `data` embedded as Word embeds a workbook."""
+    name = f"word/embeddings/Fictional_Object1.{extension}"
+    return active_word(
+        types=f'<Default Extension="{extension}" ContentType="{package_type}"/>',
+        relationships=(_relationship(1, "package", f"embeddings/Fictional_Object1.{extension}"),),
+        parts={name: data},
+    )
+
+
+def active_content() -> dict[str, bytes]:
+    """Every Word document the upload refuses as active content, and the clean embeddings it takes."""
+    linked_workbook = workbook(
+        extra={
+            "xl/externalLinks/externalLink1.xml": (
+                f'<externalLink xmlns="{SML}"><externalBook xmlns:r="{R}" r:id="rId1"/></externalLink>'
+            ),
+            "xl/externalLinks/_rels/externalLink1.xml.rels": _relationships(
+                _relationship(
+                    1,
+                    "externalLinkPath",
+                    "https://files.supplier.example/other-workbook.xlsx",
+                    external=True,
+                )
+            ),
+        }
+    )
+    macro_workbook = workbook(main=XLSM_MAIN, extra={"xl/vbaProject.bin": b"fictional"})
+
+    return {
+        "activex-control.docx": active_word(
+            types=(
+                '<Override PartName="/word/activeX/activeX1.xml" '
+                'ContentType="application/vnd.ms-office.activeX+xml"/>'
+            ),
+            relationships=(_relationship(1, "control", "activeX/activeX1.xml"),),
+            parts={
+                "word/activeX/activeX1.xml": (
+                    '<ax:ocx xmlns:ax="http://schemas.microsoft.com/office/2006/activeX" '
+                    'ax:classid="{00000000-0000-0000-0000-000000000000}"/>'
+                )
+            },
+        ),
+        "ole-object.docx": active_word(
+            types=f'<Default Extension="bin" ContentType="{OLE_OBJECT_TYPE}"/>',
+            relationships=(_relationship(1, "oleObject", "embeddings/oleObject1.bin"),),
+            parts={"word/embeddings/oleObject1.bin": compound_file(encrypted=False)},
+        ),
+        "remote-template.docx": active_word(
+            types=(
+                f'<Override PartName="/word/settings.xml" ContentType="{WORD_TYPE}.settings+xml"/>'
+            ),
+            relationships=(_relationship(1, "settings", "settings.xml"),),
+            parts={
+                "word/settings.xml": (
+                    f'<w:settings xmlns:w="{W}" xmlns:r="{R}"><w:attachedTemplate r:id="rId1"/></w:settings>'
+                ),
+                "word/_rels/settings.xml.rels": _relationships(
+                    _relationship(
+                        1,
+                        "attachedTemplate",
+                        "https://templates.supplier.example/fictional.dotm",
+                        external=True,
+                    )
+                ),
+            },
+        ),
+        # Split across runs, in mixed case, as these fields are usually hidden.
+        "dde-field.docx": active_word(body=_field_runs(" dd", "EaU", 'to "fictional" "harmless" ')),
+        "alt-chunk.docx": active_word(
+            body='<w:altChunk r:id="rId1"/>',
+            types='<Default Extension="mht" ContentType="message/rfc822"/>',
+            relationships=(_relationship(1, "aFChunk", "fictional.mht"),),
+            parts={"word/fictional.mht": "MIME-Version: 1.0\r\n\r\nFictional imported text."},
+        ),
+        "embedded-macro-workbook.docx": embedding(
+            macro_workbook, "xlsm", "application/vnd.ms-excel.sheet.macroEnabled.12"
+        ),
+        "embedded-linked-workbook.docx": embedding(linked_workbook, "xlsx", XLSX_PACKAGE),
+        "embedded-dde-workbook.docx": embedding(
+            workbook(formula="fictional|'harmless'!A0"), "xlsx", XLSX_PACKAGE
+        ),
+        "embedded-nested.docx": embedding(
+            embedding(workbook(), "xlsx", XLSX_PACKAGE), "docx", DOCX_PACKAGE
+        ),
+        # Accepted: plain packages that pass the same checks.
+        "embedded-workbook.docx": embedding(workbook(), "xlsx", XLSX_PACKAGE),
+        "embedded-document.docx": embedding(word_document(), "docx", DOCX_PACKAGE),
+    }
+
+
+def active_pdf(*, catalog: str = "", extra: list[bytes] | None = None) -> bytes:
+    """A one-page fictional PDF, with more in its catalog and objects from 5 on."""
+    content = b"BT /F1 12 Tf 72 720 Td (Fictional hazard log) Tj ET"
+    return _pdf(
+        [
+            f"<< /Type /Catalog /Pages 2 0 R{catalog} >>".encode(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            (
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                b"/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 "
+                b"/BaseFont /Helvetica >> >> >> /Contents 4 0 R >>"
+            ),
+            _stream(content),
+            *(extra or []),
+        ]
+    )
+
+
+def object_stream(objects: dict[int, bytes]) -> bytes:
+    """A compressed object stream holding `objects`, as most PDF writers pack them."""
+    body = b""
+    offsets = []
+    for value in objects.values():
+        offsets.append(len(body))
+        body += value + b" "
+    header = " ".join(f"{number} {offset}" for number, offset in zip(objects, offsets, strict=True))
+    first = header.encode() + b" "
+
+    return _stream(
+        zlib.compress(first + body, 9),
+        f" /Type /ObjStm /N {len(objects)} /First {len(first)} /Filter /FlateDecode",
+    )
+
+
+def active_pdfs() -> dict[str, bytes]:
+    """Every PDF the upload refuses as active content, and one opening at a zoom it takes."""
+    return {
+        # Packed and compressed, so a search of the raw bytes would miss it.
+        "pdf-javascript-in-object-stream.pdf": active_pdf(
+            extra=[object_stream({6: b"<< /S /JavaScript /JS (void 0) >>"})]
+        ),
+        # `#61` is "a" and `#53` is "S": the names a reader sees are
+        # /JavaScript and /JS.
+        "pdf-escaped-javascript.pdf": active_pdf(
+            extra=[b"<< /Type /Action /S /J#61vaScript /J#53 (void 0) >>"]
+        ),
+        "pdf-launch-action.pdf": active_pdf(extra=[b"<< /S /Launch /F (harmless.txt) >>"]),
+        "pdf-embedded-file.pdf": active_pdf(
+            catalog=" /Names << /EmbeddedFiles 6 0 R >>",
+            extra=[
+                _stream(b"Fictional attachment", " /Type /EmbeddedFile"),
+                b"<< /Names [(fictional.txt) 7 0 R] >>",
+                b"<< /Type /Filespec /F (fictional.txt) /EF << /F 5 0 R >> >>",
+            ],
+        ),
+        "pdf-xfa-form.pdf": active_pdf(
+            catalog=" /AcroForm << /Fields [] /XFA 5 0 R >>",
+            extra=[_stream(b'<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"/>')],
+        ),
+        # Accepted: opening at the first page and a zoom runs nothing.
+        "pdf-open-at-zoom.pdf": active_pdf(catalog=" /OpenAction [3 0 R /XYZ null null 1]"),
+    }
+
+
 def build() -> dict[str, bytes]:
     word = word_document()
     return {
@@ -2167,6 +2430,8 @@ def build() -> dict[str, bytes]:
         ),
         "messy-dcb0129.docx": messy_word(),
         "messy-dcb0129.pdf": messy_pdf(),
+        **active_content(),
+        **active_pdfs(),
     }
 
 

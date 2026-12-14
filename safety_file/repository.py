@@ -48,9 +48,9 @@ from .locking import RepositoryLock
 from .models import Hazard, Manifest, Mitigation, SupplierReference
 from .render import render_hazard_log
 from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
-from .sources.intake import DEFAULT_MAX_BYTES, detect_media_type
 from .sources.models import Candidate, Decision, Original
 from .sources.originals import original_name, sha256_of
+from .sources.scanning import CheckedUpload
 from .team import FileTeam
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
@@ -638,7 +638,7 @@ class SafetyFileRepository:
 
     def add_source(
         self,
-        data: bytes,
+        upload: CheckedUpload,
         *,
         author: Author,
         title: str,
@@ -649,15 +649,17 @@ class SafetyFileRepository:
         supplied_filename: str,
         supersedes: str | None = None,
         confirm_clash: bool = False,
-        max_bytes: int = DEFAULT_MAX_BYTES,
         enable_sources: bool = False,
     ) -> Source:
         """Commit a supplier document and its record to the safety file.
 
         The bytes are committed as `sources/SRC-00N/original.docx` or
         `original.pdf`, beside `source.yaml`, which records their SHA-256, in
-        one attributable commit (ADR 0011). Everything that
-        can refuse an upload runs before anything is written, so a refused
+        one attributable commit (ADR 0011). `upload` comes from
+        `check_upload`, which refuses a document and scans it for malware
+        before this is called and before any lock is taken (ADR 0013), so a
+        slow scan never holds up another save. Everything here that can
+        refuse an upload runs before anything is written too, so a refused
         upload leaves no file, no commit and no used `SRC` number.
 
         With `enable_sources`, a file that cannot hold supplier documents yet
@@ -665,10 +667,14 @@ class SafetyFileRepository:
         once every check on the upload has passed: a refused first upload
         leaves the file as it was.
 
+        Nothing about the scan is written to the safety file: the caller
+        logs it.
+
         Callers that opened an earlier version wrap this in
         `edit(expected_head=...)`, as for hazards (ADR 0004).
         """
-        media_type = detect_media_type(data, max_bytes=max_bytes)
+        data = upload.data
+        media_type = upload.media_type
         checksum = sha256_of(data)
 
         with self.edit():

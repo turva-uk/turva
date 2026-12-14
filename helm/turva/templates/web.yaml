@@ -27,4 +27,4 @@ spec:
       annotations:
         turva.org/source-commit: {{ required "imageTag must name the built commit" .Values.imageTag | quote }}
     spec:
-      {{- include "turva.webPod" (dict "root" . "migration" false "command" (list "gunicorn" "app.config.wsgi:application" "--bind" "0.0.0.0:8000" "--workers" "2" "--timeout" "120" "--graceful-timeout" "100")) | nindent 6 }}
+      {{- include "turva.webPod" (dict "root" . "serves" true "evidence" true "command" (list "gunicorn" "app.config.wsgi:application" "--bind" "0.0.0.0:8000" "--workers" "2" "--timeout" "120" "--graceful-timeout" "100")) | nindent 6 }}

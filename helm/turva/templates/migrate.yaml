@@ -15,5 +15,5 @@ spec:
         app: {{ .Release.Name }}-migrate
     spec:
       restartPolicy: Never
-      {{- include "turva.webPod" (dict "root" . "migration" true "command" (list "python" "manage.py" "migrate" "--noinput")) | nindent 6 }}
+      {{- include "turva.webPod" (dict "root" . "serves" false "evidence" true "command" (list "python" "manage.py" "migrate" "--noinput")) | nindent 6 }}
 {{- end }}

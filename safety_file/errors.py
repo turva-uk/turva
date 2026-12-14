@@ -106,12 +106,26 @@ class UnacceptableDocumentError(SafetyFileError):
     """An upload was refused before anything was written or numbered.
 
     `reason` is a stable code (`empty`, `too-large`, `legacy-format`,
-    `macro-enabled`, `encrypted`, `malformed`, `unsupported-type`) so a caller
-    can say plainly why the document was refused.
+    `macro-enabled`, `encrypted`, `malformed`, `unsupported-type`,
+    `active-content`, `malware-found`, `scan-unavailable`) so a caller can
+    say plainly why the document was refused.
     """
 
     def __init__(self, reason: str, message: str) -> None:
         self.reason = reason
+        super().__init__(message)
+
+
+class ScanUnavailableError(SafetyFileError):
+    """A malware scanner could not say whether a document is clean.
+
+    The message is for the administrator's log. `stale` is set when the
+    scanner answered but its signatures are too old to trust, which the
+    person uploading is told, since only an administrator can fix it.
+    """
+
+    def __init__(self, message: str, *, stale: bool = False) -> None:
+        self.stale = stale
         super().__init__(message)
 
 
@@ -146,3 +160,14 @@ class UnknownSourceError(ValidationError):
 
 class UnknownSupplierItemError(UnknownSourceError):
     """The source has no such reading, or the reading no such item."""
+
+
+class RefusedDownloadError(SafetyFileError):
+    """A stored original was not given out, because its rescan was not clean.
+
+    `reason` is `malware-found` or `scan-unavailable`, as for an upload.
+    """
+
+    def __init__(self, reason: str, message: str) -> None:
+        self.reason = reason
+        super().__init__(message)

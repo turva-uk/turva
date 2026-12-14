@@ -116,3 +116,76 @@ def test_the_safety_files_folder_defaults_to_the_one_used_before() -> None:
 
     assert match is not None
     assert match["default"] == "./.turva-data"
+
+
+class TestScanner:
+    """TH-012: the `clamav` service runs as the Helm chart runs it, and only when asked.
+
+    ADR 0013. The `scanner` profile is how a developer proves the chart's
+    settings work, so it must use the same ones.
+    """
+
+    def clamav(self) -> dict[str, Any]:
+        return load_services()["clamav"]
+
+    def test_it_is_off_unless_the_scanner_profile_is_chosen(self) -> None:
+        assert self.clamav()["profiles"] == ["scanner"]
+
+    def test_it_runs_unprivileged_as_turva_s_uid_on_a_read_only_root(self) -> None:
+        clamav = self.clamav()
+
+        assert clamav["entrypoint"] == ["/init-unprivileged"]
+        assert clamav["user"] == "1000:1000"
+        assert clamav["read_only"] is True
+        assert clamav["cap_drop"] == ["ALL"]
+        assert "no-new-privileges:true" in clamav["security_opt"]
+
+    def test_only_the_socket_logs_and_signatures_are_writable(self) -> None:
+        clamav = self.clamav()
+
+        conf = (Path(settings.BASE_DIR) / "helm/turva/files/clamd.conf").read_text()
+        [socket] = re.findall(r"^LocalSocket (\S+)$", conf, flags=re.MULTILINE)
+        socket_folder = str(Path(socket).parent)
+
+        writable = [entry.split(":")[0] for entry in clamav["tmpfs"]]
+        assert writable == [socket_folder, "/var/log/clamav"]
+        assert "${TURVA_CLAMAV_SIGNATURES:-clamav_signatures}:/var/lib/clamav" in clamav["volumes"]
+        assert "clamav_signatures" in yaml.safe_load(COMPOSE_FILE.read_text())["volumes"]
+
+    def test_it_reads_the_settings_the_helm_chart_reads(self) -> None:
+        assert "./helm/turva/files/clamd.conf:/etc/clamav/clamd.conf:ro" in self.clamav()["volumes"]
+
+    def test_its_image_is_pinned_to_a_release(self) -> None:
+        assert re.fullmatch(r"clamav/clamav-debian:\d+\.\d+\.\d+", self.clamav()["image"])
+
+    def test_it_reports_healthy_only_once_clamd_answers(self) -> None:
+        healthcheck = self.clamav()["healthcheck"]
+
+        assert healthcheck["test"] == ["CMD", "clamdcheck.sh"]
+        assert healthcheck["start_period"] == "300s"
+
+
+class TestScannerWatch:
+    """TH-012: the alert job runs with the scanner, every 15 minutes, away from the evidence."""
+
+    def watch(self) -> dict[str, Any]:
+        return load_services()["scanner-watch"]
+
+    def test_it_runs_only_with_the_scanner(self) -> None:
+        watch = self.watch()
+
+        assert watch["profiles"] == ["scanner"]
+        assert watch["depends_on"]["clamav"]["condition"] == "service_healthy"
+
+    def test_it_checks_the_scanner_every_fifteen_minutes(self) -> None:
+        watch = self.watch()
+        command = " ".join(watch["command"])
+
+        assert watch["environment"]["CLAMD_HOST"] == "clamav"
+        assert "python manage.py check_scanner" in command
+        assert "sleep 900" in command
+
+    def test_it_is_given_no_safety_file(self) -> None:
+        mounts = [str(volume).split(":")[1] for volume in self.watch()["volumes"]]
+
+        assert SAFETY_FILES_IN_CONTAINER not in mounts

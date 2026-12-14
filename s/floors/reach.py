@@ -33,11 +33,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MAX_INVENTORY_BYTES = 4 * 1024 * 1024
 
-# git counts a file with a NUL byte in its first 8000 as binary.
-BINARY_SNIFF_BYTES = 8000
-
 SHELL_SHEBANG = re.compile(rb"^#!.*\b(ba|da)?sh\b|^#!.*\bbats\b")
 PYTHON_SHEBANG = re.compile(rb"^#![^\n]*\bpython(?:[0-9]+(?:\.[0-9]+)*)?\b")
+# Git counts a file with a NUL byte in its first 8000 as binary.
+BINARY_SNIFF_BYTES = 8000
+
 PYTHON_TEST = re.compile(r"(^|/)(tests/|conftest\.py$|test_[^/]+\.py$|[^/]+_test\.py$)")
 
 
@@ -51,8 +51,21 @@ class Rule:
 
 
 def is_text(path: str) -> bool:
-    with open(path, "rb") as file:
-        return b"\0" not in file.read(BINARY_SNIFF_BYTES)
+    """Whether pre-commit counts `path` as text, and so gives it to a text hook.
+
+    Asked of `identify`, the library pre-commit itself uses, so the two never
+    disagree. It goes by a file's extension first: a small PDF with no NUL
+    byte is still binary to it, as it is to every hook. Only the bats tests
+    run this without pre-commit's Python, and there it falls back to Git's
+    own test, a NUL byte in the first 8000.
+    """
+    try:
+        from identify.identify import tags_from_path
+    except ImportError:
+        with open(path, "rb") as file:
+            return b"\0" not in file.read(BINARY_SNIFF_BYTES)
+
+    return "text" in tags_from_path(path)
 
 
 def has_shell_shebang(path: str) -> bool:

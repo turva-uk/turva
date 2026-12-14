@@ -1,0 +1,25 @@
+# Checks the malware scanner every 15 minutes and emails SCANNER_ALERT_EMAILS
+# before it stops uploads (ADR 0013). Suspended while serving is false, so it
+# never runs against a database in the middle of a migration.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-scanner-watch
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  suspend: {{ not .Values.serving }}
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app: {{ .Release.Name }}-scanner-watch
+        spec:
+          restartPolicy: Never
+          {{- include "turva.webPod" (dict "root" . "serves" false "evidence" false "command" (list "python" "manage.py" "check_scanner")) | nindent 10 }}

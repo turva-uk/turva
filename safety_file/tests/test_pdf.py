@@ -218,10 +218,13 @@ class TestReviewFindings:
 
     def test_a_pdf_damaged_inside_is_refused_with_a_reason(self) -> None:
         data = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 9 0 R >> endobj\ngarbage\n%%EOF\n"
-        with pytest.raises(ValidationError, match="could not be read"):
+        # Since TH-012's upload checks walk every PDF object, the PDF is
+        # refused at the upload checks, before the reader opens it.
+        with pytest.raises(UnacceptableDocumentError, match="could not be read") as refused:
             read_pdf(
                 data, source_id="SRC-001", source_sha256=sha256_of(data), extraction_id="EXT-001"
             )
+        assert refused.value.reason == "malformed"
 
     def test_a_word_package_with_broken_xml_is_refused_with_a_reason(self) -> None:
         source = zipfile.ZipFile(FIXTURES / "example-dcb0129.docx")
@@ -234,10 +237,13 @@ class TestReviewFindings:
                 package.writestr(info.filename, content)
         data = buffer.getvalue()
 
-        with pytest.raises(ValidationError, match="could not be read"):
+        # Since TH-012's upload checks read every XML part, the package is
+        # refused at the upload checks, before the reader opens it.
+        with pytest.raises(UnacceptableDocumentError, match="could not be read") as refused:
             read_word(
                 data, source_id="SRC-001", source_sha256=sha256_of(data), extraction_id="EXT-001"
             )
+        assert refused.value.reason == "malformed"
 
 
 def a_char(size: float, matrix: tuple[float, float, float, float]) -> dict[str, Any]:

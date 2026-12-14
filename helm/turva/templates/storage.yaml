@@ -24,3 +24,17 @@ spec:
   resources:
     requests:
       storage: {{ .Values.databaseSize | quote }}
+---
+# The malware scanner's signatures. Not evidence, and downloaded again if
+# lost, so not kept on uninstall. A claim of its own keeps them across a
+# restart, as ClamAV's Docker notes recommend.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-signatures
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.storageClass | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.signatureSize | quote }}

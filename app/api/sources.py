@@ -33,9 +33,9 @@ from app.safetyfiles.sources import (
     PagePictureError,
     SourceDetails,
     add_supplier_source,
+    download_original,
     originals_available,
     preview_extraction,
-    read_original,
     read_supplier_document,
     read_supplier_page,
     read_supplier_pages,
@@ -48,6 +48,7 @@ from app.safetyfiles.sources import (
 from safety_file.errors import (
     DuplicateSourceError,
     OriginalMismatchError,
+    RefusedDownloadError,
     SupplierClashError,
     UnacceptableDocumentError,
     UnknownSourceError,
@@ -323,14 +324,25 @@ class ReadsTheOriginal(SourceRouteView):
 
 
 class SourceOriginalView(ReadsTheOriginal):
-    """The supplier's document, as an attachment, never shown inline."""
+    """The supplier's document, as an attachment, never shown inline.
+
+    Rescanned for malware before it is given out (ADR 0013).
+    """
+
+    def handle_exception(self, exc):
+        if isinstance(exc, RefusedDownloadError):
+            # 409 for malware found: the request was fine, the document is
+            # not. 503 while the scanner cannot answer: try again later.
+            code = 409 if exc.reason == "malware-found" else 503
+            return Response({"detail": str(exc), "refused_because": exc.reason}, status=code)
+        return super().handle_exception(exc)
 
     def get(self, request: Request, slug: str, source_id: str) -> HttpResponse:
         safety_file = get_object_or_404(visible_to(request.user), slug=slug)
         _source_id(source_id)
         serializer = OriginalRequestSerializer(data=request.query_params.dict())
         serializer.is_valid(raise_exception=True)
-        original = read_original(
+        original = download_original(
             safety_file, request.user, source_id, serializer.validated_data["version"]
         )
         extension = "pdf" if original.source.original.media_type == "application/pdf" else "docx"

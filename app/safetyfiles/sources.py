@@ -26,8 +26,10 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from app.accounts.models import User
+from app.safetyfiles import scanners
 from app.safetyfiles.access import can_edit, edit_evidence, read_evidence
 from app.safetyfiles.models import SafetyFile
+from app.safetyfiles.scanners import LoggedScanner
 from app.safetyfiles.services import author_for
 from safety_file.errors import GitError, ValidationError
 from safety_file.models import Assessment, Hazard
@@ -35,6 +37,7 @@ from safety_file.repository import ReviewDecision
 from safety_file.sources import Extraction, Source
 from safety_file.sources.models import Decision
 from safety_file.sources.pdf import read_pdf
+from safety_file.sources.scanning import check_download, check_upload
 from safety_file.sources.word import WordDocument, read_word, walk_word, word_picture
 
 if TYPE_CHECKING:
@@ -105,19 +108,33 @@ def add_supplier_source(
     """Upload a supplier document, enabling supplier sources first if needed.
 
     The CSO must confirm the document holds no patient data before anything
-    is read. The first upload to a file-team file makes the explicit upgrade
-    to layout version 3, in its own commit; a version-1 file is refused.
+    is read. The document is then checked and scanned for malware before
+    any lock is taken, so a slow scan holds up no other save (ADR 0013), but
+    only once the uploader is known to be able to edit the file. The first
+    upload to a file-team file makes the explicit upgrade to layout version
+    3, in its own commit; a version-1 file is refused.
     """
     if no_patient_data is not True:
         raise ValidationError(
             "Confirm the document holds no patient data before uploading it. Nothing was written."
         )
+    with read_evidence(safety_file, actor) as repository:
+        if not can_edit(safety_file, actor, repository):
+            raise PermissionDenied(
+                "Only a verified legacy owner or a currently appointed, named file CSO may edit "
+                "this evidence."
+            )
+    scanner = LoggedScanner(
+        scanners.configured_scanner(), user_id=actor.pk, safety_file=safety_file.slug
+    )
+    upload = check_upload(data, scanner=scanner, max_bytes=settings.SUPPLIER_UPLOAD_MAX_BYTES)
+
     with edit_evidence(safety_file, actor, expected_head) as repository:
         author = author_for(actor)
         # The first upload makes the layout upgrade, but only once nothing
         # can refuse it: a refused upload writes nothing (rejected cases 2, 3).
         source = repository.add_source(
-            data,
+            upload,
             author=author,
             title=details.title,
             supplier=details.supplier,
@@ -127,7 +144,6 @@ def add_supplier_source(
             supplied_filename=supplied_filename,
             supersedes=supersedes,
             confirm_clash=confirm_clash,
-            max_bytes=settings.SUPPLIER_UPLOAD_MAX_BYTES,
             enable_sources=True,
         )
         return source, repository.head_sha
@@ -182,6 +198,28 @@ def read_original(safety_file: SafetyFile, actor: User, source_id: str, version:
         if source.id != source_id:
             raise ValidationError(f"{source_id} is not recorded at that version.")
         return Original(data=repository.original(source_id, version=version), source=source)
+
+
+def download_original(
+    safety_file: SafetyFile, actor: User, source_id: str, version: str
+) -> Original:
+    """The original for download, rescanned for malware first (ADR 0013).
+
+    Rescanned with current signatures, after the repository is let go, so
+    malware unknown when it was uploaded is caught, and nothing is given out
+    while the scanner is down or its signatures are out of date. Only the
+    download is rescanned: the reading pages never send the original itself.
+    """
+    original = read_original(safety_file, actor, source_id, version)
+    scanner = LoggedScanner(
+        scanners.configured_scanner(),
+        user_id=actor.pk,
+        safety_file=safety_file.slug,
+        purpose="download",
+    )
+    check_download(original.data, scanner=scanner)
+
+    return original
 
 
 def _word_original(safety_file: SafetyFile, actor: User, source_id: str, version: str) -> bytes:

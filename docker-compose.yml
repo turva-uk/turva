@@ -27,6 +27,9 @@ services:
       # run this stack: no fixed container names, and every published port
       # read from the environment.
       - ./docker-compose.yml:/srv/docker-compose.yml:ro
+      # Read-only, and only so a test can check clamd's limits cover what
+      # Turva accepts.
+      - ./helm/turva/files/clamd.conf:/srv/helm/turva/files/clamd.conf:ro
       # The launcher regressions run a copied script with fake external commands.
       - ./s/up:/srv/s/up:ro
       - ./s/utils/frontend-directory.sh:/srv/s/utils/frontend-directory.sh:ro
@@ -136,7 +139,82 @@ services:
       retries: 15
       start_period: 5s
 
+  # The malware scanner every supplier upload passes (ADR 0013). Off by
+  # default, since clamd needs about 1 GiB of memory and each worktree runs
+  # its own stack: set COMPOSE_PROFILES=scanner in the root .env and
+  # CLAMD_HOST="clamav" in app/.env, then run ./s/up -d. Without it, a DEBUG
+  # stack scans with a stand-in that flags only the EICAR test string. See
+  # docs/docs/malware-scanning.md.
+  #
+  # Run as the Helm chart runs it, so this profile proves those settings: the
+  # image's unprivileged start script, as its own clamav user (uid 1000, the
+  # same as Turva's), with a read-only root filesystem.
+  clamav:
+    # The current stable release on ClamAV's Docker Hub page, 12 December 2026.
+    image: clamav/clamav-debian:1.5.5
+    profiles: [scanner]
+    entrypoint: ["/init-unprivileged"]
+    user: "1000:1000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      # clamd's local socket, and freshclam's config for the first download.
+      - /tmp
+      # freshclam's log file. Without it freshclam cannot start, and the
+      # signatures quietly go stale while clamd still reports healthy.
+      - /var/log/clamav:uid=1000,gid=1000
+    volumes:
+      # Signatures survive a restart rather than being downloaded again, as
+      # ClamAV's Docker notes recommend. CI's malware scanner job points
+      # TURVA_CLAMAV_SIGNATURES at a cached folder instead, since ClamAV's
+      # mirrors limit repeated downloads.
+      - ${TURVA_CLAMAV_SIGNATURES:-clamav_signatures}:/var/lib/clamav
+      # The same settings the Helm chart builds its ConfigMap from.
+      - ./helm/turva/files/clamd.conf:/etc/clamav/clamd.conf:ro
+    # clamd takes a minute or two to download and load its signatures the
+    # first time.
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+
+  # Checks the scanner every 15 minutes and emails SCANNER_ALERT_EMAILS
+  # before it stops uploads: when its signatures reach 4 days old, or when it
+  # has not answered for 15 minutes (ADR 0013). In the `scanner` profile with
+  # clamav. Set SCANNER_ALERT_EMAILS in app/.env first; with the console mail
+  # backend, the alert appears in this service's log.
+  scanner-watch:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    profiles: [scanner]
+    # The code, as `web` mounts it, and nothing else: this job reads no
+    # safety file.
+    volumes:
+      - ./app:/srv/app
+      - ./safety_file:/srv/safety_file
+      - ./manage.py:/srv/manage.py
+      - ./pyproject.toml:/srv/pyproject.toml
+    env_file:
+      - app/.env
+    environment:
+      CLAMD_HOST: clamav
+    command:
+      - sh
+      - -c
+      - while true; do python manage.py check_scanner || echo "check_scanner failed" >&2; sleep 900; done
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+
 volumes:
   caddy_data:
   caddy_config:
   postgres_data:
+  clamav_signatures:

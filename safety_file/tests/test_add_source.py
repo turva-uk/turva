@@ -6,6 +6,7 @@ The documents are the fictional ones in `fixtures/supplier/`.
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -20,6 +21,7 @@ from safety_file.errors import (
     DuplicateSourceError,
     GitError,
     OriginalMismatchError,
+    RefusedDownloadError,
     StaleVersionError,
     SupplierClashError,
     UnacceptableDocumentError,
@@ -29,7 +31,10 @@ from safety_file.models import Hazard
 from safety_file.sources import Source
 from safety_file.sources.intake import DOCX, PDF
 from safety_file.sources.originals import sha256_of
+from safety_file.sources.scanning import MalwareScanner, check_download, check_upload
 from safety_file.team import FileTeam, TeamPerson
+
+from .scanners import FakeScanner
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "supplier"
 WORD = (FIXTURES / "example-dcb0129.docx").read_bytes()
@@ -72,8 +77,17 @@ def details(**changes: Any) -> dict[str, Any]:
     return data
 
 
-def add(repo: SafetyFileRepository, author: Author, data: bytes = WORD, **changes: Any) -> Source:
-    return repo.add_source(data, author=author, **details(**changes))
+def add(
+    repo: SafetyFileRepository,
+    author: Author,
+    data: bytes = WORD,
+    *,
+    scanner: MalwareScanner | None = None,
+    **changes: Any,
+) -> Source:
+    upload = check_upload(data, scanner=scanner or FakeScanner())
+
+    return repo.add_source(upload, author=author, **details(**changes))
 
 
 class TestAdding:
@@ -137,6 +151,10 @@ class TestRefusedBeforeWriting:
             "renamed-legacy.docx",  # rejected case 3
             "password-protected.docx",
             "macro-enabled.docx",
+            # TH-012: active content, refused before a number is used up.
+            "activex-control.docx",
+            "dde-field.docx",
+            "embedded-nested.docx",
         ],
     )
     def test_an_unacceptable_document_writes_nothing(
@@ -152,7 +170,7 @@ class TestRefusedBeforeWriting:
     ) -> None:
         head = v3.head_sha
         with pytest.raises(UnacceptableDocumentError, match="limit"):
-            v3.add_source(WORD, author=author, max_bytes=len(WORD) - 1, **details())
+            check_upload(WORD, scanner=FakeScanner(), max_bytes=len(WORD) - 1)
         self.assert_nothing_written(v3, head)
 
     def test_rejected_case_1_a_duplicate_under_a_new_name_names_the_source(
@@ -181,7 +199,7 @@ class TestRefusedBeforeWriting:
         with pytest.raises(SupplierClashError) as refused:
             add(v3, author, PDF_BYTES)
         assert refused.value.existing == ["SRC-001"]
-        source = v3.add_source(PDF_BYTES, author=author, confirm_clash=True, **details())
+        source = add(v3, author, PDF_BYTES, confirm_clash=True)
         assert source.id == "SRC-002"
 
     def test_an_invalid_file_is_not_added_to(
@@ -192,6 +210,107 @@ class TestRefusedBeforeWriting:
         git.commit_all(v3.root, "an original added outside Turva", author=author)
         with pytest.raises(ValidationError, match="does not validate"):
             add(v3, author)
+
+
+class TestMalwareScan:
+    """TH-012: every upload is scanned for known malware before it is stored."""
+
+    def assert_nothing_written(self, repo: SafetyFileRepository, head: str) -> None:
+        TestRefusedBeforeWriting.assert_nothing_written(self, repo, head)  # type: ignore[arg-type]
+
+    def test_a_clean_document_is_scanned_whole_then_stored(
+        self, v3: SafetyFileRepository, author: Author
+    ) -> None:
+        scanner = FakeScanner()
+
+        source = add(v3, author, scanner=scanner)
+
+        assert scanner.scanned == [WORD]
+        assert source.id == "SRC-001"
+
+    def test_the_scan_is_not_recorded_in_the_safety_file(
+        self, v3: SafetyFileRepository, author: Author
+    ) -> None:
+        add(v3, author)
+
+        record = (v3.root / "sources" / "SRC-001" / "source.yaml").read_text()
+        message = git.run(["log", "-1", "--format=%B"], cwd=v3.root)
+        for text in (record, message):
+            assert "Fictional scanner" not in text
+            assert "scan" not in text.lower()
+
+    def test_an_infected_document_is_refused_naming_the_signature(
+        self, v3: SafetyFileRepository, author: Author
+    ) -> None:
+        head = v3.head_sha
+
+        with pytest.raises(UnacceptableDocumentError) as refused:
+            add(v3, author, scanner=FakeScanner(signature="Fictional.Test.Signature"))
+
+        assert refused.value.reason == "malware-found"
+        assert str(refused.value) == (
+            "Turva's malware scanner found Fictional.Test.Signature in this document. Nothing "
+            "was written. Ask the supplier for a clean copy."
+        )
+        self.assert_nothing_written(v3, head)
+
+    def test_a_scanner_that_cannot_answer_refuses_the_upload(
+        self, v3: SafetyFileRepository, author: Author
+    ) -> None:
+        head = v3.head_sha
+
+        with pytest.raises(UnacceptableDocumentError) as refused:
+            add(v3, author, scanner=FakeScanner(unavailable="Connection refused"))
+
+        assert refused.value.reason == "scan-unavailable"
+        assert "could not check this document for malware" in str(refused.value)
+        assert "Try again later" in str(refused.value)
+        # The administrator's reason stays out of what the person is shown.
+        assert "Connection refused" not in str(refused.value)
+        self.assert_nothing_written(v3, head)
+
+    def test_stale_signatures_refuse_the_upload_and_say_so(
+        self, v3: SafetyFileRepository, author: Author
+    ) -> None:
+        head = v3.head_sha
+        scanner = FakeScanner(unavailable="Signatures from 1 December", stale=True)
+
+        with pytest.raises(UnacceptableDocumentError) as refused:
+            add(v3, author, scanner=scanner)
+
+        assert refused.value.reason == "scan-unavailable"
+        assert "signatures are out of date" in str(refused.value)
+        self.assert_nothing_written(v3, head)
+
+    def test_a_refused_first_upload_leaves_the_file_unupgraded(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
+        repo.save_team(team(), author)
+        head = repo.head_sha
+
+        with pytest.raises(UnacceptableDocumentError):
+            add(repo, author, scanner=FakeScanner(unavailable="Timed out"), enable_sources=True)
+
+        assert repo.head_sha == head
+        assert not repo.supports_sources
+
+    def test_the_cheap_checks_run_before_the_scan(
+        self, v3: SafetyFileRepository, author: Author
+    ) -> None:
+        scanner = FakeScanner()
+
+        with pytest.raises(UnacceptableDocumentError):
+            add(v3, author, (FIXTURES / "macro-enabled.docx").read_bytes(), scanner=scanner)
+
+        assert scanner.scanned == []
+
+    def test_only_a_checked_upload_is_stored(self) -> None:
+        # The type is the guarantee: a document reaches `add_source` only
+        # through `check_upload`, which scans it.
+        parameters = inspect.signature(SafetyFileRepository.add_source).parameters
+
+        assert parameters["upload"].annotation == "CheckedUpload"
+        assert "data" not in parameters
 
 
 class TestSupersedeAndWithdraw:
@@ -378,3 +497,39 @@ class TestTheOriginalInGit:
         git.commit_all(v3.root, "a second original added outside Turva", author=author)
 
         assert "SRC-001 holds original.pdf, which a source must not contain" in v3.validate()
+
+
+class TestDownloadRescan:
+    """TH-012: a stored original is rescanned before it is given out, by the same rules."""
+
+    def test_a_clean_original_passes(self) -> None:
+        scanner = FakeScanner()
+
+        result = check_download(WORD, scanner=scanner)
+
+        assert result.verdict == "clean"
+        assert scanner.scanned == [WORD]
+
+    def test_an_infected_original_is_refused_telling_the_cso_to_tell_their_administrator(
+        self,
+    ) -> None:
+        with pytest.raises(RefusedDownloadError) as refused:
+            check_download(WORD, scanner=FakeScanner(signature="Fictional.Test.Signature"))
+
+        assert refused.value.reason == "malware-found"
+        assert "Fictional.Test.Signature" in str(refused.value)
+        assert "Tell your administrator" in str(refused.value)
+
+    @pytest.mark.parametrize(
+        ("stale", "said"), [(False, "Try again later"), (True, "signatures are out of date")]
+    )
+    def test_nothing_is_given_out_unscanned(self, stale: bool, said: str) -> None:
+        scanner = FakeScanner(unavailable="clamd did not answer", stale=stale)
+
+        with pytest.raises(RefusedDownloadError) as refused:
+            check_download(WORD, scanner=scanner)
+
+        assert refused.value.reason == "scan-unavailable"
+        assert said in str(refused.value)
+        assert "not downloaded" in str(refused.value)
+        assert "did not answer" not in str(refused.value)
