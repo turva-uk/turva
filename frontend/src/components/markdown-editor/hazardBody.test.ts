@@ -13,7 +13,6 @@
 import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { classifyField } from "./blocks";
 import { markdownEditorExtensions } from "./extensions";
 
 /** A body written the way Turva's hazard files are. */
@@ -84,10 +83,6 @@ describe("a hazard body through the editor", () => {
     expect(saved(BODY)).toContain(
       "\n<!-- The officer completes this section at approval. -->\n",
     );
-  });
-
-  it("keeps every word, so the editor would open it", () => {
-    expect(classifyField(BODY).editable).toBe(true);
   });
 
   it("changes nothing the second time, so saving twice is one commit, not two", () => {

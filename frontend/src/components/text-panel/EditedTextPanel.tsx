@@ -5,10 +5,13 @@
  * labelled "Edited text". It takes no label or variant of its own, so every
  * screen that compares two copies shows the edited one the same way.
  *
+ * The Markdown editor puts it round a part a person chose to edit, holding
+ * that part's own editable content.
+ *
  * @example
  * ```tsx
  * <EditedTextPanel>
- *   <MarkdownEditor label="Part 3" value={draft} onChange={setDraft} />
+ *   <NodeViewContent />
  * </EditedTextPanel>
  * ```
  */

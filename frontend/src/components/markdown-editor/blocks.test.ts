@@ -17,7 +17,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildSave,
   classifyBlocks,
-  classifyField,
   cleanedForPaste,
   DocumentIntegrityError,
   INVISIBLE_CHARACTERS,
@@ -1192,190 +1191,29 @@ describe("buildSave", () => {
   }, 120_000);
 });
 
-describe("classifyField", () => {
-  it("opens a plain narrative as formatted text", () => {
-    const narrative = [
-      "## Notes",
-      "",
-      "Identified during the pathway walkthrough with the **ward team**.",
-      "",
-      "- The ward list sorts by bed.",
-      "- Two patients share a surname.",
-      "",
-      "See the [release notes](https://example.org/notes).",
-    ].join("\n");
+describe("a hazard's or mitigation's narrative", () => {
+  // A narrative opens part by part, as a document does, from the blocks the
+  // server sends for it. The corpus records those blocks for each of the
+  // demo's narratives.
+  const narratives = JSON.parse(
+    readFileSync(path.join(CORPUS, "demo", "narratives.json"), "utf8"),
+  ) as { id: string; body: string; blocks: OpenedBlock[] }[];
 
-    expect(classifyField(narrative)).toEqual({ editable: true, reason: null });
-  });
-
-  it("opens an empty narrative", () => {
-    expect(classifyField("")).toEqual({ editable: true, reason: null });
-    expect(classifyField("  \n")).toEqual({ editable: true, reason: null });
-  });
-
-  it.each([
-    ["a callout", '!!! note "Check"\n    Before every clinic.'],
-    ["a collapsible callout", '??? note "Check"\n    Before every clinic.'],
-    ["content tabs", '=== "Clinic"\n    Text for the clinic.'],
-    ["an attribute list", "A paragraph.\n{: .wide }"],
-    ["a footnote", "A claim.[^1]\n\n[^1]: The source."],
-    ["an abbreviation", "The CSO signs.\n\n*[CSO]: Clinical Safety Officer"],
-    ["a list nested by two spaces", "- Parent\n  - Child"],
-    ["a list nested by a tab", "- Parent\n\t- Child"],
-    ["a numbered list that starts above one", "3. Three\n4. Four"],
-    ["a numbered list written with brackets", "1) One\n2) Two"],
-    ["a web address written bare", "See https://example.org/notes for more."],
-    ["a web address that starts with www", "See www.example.org for more."],
-    ["an email address written bare", "Write to safety@example.org today."],
-    ["a heading with no space after its hash", "#Notes"],
-    ["a heading closed with hashes", "## Notes ##"],
-    ["two quotes, one after the other", "> One.\n\n> Two."],
-    ["a table with headings and no rows", "| A | B |\n| --- | --- |"],
-    ["a link defined away from where it is used", "[notes]\n\n[notes]: /notes"],
-    ["a backslash at the end of a line", "One\\\nTwo"],
-    ["a list straight under a line of text", "Text.\n- One\n- Two"],
-  ])("locks the whole of a narrative that holds %s", (_what, construct) => {
-    const narrative = `Plain text first.\n\n${construct}\n\nPlain text after.`;
-
-    expect(classifyField(narrative)).toEqual({
-      editable: false,
-      reason: "it holds formatting the two dialects read differently",
-    });
-  });
-
-  it("does not mind a numbered list that starts at one, however long", () => {
-    expect(classifyField("1. One\n2. Two\n3. Three").editable).toBe(true);
-    expect(
-      classifyField("Text.\n\n1. One\n2. Two\n\nMore.\n\n1. Again\n2. And again").editable,
-    ).toBe(true);
-  });
-
-  it("does not mind an escaped backslash at the end of a line, but locks a lone one", () => {
-    expect(classifyField("Saved in C:\\\\Shared\\\\Safety\\\\\nNext line.").editable).toBe(
-      true,
-    );
-    expect(classifyField("Saved in C:\\\\Shared\\\\Safety\\\\\\\nNext line.").editable).toBe(
-      false,
-    );
-    // Inside a code sample every reader shows the backslash as typed.
-    expect(classifyField("```\nC:\\folder\\\n```\n\nNext line.").editable).toBe(true);
-  });
-
-  it("does not take the at sign in a name for an email address", () => {
-    expect(classifyField("BP@Home is for routine monitoring.").editable).toBe(true);
-  });
-
-  it("does not mind a web address inside a link", () => {
-    expect(classifyField("See [the notes](https://example.org/notes).").editable).toBe(true);
-    expect(classifyField("See [the notes](https://www.example.org/notes).").editable).toBe(
-      true,
-    );
-  });
-
-  it.each([
-    ["a web address", "See [https://example.org/a](https://example.org/a) now."],
-    ["a web address starting www", "See [www.example.org](https://www.example.org) now."],
-    ["an email address", "Write to [a.b@example.org](mailto:a.b@example.org) now."],
-  ])("opens %s the editor wrote in full, as its own link's words", (_what, text) => {
-    expect(classifyField(text)).toEqual({ editable: true, reason: null });
-  });
-
-  it("does not take a bold or italic link for an abbreviation", () => {
-    // The editor writes the link outside the bold, so this text is locked
-    // for not being in its form, and not for holding an abbreviation.
-    expect(classifyField("See **[the plan](https://example.org/plan)** today.").reason).toBe(
-      "it is not written as the editor writes it",
-    );
-    expect(classifyField("See *[the plan](https://example.org/plan)* today.").reason).toBe(
-      "it is not written as the editor writes it",
-    );
-    expect(classifyField("See [**the plan**](https://example.org/plan) today.").editable).toBe(
-      true,
-    );
-  });
-
-  it.each([
-    ["in square brackets", "See [https://example.org] for more."],
-    ["after a stray angle bracket", "See <https://example.org for more."],
-    ["after a link's opening bracket", "See [more](https://example.org and so on."],
-  ])("locks a narrative with a web address written bare %s", (_where, text) => {
-    expect(classifyField(text).editable).toBe(false);
-  });
-
-  it("locks a narrative that is not, character for character, what the editor writes", () => {
-    // Every reader shows this the same, and the editor would too. But
-    // saved untouched it would come back as **Bold**, a change nobody made.
-    expect(classifyField("__Bold__ text.")).toEqual({
-      editable: false,
-      reason: "it is not written as the editor writes it",
-    });
-  });
-
-  it("opens each of the demo's narratives, and would save each untouched as it is", () => {
-    const narratives = JSON.parse(
-      readFileSync(path.join(CORPUS, "demo", "narratives.json"), "utf8"),
-    ) as { id: string; body: string }[];
-
+  it("opens each of the demo's narratives as formatted text, and saves each untouched as it is", () => {
     expect(narratives.length).toBeGreaterThan(0);
 
     for (const narrative of narratives) {
-      expect(classifyField(narrative.body), narrative.id).toEqual({
-        editable: true,
-        reason: null,
-      });
-      expect(throughTheEditor(narrative.body).trimEnd(), narrative.id).toBe(
-        narrative.body.trimEnd(),
+      const blocks = classifyBlocks(narrative.blocks);
+
+      expect(
+        blocks.map((each) => each.reason),
+        narrative.id,
+      ).toEqual(blocks.map(() => null));
+      // Saved untouched, every part is kept by its id: nothing is written.
+      expect(keptIds(buildSave(blocks, { parts: untouched(blocks) })), narrative.id).toEqual(
+        narrative.blocks.map((block) => block.id),
       );
     }
-  });
-
-  it("opens a narrative that escapes a hash, which the editor writes back the same", () => {
-    expect(classifyField("\\# not a heading")).toEqual({ editable: true, reason: null });
-  });
-
-  it("locks a narrative holding styling in curly brackets, which the website can hide", () => {
-    expect(classifyField("Approved by the board\n{: .hidden }")).toEqual({
-      editable: false,
-      reason: "it holds formatting the two dialects read differently",
-    });
-  });
-
-  it("locks a narrative holding a tilde after a backslash, which Turva shows with the backslash", () => {
-    expect(classifyField("Room 7\\~8")).toEqual({
-      editable: false,
-      reason: "it holds formatting the two dialects read differently",
-    });
-  });
-
-  it.each([
-    ["as a reference", "Room 7&#126;8"],
-    ["in code", "Use `\\~` for a tilde."],
-    ["after an escaped backslash", "C:\\\\&#126;temp"],
-  ])("opens a narrative whose tilde is written %s", (_name, text) => {
-    expect(classifyField(text)).toEqual({ editable: true, reason: null });
-  });
-
-  it.each([
-    ["escaped", "Approved by the board \\{: .hidden }"],
-    ["in code", "Use `{: .hidden }` to hide a line."],
-    ["in a code sample", "```\n{: .hidden }\n```"],
-  ])("opens a narrative whose styling in curly brackets is %s", (_name, text) => {
-    expect(classifyField(text)).toEqual({ editable: true, reason: null });
-  });
-
-  it.each([
-    ["an image", "![a chart](https://example.org/chart.png)"],
-    ["raw HTML", '<div onclick="x()">Inside.</div>'],
-    ["text that looks like a tag", "Restart <pod-name> now."],
-    ["struck-through text", "The ~~old~~ dose."],
-    ["a task list", "- [ ] Check the dose"],
-  ])("locks a narrative that holds %s, without reading it into the editor", (_what, text) => {
-    expect(classifyField(text).editable).toBe(false);
-    expect(document.querySelector("img, [onclick]")).toBeNull();
-  });
-
-  it("locks a narrative it cannot read", () => {
-    expect(classifyField(`${"> ".repeat(60)}Deep.`).editable).toBe(false);
   });
 });
 

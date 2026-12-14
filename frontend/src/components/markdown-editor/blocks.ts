@@ -7,8 +7,6 @@
  *
  * - `classifyBlocks` decides, as a document opens, which blocks open as
  *   formatted text. The rest are locked and kept exactly as they are.
- * - `classifyField` does the same for a hazard or mitigation narrative,
- *   which is one whole field with no blocks.
  * - `buildSave` turns what the editor holds into the entries a save sends:
  *   the blocks left alone, by name, and the text of the ones that changed.
  * - `unlockedContent` and `lostWords` open a locked block in the editor
@@ -118,18 +116,6 @@ export interface ClassifiedBlock {
    * Null for a locked block, whose text the editor's writer never sees.
    */
   content: JSONContent | null;
-}
-
-/** The browser's verdict on one whole narrative. */
-export interface ClassifiedField {
-  editable: boolean;
-  /** Why the whole narrative is locked, or null when it is editable. */
-  reason:
-    | LockReason
-    | "it holds formatting the two dialects read differently"
-    /** Saved untouched, its text would change, though nobody could see how. */
-    | "it is not written as the editor writes it"
-    | null;
 }
 
 /** One top-level part of the document, as the editor now holds it. */
@@ -506,50 +492,6 @@ export function classifyBlocks(blocks: readonly OpenedBlock[]): ClassifiedBlock[
 }
 
 /**
- * Decide whether a hazard or mitigation narrative opens as formatted text.
- *
- * A narrative is saved as one whole field, so the server sends no blocks
- * for it and the browser decides alone. It answers for the whole field at
- * once, never part of it. The field is editable only when it holds none of
- * the formatting the two dialects read differently, and it passes the same
- * proof as a block against the editor's own reading of it.
- */
-export function classifyField(text: string): ClassifiedField {
-  // An empty narrative holds nothing to lose.
-  if (text.trim() === "") return { editable: true, reason: null };
-  if (differenceOnTheSite(text) !== null) {
-    return { editable: false, reason: "it holds formatting the two dialects read differently" };
-  }
-  // Before any reading of it: raw HTML and images never build an element.
-  if (htmlOrImagesIn(text).length > 0) {
-    return { editable: false, reason: "the two dialects read it differently" };
-  }
-
-  const scribe = new Scribe();
-
-  try {
-    const verdict = proven(text, structureOf(text), scribe, { anyNumberOfBlocks: true });
-
-    if (typeof verdict === "string") return { editable: false, reason: verdict };
-
-    // The last check, and the strictest. No server reads a narrative
-    // before it opens, so it opens as formatted text only when it is
-    // already, character for character, what the editor writes. Saving it
-    // untouched then changes nothing at all, seen or unseen.
-    scribe.read(text);
-    if (scribe.write().trimEnd() !== text.trimEnd()) {
-      return { editable: false, reason: "it is not written as the editor writes it" };
-    }
-
-    return { editable: true, reason: null };
-  } catch {
-    return { editable: false, reason: "it could not be read" };
-  } finally {
-    scribe.destroy();
-  }
-}
-
-/**
  * Build the entries a save sends, from the blocks the document opened
  * with and what the editor holds now.
  *
@@ -824,7 +766,6 @@ function proven(
   text: string,
   expected: StructureNode[],
   scribe: Scribe,
-  options: { anyNumberOfBlocks?: boolean } = {},
 ): JSONContent | LockReason {
   try {
     // Checked first, on the text alone: raw HTML and images are never
@@ -842,9 +783,7 @@ function proven(
     const content = scribe.read(text);
     const [only] = content;
 
-    if (!options.anyNumberOfBlocks && (content.length !== 1 || !only)) {
-      return "the editor shows it differently";
-    }
+    if (content.length !== 1 || !only) return "the editor shows it differently";
     if (!sameReading(shownStructure(content), expected))
       return "the editor shows it differently";
 
@@ -855,7 +794,7 @@ function proven(
     scribe.read(written);
     if (scribe.write() !== written) return "the editor's writing of it does not settle";
 
-    return only ?? { type: "doc", content };
+    return only;
   } catch {
     // A text that cannot be read is locked, never guessed at.
     return "it could not be read";

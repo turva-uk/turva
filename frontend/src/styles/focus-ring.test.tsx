@@ -23,6 +23,7 @@ import {
   TextField,
 } from "@/components/form";
 import MarkdownEditor from "@/components/markdown-editor";
+import { opened } from "@/components/markdown-editor/sampleDocument";
 import { renderWithMantine } from "@/test/test-utils";
 
 const options = ["One", "Two"];
@@ -113,7 +114,11 @@ describe("focus-ring.css", () => {
 
   it("reaches the Markdown editor round its writing area", () => {
     const { container } = renderWithMantine(
-      <MarkdownEditor label="Notes" value="Some text" onChange={vi.fn()} />,
+      <MarkdownEditor
+        label="Notes"
+        blocks={[opened(0, "Some text")]}
+        onDraftChange={vi.fn()}
+      />,
     );
 
     const writing = container.querySelector(".ProseMirror");

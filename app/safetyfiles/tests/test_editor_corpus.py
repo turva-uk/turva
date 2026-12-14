@@ -45,6 +45,7 @@ from app.safetyfiles.documents import (
     site_structure_of,
     structure_of,
 )
+from app.safetyfiles.narratives import stored_narrative
 from app.safetyfiles.services import SafetyFileDetails, template_values
 from app.safetyfiles.tests.test_blocks import stored_files
 from demo.build import build
@@ -130,10 +131,25 @@ def site_reading(markdown: str) -> list[dict] | None:
 
 
 def demo_narratives(repository: SafetyFileRepository) -> list[dict]:
-    """Each hazard's and mitigation's narrative in the demo, as it is stored."""
+    """Each hazard's and mitigation's narrative in the demo, with the parts it opens as.
+
+    The parts are the blocks the server gives for the narrative as Turva
+    writes it, as for a document, so the browser's tests classify what the
+    server really sends.
+    """
     records = [*repository.hazards(), *repository.mitigations()]
 
-    return [{"id": record.id, "body": record.body} for record in records]
+    return [
+        {
+            "id": record.id,
+            "body": record.body,
+            "blocks": [
+                as_recorded(block)
+                for block in open_blocks(stored_narrative(record.body).encode("utf-8"))
+            ],
+        }
+        for record in records
+    ]
 
 
 @pytest.fixture(scope="module")
