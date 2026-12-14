@@ -9,7 +9,7 @@ import type { SafetyFileDetail } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { documentPath } from "../lib/safety";
-import { SAMPLE_FILE_DETAIL, SAMPLE_MITIGATIONS } from "../test/safetyFile";
+import { SAMPLE_FILE_DETAIL, SAMPLE_MITIGATIONS, SAMPLE_TEAM } from "../test/safetyFile";
 import { cssVariablesResolver, theme } from "../theme";
 import {
   SafetyFileAuditTrailPage,
@@ -17,6 +17,7 @@ import {
   SafetyFileDocumentsPage,
   SafetyFileHazardsPage,
   SafetyFileMitigationsPage,
+  goLiveWarning,
 } from "./SafetyFileDetailPage";
 
 const slug = SAMPLE_FILE_DETAIL.safety_file.slug;
@@ -102,6 +103,29 @@ afterEach(() => {
 });
 
 describe("the safety file overview", () => {
+  it("names unassessed hazards apart from those at level 4 or 5 (layout rule 14)", async () => {
+    show({
+      ...WITH_DOCUMENTS,
+      blocking: ["HAZ-002", "HAZ-004"],
+      unassessed_residual: ["HAZ-004"],
+    });
+
+    await screen.findByRole("heading", { level: 1, name });
+    expect(
+      screen.getByText(
+        "HAZ-002 has a derived residual risk level of 4 or 5 and is still open. HAZ-004 has no residual assessment yet, so it counts as the highest risk.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("joins several hazards in a sentence", () => {
+    expect(
+      goLiveWarning(["HAZ-003", "HAZ-004", "HAZ-005"], ["HAZ-003", "HAZ-004", "HAZ-005"]),
+    ).toBe(
+      "HAZ-003, HAZ-004 and HAZ-005 have no residual assessment yet, so they count as the highest risk.",
+    );
+  });
+
   it("shows a card for each part, in order, and no tables", async () => {
     show(WITH_DOCUMENTS);
 
@@ -141,6 +165,56 @@ describe("the safety file overview", () => {
       screen.getByText("1 mitigation, each linked to the hazards it controls."),
     ).toBeVisible();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("marks a file under an NDA beside its title, and no other", async () => {
+    show({
+      ...SAMPLE_FILE_DETAIL,
+      safety_file: { ...SAMPLE_FILE_DETAIL.safety_file, under_nda: true },
+    });
+
+    expect(await screen.findByText("Under NDA: not shareable")).toBeVisible();
+  });
+
+  it("shows no NDA mark on a file that is not under one", async () => {
+    show(SAMPLE_FILE_DETAIL);
+
+    expect(await screen.findByRole("heading", { level: 1, name })).toBeVisible();
+    expect(screen.queryByText("Under NDA: not shareable")).toBeNull();
+  });
+
+  it("offers the safety file settings as the last card, on a file with a team", async () => {
+    const { actor, router } = show({ ...SAMPLE_FILE_DETAIL, team: SAMPLE_TEAM });
+
+    await screen.findByRole("heading", { name: "Safety file settings" });
+    const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
+
+    expect(headings.at(-1)).toBe("Safety file settings");
+    // It says what the page is for, without inviting the NDA's use.
+    expect(screen.getByText("Whether this file may be shared outside its team.")).toBeVisible();
+
+    await actor.click(screen.getByRole("button", { name: "Open settings" }));
+
+    expect(router.state.location.pathname).toBe(`/safety-files/${slug}/settings`);
+  });
+
+  it("offers no settings card on a file without a team, which has none to change", async () => {
+    show(SAMPLE_FILE_DETAIL);
+
+    expect(await screen.findByRole("heading", { level: 1, name })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Safety file settings" })).toBeNull();
+  });
+
+  it("offers no settings link while the repository is missing, since the page could not load", async () => {
+    show({
+      ...SAMPLE_FILE_DETAIL,
+      team: SAMPLE_TEAM,
+      repository_missing: true,
+      repository_path: "/srv/safety-files/bp-at-home",
+    });
+
+    expect(await screen.findByText("The repository is not on disk")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Safety file settings" })).toBeNull();
   });
 
   it("warns, as a quiet note, about an open hazard whose residual risk must be eliminated", async () => {
@@ -263,6 +337,45 @@ describe("the safety file overview", () => {
     expect(team).not.toBeNull();
     expect(within(team as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
     expect(within(team as HTMLElement).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("offers the upload straight away on a team file with no supplier documents", async () => {
+    const { actor, router } = show({
+      ...SAMPLE_FILE_DETAIL,
+      team: SAMPLE_TEAM,
+      source_count: 0,
+    });
+
+    expect(await screen.findByText(/^No supplier documents yet/)).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Upload a supplier document" }));
+
+    expect(router.state.location.pathname).toBe(`/safety-files/${slug}/sources/new`);
+  });
+
+  it("opens the supplier documents once there are some, and counts them", async () => {
+    const { actor, router } = show({
+      ...SAMPLE_FILE_DETAIL,
+      team: SAMPLE_TEAM,
+      source_count: 2,
+    });
+
+    expect(await screen.findByText(/^2 supplier documents/)).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Open supplier documents" }));
+
+    expect(router.state.location.pathname).toBe(`/safety-files/${slug}/sources`);
+  });
+
+  it.each([
+    ["a file without a team, which would refuse an upload", { team: null, source_count: 0 }],
+    ["an unknown count", { team: SAMPLE_TEAM, source_count: null }],
+    ["somebody who may not edit", { team: SAMPLE_TEAM, source_count: 0, can_edit: false }],
+  ])("only opens the supplier documents for %s", async (_case, changes) => {
+    show({ ...SAMPLE_FILE_DETAIL, ...changes });
+
+    expect(
+      await screen.findByRole("button", { name: "Open supplier documents" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload a supplier document" })).toBeNull();
   });
 
   it.each([

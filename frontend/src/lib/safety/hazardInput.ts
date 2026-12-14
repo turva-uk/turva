@@ -11,7 +11,14 @@
  */
 
 import { isRiskScore } from "./risk";
-import type { Assessment, AssessmentInput, Hazard, HazardDraft, HazardInput } from "./types";
+import type {
+  Assessment,
+  AssessmentInput,
+  ExtractionCandidate,
+  Hazard,
+  HazardDraft,
+  HazardInput,
+} from "./types";
 import { isHazardStatus } from "./types";
 
 /** What a new hazard starts as. */
@@ -27,6 +34,29 @@ export function blankHazard(owner = ""): HazardDraft {
     residual: { severity: null, likelihood: null },
     justification: "",
     body: "",
+  };
+}
+
+/** The parts of a supplier's row a new hazard is drafted from: the hazard itself. */
+type SupplierHazard = Pick<ExtractionCandidate, "title" | "cause" | "effect" | "harm">;
+
+/**
+ * A new hazard drafted from a supplier's row: the supplier's hazard as
+ * Turva read it, for the CSO to check and correct before saving.
+ *
+ * Only the hazard is taken: its title, cause, effect and harm. The
+ * supplier's controls are not, since Turva ingests hazards only, and the
+ * narrative starts empty. The scores start empty too: the supplier's are
+ * shown beside the form for comparison and never carried over (ADR 0010,
+ * rejected case 9).
+ */
+export function hazardFromSupplierRow(row: SupplierHazard, owner = ""): HazardDraft {
+  return {
+    ...blankHazard(owner),
+    title: row.title.replace(/\s+/g, " ").trim(),
+    cause: row.cause.trim(),
+    effect: row.effect.trim(),
+    harm: row.harm.trim(),
   };
 }
 
@@ -60,10 +90,55 @@ export function hazardInputFrom(hazard: Hazard): HazardInput {
     effect: hazard.effect,
     harm: hazard.harm,
     initial: scoresOf(hazard.initial, "initial"),
-    residual: scoresOf(hazard.residual, "residual"),
+    residual: hazard.residual === null ? null : scoresOf(hazard.residual, "residual"),
     justification: hazard.justification,
     body: hazard.body,
   };
+}
+
+/**
+ * A hazard as the form opens it: an unassessed residual becomes two empty
+ * boxes, so the officer can choose the scores when the mitigations are in.
+ */
+export function hazardDraftFrom(hazard: Hazard): HazardDraft {
+  const input = hazardInputFrom(hazard);
+
+  return { ...input, residual: input.residual ?? { severity: null, likelihood: null } };
+}
+
+/** A pair of scores, chosen or not yet, or no assessment at all. */
+type Scores = { severity: number | null; likelihood: number | null } | null;
+
+/** No score chosen in either box: the assessment has not been made. */
+export function isUnassessed(scores: Scores): boolean {
+  return scores === null || (scores.severity === null && scores.likelihood === null);
+}
+
+/** A status that closes or hands on a hazard, so its residual risk must be assessed (layout rule 14). */
+export function needsResidual(status: string): boolean {
+  return status === "closed" || status === "transferred";
+}
+
+/**
+ * Which residual scores are higher than their initial ones, in the order
+ * severity, likelihood. A plain comparison of the numbers, never a risk
+ * level. Layout rule 6 allows a higher residual only with a justification:
+ * a control can make a hazard worse, and that is the CSO's judgement.
+ */
+export function raisedScores(initial: Scores, residual: Scores): ("severity" | "likelihood")[] {
+  return (["severity", "likelihood"] as const).filter((score) => {
+    const before = initial?.[score];
+    const after = residual?.[score];
+
+    return isRiskScore(before) && isRiskScore(after) && after > before;
+  });
+}
+
+/** What to say about higher residual scores, such as "Your residual severity is higher than your initial severity." */
+export function raisedText(raised: ("severity" | "likelihood")[]): string {
+  return raised.length === 2
+    ? "Your residual severity and likelihood are higher than your initial ones."
+    : `Your residual ${raised[0] ?? "score"} is higher than your initial ${raised[0] ?? "score"}.`;
 }
 
 /** Turva's layout rules 6 and 7, as the officer would hear them. */
@@ -72,29 +147,27 @@ export function hazardProblems(input: HazardDraft): string[] {
 
   if (!input.title.trim()) problems.push("Give the hazard a title.");
 
-  for (const which of ["initial", "residual"] as const) {
+  for (const score of ["severity", "likelihood"] as const) {
+    if (!isRiskScore(input.initial[score])) problems.push(`Choose the initial ${score}.`);
+  }
+
+  // Layout rule 14. The residual may wait while the hazard is open, but
+  // never half chosen, and never on a closed or transferred hazard.
+  if (isUnassessed(input.residual)) {
+    if (needsResidual(input.status))
+      problems.push(
+        `Assess the residual risk before the hazard is ${input.status}: choose the residual severity and likelihood.`,
+      );
+  } else {
     for (const score of ["severity", "likelihood"] as const) {
-      if (!isRiskScore(input[which][score])) problems.push(`Choose the ${which} ${score}.`);
+      if (!isRiskScore(input.residual[score])) problems.push(`Choose the residual ${score}.`);
     }
   }
 
-  if (
-    isRiskScore(input.residual.severity) &&
-    isRiskScore(input.initial.severity) &&
-    input.residual.severity > input.initial.severity
-  ) {
+  const raised = raisedScores(input.initial, input.residual);
+  if (raised.length > 0 && !input.justification.trim()) {
     problems.push(
-      "Residual severity cannot be higher than initial severity. If the risk rose, that is a new assessment.",
-    );
-  }
-
-  if (
-    isRiskScore(input.residual.likelihood) &&
-    isRiskScore(input.initial.likelihood) &&
-    input.residual.likelihood > input.initial.likelihood
-  ) {
-    problems.push(
-      "Residual likelihood cannot be higher than initial likelihood. If the risk rose, that is a new assessment.",
+      `${raisedText(raised)} Say why in the risk justification, or swap the scores if they are the wrong way round.`,
     );
   }
 

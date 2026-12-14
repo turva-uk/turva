@@ -2,8 +2,8 @@
  * A safety file's pages: an overview, and a view for each of its parts.
  *
  * The overview shows the file's name and anything that needs attention,
- * then a card for each part: documents, team, hazards, mitigations and the
- * audit trail, and last the PDF download. Each card opens that part's own view,
+ * then a card for each part: documents, team, hazards, mitigations, supplier
+ * documents and the audit trail, and last the PDF download. Each card opens that part's own view,
  * at its own address, which the side bar names beneath the file. All of
  * them read the same `getFile` response, so a view shows exactly what the
  * overview counted.
@@ -11,7 +11,7 @@
 
 import { Box, SimpleGrid, Stack } from "@mantine/core";
 import { useEffect, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
@@ -23,10 +23,12 @@ import {
   IconAlertTriangle,
   IconCheck,
   IconClock,
+  IconSettings,
   IconFileText,
   IconShieldCheck,
   IconShieldPlus,
   IconTrianglePlus2,
+  IconUpload,
   IconUser,
 } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
@@ -45,7 +47,9 @@ import {
 } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
+import NdaBadge from "../components/safety/NdaBadge";
 import { documentPath, getFile, isNotFound } from "../lib/safety";
+import { isTeamSavedState, teamSavedMessage, type TeamSaved } from "./teamSaved";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
 
@@ -282,18 +286,77 @@ function ValidationProblems({ detail }: { detail: SafetyFileDetail }) {
 }
 
 export function SafetyFileDetailPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  // The team just saved, read once: the state is then cleared, so a reload
+  // or a return later does not say it again.
+  const [teamSaved] = useState(() =>
+    isTeamSavedState(location.state) ? location.state.teamSaved : null,
+  );
+  useEffect(() => {
+    if (teamSaved) void navigate(location.pathname, { replace: true, state: null });
+  }, [teamSaved, navigate, location.pathname]);
+
   return (
     <SafetyFileLoader>
       {/* A new file or version starts afresh, so one's failed download never
           shows on another. */}
       {(detail) => (
-        <Overview key={`${detail.safety_file.slug} ${detail.head_sha}`} detail={detail} />
+        <Overview
+          key={`${detail.safety_file.slug} ${detail.head_sha}`}
+          detail={detail}
+          teamSaved={teamSaved}
+        />
       )}
     </SafetyFileLoader>
   );
 }
 
-function Overview({ detail }: { detail: SafetyFileDetail }) {
+const SOURCES_PURPOSE = "the suppliers' DCB0129 safety cases this file relies on.";
+
+/** The Supplier documents card's text, with the count when the server knows it. */
+function sourcesSummary(sourceCount: number | null | undefined): string {
+  if (sourceCount === 0) return `No supplier documents yet: ${SOURCES_PURPOSE}`;
+  if (typeof sourceCount === "number") {
+    return `${count(sourceCount, "supplier document")}: ${SOURCES_PURPOSE}`;
+  }
+
+  return `Suppliers' DCB0129 safety cases this file relies on.`;
+}
+
+/** "HAZ-001", "HAZ-001 and HAZ-002", "HAZ-001, HAZ-002 and HAZ-003". */
+function named(ids: string[]): string {
+  return ids.length < 2 ? ids.join("") : `${ids.slice(0, -1).join(", ")} and ${ids.at(-1)}`;
+}
+
+/**
+ * Why go-live is blocked, naming the hazards at level 4 or 5 apart from
+ * those with no residual assessment yet, which count as the highest risk.
+ */
+export function goLiveWarning(blocking: string[], unassessed: string[]): string {
+  const waiting = blocking.filter((id) => unassessed.includes(id));
+  const scored = blocking.filter((id) => !unassessed.includes(id));
+  const parts: string[] = [];
+
+  if (scored.length > 0)
+    parts.push(
+      `${named(scored)} ${scored.length === 1 ? "has" : "have"} a derived residual risk level of 4 or 5 and ${scored.length === 1 ? "is" : "are"} still open.`,
+    );
+  if (waiting.length > 0)
+    parts.push(
+      `${named(waiting)} ${waiting.length === 1 ? "has" : "have"} no residual assessment yet, so ${waiting.length === 1 ? "it counts" : "they count"} as the highest risk.`,
+    );
+
+  return parts.join(" ");
+}
+
+function Overview({
+  detail,
+  teamSaved,
+}: {
+  detail: SafetyFileDetail;
+  teamSaved: TeamSaved | null;
+}) {
   const navigate = useNavigate();
   const [pdfFailure, setPdfFailure] = useState<string | null>(null);
   const [pdfPrepared, setPdfPrepared] = useState<string | null>(null);
@@ -307,6 +370,10 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
   const teamSummary = team
     ? `Accountable CSO: ${team.accountable.name} (${team.accountable.email}). ${team.organisation_name}, ${count(team.collaborators.length, "named CSO collaborator")}. Appointments are not professional verification.`
     : `Owner-controlled file: ${file.owner_name}.`;
+  // With nothing to list, the team goes straight to the upload. Only on a
+  // file with a team, which the upload needs, and only when the count is
+  // known: an unreadable record leaves it null.
+  const uploadFirst = detail.can_edit && Boolean(team) && detail.source_count === 0;
   const teamButton = detail.can_manage_team
     ? team
       ? "Manage team"
@@ -318,7 +385,20 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
       <PageHeader
         title={file.name}
         subtitle={`${file.standard_display} · ${file.organisation}`}
+        action={file.under_nda ? <NdaBadge /> : undefined}
+        actionAlign="center"
       />
+
+      {/* After the file team page saves, what was saved, in plain text. */}
+      {teamSaved && (
+        <Box role="status">
+          <StateMessage
+            icon={<IconCheck />}
+            colour="success"
+            {...teamSavedMessage(teamSaved)}
+          />
+        </Box>
+      )}
 
       {pdfFailure && (
         <FormStatus
@@ -354,7 +434,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
                 icon={<IconAlertCircle />}
                 colour="alert"
                 title="Residual risk requires elimination before go-live"
-                description={`${blocking.join(", ")} ${blocking.length === 1 ? "has" : "have"} a derived residual risk level of 4 or 5 and ${blocking.length === 1 ? "is" : "are"} still open.`}
+                description={goLiveWarning(blocking, detail.unassessed_residual ?? [])}
               />
             </Box>
           )}
@@ -395,6 +475,17 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
               onClick={() => void navigate(`${path}/mitigations`)}
             />
             <ActionCard
+              icon={<IconUpload />}
+              title="Supplier documents"
+              subtitle={sourcesSummary(detail.source_count)}
+              buttonLabel={
+                uploadFirst ? "Upload a supplier document" : "Open supplier documents"
+              }
+              onClick={() =>
+                void navigate(uploadFirst ? `${path}/sources/new` : `${path}/sources`)
+              }
+            />
+            <ActionCard
               icon={<IconClock />}
               title="Audit trail"
               subtitle={`${count(detail.history?.length ?? 0, "recent change")}, showing up to the 10 most recent, each attributed to the person who made it.`}
@@ -407,6 +498,18 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
                 head={detail.head_sha}
                 onFailure={setPdfFailure}
                 onPrepared={setPdfPrepared}
+              />
+            )}
+            {/* Last, and saying only what the page is for: the NDA setting
+                is there when needed, but its use is not encouraged
+                (ADR 0011). Only a file with a team has a setting to change. */}
+            {team && (
+              <ActionCard
+                icon={<IconSettings />}
+                title="Safety file settings"
+                subtitle="Whether this file may be shared outside its team."
+                buttonLabel="Open settings"
+                onClick={() => void navigate(`${path}/settings`)}
               />
             )}
           </>

@@ -7,8 +7,9 @@
  * justification for its residual risk; and its own notes. A hazard whose
  * residual level blocks go-live says so at the top.
  *
- * The score's words, such as "4 - Major", come from `hazard-options/`
- * when `options` is given; without it, the score is shown as its number.
+ * Each assessment is a `HazardScores` card, with its scores as badges. The
+ * score's words, such as "Major", come from `hazard-options/` when
+ * `options` is given; without it, each score is its number alone.
  *
  * Status and the responsible person come first, then the cause, effect and
  * harm, the two assessments one above the other, and the justification for
@@ -31,47 +32,20 @@ import {
   BodyText,
   BodyTextBold,
   BodyTextInline,
+  FieldDescription,
   Heading,
   MarkdownView,
 } from "@/components/typography";
-import type { Assessment, Hazard, HazardOptions, Mitigation } from "@/lib/safety";
+import {
+  raisedScores,
+  type Hazard,
+  type HazardOptions,
+  type Mitigation,
+  type SupplierReference,
+} from "@/lib/safety";
 
+import HazardScores from "./HazardScores";
 import HazardStatusBadge from "./HazardStatusBadge";
-import RiskScoreBadge from "./RiskScoreBadge";
-
-/** "Severity: 4 - Major", or "Severity: 4" with no options to name it. */
-function scoreLine(
-  name: string,
-  score: number,
-  choices: { value: string; label: string }[] | undefined,
-): string {
-  const label = choices?.find((choice) => choice.value === String(score))?.label;
-
-  return `${name}: ${label ?? score}`;
-}
-
-function AssessmentCard({
-  title,
-  assessment,
-  options,
-}: {
-  title: string;
-  assessment: Assessment;
-  options: HazardOptions | undefined;
-}) {
-  return (
-    <BaseCard>
-      <Stack gap="xs">
-        <BodyTextBold>{title}</BodyTextBold>
-        <RiskScoreBadge assessment={assessment} />
-        <BodyText>{scoreLine("Severity", assessment.severity, options?.severity)}</BodyText>
-        <BodyText>
-          {scoreLine("Likelihood", assessment.likelihood, options?.likelihood)}
-        </BodyText>
-      </Stack>
-    </BaseCard>
-  );
-}
 
 /** One of the hazard's own descriptions, as a section with its own heading. */
 function Field({ label, text }: { label: string; text: string }) {
@@ -108,7 +82,18 @@ export interface HazardDetailProps {
   onSelectMitigation?: (mitigation: Mitigation) => void;
   /** Shown under the "Linked mitigations" heading, such as an icon to record one */
   mitigationAction?: ReactNode;
+  /** Called when a supplier item's row is chosen, such as to open it beside its source */
+  onSelectSource?: (reference: SupplierReference) => void;
 }
+
+const sourceColumns: Column<SupplierReference>[] = [
+  { header: "Supplier item", render: (reference) => reference.ref },
+  {
+    header: "Supplier's reference",
+    render: (reference) => reference.supplier_id || "None",
+    width: "13rem",
+  },
+];
 
 const mitigationColumns: Column<Mitigation>[] = [
   { header: "ID", render: (m) => m.id, accessor: (m) => m.id, width: "7.5rem" },
@@ -128,6 +113,7 @@ export default function HazardDetail({
   reference,
   onSelectMitigation,
   mitigationAction,
+  onSelectSource,
 }: HazardDetailProps) {
   const linked = hazard.mitigations.flatMap((id) => {
     const mitigation = mitigations.find((m) => m.id === id);
@@ -190,11 +176,27 @@ export default function HazardDetail({
           </BodyText>
         </Group>
       </Stack>
-      {hazard.requires_elimination && (
+      {hazard.requires_elimination &&
+        (hazard.residual === null ? (
+          <ResultMessage
+            variant="warning"
+            title="Residual risk not yet assessed"
+            subtitle="Until it is assessed, this hazard counts as the highest risk and blocks go-live."
+          />
+        ) : (
+          <ResultMessage
+            variant="warning"
+            title="Residual risk requires elimination"
+            subtitle={`The derived residual risk level is ${hazard.residual.risk_level}. A closed or transferred status does not by itself reduce that assessment.`}
+          />
+        ))}
+      {/* With the go-live warning, so both warnings about the whole hazard
+          are read first, not below the score cards. */}
+      {raisedScores(hazard.initial, hazard.residual).length > 0 && (
         <ResultMessage
           variant="warning"
-          title="Residual risk requires elimination"
-          subtitle={`The derived residual risk level is ${hazard.residual.risk_level}. A closed or transferred status does not by itself reduce that assessment.`}
+          title="Residual risk higher than initial"
+          subtitle="The residual assessment scores this hazard higher than the initial one. The risk justification below records why."
         />
       )}
       <Field label="Cause" text={hazard.cause} />
@@ -202,8 +204,16 @@ export default function HazardDetail({
       <Field label="Potential harm" text={hazard.harm} />
       {/* Extra room below the cards, so the next heading starts a new part. */}
       <Stack gap="lg" mb="sm">
-        <AssessmentCard title="Initial risk" assessment={hazard.initial} options={options} />
-        <AssessmentCard title="Residual risk" assessment={hazard.residual} options={options} />
+        <HazardScores
+          title="Initial hazard scores"
+          assessment={hazard.initial}
+          options={options}
+        />
+        <HazardScores
+          title="Residual hazard scores"
+          assessment={hazard.residual}
+          options={options}
+        />
       </Stack>
 
       <Stack component="section" aria-label="Risk justification" gap="xs">
@@ -235,6 +245,27 @@ export default function HazardDetail({
           emptyMessage="No linked mitigations recorded."
         />
       </Stack>
+
+      {hazard.source && hazard.source.length > 0 && (
+        <Stack component="section" aria-label="From a supplier's document" gap="xs">
+          <Heading>From a supplier&apos;s document</Heading>
+          <BodyText>
+            The rows of a supplier&apos;s DCB0129 this hazard covers. Each was decided by a CSO,
+            who checked this hazard&apos;s words and gave its scores.
+          </BodyText>
+          <DataTable<SupplierReference>
+            data={hazard.source}
+            columns={sourceColumns}
+            getRowKey={(reference) => reference.ref}
+            onRowClick={onSelectSource}
+            label="Supplier items this hazard covers"
+          />
+          <FieldDescription>
+            The supplier document (SRC), the reading of it (EXT) and the row (C) this hazard
+            came from.
+          </FieldDescription>
+        </Stack>
+      )}
 
       {hazard.body.trim() && (
         <Stack component="section" aria-label="Recorded narrative" gap="xs">

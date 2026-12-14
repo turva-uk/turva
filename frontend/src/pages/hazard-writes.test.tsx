@@ -370,7 +370,10 @@ it.each([false, true])(
     const saving = screen.getByText(/^Saving records one version in your name/);
     const save = screen.getByRole("button", { name: "Save hazard" });
     expect(screen.getAllByText(/patient data/)).toHaveLength(1);
-    expect(screen.getByText("This is a draft record, not clinical approval.")).toBeVisible();
+    // The warning stands alone: what saving is, and is not, is said by the button
+    expect(screen.getByTestId("guidance-note")).toHaveTextContent(
+      /^Do not enter patient data$/,
+    );
     expect(saving).toHaveTextContent("It is not approval to deploy.");
     for (const [first, second] of [
       [warning, title],

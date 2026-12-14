@@ -200,7 +200,7 @@ export function InvitationPage() {
     preview.status === "ready" && user.is_verified && !accepted && !invitedElsewhere;
 
   return (
-    <Box maw={720}>
+    <Box>
       <Stack>
         <PageHeader title="Join an organisation" />
         {!canAccept && !accepted && about}

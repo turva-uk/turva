@@ -4,18 +4,28 @@
  * A safety file's hazard log: each hazard with its cause, its risk level
  * before and after mitigation, and where it stands. The levels arrive
  * derived by the server and are shown by `RiskScoreBadge`, number and
- * words together.
+ * words together. A hazard added from a supplier's document names the
+ * supplier's rows it came from beneath its title.
  */
 
+import { Stack } from "@mantine/core";
 import type { ReactNode } from "react";
 
+import { BodyText, FieldDescription } from "@/components/typography";
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
-import type { Hazard } from "@/lib/safety";
+import { raisedScores, type Hazard } from "@/lib/safety";
 
 import HazardStatusBadge from "./HazardStatusBadge";
 import { HAZARD_STATUS_LABELS, hazardStatusLabel } from "./hazardStatus";
 import RiskScoreBadge from "./RiskScoreBadge";
+
+/** The supplier rows a hazard came from, by the supplier's reference where it has one. */
+function supplierItems(hazard: Hazard): string {
+  return (hazard.source ?? [])
+    .map((reference) => reference.supplier_id || reference.ref)
+    .join(", ");
+}
 
 const columns: Column<Hazard>[] = [
   {
@@ -27,7 +37,15 @@ const columns: Column<Hazard>[] = [
   },
   {
     header: "Hazard",
-    render: (hazard) => hazard.title,
+    render: (hazard) =>
+      hazard.source?.length ? (
+        <Stack gap={2}>
+          <BodyText>{hazard.title}</BodyText>
+          <FieldDescription>From a supplier: {supplierItems(hazard)}</FieldDescription>
+        </Stack>
+      ) : (
+        hazard.title
+      ),
     accessor: (hazard) => hazard.title,
   },
   {
@@ -41,8 +59,19 @@ const columns: Column<Hazard>[] = [
   },
   {
     header: "Residual risk",
-    render: (hazard) => <RiskScoreBadge assessment={hazard.residual} withScores />,
-    accessor: (hazard) => hazard.residual.risk_level,
+    render: (hazard) =>
+      raisedScores(hazard.initial, hazard.residual).length > 0 ? (
+        <Stack gap={4}>
+          <RiskScoreBadge assessment={hazard.residual} withScores />
+          <BodyText>Higher than initial</BodyText>
+        </Stack>
+      ) : (
+        <RiskScoreBadge assessment={hazard.residual} withScores />
+      ),
+    // An unassessed residual sorts with the level 5 hazards, the worst, so it
+    // never sinks to the foot of the log. A sort position only: it is never
+    // shown as a level (TH-008).
+    accessor: (hazard) => hazard.residual?.risk_level ?? 5,
   },
   {
     header: "Status",

@@ -103,6 +103,49 @@ class Assessment:
         return cls(severity=data["severity"], likelihood=data["likelihood"])
 
 
+SOURCE_REFERENCE_PATTERN = re.compile(r"^SRC-\d{3}/EXT-\d{3}/(C|U)-\d{3}$")
+
+
+@dataclass
+class SupplierReference:
+    """A hazard's link to the supplier item it was promoted, linked or transcribed from."""
+
+    ref: str
+    supplier_id: str = ""
+
+    def __post_init__(self) -> None:
+        _require(
+            isinstance(self.ref, str) and bool(SOURCE_REFERENCE_PATTERN.fullmatch(self.ref)),
+            f"source reference must look like SRC-001/EXT-001/C-001, got {self.ref!r}",
+        )
+        _require(isinstance(self.supplier_id, str), "source supplier_id must be text")
+
+    @property
+    def source(self) -> str:
+        return self.ref.split("/")[0]
+
+    @property
+    def extraction(self) -> str:
+        return self.ref.split("/")[1]
+
+    @property
+    def item(self) -> str:
+        return self.ref.split("/")[2]
+
+    def to_dict(self) -> dict[str, str]:
+        data = {"ref": self.ref}
+        if self.supplier_id:
+            data["supplier_id"] = self.supplier_id
+        return data
+
+    @classmethod
+    def from_dict(cls, data: Any, name: str) -> SupplierReference:
+        _require(isinstance(data, dict), f"{name} must be a mapping")
+        _require("ref" in data, f"{name} is missing ref")
+        _known_fields(data, {"ref", "supplier_id"}, name)
+        return cls(ref=data["ref"], supplier_id=data.get("supplier_id", ""))
+
+
 @dataclass
 class Hazard:
     """A potential source of harm, as recorded in one Markdown file."""
@@ -114,12 +157,16 @@ class Hazard:
     created: date
     updated: date
     initial: Assessment
-    residual: Assessment
+    #: None until the CSO has assessed the risk left after this hazard's
+    #: mitigations. Only an open hazard may be without one (layout rule 14).
+    residual: Assessment | None
     cause: str = ""
     effect: str = ""
     harm: str = ""
     justification: str = ""
     mitigations: list[str] = field(default_factory=list)
+    #: Supplier items this hazard came from; only in a version-3 safety file.
+    source: list[SupplierReference] = field(default_factory=list)
     body: str = ""
 
     def __post_init__(self) -> None:
@@ -136,23 +183,38 @@ class Hazard:
             f"{self.id}: status must be one of {', '.join(HAZARD_STATUSES)}, got {self.status!r}",
         )
 
-        # Layout rule 6. A control that makes a hazard more likely or more
-        # severe is a modelling error or a transposition; either way it should
-        # stop rather than be recorded as a safety improvement.
-        _require(
-            self.residual.severity <= self.initial.severity,
-            f"{self.id}: residual severity ({self.residual.severity}) is greater "
-            f"than initial severity ({self.initial.severity}). Mitigations cannot "
-            "increase severity; if the risk genuinely rose, record a new "
-            "assessment rather than editing this one.",
+        # Layout rule 6. A residual score above the initial one is most often
+        # a transposition, the two typed the wrong way round. But a control can
+        # genuinely make a hazard worse, and that is the CSO's judgement, not
+        # Turva's. So it is allowed only with a justification saying why.
+        residual = self.residual
+        raised = (
+            [
+                f"{name} ({getattr(residual, name)}, initial {getattr(self.initial, name)})"
+                for name in ("severity", "likelihood")
+                if getattr(residual, name) > getattr(self.initial, name)
+            ]
+            if residual is not None
+            else []
         )
-        _require(
-            self.residual.likelihood <= self.initial.likelihood,
-            f"{self.id}: residual likelihood ({self.residual.likelihood}) is greater "
-            f"than initial likelihood ({self.initial.likelihood}). Mitigations cannot "
-            "increase likelihood; if the risk genuinely rose, record a new "
-            "assessment rather than editing this one.",
-        )
+        if raised:
+            _require(
+                bool(self.justification.strip()),
+                f"{self.id}: residual {' and '.join(raised)} "
+                f"{'is' if len(raised) == 1 else 'are'} higher than the initial "
+                "assessment. Record a justification saying why the risk is higher "
+                "after the controls, or swap the scores if they are the wrong way round.",
+            )
+
+        # Layout rule 14. A residual assessment records the risk left after the
+        # mitigations. An open hazard may wait for one, but a hazard is never
+        # closed or transferred with its remaining risk unassessed.
+        if self.status in ("closed", "transferred"):
+            _require(
+                residual is not None,
+                f"{self.id}: a {self.status} hazard must have a residual assessment. "
+                "Assess the risk left after its mitigations first.",
+            )
 
         # Layout rule 7.
         if self.status == "closed":
@@ -163,11 +225,39 @@ class Hazard:
             )
 
         _references(self.mitigations, MITIGATION_ID_PATTERN, f"{self.id}.mitigations")
+        refs = [reference.ref for reference in self.source]
+        _require(len(refs) == len(set(refs)), f"{self.id}.source contains duplicate references")
+
+    @property
+    def residual_above_initial(self) -> bool:
+        """Whether either residual score is higher than its initial score (layout rule 6)."""
+        residual = self.residual
+        if residual is None:
+            return False
+
+        return (
+            residual.severity > self.initial.severity
+            or residual.likelihood > self.initial.likelihood
+        )
+
+    @property
+    def residual_unassessed(self) -> bool:
+        """Whether the risk left after this hazard's mitigations has yet to be assessed."""
+        return self.residual is None
 
     @property
     def requires_elimination(self) -> bool:
-        """Whether residual risk still blocks go-live."""
-        return self.residual.risk_level >= 4
+        """Whether residual risk still blocks go-live.
+
+        A hazard whose residual risk is unassessed counts as the worst risk, so
+        it blocks go-live too. It is never given a derived level to do so: the
+        risk level is derived from scores, and there are none (TH-008).
+        """
+        residual = self.residual
+        if residual is None:
+            return True
+
+        return residual.risk_level >= 4
 
     def to_frontmatter(self) -> dict[str, Any]:
         """Key order here is the order fields appear in the file."""
@@ -184,16 +274,19 @@ class Hazard:
             if value:
                 data[name] = value
         data["initial"] = self.initial.to_dict()
-        data["residual"] = self.residual.to_dict()
+        if self.residual is not None:
+            data["residual"] = self.residual.to_dict()
         if self.mitigations:
             data["mitigations"] = list(self.mitigations)
         if self.justification:
             data["justification"] = self.justification
+        if self.source:
+            data["source"] = [reference.to_dict() for reference in self.source]
         return data
 
     @classmethod
     def from_frontmatter(cls, data: dict[str, Any], body: str = "") -> Hazard:
-        required = {"id", "title", "status", "owner", "created", "updated", "initial", "residual"}
+        required = {"id", "title", "status", "owner", "created", "updated", "initial"}
         missing = required - set(data)
         _require(
             not missing,
@@ -202,9 +295,12 @@ class Hazard:
         identifier = data["id"]
         _known_fields(
             data,
-            required | {"cause", "effect", "harm", "justification", "mitigations"},
+            required
+            | {"residual", "cause", "effect", "harm", "justification", "mitigations", "source"},
             identifier,
         )
+        source = data.get("source", [])
+        _require(isinstance(source, list), f"{identifier}.source must be a list")
         return cls(
             id=identifier,
             title=data["title"],
@@ -213,12 +309,20 @@ class Hazard:
             created=data["created"],
             updated=data["updated"],
             initial=Assessment.from_dict(data["initial"], f"{identifier}.initial"),
-            residual=Assessment.from_dict(data["residual"], f"{identifier}.residual"),
+            residual=(
+                Assessment.from_dict(data["residual"], f"{identifier}.residual")
+                if "residual" in data
+                else None
+            ),
             cause=data.get("cause", ""),
             effect=data.get("effect", ""),
             harm=data.get("harm", ""),
             justification=data.get("justification", ""),
             mitigations=data.get("mitigations", []),
+            source=[
+                SupplierReference.from_dict(reference, f"{identifier}.source")
+                for reference in source
+            ],
             body=body,
         )
 
@@ -308,7 +412,8 @@ class Manifest:
     """`.turva/manifest.yaml` - the safety file's identity."""
 
     #: Bump when the on-disk layout changes incompatibly, and provide an upgrade.
-    CURRENT_SCHEMA_VERSION = 2
+    #: 1 is owner-controlled, 2 adds a named file team, 3 adds supplier sources.
+    CURRENT_SCHEMA_VERSION = 3
 
     schema_version: int
     project_id: str

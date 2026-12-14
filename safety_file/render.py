@@ -25,6 +25,14 @@ def _escape_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ").strip()
 
 
+def _list(identifiers: list[str]) -> str:
+    """Name hazards in a sentence: "HAZ-001", "HAZ-001 and HAZ-002", "HAZ-001, HAZ-002 and HAZ-003"."""
+    if len(identifiers) == 1:
+        return identifiers[0]
+
+    return f"{', '.join(identifiers[:-1])} and {identifiers[-1]}"
+
+
 def render_hazard_log(
     *,
     hazards: list[Hazard],
@@ -70,12 +78,25 @@ def render_hazard_log(
 
     if blocking:
         identifiers = ", ".join(hazard.id for hazard in blocking)
+        scored = [hazard.id for hazard in blocking if not hazard.residual_unassessed]
+        unassessed = [hazard.id for hazard in blocking if hazard.residual_unassessed]
+        reasons = []
+        if scored:
+            reasons.append(
+                f"{_list(scored)} {'has' if len(scored) == 1 else 'have'} a derived "
+                "residual risk level of 4 or 5."
+            )
+        if unassessed:
+            reasons.append(
+                f"{_list(unassessed)} {'has' if len(unassessed) == 1 else 'have'} no "
+                "residual assessment yet, so "
+                f"{'it counts' if len(unassessed) == 1 else 'they count'} as the highest risk."
+            )
         lines += [
             f'!!! danger "Residual risk requires elimination before go-live: {identifiers}"',
             "",
-            "    These hazards have a derived residual risk level of 4 or 5. The "
-            "clinical risk management plan does not permit go-live while they "
-            "remain open.",
+            f"    {' '.join(reasons)} The clinical risk management plan does not "
+            "permit go-live while they remain open.",
             "",
         ]
     else:
@@ -97,7 +118,14 @@ def render_hazard_log(
     for hazard in hazards:
         link = f"[{hazard.id}](#{hazard.id.lower()})"
         initial = f"S{hazard.initial.severity} L{hazard.initial.likelihood} → **{hazard.initial.risk_level}**"
-        residual = f"S{hazard.residual.severity} L{hazard.residual.likelihood} → **{hazard.residual.risk_level}**"
+        assessed = hazard.residual
+        residual = (
+            f"S{assessed.severity} L{assessed.likelihood} → **{assessed.risk_level}**"
+            if assessed is not None
+            else "Not yet assessed"
+        )
+        if hazard.residual_above_initial:
+            residual += " (higher than initial)"
         mitigation_refs = ", ".join(hazard.mitigations) or "-"
         lines.append(
             f"| {link} | {_escape_cell(hazard.title)} | {hazard.status} | {initial} "
@@ -127,17 +155,31 @@ def render_hazard_log(
             if value:
                 lines += [f"**{label}**", "", value.strip(), ""]
 
+        assessed = hazard.residual
         lines += [
             "| Assessment | Severity | Likelihood | Derived risk level |",
             "| --- | --- | --- | --- |",
             f"| Initial | {hazard.initial.severity} ({SEVERITY_LABELS[hazard.initial.severity]}) "
             f"| {hazard.initial.likelihood} ({LIKELIHOOD_LABELS[hazard.initial.likelihood]}) "
             f"| {hazard.initial.risk_level} - {risk_level_label(hazard.initial.risk_level)} |",
-            f"| Residual | {hazard.residual.severity} ({SEVERITY_LABELS[hazard.residual.severity]}) "
-            f"| {hazard.residual.likelihood} ({LIKELIHOOD_LABELS[hazard.residual.likelihood]}) "
-            f"| {hazard.residual.risk_level} - {risk_level_label(hazard.residual.risk_level)} |",
+            (
+                f"| Residual | {assessed.severity} ({SEVERITY_LABELS[assessed.severity]}) "
+                f"| {assessed.likelihood} ({LIKELIHOOD_LABELS[assessed.likelihood]}) "
+                f"| {assessed.risk_level} - {risk_level_label(assessed.risk_level)} |"
+                if assessed is not None
+                else "| Residual | Not yet assessed | Not yet assessed | Not yet assessed |"
+            ),
             "",
         ]
+
+        if hazard.residual_above_initial:
+            lines += [
+                '!!! warning "Residual risk higher than initial"',
+                "",
+                "    The residual assessment scores this hazard higher than the initial "
+                "one. The justification below records why.",
+                "",
+            ]
 
         if hazard.mitigations:
             lines += ["**Mitigations**", ""]

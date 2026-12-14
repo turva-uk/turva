@@ -7,6 +7,7 @@ for one hazard is retrievable, and identifiers are never reused.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -425,3 +426,45 @@ class TestSlugify:
         slug = slugify("a " * 80)
         assert len(slug) <= 50
         assert not slug.endswith("-")
+
+
+class TestAHazardWaitingForItsResidualAssessment:
+    """Layout rule 14, through the repository: saved, read back and validated."""
+
+    def test_it_is_saved_without_a_residual_and_shown_in_the_log(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        hazard.residual = None
+
+        repo.save_hazard(hazard, author)
+
+        saved = repo.hazard("HAZ-001")
+        assert saved.residual is None
+        [written] = (repo.root / "docs" / "hazards").glob("HAZ-001*.md")
+        assert "residual:" not in written.read_text()
+        assert "Not yet assessed" in (repo.root / "docs" / "hazards" / "index.md").read_text()
+        assert repo.validate() == []
+
+    def test_a_saved_residual_can_be_cleared_while_the_hazard_is_open(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        repo.save_hazard(hazard, author)
+        hazard.residual = None
+
+        repo.save_hazard(hazard, author)
+
+        assert repo.hazard("HAZ-001").residual is None
+        assert len(repo.history()) >= 2
+
+    def test_closing_it_without_a_residual_is_refused(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        repo.save_hazard(replace(hazard, residual=None), author)
+        head = repo.head_sha
+
+        with pytest.raises(ValidationError, match="closed hazard must have a residual"):
+            repo.save_hazard(
+                replace(hazard, residual=None, status="closed", justification="Fictional."),
+                author,
+            )
+        assert repo.head_sha == head

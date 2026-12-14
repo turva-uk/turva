@@ -11,7 +11,8 @@ Layout and validation rules: `specifications/safety-file-layout.md`.
     >>> from safety_file import Author, SafetyFileRepository
     >>> repo = SafetyFileRepository(Path("/srv/turva/safety-files/abc123"))
     >>> for hazard in repo.hazards():
-    ...     print(hazard.id, hazard.residual.risk_level)
+    ...     residual = hazard.residual  # None until assessed (layout rule 14)
+    ...     print(hazard.id, residual.risk_level if residual else "Not yet assessed")
 """
 
 from .errors import (

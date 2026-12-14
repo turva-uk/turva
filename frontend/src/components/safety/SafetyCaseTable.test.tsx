@@ -7,7 +7,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "@/test/test-utils";
 import SafetyCaseTable from "./SafetyCaseTable";
-import { SAMPLE_FILES } from "@/test/safetyFile";
+import { SAMPLE_FILE, SAMPLE_FILES } from "@/test/safetyFile";
 
 describe("SafetyCaseTable", () => {
   it("lists every file in the order given", () => {
@@ -30,6 +30,16 @@ describe("SafetyCaseTable", () => {
     expect(created).toHaveAttribute("datetime", growthCharts.created_at);
     expect(created).toHaveAttribute("title", growthCharts.created_at);
     expect(screen.queryByText(/Invalid date/i)).not.toBeInTheDocument();
+  });
+
+  it("marks a file under an NDA beside its name, and no other", () => {
+    renderWithRouter(
+      <SafetyCaseTable
+        cases={[{ ...SAMPLE_FILE, under_nda: true }, ...SAMPLE_FILES.slice(1)]}
+      />,
+    );
+
+    expect(screen.getAllByText("Under NDA: not shareable")).toHaveLength(1);
   });
 
   it("has no status column, which Turva's files do not carry yet", () => {

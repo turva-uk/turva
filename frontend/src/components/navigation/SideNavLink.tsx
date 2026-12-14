@@ -10,7 +10,8 @@
  * A link at `level` 1 sits beneath another, such as "Your profile" under
  * "Settings": indented, with no icon. One at level 2 sits beneath that,
  * such as "File team" under a safety file's name, indented once more,
- * and one at level 3 beneath that, such as a hazard under "Hazards".
+ * one at level 3 beneath that, such as a hazard under "Hazards", and one
+ * at level 4 beneath that, such as a supplier item under its document.
  *
  * @example
  * ```tsx
@@ -35,7 +36,7 @@ export interface SideNavLinkProps {
   /** The icon beside the words, left out on a link beneath another */
   icon?: IconName;
   /** How far beneath a top link it sits: 0 for a top link, then indented, with no icon */
-  level?: 0 | 1 | 2 | 3;
+  level?: 0 | 1 | 2 | 3 | 4;
   /** Marked as current on its own address only, not on pages beneath it */
   exact?: boolean;
   /** Called after the link is followed, such as to close the drawer */
@@ -57,6 +58,7 @@ export default function SideNavLink({
     classes.nested,
     `${classes.nested} ${classes.nestedTwice}`,
     `${classes.nested} ${classes.nestedThrice}`,
+    `${classes.nested} ${classes.nestedFourTimes}`,
   ][level];
 
   return (

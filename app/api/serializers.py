@@ -25,6 +25,7 @@ from rest_framework import serializers
 from app.accounts.forms import ProfileForm, RegistrationForm
 from app.accounts.models import Regulator, User
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
+from safety_file.errors import SafetyFileError
 from safety_file.models import CONTROL_TYPES, HAZARD_STATUSES, MITIGATION_STATUSES
 from safety_file.risk import risk_level_label
 
@@ -196,6 +197,7 @@ class SafetyFileSerializer(serializers.ModelSerializer):
     standard_display = serializers.CharField(source="get_standard_display", read_only=True)
     url = serializers.CharField(source="get_absolute_url", read_only=True)
     exists_on_disk = serializers.BooleanField(read_only=True)
+    under_nda = serializers.SerializerMethodField()
 
     class Meta:
         model = SafetyFile
@@ -208,12 +210,24 @@ class SafetyFileSerializer(serializers.ModelSerializer):
             "organisation",
             "owner_name",
             "visibility",
+            "under_nda",
             "url",
             "exists_on_disk",
             "created_at",
             "updated_at",
         )
         read_only_fields = fields
+
+    def get_under_nda(self, safety_file: SafetyFile) -> bool | None:
+        """Whether the file is under an NDA, read from Git as access is (ADR 0011).
+
+        Read without the repository lock, since a response may be built while
+        a write holds it. None when the repository cannot be read.
+        """
+        try:
+            return safety_file.repository().under_nda
+        except SafetyFileError, OSError:
+            return None
 
 
 class SafetyFileCreateSerializer(serializers.Serializer):
@@ -293,6 +307,17 @@ class AssessmentWriteSerializer(StrictWriteSerializer):
         return attrs
 
 
+def refuse_closing_unassessed(attrs: dict) -> None:
+    """Layout rule 14: only an open hazard may wait for its residual assessment."""
+    status = attrs.get("status", "open")
+    if status in ("closed", "transferred") and "residual" in attrs and attrs["residual"] is None:
+        # On both score boxes, where the form shows it.
+        message = f"Assess the risk left after this hazard's mitigations before it is {status}."
+        raise serializers.ValidationError(
+            {"residual": {"severity": [message], "likelihood": [message]}}
+        )
+
+
 class HazardWriteSerializer(StrictWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
     title = EvidenceText(max_length=200)
@@ -304,7 +329,9 @@ class HazardWriteSerializer(StrictWriteSerializer):
     justification = EvidenceText(allow_blank=True, required=False)
     body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
     initial = AssessmentWriteSerializer()
-    residual = AssessmentWriteSerializer()
+    # Null while the risk left after the mitigations has not been assessed:
+    # sent explicitly, so a client never leaves it out by accident.
+    residual = AssessmentWriteSerializer(allow_null=True)
 
     def validate(self, attrs):
         # DRF skips required fields under partial=True. The precondition is
@@ -313,6 +340,7 @@ class HazardWriteSerializer(StrictWriteSerializer):
             raise serializers.ValidationError(
                 {"expected_head": "The version you opened is required."}
             )
+        refuse_closing_unassessed(attrs)
         return attrs
 
 
@@ -354,6 +382,11 @@ class AssessmentSerializer(serializers.Serializer):
         return risk_level_label(assessment.risk_level)
 
 
+class SupplierReferenceSerializer(serializers.Serializer):
+    ref = serializers.CharField(read_only=True)
+    supplier_id = serializers.CharField(read_only=True)
+
+
 class HazardSerializer(serializers.Serializer):
     id = serializers.CharField(read_only=True)
     title = serializers.CharField(read_only=True)
@@ -362,13 +395,16 @@ class HazardSerializer(serializers.Serializer):
     created = serializers.DateField(read_only=True)
     updated = serializers.DateField(read_only=True)
     initial = AssessmentSerializer(read_only=True)
-    residual = AssessmentSerializer(read_only=True)
+    #: Null until the CSO has assessed the risk left after the mitigations.
+    residual = AssessmentSerializer(read_only=True, allow_null=True)
     cause = serializers.CharField(read_only=True)
     effect = serializers.CharField(read_only=True)
     harm = serializers.CharField(read_only=True)
     justification = serializers.CharField(read_only=True)
     mitigations = serializers.ListField(child=serializers.CharField(), read_only=True)
     requires_elimination = serializers.BooleanField(read_only=True)
+    #: The supplier items this hazard came from, such as SRC-001/EXT-001/C-001.
+    source = SupplierReferenceSerializer(many=True, read_only=True)
     body = serializers.CharField(read_only=True)
 
 

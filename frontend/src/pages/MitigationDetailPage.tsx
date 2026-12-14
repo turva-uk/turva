@@ -49,7 +49,7 @@ function OpenedMitigation({ slug, mitigationId }: { slug: string; mitigationId: 
 
   if (error) {
     return (
-      <Stack maw={960}>
+      <Stack>
         <PageHeader title="Mitigation" />
         <Box role="alert">
           <StateMessage
@@ -85,7 +85,7 @@ function Mitigation({ data, slug }: { data: MitigationDetailData; slug: string }
   ]);
 
   return (
-    <Box maw={960}>
+    <Box>
       <Stack gap="lg">
         <PageHeader
           title={`${mitigation.id}: ${mitigation.title}`}

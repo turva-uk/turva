@@ -10,8 +10,15 @@ This document is the contract between the storage layer, the document pipeline, 
 <repository root>/
 ├── .turva/
 │   ├── manifest.yaml              # Schema version, identity, template provenance
-│   └── team.yaml                  # Required in version 2; absent in owner-only version 1
+│   ├── team.yaml                  # Required from version 2; absent in owner-only version 1
+│   └── confidentiality.yaml       # The NDA setting, from version 2; absent until first set
 ├── mkdocs.yml                     # Zensical site configuration
+├── sources/                       # Version 3 only: supplier input, never published
+│   └── SRC-001/
+│       ├── original.docx          # The supplier's document, or original.pdf (ADR 0011)
+│       ├── source.yaml            # Checksum and supplier-stated details
+│       ├── extractions/EXT-001.yaml
+│       └── reviews/EXT-001.yaml   # Append-only CSO decisions
 └── docs/
     ├── index.md                   # Front page: system, scope, status
     ├── clinical-risk-management-plan.md
@@ -78,6 +85,10 @@ Storing it would create two sources of truth that can disagree, and a stale stor
 
 `severity` and `likelihood` are integers 1-5 on the scales in `core-specification.md`. Any other value is invalid and must be rejected rather than coerced.
 
+### A residual assessment may wait while the hazard is open
+
+`initial` is always present. `residual` may be left out while `status` is `open`, until the risk left after the hazard's mitigations has been assessed. When it is present it has both scores, never one, and it is never written as `residual: null`. Turva shows a hazard without one as "Not yet assessed", and counts it as the highest risk for go-live, without ever giving it a derived level.
+
 ## Mitigation frontmatter
 
 ```yaml
@@ -105,7 +116,15 @@ Saving either artefact updates any changed reverse references and the generated 
 
 Unrecognised hazard, mitigation and assessment frontmatter fields are refused rather than silently dropped on re-save. In particular, Quill's extended version-1 `source` and `review` fields require the explicit provenance/schema work described in [the port decisions](quill-port.md); this stricter reader does not migrate or discard those fields.
 
-> **Accepted, not yet implemented:** [supplier-input-storage.md](supplier-input-storage.md), accepted on 4 December 2026 ([#223](https://github.com/turva-uk/turva/issues/223)), adds a `sources/` tree, extraction and review records, a hazard `source` field and validation rules 9-13 for supplier DCB0129 input. Until [#121](https://github.com/turva-uk/turva/issues/121) implements it, this document is unchanged and those fields remain refused.
+A version-3 hazard may also carry a `source` list, linking it to the supplier items it came from:
+
+```yaml
+source:
+  - ref: SRC-001/EXT-001/C-001
+    supplier_id: H-01
+```
+
+Each `ref` is a fully qualified `SRC-nnn/EXT-nnn/C-nnn` or `U-nnn` reference. A hazard below version 3 with a `source` field is refused.
 
 ## `.turva/manifest.yaml`
 
@@ -131,6 +150,18 @@ The team YAML contains exactly `organisation_id`, `organisation_name`, `accounta
 
 This record preserves named accountability but cannot prove current authority. Current private-file access also requires the exact recorded membership/appointment and a still-valid profile declaration in this deployment. Reindex restores the managed marker and organisation binding, never operational roles or appointments. A fallback owner cannot edit a managed file. Reappointment creates a new identity and needs an explicit file-team save before old access can return. See [ADR 0006](adr/0006-named-file-teams-and-live-appointments.md).
 
+### Version 3: supplier sources
+
+Version 3 is a version-2 file-team file whose layout also allows supplier sources: the `sources/` tree and the hazard `source` field. A CSO's first supplier document makes the explicit upgrade from version 2, in its own attributable commit; it is never automatic. A version-1 file adopts a team first. Below version 3, a `sources/` directory or a hazard `source` field is refused. Saving a file team keeps the version a file already has.
+
+The supplier's document is committed in the repository ([ADR 0011](adr/0011-supplier-documents-in-git-and-the-nda-setting.md), which supersedes [ADR 0009](adr/0009-supplier-originals-outside-git.md)). `sources/SRC-nnn/` holds `original.docx` or `original.pdf`, the document itself, named by its media type; `source.yaml`, with the original's checksum, size, media type and the supplier's stated details; `extractions/`, one immutable record per extraction run, where a PDF reading may also record each row's and table's `box` on its page; and `reviews/`, the CSO's decisions, appended one per commit. The extracted rows are the supplier's own words and are published with a public safety file. The shapes of each record are set out in [supplier-input-storage.md](supplier-input-storage.md).
+
+### The NDA setting
+
+`.turva/confidentiality.yaml` records whether the file is held under a non-disclosure agreement (NDA), as [ADR 0011](adr/0011-supplier-documents-in-git-and-the-nda-setting.md) sets out. It contains exactly `under_nda`, true or false, and `reason`, why the setting was last turned off, which must be non-empty when `under_nda` is false. A file without it has never been under an NDA. Only a file with a team may hold it, and each change is one attributable commit; who changed it and when come from Git. While it is on, the application treats the file as private whatever its visibility says, and the PDF export's cover says it is not to be shared.
+
+Identifiers are `SRC-001` per source and `EXT-001` per run within a source, with `C-001` for a candidate and `U-001` for an unreadable item within a run. None is reused.
+
 ## Placeholders
 
 Project-level values for template rendering live in `.turva/values.yaml` where a template needs them. Rendering happens at project creation; the result is committed as ordinary Markdown.
@@ -147,13 +178,26 @@ Generated artefacts are not committed. They are reproducible from the commit the
 
 The storage layer enforces these on read and on write, and refuses to write an invalid file:
 
-1. `severity` and `likelihood` are integers 1-5, in both `initial` and `residual`
+1. `initial` is present, and `residual` is present unless `status` is `open`; `severity` and `likelihood` are integers 1-5 in each assessment present
 2. `id` matches `HAZ-\d{3}` or `MIT-\d{3}` and is unique within the safety file
 3. `id` in frontmatter matches the identifier in the filename
 4. `status` is one of the permitted values
 5. Every mitigation referenced by a hazard exists, and vice versa, with the relationship recorded on both sides
-6. `residual` severity and likelihood are each no greater than `initial` - a mitigation that increases risk is a modelling error, and if risk genuinely rose, that is a new assessment, not an edit
+6. A `residual` severity or likelihood greater than its `initial` one needs a non-empty `justification` saying why the risk is higher after the controls
 7. A hazard with `status: closed` has a non-empty `justification`
 8. `schema_version` in the manifest is one this version of Turva understands
+9. A source directory holds its record, extractions, reviews and exactly one original, named by its media type, whose bytes match the recorded checksum; and a source's recorded checksum, size and media type never change after its first commit
+10. Every extraction's `source_sha256` matches its source, and its counts and row indices satisfy the completeness invariant: every row of the table is a candidate or an unreadable item, exactly once
+11. Extraction records and earlier review entries are never modified; reviews change only by appending
+12. Every hazard `source` reference resolves, and the standing decision it resolves to names that hazard, in both directions
+13. An exclusion, acknowledgement, revocation, withdrawal or supersession carries a non-empty reason or reference
+14. A hazard with `status: closed` or `status: transferred` has a `residual` assessment
+15. A candidate and an unreadable item take the same decisions: `promoted`, `linked` or `excluded`. A promotion or a link names its hazards as `hazards`, one or more; an entry written before this rule, naming one `hazard`, is still read. `acknowledged` is still read, for an unreadable item only, but no longer written
 
-Rule 6 is the one most likely to be argued with. It is deliberate: it catches transposed values, which is a realistic data-entry error with a safety consequence.
+Rules 9 to 13 and 15 apply to version 3 only.
+
+Rule 6 catches transposed values, the initial and residual scores typed the wrong way round, which is a realistic data-entry error with a safety consequence. It does not forbid a higher residual: a control can genuinely make a hazard worse, and deciding that is the CSO's clinical judgement, not Turva's. So a higher residual is allowed when the CSO records why, and the form, the hazard log and the hazard's page each say it is higher. Decided by Mark Bailey, as CSO, on 9 December 2026.
+
+Rules 1 and 14 let an open hazard wait for its residual assessment. A residual score says the risk was assessed after the hazard's mitigations, so a CSO who has just written a hazard, or brought one in from a supplier, and has no mitigations in place yet, should not have to type a score that was never assessed. Copying the initial score in would read back as an assessment that never happened. So the residual may be left blank while the hazard is open, it must be assessed before the hazard is closed or transferred, and sign-off is refused while any hazard is still waiting. A hazard without one counts as the highest risk, so it can never read as a lower one. Decided by Mark Bailey, as CSO, on 10 December 2026. No new `schema_version` is needed: every file written before stays valid, and an older build of Turva that meets a hazard without a residual refuses to read it rather than reading it wrongly.
+
+Rule 15 gives every supplier item the same three outcomes. An unreadable item could only be acknowledged, with any hazards the CSO had added by hand elsewhere, which fitted neither a row holding two real hazards nor a row of heading material. Turva still fills in nothing from a row it could not read: a hazard promoted from an unreadable item is the CSO's own words, and the entry naming the unreadable item records that. An item already promoted may be promoted again, for another hazard it holds, and the later entry names every hazard made from it. Decided by Mark Bailey, as CSO, on 11 December 2026. No new `schema_version`: an older build of Turva refuses an entry naming `hazards` for a promotion rather than reading it wrongly.

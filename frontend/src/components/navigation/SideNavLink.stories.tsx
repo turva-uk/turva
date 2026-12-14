@@ -59,6 +59,19 @@ export const NestedThrice: Story = {
   parameters: { routerPath: "/safety-files/demo-bp-at-home/hazards/HAZ-001" },
 };
 
+/** Four deep, such as a supplier item under its document: indented once more again. */
+export const NestedFourTimes: Story = {
+  args: {
+    to: "/safety-files/demo-bp-at-home/sources/SRC-001/extractions/EXT-001/U-001",
+    label: "U-001",
+    icon: undefined,
+    level: 4,
+  },
+  parameters: {
+    routerPath: "/safety-files/demo-bp-at-home/sources/SRC-001/extractions/EXT-001/U-001",
+  },
+};
+
 export const DarkMode: Story = {
   parameters: { routerPath: "/safety-files" },
   globals: { colorScheme: "dark" },

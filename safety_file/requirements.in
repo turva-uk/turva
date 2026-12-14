@@ -6,3 +6,26 @@
 
 pyyaml
 jinja2
+
+# Reads the hazard table in a supplier's Word DCB0129 (python-docx, MIT). It
+# parses XML with entity resolution off, and the upload checks bound the
+# package's size before it is opened.
+python-docx
+
+# Reads the hazard table in a supplier's text-layer PDF DCB0129 (pdfplumber,
+# MIT, on pdfminer.six). It reads text and ruling lines only: no scripts are
+# run, nothing is fetched, and OCR is out of scope.
+pdfplumber
+
+# Redraws each picture in a supplier's Word document as a fresh PNG before a
+# reading page shows it (Pillow, MIT-CMU). Only plain raster formats are
+# opened, never EPS, which would run Ghostscript, and the size is checked from
+# the header before any pixels are decoded.
+pillow
+
+# Draws each page of a supplier's PDF as a fresh PNG for the reading pages
+# (pypdfium2, BSD-3-Clause or Apache-2.0, binding PDFium). pdfplumber already
+# brings it; it is named here because Turva now calls it directly. Forms and
+# scripts are never started, and the app runs it in a separate process with
+# limits on memory and time.
+pypdfium2

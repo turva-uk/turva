@@ -172,7 +172,7 @@ These retain the wider product direction, not permission to expand the current b
 - [ ] **R103 - Explicit public/private publishing controls.** Keep private drafts as the default and make publication a deliberate governance decision.
 - [ ] **R104 - Community/public safety-file browsing.** Add the missing interface only after publication and access policies are agreed.
 - [ ] **R105 - Additional reviewer/read-only roles.** Extend beyond current named CSOs and planned mitigation delegates with explicit grants, not organisation/parent inheritance.
-- [ ] **R106 - Formal review and sign-off workflow.** Cover review requests/comments, named approvers and version-bound sign-off; formal two-stage approval remains deferred.
+- [ ] **R106 - Formal review and sign-off workflow.** Cover review requests/comments, named approvers and version-bound sign-off; formal two-stage approval remains deferred. The sign-off service must refuse while any open hazard has no residual assessment, naming each one, as layout rule 14 and the proposed sign-off panel do: an unassessed hazard counts as the highest risk.
 - [ ] **R107 - Conditional and multi-level approvals.** Define conditions, escalation and approval chains separately from the initial sign-off workflow.
 
 ### Incidents and collaboration

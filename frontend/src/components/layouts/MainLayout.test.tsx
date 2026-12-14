@@ -307,3 +307,48 @@ describe("MainLayout's footer beside the side bar", () => {
     );
   });
 });
+
+describe("MainLayout's width", () => {
+  // Every way a page could set its own width: Mantine's width props, a
+  // Container, which caps its width by size, or a style or stylesheet. A
+  // table column's `width` is the column's, not the page's, so it is allowed.
+  const widthInCode = /\b(?:maw|miw|w)=|<Container\b|\b(?:maxWidth|minWidth)\s*:/;
+  const widthInCss = /(?:^|[\s;{])(?:max-|min-)?width\s*:/m;
+
+  it("is the only place a page's width is set, so every page is the same width", () => {
+    const layout = fs.readFileSync(path.join(import.meta.dirname, "MainLayout.tsx"), "utf8");
+    const pages = path.join(import.meta.dirname, "..", "..", "pages");
+    const ownWidth = fs
+      .readdirSync(pages, { recursive: true, encoding: "utf8" })
+      .filter((name) => !/\.test\./.test(name))
+      .filter((name) => {
+        if (/\.tsx?$/.test(name)) {
+          return widthInCode.test(fs.readFileSync(path.join(pages, name), "utf8"));
+        }
+
+        return (
+          name.endsWith(".css") &&
+          widthInCss.test(fs.readFileSync(path.join(pages, name), "utf8"))
+        );
+      });
+
+    expect(layout).toContain("maw={LAYOUT_CONTENT_MAX_WIDTH}");
+    expect(ownWidth).toEqual([]);
+  });
+
+  it("would catch a page that sets its own width in any of those ways", () => {
+    const pageCode = [
+      "<Stack maw={640}>",
+      '<Box w="40rem">',
+      "<Group miw={300}>",
+      '<Container size="md">',
+      "style={{ maxWidth: 600 }}",
+    ];
+
+    for (const code of pageCode) expect(widthInCode.test(code), code).toBe(true);
+    expect(widthInCss.test(".page {\n  max-width: 40rem;\n}")).toBe(true);
+    expect(widthInCode.test('<Button variant="outline">')).toBe(false);
+    expect(widthInCode.test('<Stack gap="md" draw={draw}>')).toBe(false);
+    expect(widthInCode.test('{ header: "Rows", width: "6rem" }')).toBe(false);
+  });
+});

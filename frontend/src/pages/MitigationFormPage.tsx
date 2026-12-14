@@ -173,7 +173,7 @@ function Notice({
   );
 
   return (
-    <Stack maw={800}>
+    <Stack>
       <PageHeader title="Mitigation" />
       {colour === "alert" ? <Box role="alert">{card}</Box> : card}
     </Stack>
@@ -265,7 +265,7 @@ function MitigationEditor({
   }
 
   return (
-    <Box maw={800}>
+    <Box>
       <Stack gap="lg">
         <PageHeader title={source ? `Edit ${source.id}` : "Record a mitigation"} />
         {failure && (

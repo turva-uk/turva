@@ -130,6 +130,26 @@ def test_real_managed_file_pdf_includes_the_committed_team_not_live_roles(settin
     assert repository.is_clean
 
 
+def test_an_unassessed_residual_reads_the_same_in_the_pdf(settings):
+    """Layout rule 14: the export says "Not yet assessed", as the hazard log does."""
+    from dataclasses import replace
+
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "unassessed-demo")
+    open_hazard = next(hazard for hazard in repository.hazards() if hazard.status == "open")
+    repository.save_hazard(
+        replace(open_hazard, residual=None),
+        Author("Fictional CSO", "cso@riverbank.example.nhs.uk"),
+    )
+
+    result = safety_file_pdf(repository, expected_head=repository.head_sha)
+    text = "\n".join(
+        page.extract_text() for page in PdfReader(BytesIO(result.path.read_bytes())).pages
+    )
+
+    assert "Not yet assessed" in text
+    assert f"{open_hazard.id} has no residual assessment yet" in " ".join(text.split())
+
+
 @pytest.fixture
 def site(tmp_path):
     for source, label in PDF_PAGES:

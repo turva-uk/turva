@@ -196,6 +196,9 @@ def save_hazard(
     with edit_evidence(safety_file, actor, expected_head) as repository:
         data = dict(values)
         for field in ("initial", "residual"):
+            if field == "residual" and field in data and data[field] is None:
+                # Layout rule 14: an open hazard may wait for this assessment.
+                continue
             if field in data:
                 if not isinstance(data[field], dict) or set(data[field]) != {
                     "severity",

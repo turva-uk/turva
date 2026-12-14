@@ -47,7 +47,7 @@ export function OrganisationPage() {
 
   if (error) {
     return (
-      <Stack maw={1000}>
+      <Stack>
         <PageHeader title="Organisation" />
         <Box role="alert">
           <StateMessage
@@ -81,7 +81,7 @@ function Organisation({ initial }: { initial: OrganisationDetail }) {
   }
 
   return (
-    <Box maw={1000}>
+    <Box>
       <Stack gap="lg">
         <PageHeader title={data.name} subtitle={`Organisation reference: ${data.id}`} />
 

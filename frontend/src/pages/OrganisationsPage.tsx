@@ -58,7 +58,7 @@ export function OrganisationsPage() {
   const organisations = data ?? [];
 
   return (
-    <Box maw={960}>
+    <Box>
       <Stack>
         <PageHeader title="Your organisations" />
         <BodyText>

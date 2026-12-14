@@ -349,6 +349,9 @@ SAFETY_FILE_EXPORT_ROOT = Path(
 #: Templates a new safety file is scaffolded from.
 SAFETY_FILE_TEMPLATE_ROOT = BASE_DIR / "safety-file-templates"
 
+#: The largest supplier document an upload may be, in bytes. 25 MB by default.
+SUPPLIER_UPLOAD_MAX_BYTES = env_int("SUPPLIER_UPLOAD_MAX_BYTES", 25 * 1024 * 1024)
+
 # -------------------------------------------------------------------- logging
 
 LOGGING = {

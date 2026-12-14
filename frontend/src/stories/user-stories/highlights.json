@@ -2,7 +2,7 @@
   "user-stories/cso-adds-a-colleague/02-organisations.png": [
     {
       "x": 0.2156,
-      "y": 0.4503,
+      "y": 0.5439,
       "width": 0.75,
       "height": 0.0917
     }
@@ -10,7 +10,7 @@
   "user-stories/cso-adds-a-colleague/04-open-the-organisation.png": [
     {
       "x": 0.2156,
-      "y": 0.4503,
+      "y": 0.5439,
       "width": 0.75,
       "height": 0.0917
     }
@@ -62,7 +62,7 @@
   "user-stories/cso-adds-a-colleague/13-open-the-organisation.png": [
     {
       "x": 0.2156,
-      "y": 0.4503,
+      "y": 0.5439,
       "width": 0.75,
       "height": 0.0917
     }
@@ -122,9 +122,9 @@
   "user-stories/cso-adds-a-colleague/19-open-the-file-team.png": [
     {
       "x": 0.6242,
-      "y": 0.3546,
+      "y": 0.2805,
       "width": 0.3469,
-      "height": 0.0388
+      "height": 0.0307
     }
   ],
   "user-stories/cso-adds-a-colleague/20-adopt-the-file.png": [
@@ -359,12 +359,148 @@
       "height": 0.0762
     }
   ],
+  "user-stories/cso-adds-the-suppliers-dcb0129/01-the-safety-file.png": [
+    {
+      "x": 0.232,
+      "y": 0.667,
+      "width": 0.3469,
+      "height": 0.0285
+    }
+  ],
+  "user-stories/cso-adds-the-suppliers-dcb0129/02-describe-it.png": [
+    {
+      "x": 0.2156,
+      "y": 0.3102,
+      "width": 0.625,
+      "height": 0.0303
+    },
+    {
+      "x": 0.2156,
+      "y": 0.379,
+      "width": 0.625,
+      "height": 0.0303
+    },
+    {
+      "x": 0.2156,
+      "y": 0.8555,
+      "width": 0.0188,
+      "height": 0.0173
+    }
+  ],
+  "user-stories/cso-adds-the-suppliers-dcb0129/03-refused.png": [
+    {
+      "x": 0.2813,
+      "y": 0.1422,
+      "width": 0.5438,
+      "height": 0.0234
+    }
+  ],
+  "user-stories/cso-adds-the-suppliers-dcb0129/04-kept-as-received.png": [
+    {
+      "x": 0.7604,
+      "y": 0.4735,
+      "width": 0.2052,
+      "height": 0.0258
+    }
+  ],
+  "user-stories/cso-adds-the-suppliers-dcb0129/05-in-the-audit-trail.png": [
+    {
+      "x": 0.2156,
+      "y": 0.2946,
+      "width": 0.7719,
+      "height": 0.0664
+    }
+  ],
   "user-stories/cso-checks-what-turva-read/01-your-safety-files.png": [
     {
       "x": 0.2156,
       "y": 0.3199,
       "width": 0.7719,
       "height": 0.0917
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/02-the-suppliers-document.png": [
+    {
+      "x": 0.232,
+      "y": 0.7106,
+      "width": 0.4303,
+      "height": 0.0258
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/03-which-column-is-which.png": [
+    {
+      "x": 0.232,
+      "y": 0.1356,
+      "width": 0.7391,
+      "height": 0.0103
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/04-what-turva-found.png": [
+    {
+      "x": 0.2156,
+      "y": 0.5745,
+      "width": 0.7719,
+      "height": 0.2945
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/05-beside-its-source.png": [
+    {
+      "x": 0.232,
+      "y": 0.2122,
+      "width": 0.7391,
+      "height": 0.3263
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/06-in-the-csos-words.png": [
+    {
+      "x": 0.2352,
+      "y": 0.6109,
+      "width": 0.5859,
+      "height": 0.0133
+    },
+    {
+      "x": 0.2352,
+      "y": 0.6386,
+      "width": 0.5859,
+      "height": 0.0133
+    },
+    {
+      "x": 0.2172,
+      "y": 0.4631,
+      "width": 0.6219,
+      "height": 0.1107
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/07-leave-one-out.png": [
+    {
+      "x": 0.232,
+      "y": 0.8574,
+      "width": 0.7391,
+      "height": 0.0573
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/08-the-row-turva-could-not-read.png": [
+    {
+      "x": 0.232,
+      "y": 0.67,
+      "width": 0.7391,
+      "height": 0.0978
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/09-reviewed.png": [
+    {
+      "x": 0.2156,
+      "y": 0.5127,
+      "width": 0.7719,
+      "height": 0.0368
+    }
+  ],
+  "user-stories/cso-checks-what-turva-read/10-in-the-hazard-log.png": [
+    {
+      "x": 0.2156,
+      "y": 0.847,
+      "width": 0.7719,
+      "height": 0.1013
     }
   ],
   "user-stories/someone-downloads-the-file/01-the-safety-file.png": [

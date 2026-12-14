@@ -37,7 +37,7 @@ export function SafetyDocumentPage() {
 
 function Failure({ description }: { description: string }) {
   return (
-    <Stack maw={960} gap="lg">
+    <Stack gap="lg">
       <PageHeader title="Document" />
       <Box role="alert">
         <StateMessage
@@ -120,7 +120,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
     /^[a-f0-9]{40}$/.test(doc.source_commit) && doc.source_commit === data.head_sha;
 
   return (
-    <Box maw={960}>
+    <Box>
       <Stack gap="lg">
         <PageHeader title={doc.title} />
 

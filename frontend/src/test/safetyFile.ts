@@ -18,9 +18,13 @@ import type {
   MyAssignment,
   Post,
   SafetyFileExtras,
+  ColumnMap,
   Commit,
   DocumentRef,
+  DecisionEntry,
   Extraction,
+  ExtractionCandidate,
+  ExtractionDecisions,
   SafetyDocumentContent,
   Hazard,
   HazardOptions,
@@ -30,7 +34,17 @@ import type {
   SafetyFile,
   SafetyFileDetail,
   SafetyProcess,
+  ReviewStatus,
+  SupplierSource,
+  UnreadableItem,
 } from "@/lib/safety";
+import type {
+  FileTeam,
+  SupplierCell,
+  SupplierDocument,
+  SupplierParagraph,
+  SupplierPdf,
+} from "@/api/types";
 
 /**
  * Turva's risk matrix, copied for sample data only: rows are likelihood
@@ -87,6 +101,21 @@ export const MITIGATED_HAZARD: Hazard = {
   body: "## Notes\n\nIdentified during the pathway walkthrough. Fictional sample only.",
 };
 
+/**
+ * A fictional hazard its CSO judged worse after its control, with the
+ * justification layout rule 6 asks for when a residual score is higher
+ * than the initial one.
+ */
+export const RAISED_HAZARD: Hazard = {
+  ...MITIGATED_HAZARD,
+  id: "HAZ-004",
+  title: "Ward alert adds to alert fatigue",
+  initial: assessment(3, 2),
+  residual: assessment(3, 4),
+  justification: "Fictional: the new alert fires so often that staff dismiss it unread.",
+  mitigations: [],
+};
+
 /** Its residual level blocks go-live, with nothing yet against it. */
 export const BLOCKING_HAZARD: Hazard = {
   id: "HAZ-002",
@@ -121,6 +150,28 @@ export const CLOSED_HAZARD: Hazard = {
   residual: assessment(1, 1),
   requires_elimination: false,
   justification: "Cuffs are now sized at issue and recorded in the kit log.",
+  mitigations: [],
+  body: "",
+};
+
+/**
+ * Open, and waiting for its residual assessment until this deployment's
+ * mitigations are in place (layout rule 14). It counts as the highest risk.
+ */
+export const UNASSESSED_HAZARD: Hazard = {
+  id: "HAZ-004",
+  title: "Reading delayed by a lost connection",
+  status: "open",
+  owner: "cso@riverbank.example.nhs.uk",
+  created: "2026-03-12",
+  updated: "2026-03-12",
+  cause: "The monitor holds readings while it has no signal.",
+  effect: "A high reading arrives hours late.",
+  harm: "Treatment delayed for severe hypertension.",
+  initial: assessment(2, 2),
+  residual: null,
+  requires_elimination: true,
+  justification: "",
   mitigations: [],
   body: "",
 };
@@ -177,6 +228,21 @@ export const SAMPLE_FILE_DETAIL: SafetyFileDetail = {
   history: SAMPLE_HISTORY,
   problems: [],
   head_sha: SAMPLE_HEAD,
+};
+
+/** The file team a file adopted into an organisation records. */
+export const SAMPLE_TEAM: FileTeam = {
+  organisation_id: "riverbank",
+  organisation_name: "Riverbank Health Federation",
+  accountable: {
+    user_id: "1",
+    membership_id: "11",
+    appointment_id: "111",
+    name: "Dr Anita Patel",
+    email: "a.patel@riverbank.example.nhs.uk",
+  },
+  collaborators: [],
+  reason: "Adopted so the federation's CSOs can review it.",
 };
 
 /** Two files, as `GET safety-files/` lists them. */
@@ -238,14 +304,97 @@ export const SAMPLE_DOCUMENTS: DocumentRef[] = [
   { path: "docs/clinical-safety-case-report.md", title: "Clinical Safety Case Report" },
 ];
 
+/** A fictional supplier row Turva read: the sample reading's first candidate. */
+export const SAMPLE_CANDIDATE: ExtractionCandidate = {
+  id: "C-001",
+  location: { table: 1, row: 1 },
+  cells: [
+    "dGC-49",
+    "The API returns an incorrect centile",
+    "A fault in the calculation library.",
+    "4",
+    "1",
+  ],
+  supplier_id: "dGC-49",
+  title: "The API returns an incorrect centile",
+  cause: "A fault in the calculation library.",
+  effect: "",
+  harm: "",
+  controls: "",
+  supplier_assessment: { severity: 4, likelihood: 1 },
+  problems: [],
+};
+
 /**
- * A supplier's table as an extraction would read it: one hazard and a
- * note. Not yet in Turva's API. No row carries a risk level: the review
- * asks the server for it.
+ * A fictional supplier row scored twice, before and after the supplier's
+ * controls, under a two-row heading the reader joined. The proposed map
+ * reads the residual pair, as Mark Bailey decided as CSO.
+ */
+export const SAMPLE_TWO_SCORE_PAIRS: {
+  headers: string[];
+  columnMap: ColumnMap;
+  candidate: ExtractionCandidate;
+} = {
+  headers: [
+    "Ref",
+    "Hazard",
+    "Initial risk Severity",
+    "Initial risk Likelihood",
+    "Initial risk Risk",
+    "Residual risk Severity",
+    "Residual risk Likelihood",
+    "Residual risk Risk",
+  ],
+  columnMap: {
+    supplier_id: 0,
+    title: 1,
+    cause: null,
+    effect: null,
+    harm: null,
+    controls: null,
+    severity: 5,
+    likelihood: 6,
+  },
+  candidate: {
+    ...SAMPLE_CANDIDATE,
+    cells: [
+      "dGC-49",
+      "The API returns an incorrect centile",
+      "4",
+      "3",
+      "High",
+      "4",
+      "1",
+      "Medium",
+    ],
+    cause: "",
+    supplier_assessment: { severity: 4, likelihood: 1 },
+  },
+};
+
+/** A fictional row with merged cells: the sample reading's unreadable item. */
+export const SAMPLE_UNREADABLE: UnreadableItem = {
+  id: "U-001",
+  location: { table: 1, row: 3 },
+  reason: "merged_cells",
+  excerpt: "dGC-51 | Chart axis mislabelled for preterm infants",
+};
+
+/**
+ * A fictional reading of a supplier's Word hazard table, as the server
+ * sends it: one hazard, a note row whose scores are not 1 to 5, and a row
+ * with merged cells that Turva could not read. No item carries a risk
+ * level: the review asks the server for one.
  */
 export const SAMPLE_EXTRACTION: Extraction = {
-  source: "growth-charts.docx",
-  headers: ["Hazard number", "Hazard name", "Cause", "Severity", "Likelihood"],
+  id: "EXT-001",
+  source: "SRC-001",
+  source_sha256: "c".repeat(64),
+  extractor: { name: "turva-docx-table", version: 1 },
+  table: {
+    headers: ["Hazard number", "Hazard name", "Cause", "Severity", "Likelihood"],
+    locator: { table: 1 },
+  },
   column_map: {
     supplier_id: 0,
     title: 1,
@@ -256,38 +405,203 @@ export const SAMPLE_EXTRACTION: Extraction = {
     severity: 3,
     likelihood: 4,
   },
-  rows: [
+  counts: { rows_seen: 3, candidates: 2, unreadable: 1 },
+  candidates: [
+    SAMPLE_CANDIDATE,
     {
-      row: 1,
-      cells: [
-        "dGC-49",
-        "The API returns an incorrect centile",
-        "A fault in the calculation library.",
-        "Major",
-        "Very low",
-      ],
-      supplier_id: "dGC-49",
-      title: "The API returns an incorrect centile",
-      cause: "A fault in the calculation library.",
-      effect: "",
-      harm: "",
-      controls: "",
-      severity: 4,
-      likelihood: 1,
-      problems: [],
-    },
-    {
-      row: 2,
-      cells: ["Note", "Rows below are still being triaged.", "", "", ""],
+      id: "C-002",
+      location: { table: 1, row: 2 },
+      cells: ["Note", "Rows below are still being triaged.", "", "Major", ""],
       supplier_id: "Note",
       title: "Rows below are still being triaged.",
       cause: "",
       effect: "",
       harm: "",
       controls: "",
-      severity: null,
-      likelihood: null,
-      problems: ["no severity", "no likelihood"],
+      supplier_assessment: { severity: null, likelihood: null },
+      // The codes the server's reader gives: "Major" is not a number, and the likelihood cell is empty
+      problems: ["severity_not_integer", "likelihood_missing"],
+    },
+  ],
+  unreadable: [SAMPLE_UNREADABLE],
+};
+
+function paragraph(text: string, extra: Partial<SupplierParagraph> = {}): SupplierParagraph {
+  return {
+    kind: "paragraph",
+    pieces: [{ text, bold: false, italic: false }],
+    heading: null,
+    list_level: null,
+    ...extra,
+  };
+}
+
+function cell(text: string, extra: Partial<SupplierCell> = {}): SupplierCell {
+  return {
+    paragraphs: [paragraph(text)],
+    span: 1,
+    continues_above: false,
+    read: true,
+    ...extra,
+  };
+}
+
+/**
+ * The fictional supplier document the sample reading came from, as the
+ * server's walk sends it: an introduction, the hazard log Turva read as
+ * table 1, with the merged row it could not read, then an older hazard log
+ * further down, which Turva did not read.
+ */
+export const SAMPLE_SUPPLIER_DOCUMENT: SupplierDocument = {
+  walk_version: 1,
+  blocks: [
+    paragraph("Digital growth charts: clinical safety case report", { heading: 1 }),
+    paragraph("1. Introduction", { heading: 2 }),
+    {
+      kind: "paragraph",
+      pieces: [
+        { text: "This report is ", bold: false, italic: false },
+        { text: "fictional", bold: true, italic: false },
+        { text: ". It describes the hazards of the ", bold: false, italic: false },
+        { text: "centile calculation service", bold: false, italic: true },
+        { text: " and the controls the supplier applies.", bold: false, italic: false },
+      ],
+      heading: null,
+      list_level: null,
+    },
+    paragraph("Clinical users see the centile on every growth chart.", { list_level: 0 }),
+    paragraph("Integrators call the API from their own systems.", { list_level: 0 }),
+    {
+      kind: "paragraph",
+      pieces: [{ picture: 1, width: 240, height: 120 }],
+      heading: null,
+      list_level: null,
+    },
+    paragraph("2. Hazard log", { heading: 2 }),
+    {
+      kind: "table",
+      number: 1,
+      rows: [
+        {
+          index: 0,
+          cells: ["Hazard number", "Hazard name", "Cause", "Severity", "Likelihood"].map(
+            (text) => cell(text),
+          ),
+        },
+        { index: 1, cells: SAMPLE_CANDIDATE.cells.map((text) => cell(text)) },
+        {
+          index: 2,
+          cells: ["Note", "Rows below are still being triaged.", "", "Major", ""].map((text) =>
+            cell(text),
+          ),
+        },
+        {
+          index: 3,
+          cells: [
+            cell("dGC-51", { span: 2 }),
+            cell("Chart axis mislabelled for preterm infants"),
+            cell("3"),
+            cell("2"),
+          ],
+        },
+      ],
+    },
+    { kind: "break" },
+    paragraph("Appendix A: hazard log from version 1.0", { heading: 2 }),
+    paragraph("Kept for reference. Superseded by section 2."),
+    {
+      kind: "table",
+      number: 2,
+      rows: [
+        { index: 0, cells: ["Hazard number", "Hazard name"].map((text) => cell(text)) },
+        {
+          index: 1,
+          cells: ["dGC-12", "Centile shown for the wrong sex"].map((text) => cell(text)),
+        },
+        {
+          index: 2,
+          cells: [
+            cell("dGC-13"),
+            {
+              paragraphs: [
+                {
+                  kind: "paragraph",
+                  pieces: [{ picture: 2, width: 48, height: 48 }],
+                  heading: null,
+                  list_level: null,
+                },
+              ],
+              span: 1,
+              continues_above: false,
+              read: true,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+/** A fictional hazard a CSO added from the sample reading's first row, in their own words. */
+export const PROMOTED_HAZARD: Hazard = {
+  ...MITIGATED_HAZARD,
+  id: "HAZ-004",
+  title: "Wrong centile shown for a preterm infant",
+  mitigations: [],
+  source: [{ ref: "SRC-001/EXT-001/C-001", supplier_id: "dGC-49" }],
+};
+
+/** Review of the sample reading before any decision: every item outstanding. */
+export const SAMPLE_REVIEW: ReviewStatus = {
+  extraction: "EXT-001",
+  outstanding: ["C-001", "C-002", "U-001"],
+  complete: false,
+};
+
+/** The sample reading before any decision. */
+export const NO_DECISIONS: ExtractionDecisions = { entries: [], standing: {}, history: [] };
+
+/** A fictional exclusion of the sample reading's note row. */
+export const SAMPLE_EXCLUSION: DecisionEntry = {
+  item: "C-002",
+  decision: "excluded",
+  reason: "A note between rows, not a hazard.",
+  opened_version: "d".repeat(40),
+};
+
+/** A fictional promotion of the sample reading's first row, as HAZ-004. */
+export const SAMPLE_PROMOTION: DecisionEntry = {
+  item: "C-001",
+  decision: "promoted",
+  hazard: "HAZ-004",
+  opened_version: "d".repeat(40),
+};
+
+/** A fictional scanned document: one item saying its hazards need checking by hand. */
+export const SCANNED_EXTRACTION: Extraction = {
+  ...SAMPLE_EXTRACTION,
+  id: "EXT-002",
+  extractor: { name: "turva-pdf-table", version: 1 },
+  table: { headers: [], locator: {} },
+  column_map: {
+    supplier_id: null,
+    title: null,
+    cause: null,
+    effect: null,
+    harm: null,
+    controls: null,
+    severity: null,
+    likelihood: null,
+  },
+  counts: { rows_seen: 1, candidates: 0, unreadable: 1 },
+  candidates: [],
+  unreadable: [
+    {
+      id: "U-001",
+      location: {},
+      reason: "no_text_layer",
+      excerpt:
+        "The PDF has no text to read: it is a scan or pictures of pages. Turva does not read text from images, so its hazards need transcribing by hand from the original.",
     },
   ],
 };
@@ -424,6 +738,7 @@ export const SAMPLE_EXTRAS_FOR_CSO: SafetyFileExtras = {
     can_accept: false,
     two_factor_enabled: true,
     tags: [],
+    unassessed_residual: [],
   },
 };
 
@@ -550,3 +865,109 @@ export const SAMPLE_DOCUMENT_WITH_GAPS: SafetyDocumentContent = {
     },
   ],
 };
+
+/** A supplier's DCB0129 recorded in the sample file, its original held whole. */
+export const SAMPLE_SOURCE: SupplierSource = {
+  id: "SRC-001",
+  status: "active",
+  title: "ExampleRecord clinical safety case report",
+  supplier: "Example Supplier Ltd (fictional)",
+  supplier_reference: "EXR-CSCR-0042",
+  supplier_version: "3.1",
+  supplier_date: "2026-05-01",
+  original: {
+    media_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    size_bytes: 48213,
+    sha256: "9f2c0e1d7b4a6c8e5f3a2b1d0c9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e",
+    supplied_filename: "EXR CSCR v3.1 FINAL.docx",
+  },
+  supersedes: null,
+  superseded_by: null,
+  withdrawn_reason: "",
+  original_available: true,
+};
+
+/** An earlier version, superseded by SRC-001's successor and withdrawn. */
+export const WITHDRAWN_SOURCE: SupplierSource = {
+  ...SAMPLE_SOURCE,
+  id: "SRC-002",
+  status: "withdrawn",
+  supplier_version: "3.0",
+  supplier_date: null,
+  original: {
+    ...SAMPLE_SOURCE.original,
+    media_type: "application/pdf",
+    sha256: "0".repeat(64),
+    supplied_filename: "EXR CSCR v3.0.pdf",
+  },
+  withdrawn_reason: "Uploaded in error: the wrong release.",
+  original_available: false,
+};
+
+/** The sample supplier document as a text PDF, read by Turva's PDF reader. */
+export const PDF_SOURCE: SupplierSource = {
+  ...SAMPLE_SOURCE,
+  original: {
+    ...SAMPLE_SOURCE.original,
+    media_type: "application/pdf",
+    supplied_filename: "EXR CSCR v3.1 FINAL.pdf",
+  },
+};
+
+/**
+ * The sample reading as Turva's PDF reader records it: each row on page 2,
+ * with its box, and the table's box, so the reading pages can outline them.
+ */
+export const PDF_EXTRACTION: Extraction = {
+  ...SAMPLE_EXTRACTION,
+  extractor: { name: "turva-pdf-table", version: 2 },
+  table: {
+    ...SAMPLE_EXTRACTION.table,
+    locator: { pages: [2], tables: [1], boxes: [{ page: 2, box: [0.05, 0.2, 0.95, 0.52] }] },
+  },
+  candidates: SAMPLE_EXTRACTION.candidates.map((candidate, index) => ({
+    ...candidate,
+    location: { ...candidate.location, page: 2 },
+    box: [0.05, 0.28 + index * 0.08, 0.95, 0.36 + index * 0.08],
+  })),
+  unreadable: SAMPLE_EXTRACTION.unreadable.map((item) => ({
+    ...item,
+    location: { ...item.location, page: 2 },
+    box: [0.05, 0.44, 0.95, 0.52],
+  })),
+};
+
+/** The same reading recorded before Turva's PDF reader kept boxes: no highlight. */
+export const PDF_EXTRACTION_WITHOUT_BOXES: Extraction = {
+  ...PDF_EXTRACTION,
+  extractor: { name: "turva-pdf-table", version: 1 },
+  table: { ...PDF_EXTRACTION.table, locator: { pages: [2], tables: [1] } },
+  candidates: SAMPLE_EXTRACTION.candidates.map((candidate) => ({
+    ...candidate,
+    location: { ...candidate.location, page: 2 },
+  })),
+  unreadable: SAMPLE_EXTRACTION.unreadable.map((item) => ({
+    ...item,
+    location: { ...item.location, page: 2 },
+  })),
+};
+
+/** The sample PDF's pages, A4 landscape, as the server sends them. */
+export const SAMPLE_SUPPLIER_PDF: SupplierPdf = {
+  pages: [
+    { number: 1, width: 842, height: 595 },
+    { number: 2, width: 842, height: 595 },
+    { number: 3, width: 842, height: 595 },
+  ],
+};
+
+/** SRC-001's history, newest first: the upload is the last entry. */
+export const SAMPLE_SOURCE_HISTORY: Commit[] = [
+  {
+    short_sha: "bbbbbbbb",
+    subject: "feat(SRC-001): add supplier document ExampleRecord clinical safety case report",
+    author_name: "Dr Anita Patel",
+    author_email: "a.patel@riverbank.example.nhs.uk",
+    committed_at: "2026-05-04T10:30:00Z",
+  },
+];

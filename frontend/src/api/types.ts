@@ -53,6 +53,12 @@ export interface SafetyFile {
   organisation: string;
   owner_name: string;
   visibility: "public" | "private";
+  /**
+   * Whether the file is under a non-disclosure agreement (ADR 0011), read
+   * from Git. While it is, the file is private whatever its visibility says.
+   * Null when the repository could not be read.
+   */
+  under_nda?: boolean | null;
   url: string;
   exists_on_disk: boolean;
   created_at: string;
@@ -76,14 +82,25 @@ export interface Hazard {
   created: string;
   updated: string;
   initial: Assessment;
-  residual: Assessment;
+  /** Null until the CSO has assessed the risk left after the mitigations (layout rule 14). */
+  residual: Assessment | null;
   cause: string;
   effect: string;
   harm: string;
   justification: string;
   mitigations: string[];
   requires_elimination: boolean;
+  /** The supplier items this hazard came from; absent before a file holds supplier sources. */
+  source?: SupplierReference[];
   body: string;
+}
+
+/** A hazard's link to the supplier item it was promoted, linked or transcribed from. */
+export interface SupplierReference {
+  /** Such as `SRC-001/EXT-001/C-001`: the source, its reading and the item */
+  ref: string;
+  /** The supplier's own reference for the row, such as `H-01`; empty when it had none */
+  supplier_id: string;
 }
 
 export interface Mitigation {
@@ -121,9 +138,19 @@ export interface SafetyFileDetail {
   repository_path?: string;
   hazards?: Hazard[];
   mitigations?: Mitigation[];
-  /** Hazard IDs still open at a residual risk level requiring elimination. */
+  /**
+   * Hazard IDs still open at a residual risk level requiring elimination,
+   * or with no residual assessment yet, which counts as the worst risk.
+   */
   blocking?: string[];
+  /** Open hazard IDs whose residual risk is not yet assessed. Each blocks go-live and sign-off. */
+  unassessed_residual?: string[];
   history?: Commit[];
+  /**
+   * How many supplier documents the file holds, or null when one cannot be
+   * read. Never 0 for an unreadable record.
+   */
+  source_count?: number | null;
   problems?: string[];
   head_sha?: string;
 }
@@ -218,6 +245,19 @@ export interface FileTeamDetail {
   head_sha: string;
   can_manage: boolean;
   choices: { id: string; name: string; csos: OrganisationMember[] }[];
+}
+
+/** The safety file settings page: the NDA setting (ADR 0011). */
+export interface SafetyFileSettings {
+  file_name: string;
+  slug: string;
+  /** Only a file with a team may be marked as under an NDA */
+  has_team: boolean;
+  /** Whether the file is under a non-disclosure agreement */
+  under_nda: boolean;
+  /** Whether this person may change that: a CSO named on the file's team */
+  can_set_nda: boolean;
+  head_sha: string;
 }
 
 export interface HazardDetail {
@@ -338,5 +378,285 @@ export interface SafetyDocumentDetail {
   first_saved: Commit | null;
   /** The latest saved change to this document. */
   last_changed: Commit | null;
+  head_sha: string;
+}
+
+/** What Turva computed from a supplier document's bytes. Never the bytes. */
+export interface SupplierOriginal {
+  media_type: string;
+  size_bytes: number;
+  sha256: string;
+  supplied_filename: string;
+}
+
+/** One supplier document recorded in a safety file, as `source.yaml` holds it. */
+export interface SupplierSource {
+  id: string;
+  status: "active" | "superseded" | "withdrawn";
+  title: string;
+  supplier: string;
+  /** What the document says about itself, not verified by Turva. */
+  supplier_reference: string;
+  supplier_version: string;
+  supplier_date: string | null;
+  original: SupplierOriginal;
+  supersedes: string | null;
+  superseded_by: string | null;
+  withdrawn_reason: string;
+  /** Whether the safety file holds the document whole, matching its checksum. Absent after an upload. */
+  original_available: boolean | null;
+}
+
+export interface SupplierSourceList {
+  safety_file: SafetyFile;
+  can_edit: boolean;
+  /** Whether an upload would be accepted: a file without a team refuses it. */
+  can_upload: boolean;
+  sources: SupplierSource[];
+  head_sha: string;
+}
+
+export interface SupplierSourceDetail {
+  safety_file: SafetyFile;
+  can_edit: boolean;
+  source: SupplierSource;
+  /** Newest first: the last entry is the upload. */
+  history: Commit[];
+  /** Every reading of the document, oldest first, by its counts. */
+  extractions: ExtractionSummary[];
+  /** Where review of the latest reading stands */
+  review: ReviewStatus;
+  head_sha: string;
+}
+
+export interface SupplierSourceWrite {
+  source: SupplierSource;
+  head_sha: string;
+}
+
+/** The fields a column of a supplier's table can feed, in the specification's order. */
+export const EXTRACTION_FIELDS = [
+  "supplier_id",
+  "title",
+  "cause",
+  "effect",
+  "harm",
+  "controls",
+  "severity",
+  "likelihood",
+] as const;
+
+export type ExtractionField = (typeof EXTRACTION_FIELDS)[number];
+
+/** Which column, from 0, feeds which field; null for none. */
+export type ColumnMap = Record<ExtractionField, number | null>;
+
+/** Where in the supplier's document an item was read, each counted from 1. */
+export interface ItemLocation {
+  page?: number;
+  table?: number;
+  row?: number;
+}
+
+/**
+ * One row read from the supplier's table: a proposal, not a reading.
+ * Every field is a copy of a cell, never rewritten. The supplier's scores
+ * are kept only when a cell held exactly 1 to 5.
+ */
+export interface ExtractionCandidate {
+  id: string;
+  location: ItemLocation;
+  /** Every cell of the row, verbatim, in the table's column order */
+  cells: string[];
+  supplier_id: string;
+  title: string;
+  cause: string;
+  effect: string;
+  harm: string;
+  controls: string;
+  supplier_assessment: { severity: number | null; likelihood: number | null };
+  /** What Turva could not take from the row, such as a score that is not 1 to 5 */
+  problems: string[];
+  /** Where the row sits on its PDF page, when the reader recorded it */
+  box?: PageBox;
+}
+
+/**
+ * Where a row or table sits on its PDF page: left, top, right and bottom,
+ * each a fraction of the page as it is shown, from its top left corner.
+ */
+export type PageBox = [number, number, number, number];
+
+/** Why Turva could not read an item, as the storage layer records it. */
+export type UnreadableReason =
+  "merged_cells" | "image_only" | "no_text_layer" | "unsupported_construct" | "outside_table";
+
+/** Content Turva could not read, kept so it is never passed over. */
+export interface UnreadableItem {
+  id: string;
+  location: ItemLocation;
+  reason: UnreadableReason;
+  /** What text Turva could see, verbatim; empty when there was none */
+  excerpt: string;
+  /** Where the row sits on its PDF page, when the reader recorded it */
+  box?: PageBox;
+}
+
+/** The counts that prove every row is accounted for: rows seen = candidates + unreadable. */
+export interface ExtractionCounts {
+  rows_seen: number;
+  candidates: number;
+  unreadable: number;
+}
+
+/** A stretch of the supplier's text with one formatting. */
+export interface SupplierText {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+}
+
+/** A picture in its place, fetched on its own and redrawn by the server. */
+export interface SupplierPicture {
+  picture: number;
+  /** Its size on the page, in pixels, when the document gives one */
+  width: number | null;
+  height: number | null;
+}
+
+export interface SupplierParagraph {
+  kind: "paragraph";
+  pieces: (SupplierText | SupplierPicture)[];
+  /** The supplier's heading level, drawn as styled text, never as a page heading */
+  heading: number | null;
+  list_level: number | null;
+}
+
+export interface SupplierCell {
+  paragraphs: SupplierParagraph[];
+  span: number;
+  /** The lower part of a cell merged downwards: drawn empty */
+  continues_above: boolean;
+  /** False for a cell Turva's reader never sees, such as one in a content control */
+  read: boolean;
+}
+
+export interface SupplierRow {
+  /** The row's place among the rows Turva's reader sees, from 0 for the heading row */
+  index: number | null;
+  cells: SupplierCell[];
+}
+
+export interface SupplierTable {
+  kind: "table";
+  /** Turva's reader's table number, or null for a table it never sees */
+  number: number | null;
+  rows: SupplierRow[];
+}
+
+export interface SupplierBreak {
+  kind: "break";
+}
+
+export type SupplierBlock = SupplierParagraph | SupplierTable | SupplierBreak;
+
+/** A supplier's whole Word document, as Turva read it, for the reading pages. */
+export interface SupplierDocument {
+  walk_version: number;
+  blocks: SupplierBlock[];
+}
+
+/** One page of a supplier's PDF, its size as it is shown, in points. */
+export interface SupplierPage {
+  number: number;
+  width: number;
+  height: number;
+}
+
+/** A supplier's PDF, for the reading pages: every page, each drawn as a picture by the server. */
+export interface SupplierPdf {
+  pages: SupplierPage[];
+}
+
+/** One reading of a supplier's document, as `extractions/EXT-00N.yaml` holds it. */
+export interface Extraction {
+  id: string;
+  source: string;
+  source_sha256: string;
+  extractor: { name: string; version: number };
+  table: { headers: string[]; locator: Record<string, unknown> };
+  column_map: ColumnMap;
+  counts: ExtractionCounts;
+  candidates: ExtractionCandidate[];
+  unreadable: UnreadableItem[];
+}
+
+/** A reading as listed: who read it how, and its counts, without its rows. */
+export type ExtractionSummary = Pick<Extraction, "id" | "extractor" | "column_map" | "counts">;
+
+export interface ExtractionDetail {
+  safety_file: SafetyFile;
+  can_edit: boolean;
+  source: SupplierSource;
+  extraction: Extraction;
+  decisions: ExtractionDecisions;
+  /** Where review of the source's latest reading stands, which may not be this one */
+  review: ReviewStatus;
+  head_sha: string;
+}
+
+/** What a CSO decides about one item of a reading. */
+export type Decision = "promoted" | "linked" | "excluded" | "acknowledged" | "revoked";
+
+/** One decision, as `reviews/EXT-00N.yaml` holds it. Its commit's author is the decider. */
+export interface DecisionEntry {
+  item: string;
+  decision: Decision;
+  /**
+   * The one hazard a promotion created or a link named, in an entry written
+   * before layout rule 15. A newer entry names them in `hazards`.
+   */
+  hazard?: string;
+  /**
+   * The hazards a promotion created or a link names, one or more, for either
+   * kind of item; or, in an acknowledgement written before layout rule 15,
+   * the hazards transcribed by hand from an unreadable item.
+   */
+  hazards?: string[];
+  reason?: string;
+  /** The version the CSO decided at */
+  opened_version: string;
+}
+
+export interface ExtractionDecisions {
+  /** Every decision, oldest first */
+  entries: DecisionEntry[];
+  /** Each decided item's standing decision; an item missing here is outstanding */
+  standing: Record<string, DecisionEntry>;
+  /** The commits that recorded them, newest first */
+  history: Commit[];
+}
+
+/**
+ * Whether every item of a source's latest reading has a standing decision.
+ * Complete says the review is finished, not that the reading found every hazard.
+ */
+export interface ReviewStatus {
+  /** The latest reading, or null before the document has been read */
+  extraction: string | null;
+  outstanding: string[];
+  complete: boolean;
+}
+
+/** A decision as recorded, and the hazard it created or linked. */
+export interface DecisionWrite {
+  decision: DecisionEntry;
+  hazard: { id: string; title: string } | null;
+  head_sha: string;
+}
+
+/** A reading previewed or recorded, and the version it was made at. */
+export interface ExtractionWrite {
+  extraction: Extraction;
   head_sha: string;
 }

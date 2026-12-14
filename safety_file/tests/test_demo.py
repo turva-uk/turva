@@ -80,8 +80,14 @@ class TestNarrativeMatchesDerivedData:
         self, demo: SafetyFileRepository
     ) -> None:
         report = (demo.root / "docs" / "clinical-safety-case-report.md").read_text(encoding="utf-8")
-        elevated = [hazard for hazard in demo.hazards() if hazard.residual.risk_level > 2]
+        hazards = demo.hazards()
+        assessed = [hazard.residual for hazard in hazards if hazard.residual is not None]
+        assert len(assessed) == len(hazards), "every demo hazard has a residual assessment"
+        elevated = [
+            hazard for hazard in hazards if hazard.residual and hazard.residual.risk_level > 2
+        ]
         for hazard in elevated:
+            assert hazard.residual is not None
             assert hazard.id in report, (
                 f"{hazard.id} derives residual risk level "
                 f"{hazard.residual.risk_level}, but the safety case report does not "
@@ -94,6 +100,7 @@ class TestNarrativeMatchesDerivedData:
     ) -> None:
         """The acceptability criteria require one, so check rather than trust."""
         for hazard in demo.hazards():
+            assert hazard.residual is not None, f"{hazard.id} has no residual assessment"
             if hazard.residual.risk_level > 2:
                 assert hazard.justification.strip(), (
                     f"{hazard.id} is at residual risk level "

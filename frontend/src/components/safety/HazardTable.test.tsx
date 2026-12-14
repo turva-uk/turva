@@ -6,7 +6,14 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "@/test/test-utils";
-import { MITIGATED_HAZARD, SAMPLE_HAZARDS } from "@/test/safetyFile";
+import {
+  BLOCKING_HAZARD,
+  MITIGATED_HAZARD,
+  UNASSESSED_HAZARD,
+  PROMOTED_HAZARD,
+  RAISED_HAZARD,
+  SAMPLE_HAZARDS,
+} from "@/test/safetyFile";
 import HazardTable from "./HazardTable";
 
 describe("HazardTable", () => {
@@ -25,6 +32,16 @@ describe("HazardTable", () => {
     expect(
       first.getByLabelText(/^Risk level 2, Acceptable if cost of reduction exceeds benefit/),
     ).toHaveTextContent(/^S\d L\d\s*2\s*Acceptable if cost of reduction exceeds benefit$/);
+  });
+
+  it("says when a residual risk is higher than the initial one", () => {
+    renderWithRouter(<HazardTable hazards={[RAISED_HAZARD]} />);
+    expect(screen.getByText("Higher than initial")).toBeInTheDocument();
+  });
+
+  it("says nothing extra for residual risks reduced or unchanged", () => {
+    renderWithRouter(<HazardTable hazards={SAMPLE_HAZARDS} />);
+    expect(screen.queryByText("Higher than initial")).toBeNull();
   });
 
   it("shows where each hazard stands, a closed one included", () => {
@@ -58,6 +75,7 @@ describe("HazardTable", () => {
     renderWithRouter(<HazardTable hazards={[MITIGATED_HAZARD]} />);
     const row = screen.getAllByRole("row")[1];
     const { initial, residual } = MITIGATED_HAZARD;
+    if (residual === null) throw new Error("The sample hazard has a residual assessment.");
 
     expect(row).toHaveTextContent(`S${initial.severity} L${initial.likelihood}`);
     expect(row).toHaveTextContent(initial.risk_label);
@@ -124,5 +142,32 @@ describe("HazardTable", () => {
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows[0]).toHaveTextContent("HAZ-101");
     expect(rows[1]).toHaveTextContent("HAZ-102");
+  });
+
+  it("shows an unassessed residual as not yet assessed, sorted with the worst (layout rule 14)", async () => {
+    renderWithRouter(
+      <HazardTable hazards={[MITIGATED_HAZARD, UNASSESSED_HAZARD, BLOCKING_HAZARD]} />,
+    );
+
+    const row = screen
+      .getAllByRole("row")
+      .find((item) => item.textContent?.includes("HAZ-004"));
+    expect(row).toHaveTextContent("Not yet assessed");
+
+    // Ascending, then descending: the unassessed hazard ranks with level 5, above level 2.
+    await userEvent.click(screen.getByRole("button", { name: "Sort by Residual risk" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sort by Residual risk" }));
+    const ids = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((item) => /HAZ-\d{3}/.exec(item.textContent ?? "")?.[0]);
+    expect(ids.indexOf("HAZ-004")).toBeLessThan(ids.indexOf("HAZ-001"));
+  });
+
+  it("names the supplier's row a hazard came from beneath its title", () => {
+    renderWithRouter(<HazardTable hazards={[MITIGATED_HAZARD, PROMOTED_HAZARD]} />);
+
+    expect(screen.getByText("From a supplier: dGC-49")).toBeInTheDocument();
+    expect(screen.getAllByText(/^From a supplier/)).toHaveLength(1);
   });
 });

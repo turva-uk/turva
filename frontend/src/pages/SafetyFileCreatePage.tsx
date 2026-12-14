@@ -121,7 +121,7 @@ export function SafetyFileCreatePage() {
   }
 
   return (
-    <Box maw={720}>
+    <Box>
       <Stack>
         <PageHeader title="Create a safety file" />
 

@@ -6,11 +6,13 @@ import "@fontsource-variable/cormorant-garamond/wght-italic.css";
 import "@fontsource-variable/finlandica";
 import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
+import "@mantine/dropzone/styles.css";
 import "@mantine/tiptap/styles.css";
 import "./styles/typography.css";
 import "./styles/dark-overrides.css";
 import "./styles/touch-targets.css";
 import "./styles/disabled-controls.css";
+import "./styles/focus-ring.css";
 import "./styles/global.css";
 
 import { MantineProvider } from "@mantine/core";

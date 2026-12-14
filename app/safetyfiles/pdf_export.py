@@ -40,8 +40,12 @@ def exporter_fingerprint() -> str:
         digest.update((source / name).read_bytes())
     digest.update((source.parent / "requirements.txt").read_bytes())
     digest.update(sys.version.encode())
-    for path in sorted(Path(safety_file.__file__).parent.glob("*.py")):
-        digest.update(path.read_bytes())
+    package = Path(safety_file.__file__).parent
+    for path in sorted(package.rglob("*.py")):
+        # The storage layer and its subpackages, such as `sources`, shape the
+        # export; their tests do not.
+        if "tests" not in path.relative_to(package).parts:
+            digest.update(path.read_bytes())
     for package in ("zensical", "weasyprint", "beautifulsoup4"):
         digest.update(f"{package}={version(package)}".encode())
     return digest.hexdigest()[:20]
@@ -155,6 +159,25 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             "hazards": [{**h.to_frontmatter(), "body": h.body} for h in hazards],
             "mitigations": [{**m.to_frontmatter(), "body": m.body} for m in mitigations],
             "team": repository.team().to_dict() if repository.team() else None,
+            # The NDA setting at this version (ADR 0011), so the cover says the
+            # copy is not to be shared.
+            "under_nda": repository.under_nda,
+            # Provenance only: what identifies each supplier document, never
+            # the supplier's own text, which stays out of every export.
+            "sources": [
+                {
+                    "id": source.id,
+                    "status": source.status,
+                    "supplier": source.supplier,
+                    "supplier_reference": source.supplier_reference,
+                    "supplier_version": source.supplier_version,
+                    "supplier_date": (
+                        source.supplier_date.isoformat() if source.supplier_date else ""
+                    ),
+                    "sha256": source.original.sha256,
+                }
+                for source in (repository.sources() if repository.supports_sources else [])
+            ],
         }
     with tempfile.TemporaryDirectory(prefix=".build-", dir=cache) as temporary:
         output = run_pdf_worker(job, Path(temporary))

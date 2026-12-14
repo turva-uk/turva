@@ -3,15 +3,18 @@
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import { Stack } from "@mantine/core";
 import { StoryNote } from "@/stories/variants";
 import HazardDetail from "./HazardDetail";
 import {
+  PROMOTED_HAZARD,
   BLOCKING_HAZARD,
   MITIGATED_HAZARD,
+  RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_MITIGATIONS,
+  UNASSESSED_HAZARD,
 } from "@/test/safetyFile";
 
 const meta: Meta<typeof HazardDetail> = {
@@ -42,9 +45,36 @@ export const Mitigated: Story = {
   },
 };
 
+export const FromASupplier: Story = {
+  args: {
+    hazard: PROMOTED_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+    onSelectSource: fn(),
+  },
+};
+
 export const BlocksGoLive: Story = {
   args: {
     hazard: BLOCKING_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+  },
+};
+
+/** Its CSO judged the residual risk higher than the initial one, and said why. */
+export const ResidualHigherThanInitial: Story = {
+  args: {
+    hazard: RAISED_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+  },
+};
+
+/** Waiting for its residual assessment, so it counts as the highest risk and blocks go-live. */
+export const ResidualNotYetAssessed: Story = {
+  args: {
+    hazard: UNASSESSED_HAZARD,
     mitigations: SAMPLE_MITIGATIONS,
     options: SAMPLE_HAZARD_OPTIONS,
   },
