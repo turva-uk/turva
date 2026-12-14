@@ -64,9 +64,8 @@ from app.safetyfiles.access import (
     read_evidence,
     responsible_name,
 )
-from app.safetyfiles.blocks import open_blocks
 from app.safetyfiles.document_changes import DocumentChanges, changes_since
-from app.safetyfiles.document_saves import SITE_READS_WHOLE, SITE_SETTINGS_UNKNOWN, SaveRefused
+from app.safetyfiles.document_saves import SaveRefused
 from app.safetyfiles.documents import (
     BY_KEY,
     DOCUMENTS,
@@ -76,6 +75,8 @@ from app.safetyfiles.documents import (
     site_reading_at,
     summarise_document,
 )
+from app.safetyfiles.editing import editing_parts
+from app.safetyfiles.narratives import editing_narrative
 from app.safetyfiles.pdf_contract import PDFExportError
 from app.safetyfiles.pdf_export import safety_file_pdf
 from app.safetyfiles.services import (
@@ -93,7 +94,6 @@ from safety_file.errors import (
     DirtyRepositoryError,
     DocumentIntegrityError,
     DocumentReadBackError,
-    DocumentTooLargeError,
     InvalidRiskScore,
     RepositoryBusyError,
     SafetyFileError,
@@ -492,9 +492,15 @@ class RepositoryView(PrivateAPIView):
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
         expected_head = values.pop("expected_head")
+        narrative = values.pop("narrative", None)
         try:
             hazard, head = save_hazard(
-                safety_file, request.user, values, expected_head=expected_head, hazard_id=hazard_id
+                safety_file,
+                request.user,
+                values,
+                expected_head=expected_head,
+                hazard_id=hazard_id,
+                narrative=narrative,
             )
         except (ValidationError, InvalidRiskScore) as exc:
             return Response({"non_field_errors": [str(exc)]}, status=400)
@@ -530,6 +536,7 @@ def _write_mitigation(request, safety_file, mitigation_id=None):
     serializer.is_valid(raise_exception=True)
     values = dict(serializer.validated_data)
     expected_head = values.pop("expected_head")
+    narrative = values.pop("narrative", None)
     try:
         mitigation, head = save_mitigation(
             safety_file,
@@ -537,6 +544,7 @@ def _write_mitigation(request, safety_file, mitigation_id=None):
             values,
             expected_head=expected_head,
             mitigation_id=mitigation_id,
+            narrative=narrative,
         )
     except ValidationError as exc:
         return Response({"non_field_errors": [str(exc)]}, status=400)
@@ -560,12 +568,15 @@ class MitigationDetailView(RepositoryView):
             owner_name = responsible_name(
                 safety_file, mitigation.owner, repository
             ) or name_from_history(mitigation.owner, history)
+            editor = can_edit(safety_file, request.user, repository)
 
             return Response(
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
-                    "can_edit": can_edit(safety_file, request.user, repository),
+                    "can_edit": editor,
                     "mitigation": MitigationSerializer(mitigation).data,
+                    # A part holds the narrative's source, so only an editor gets them.
+                    "narrative": editing_narrative(repository, mitigation) if editor else None,
                     "owner_name": owner_name,
                     "hazards": HazardSerializer(repository.hazards(), many=True).data,
                     "history": CommitSerializer(history, many=True).data,
@@ -720,11 +731,15 @@ class HazardDetailView(RepositoryView):
             if hazard is None:
                 raise Http404
             linked = [m for m in repository.mitigations() if m.id in hazard.mitigations]
+            editor = can_edit(safety_file, request.user, repository)
+
             return Response(
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
-                    "can_edit": can_edit(safety_file, request.user, repository),
+                    "can_edit": editor,
                     "hazard": HazardSerializer(hazard).data,
+                    # A part holds the narrative's source, so only an editor gets them.
+                    "narrative": editing_narrative(repository, hazard) if editor else None,
                     "owner_name": responsible_name(safety_file, hazard.owner, repository),
                     "mitigations": MitigationSerializer(linked, many=True).data,
                     "history": CommitSerializer(
@@ -884,37 +899,7 @@ def editing_blocks(
     source = repository.committed_text(
         payload["source_commit"], payload["path"], max_bytes=MAX_SOURCE_BYTES
     )
-    site = site_reading_at(repository, payload["source_commit"])
-    if site is None:
-        return None, (
-            f"{SITE_SETTINGS_UNKNOWN}, so it cannot be edited here. Ask an administrator to "
-            "look at the safety file."
-        )
 
-    try:
-        opened = open_blocks(source.encode("utf-8"), site=site)
-    except DocumentTooLargeError:
-        return None, (
-            "This file is too large for Turva to open. Ask an administrator to look at the "
-            "safety file."
-        )
-    except DocumentIntegrityError:
-        return None, (
-            "Turva cannot divide this document into parts it can check, so it cannot be "
-            "edited here. Ask an administrator to look at the safety file."
-        )
-
-    if any(block.site_structure is None for block in opened):
-        return None, f"{SITE_READS_WHOLE} So it cannot be edited here."
-
-    return [
-        {
-            "id": block.id,
-            "kind": str(block.kind),
-            "text": block.text,
-            "sha256": block.sha256,
-            "structure": block.structure,
-            "editable": block.editable,
-        }
-        for block in opened
-    ], None
+    return editing_parts(
+        source, site_reading_at(repository, payload["source_commit"]), what="document"
+    )
