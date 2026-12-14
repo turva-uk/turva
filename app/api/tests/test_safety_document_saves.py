@@ -15,6 +15,7 @@ import yaml
 from django.test import Client
 from django.urls import reverse
 
+from app.api.tests.parts import kept, written
 from app.api.tests.test_organisations import adopt, appoint
 from app.api.tests.test_organisations import team_context as team_context
 from app.api.tests.test_safety_documents import commit_change
@@ -48,20 +49,6 @@ def opened(client, file, key="overview") -> dict:
     assert response.status_code == 200, response.content
 
     return response.json()
-
-
-def kept(block: dict) -> dict:
-    """A part left alone, as the browser sends it."""
-    entry = {"kept": block["id"], "hash": block["sha256"]}
-    if block["editable"]:
-        entry["structure"] = normalised(block["structure"])
-
-    return entry
-
-
-def written(text: str, shown: str | None = None) -> dict:
-    """A changed part, with what the editor showed: by default, the text's own reading."""
-    return {"text": text, "structure": normalised(structure_of(shown or text))}
 
 
 def markdown(text: str) -> dict:

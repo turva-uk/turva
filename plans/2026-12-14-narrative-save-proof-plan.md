@@ -56,15 +56,22 @@ Built as planned, with these differences, each recorded in the pull request's `#
 
 ## Phase 3: The server takes no narrative text, and reads each save back
 
-- [ ] **Remove `body` from every narrative write.** Take `body` out of the three write serializers and out of the allowed fields in `save_hazard()`, `save_mitigation()` and `PROMOTION_FIELDS`, so a narrative reaches Git only through `checked_narrative()`. `StrictWriteSerializer` refuses an unknown field, so an old client that sends `body` is refused with 400 rather than saved unchecked. A test proves it.
+- [x] **Remove `body` from every narrative write.** Take `body` out of the three write serializers and out of the allowed fields in `save_hazard()`, `save_mitigation()` and `PROMOTION_FIELDS`, so a narrative reaches Git only through `checked_narrative()`. `StrictWriteSerializer` refuses an unknown field, so an old client that sends `body` is refused with 400 rather than saved unchecked. A test proves it.
 
-- [ ] **Read the narrative back after the commit.** In `safety_file/repository.py`, `_save()` reads the saved record back from the new commit and compares its narrative with what was meant. A mismatch raises `DocumentReadBackError`, naming the commit, which the API already answers with 503 and "Do not rely on that version". The commit is left for an administrator, never reset. The storage layer stays free of web framework imports, and `safety_file/tests/` covers a `.gitattributes` rule that rewrites a narrative.
+- [x] **Read the narrative back after the commit.** In `safety_file/repository.py`, `_save()` reads the saved record back from the new commit and compares its narrative with what was meant. A mismatch raises `DocumentReadBackError`, naming the commit, which the API already answers with 503 and "Do not rely on that version". The commit is left for an administrator, never reset. The storage layer stays free of web framework imports, and `safety_file/tests/` covers a `.gitattributes` rule that rewrites a narrative.
 
-- [ ] **Record the control in `SAFETY.md`.** Rewrite the "Markdown editor fidelity" paragraph's "a narrative is locked whole" to say a narrative is locked part by part, as a document is. Extend the save-proof paragraph to say a hazard's and a mitigation's narrative are proven and read back in the same way. Record the Clinical Safety Officer's decision of 14 December 2026 that no hazard changes, and that the control belongs to TH-001 and TH-003. The commit message says that `SAFETY.md` changed.
+- [x] **Record the control in `SAFETY.md`.** Rewrite the "Markdown editor fidelity" paragraph's "a narrative is locked whole" to say a narrative is locked part by part, as a document is. Extend the save-proof paragraph to say a hazard's and a mitigation's narrative are proven and read back in the same way. Record the Clinical Safety Officer's decision of 14 December 2026 that no hazard changes, and that the control belongs to TH-001 and TH-003. The commit message says that `SAFETY.md` changed.
 
-- [ ] **Update ADR 0014**, which says a narrative is saved as a whole field, to say that narratives now use the same save as documents, with the date and a link to this plan.
+- [x] **Update ADR 0014**, which says a narrative is saved as a whole field, to say that narratives now use the same save as documents, with the date and a link to this plan.
 
-- [ ] **Close #260** from the pull request, ticking each item of its checklist.
+- [x] **Close #260** from the pull request, ticking each item of its checklist.
+
+Built as planned, with these differences, each recorded in the pull request's `### Decisions to check`:
+
+- **A narrative sent as text is refused with its own message**, "Send the narrative as its parts, in narrative", from `NarrativeWriteSerializer` in `app/api/serializers.py` and from the services below it, rather than DRF's general "This field cannot be set.", so an old client is told what to do.
+- **The read-back covers every file a save writes, and a promotion too.** `_commit_read_back()` in `safety_file/repository.py` compares each written file, the hazard log included, with what Git holds, for `_save()` and for `_append_decision()`, which writes a promoted hazard. The plan named `_save()` alone, but a promoted hazard's narrative reaches Git through the decision's commit.
+- **ADR 0014 had no sentence about narratives to rewrite**, so it gains an amendment dated 14 December 2026, as its two earlier amendments are written.
+- **`kept()` and `written()` moved to `app/api/tests/parts.py`**, because importing them from `test_safety_document_saves.py` into the hazard write tests made a circular import.
 
 ## Phase 4: The pages draw a narrative with the server's reader
 

@@ -12,7 +12,9 @@ from __future__ import annotations
 import pytest
 from django.urls import reverse
 
-from app.api.tests.test_safety_document_saves import kept, with_older_site, written
+from app.api.serializers import DocumentPartField
+from app.api.tests.parts import kept, written
+from app.api.tests.test_safety_document_saves import with_older_site
 from app.api.tests.test_safety_documents import commit_change
 from app.api.tests.test_safety_files import a_safety_file, make_user
 from app.api.tests.test_sources import adopted as adopted
@@ -23,8 +25,9 @@ from app.api.tests.test_sources import uploaded as uploaded
 from app.api.tests.test_supplier_decisions import decide, in_cso_words
 from app.api.tests.test_supplier_decisions import read as read
 from app.safetyfiles.models import Visibility
-from app.safetyfiles.narratives import stored_narrative
-from app.safetyfiles.services import save_hazard
+from app.safetyfiles.narratives import NARRATIVE_AS_PARTS, stored_narrative
+from app.safetyfiles.services import save_hazard, save_mitigation
+from safety_file.errors import ValidationError
 
 pytestmark = pytest.mark.django_db
 
@@ -50,6 +53,7 @@ MITIGATION = {
 }
 
 NARRATIVE = "## Notes\n\nFictional test only.\n\n- First check\n- Second check\n"
+NARRATIVE_PARTS = ["## Notes", "Fictional test only.", "- First check\n- Second check"]
 
 #: A written part Turva refuses: a changed part may not hold an image.
 REFUSED = "![A fictional chart](chart.png)"
@@ -65,8 +69,16 @@ def file(owner):
     """A file holding HAZ-001, with a narrative of three parts."""
     file = a_safety_file(owner)
     save_hazard(
-        file, owner, {**HAZARD, "body": NARRATIVE}, expected_head=file.repository().head_sha
+        file,
+        owner,
+        HAZARD,
+        expected_head=file.repository().head_sha,
+        # As the API hands them to the service, through the same field.
+        narrative=[
+            DocumentPartField().to_internal_value(written(part)) for part in NARRATIVE_PARTS
+        ],
     )
+    assert file.repository().hazard("HAZ-001").body == NARRATIVE
 
     return file
 
@@ -174,15 +186,65 @@ def test_a_save_that_leaves_the_narrative_out_keeps_it(client, owner, file):
     assert file.repository().hazard("HAZ-001").body == NARRATIVE
 
 
-def test_the_narrative_is_sent_as_parts_or_as_text_never_both(client, owner, file):
+@pytest.mark.parametrize("with_parts", [False, True])
+@pytest.mark.parametrize("kind", ["hazard", "mitigation"])
+def test_a_narrative_sent_as_text_is_refused_and_nothing_is_saved(
+    client, owner, file, kind, with_parts
+):
+    """An old client that sends `body` is refused, never saved unchecked (ADR 0014)."""
     client.force_login(owner)
+    if kind == "mitigation":
+        save_mitigation(file, owner, MITIGATION, expected_head=file.repository().head_sha)
+    identifier = "HAZ-001" if kind == "hazard" else "MIT-001"
+    before = file.repository().head_sha
+    values = {"expected_head": before, "body": "Unchecked fictional text.\n"}
+    if with_parts:
+        values["narrative"] = [written("Fictional.")]
+
+    edited = client.patch(url(file, kind, identifier), values, content_type="application/json")
+    created = client.post(
+        url(file, kind),
+        {**(HAZARD if kind == "hazard" else MITIGATION), **values},
+        content_type="application/json",
+    )
+
+    for response in (edited, created):
+        assert response.status_code == 400, response.content
+        assert response.json()["body"] == [NARRATIVE_AS_PARTS]
+    assert file.repository().head_sha == before
+    assert file.repository().is_clean
+
+
+def test_the_services_refuse_a_narrative_sent_as_text(owner, file):
+    """The rule holds below the API too, for any other caller of the services."""
     before = file.repository().head_sha
 
-    response = patch(client, file, [written("Fictional.")], body="Fictional.\n")
+    with pytest.raises(ValidationError, match="Send the narrative as its parts"):
+        save_hazard(
+            file, owner, {"body": "Unchecked.\n"}, expected_head=before, hazard_id="HAZ-001"
+        )
+    with pytest.raises(ValidationError, match="Send the narrative as its parts"):
+        save_mitigation(file, owner, {**MITIGATION, "body": "Unchecked.\n"}, expected_head=before)
 
-    assert response.status_code == 400
-    assert "narrative" in response.json()
     assert file.repository().head_sha == before
+
+
+def test_a_save_git_holds_differently_says_a_version_was_saved(client, owner, file, monkeypatch):
+    """Read back from Git, as a document save is: a mismatch is never "Nothing was saved"."""
+    client.force_login(owner)
+    first, _, third = opened(client, file)["narrative"]["blocks"]
+    before = file.repository().head_sha
+    monkeypatch.setattr(
+        "safety_file.repository.SafetyFileRepository._stored_bytes",
+        lambda self, revision, relative, *, size: b"Stored differently.",
+    )
+
+    response = patch(client, file, [kept(first), written("Changed fictional note."), kept(third)])
+
+    assert response.status_code == 503, response.content
+    assert response.json()["commit"] == file.repository().head_sha != before
+    assert "Nothing was saved" not in response.json()["detail"]
+    assert "saved a new version" in response.json()["detail"]
 
 
 def test_an_empty_list_empties_the_narrative(client, owner, file):
@@ -296,3 +358,19 @@ def test_a_promoted_hazards_narrative_is_proven(owner_client, read):
     assert promoted.status_code == 201, promoted.content
     hazard = read["file"].repository().hazard(promoted.json()["hazard"]["id"])
     assert hazard.body == "The CSO's fictional note.\n"
+
+
+def test_a_promoted_hazards_narrative_sent_as_text_is_refused(owner_client, read):
+    before = source_head(read)
+
+    response = decide(
+        owner_client,
+        read,
+        item="C-001",
+        decision="promoted",
+        new_hazard={**in_cso_words(read), "body": "Unchecked fictional text.\n"},
+    )
+
+    assert response.status_code == 400, response.content
+    assert NARRATIVE_AS_PARTS in str(response.json())
+    assert source_head(read) == before

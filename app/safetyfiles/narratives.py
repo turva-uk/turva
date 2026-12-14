@@ -22,6 +22,12 @@ from safety_file import SafetyFileRepository
 from safety_file.models import Hazard, Mitigation
 from safety_file.repository import DOCS_DIR
 
+#: Why a narrative sent as text is refused: nothing could prove it (ADR 0014).
+NARRATIVE_AS_PARTS = (
+    "Send the narrative as its parts, in narrative. Turva does not save a narrative "
+    "sent as text, because it cannot check it."
+)
+
 
 def stored_narrative(body: str) -> str:
     """A narrative exactly as Turva writes it to the file.
