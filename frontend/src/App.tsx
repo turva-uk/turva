@@ -58,18 +58,18 @@ function RequireSession({
 
 /** Only an unresolved initial check blocks routes. Later outages keep drafts mounted. */
 function SessionRoutes({ children }: { children: ReactNode }) {
-  const { status, unavailable, checking, refresh } = useSession();
+  const { status, unavailable, checking, retry } = useSession();
   if (status === "unavailable") {
     return (
       <Stack maw={720}>
         <PageHeader title="Connect to Turva" />
-        <SessionUnavailable retrying={checking} onRetry={() => void refresh()} />
+        <SessionUnavailable retrying={checking} onRetry={() => void retry()} />
       </Stack>
     );
   }
   return (
     <>
-      {unavailable && <SessionUnavailable retrying={checking} onRetry={() => void refresh()} />}
+      {unavailable && <SessionUnavailable retrying={checking} onRetry={() => void retry()} />}
       <Routes>{children}</Routes>
     </>
   );

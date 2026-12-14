@@ -66,58 +66,77 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [stopReads],
   );
 
-  const read = useCallback((): Promise<void> => {
-    if (pending.current) return pending.current.promise;
-    clearTimeout(retryTimer.current);
-    const current = ++generation.current;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), SESSION_TIMEOUT);
-    setChecking(true);
-    const promise = api
-      .get<Session>("/auth/session/", controller.signal)
-      .then((session) => {
-        if (current !== generation.current) return;
-        if (
-          !session ||
-          (session.authenticated === false
-            ? session.user !== null
-            : session.authenticated !== true ||
-              !session.user ||
-              typeof session.user !== "object" ||
-              Array.isArray(session.user))
-        ) {
-          throw new Error("Invalid session response");
-        }
-        setUser(session.user);
-        setStatus("ready");
-        setUnavailable(false);
-        setFailures(0);
-      })
-      .catch((error: unknown) => {
-        if (current !== generation.current) return;
-        if (error instanceof ApiError && error.isUnauthenticated) {
-          setUser(null);
+  /**
+   * Ask the server who is signed in.
+   *
+   * A retry joins a read that is already running, so pressing "Try again"
+   * twice never sends two requests. A fresh read abandons it instead: a read
+   * that started before a save cannot see that save, so sharing it would
+   * show the old session, such as an email still unconfirmed.
+   */
+  const read = useCallback(
+    (fresh: boolean): Promise<void> => {
+      if (pending.current) {
+        if (!fresh) return pending.current.promise;
+        stopReads();
+      }
+
+      clearTimeout(retryTimer.current);
+      const current = ++generation.current;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), SESSION_TIMEOUT);
+      setChecking(true);
+      const promise = api
+        .get<Session>("/auth/session/", controller.signal)
+        .then((session) => {
+          if (current !== generation.current) return;
+          if (
+            !session ||
+            (session.authenticated === false
+              ? session.user !== null
+              : session.authenticated !== true ||
+                !session.user ||
+                typeof session.user !== "object" ||
+                Array.isArray(session.user))
+          ) {
+            throw new Error("Invalid session response");
+          }
+          setUser(session.user);
           setStatus("ready");
           setUnavailable(false);
           setFailures(0);
-        } else {
-          // An outage is not sign-out. Keep a resolved page mounted so a
-          // background/profile refresh cannot discard its unsaved draft.
-          setUnavailable(true);
-          setStatus((previous) => (previous === "ready" ? previous : "unavailable"));
-          setFailures((count) => count + 1);
-        }
-      })
-      .finally(() => {
-        clearTimeout(timeout);
-        if (current === generation.current) {
-          pending.current = null;
-          setChecking(false);
-        }
-      });
-    pending.current = { controller, timeout, promise };
-    return promise;
-  }, []);
+        })
+        .catch((error: unknown) => {
+          if (current !== generation.current) return;
+          if (error instanceof ApiError && error.isUnauthenticated) {
+            setUser(null);
+            setStatus("ready");
+            setUnavailable(false);
+            setFailures(0);
+          } else {
+            // An outage is not sign-out. Keep a resolved page mounted so a
+            // background/profile refresh cannot discard its unsaved draft.
+            setUnavailable(true);
+            setStatus((previous) => (previous === "ready" ? previous : "unavailable"));
+            setFailures((count) => count + 1);
+          }
+        })
+        .finally(() => {
+          clearTimeout(timeout);
+          if (current === generation.current) {
+            pending.current = null;
+            setChecking(false);
+          }
+        });
+      pending.current = { controller, timeout, promise };
+
+      return promise;
+    },
+    [stopReads],
+  );
+
+  const refresh = useCallback(() => read(true), [read]);
+  const retry = useCallback(() => read(false), [read]);
 
   useEffect(() => {
     // Also sets the CSRF cookie, which is what makes the first login POST
@@ -127,9 +146,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     //
     // Reading the session is the subscribe-to-an-external-system case, not
     // derived state. Cleanup also makes Strict Mode's abandoned read harmless.
-    void read();
+    void retry();
     return stopReads;
-  }, [read, stopReads]);
+  }, [retry, stopReads]);
 
   useEffect(() => {
     const delay = RETRY_DELAYS[failures - 1];
@@ -137,10 +156,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Only this idempotent GET retries automatically, never a save or any
     // other account action. Manual retries share the same outstanding read.
     retryTimer.current = setTimeout(() => {
-      void read();
+      void retry();
     }, delay);
     return () => clearTimeout(retryTimer.current);
-  }, [unavailable, checking, failures, read]);
+  }, [unavailable, checking, failures, retry]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
@@ -195,7 +214,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       signOutError,
       signingOut,
-      refresh: read,
+      refresh,
+      retry,
     }),
     [
       user,
@@ -207,7 +227,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       signOutError,
       signingOut,
-      read,
+      refresh,
+      retry,
     ],
   );
 

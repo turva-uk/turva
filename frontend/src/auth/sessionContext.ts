@@ -18,8 +18,12 @@ export interface SessionValue {
   signOutError: string | null;
   signingOut: boolean;
   /** Re-read the user after a profile change, so the header and the CSO
-   *  status do not go stale. */
+   *  status do not go stale. Always a new read: one already running may have
+   *  started before the change, and would show the old session. */
   refresh: () => Promise<void>;
+  /** Try the session check again after it could not be reached. Joins a
+   *  check already running rather than sending a second one. */
+  retry: () => Promise<void>;
 }
 
 /**

@@ -120,13 +120,51 @@ describe("session reads", () => {
     const get = vi.spyOn(api, "get").mockReturnValue(reply.promise);
     await start();
     act(() => {
-      void session.refresh();
-      void session.refresh();
+      void session.retry();
+      void session.retry();
     });
     expect(get).toHaveBeenCalledTimes(1);
     await act(async () => {
       reply.resolve(signedIn);
     });
+    expect(session.checking).toBe(false);
+  });
+
+  it("starts a new read for a refresh while a retry is still waiting", async () => {
+    // A person confirms their email while an automatic retry, started before
+    // the confirmation, is still waiting for its reply.
+    const before: User = { ...person, is_verified: false };
+    const after: User = { ...person, is_verified: true };
+    const older = deferred<Session>();
+    const newer = deferred<Session>();
+    const get = vi
+      .spyOn(api, "get")
+      .mockRejectedValueOnce(new ApiError(502, "Restarting"))
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise);
+    await start();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(get).toHaveBeenCalledTimes(2);
+
+    let refreshed = false;
+    act(() => {
+      void session.refresh().then(() => {
+        refreshed = true;
+      });
+    });
+
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(get.mock.calls[1]?.[1]?.aborted).toBe(true);
+
+    await act(async () => {
+      newer.resolve({ authenticated: true, user: after });
+    });
+    await act(async () => {
+      older.resolve({ authenticated: true, user: before });
+    });
+
+    expect(refreshed).toBe(true);
+    expect(session.user).toBe(after);
     expect(session.checking).toBe(false);
   });
 
@@ -204,7 +242,7 @@ describe("session reads", () => {
     expect(get).toHaveBeenCalledTimes(4);
     get.mockResolvedValue(signedIn);
     await act(async () => {
-      await session.refresh();
+      await session.retry();
     });
     expect(get).toHaveBeenCalledTimes(5);
     expect(session.user).toBe(person);
