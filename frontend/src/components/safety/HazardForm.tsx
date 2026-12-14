@@ -23,6 +23,14 @@
  * hears at once rather than after saving: a residual score may not
  * exceed its initial one, and a closed hazard needs a justification.
  *
+ * After a save was refused because somebody saved first, the page reopens
+ * the form on the newer version with `settlements` (#260). A field only
+ * they changed shows who changed it; a field both changed is a
+ * `FieldClash`, and the form will not save until each is chosen, nor
+ * until each narrative part carried over is decided. A field both changed
+ * shows only its choice, in the field's place, until the form is saved,
+ * so what is saved is exactly the version chosen.
+ *
  * Which mitigations a hazard relies on is not set here. Turva records it
  * on the mitigation, which names its hazards. The form says so when it is
  * given `linkedMitigations`.
@@ -44,10 +52,16 @@ import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { BrandSpinner } from "@/components/loading-spinner";
 import { BodyText, BodyTextInline, ErrorMessage, Heading } from "@/components/typography";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
+import type { SavedChange } from "@/api/types";
 import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
+import {
+  undecidedText,
+  type DocumentConflict,
+} from "@/components/markdown-editor/conflictEditing";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import {
   blankHazard,
+  changedSinceText,
   hazardDraftFrom,
   hazardProblems,
   isUnassessed,
@@ -60,17 +74,34 @@ import {
   type AssessmentDraft,
   type Hazard,
   type HazardDraft,
+  type HazardFormField,
   type HazardInput,
   type HazardOptions,
   type NarrativeParts,
   type RiskScore,
+  type Settlement,
 } from "@/lib/safety";
 
+import FieldClash from "./FieldClash";
 import { NotScoredBadge } from "./HazardScores";
 import NarrativeField from "./NarrativeField";
 import { narrativeSave } from "./narrativeSave";
 import RiskScoreBadge from "./RiskScoreBadge";
 import { useAssessmentPreview, type PreviewAssessment } from "./useAssessmentPreview";
+import { useClashChoices } from "./useClashChoices";
+
+/** Each field's label on the form, for a clash and its message. */
+const LABELS: Readonly<Record<HazardFormField, string>> = {
+  title: "Hazard title",
+  status: "Hazard status",
+  owner: "Responsible email address",
+  cause: "Cause",
+  effect: "Effect on the care pathway",
+  harm: "Potential harm",
+  initial: "Your initial assessment",
+  residual: "Your residual assessment",
+  justification: "Risk justification or closure reason",
+};
 
 /** "transferred" as "Transferred", for the status select. */
 function statusLabel(status: string): string {
@@ -262,6 +293,15 @@ export interface HazardFormProps {
    * save in the browser. The caller shows why, directly below the title.
    */
   onNarrativeRefused?: (failure: EditorIntegrityFailure) => void;
+  /**
+   * How each field was settled when the form reopened on a newer version
+   * after a refused save. Leave out for a form opened as usual.
+   */
+  settlements?: readonly Settlement<HazardDraft, HazardFormField>[];
+  /** The person's narrative parts carried over onto the newer narrative, to decide */
+  narrativeConflict?: DocumentConflict;
+  /** Somebody else changed the narrative, which the person did not: who, where Turva can say */
+  narrativeChanged?: { by: SavedChange | null };
 }
 
 /**
@@ -425,6 +465,9 @@ function EditableHazardForm({
   comparison,
   narrative = NEW_NARRATIVE,
   onNarrativeRefused,
+  settlements = [],
+  narrativeConflict,
+  narrativeChanged,
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
   const [tried, setTried] = useState(false);
@@ -453,8 +496,22 @@ function EditableHazardForm({
       !sameHazardDraft(value, initial) || narrativeDraft?.changed === true,
     );
   }, [value, initial, narrativeDraft]);
+  // A field both changed shows only its choice until the form is saved.
+  const clashes = useClashChoices(settlements);
+  const { choices } = clashes;
 
   const problems = hazardProblems(value);
+  // Each clash must be chosen, and each narrative part carried over
+  // decided, before the form saves against the newer version.
+  const unchosen = settlements.filter(
+    (settlement) => settlement.kind === "clash" && !choices[settlement.field],
+  );
+  for (const settlement of unchosen) {
+    problems.push(`${LABELS[settlement.field]}: choose which to keep.`);
+  }
+  if (narrativeDraft && narrativeDraft.undecided > 0) {
+    problems.push(`Additional narrative: ${undecidedText(narrativeDraft.undecided)}`);
+  }
   // A residual score above its initial one is shown on its box as soon as it is
   // chosen, until a justification says why (layout rule 6).
   const raised = raisedScores(value.initial, value.residual);
@@ -482,6 +539,66 @@ function EditableHazardForm({
   function set<K extends keyof HazardDraft>(key: K, next: HazardDraft[K]) {
     if (readOnly) return;
     setValue((current) => ({ ...current, [key]: next }));
+  }
+
+  /** A value as a clash shows it: scores by their words, as the selects show them. */
+  function shown(field: HazardFormField, recorded: HazardDraft[HazardFormField]): string {
+    if (typeof recorded === "string")
+      return field === "status" ? statusLabel(recorded) : recorded;
+    if (isUnassessed(recorded)) return "Not yet assessed";
+
+    const words = (scale: HazardOptions["severity"], score: number | null) =>
+      score === null
+        ? "not chosen"
+        : (scale.find((each) => each.value === String(score))?.label ?? String(score));
+
+    return `Severity ${words(options.severity, recorded.severity)}, likelihood ${words(options.likelihood, recorded.likelihood)}`;
+  }
+
+  /**
+   * A field settled on reopening: who changed it, above the field, or a
+   * clash to choose, in its place, with the field to edit if the person
+   * chooses to edit their version.
+   */
+  function settled(field: HazardFormField, editor?: ReactNode): ReactNode {
+    const settlement = settlements.find((each) => each.field === field);
+
+    if (!settlement) return null;
+    if (settlement.kind === "theirs")
+      return <BodyText>{changedSinceText(LABELS[field], settlement.by)}</BodyText>;
+
+    return (
+      <FieldClash
+        label={LABELS[field]}
+        mine={shown(field, settlement.mine)}
+        theirs={shown(field, settlement.theirs)}
+        by={settlement.by}
+        choice={choices[field] ?? null}
+        readOnly={readOnly}
+        editor={editor}
+        error={tried && !choices[field] ? "Choose which to keep." : undefined}
+        onChoose={(choice) =>
+          clashes.choose(field, choice, settlement, value[field], (next) => set(field, next))
+        }
+      />
+    );
+  }
+
+  /**
+   * A field in its place on the form. A field both changed shows its clash
+   * card until the form is saved, with the field inside it only once the
+   * person chooses to edit their version. Any other shows who changed it,
+   * if anyone, then the field.
+   */
+  function slot(field: HazardFormField, input: ReactNode): ReactNode {
+    if (clashes.clashed(field)) return settled(field, input);
+
+    return (
+      <>
+        {settled(field)}
+        {input}
+      </>
+    );
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -543,27 +660,33 @@ function EditableHazardForm({
         />
         <Fieldset variant="unstyled" legend={<Heading>Hazard details</Heading>}>
           <Stack gap="lg">
-            <TextField
-              label="Hazard title"
-              required
-              maxLength={200}
-              readOnly={readOnly}
-              value={value.title}
-              onChange={(event) => set("title", event.currentTarget.value)}
-              error={fieldErrors["title"]}
-            />
-            <SelectField
-              label="Hazard status"
-              readOnly={readOnly}
-              aria-readonly={readOnly}
-              data={statuses}
-              value={value.status}
-              allowDeselect={false}
-              onChange={(next) => {
-                if (next && isHazardStatus(next)) set("status", next);
-              }}
-              error={fieldErrors["status"]}
-            />
+            {slot(
+              "title",
+              <TextField
+                label="Hazard title"
+                required
+                maxLength={200}
+                readOnly={readOnly}
+                value={value.title}
+                onChange={(event) => set("title", event.currentTarget.value)}
+                error={fieldErrors["title"]}
+              />,
+            )}
+            {slot(
+              "status",
+              <SelectField
+                label="Hazard status"
+                readOnly={readOnly}
+                aria-readonly={readOnly}
+                data={statuses}
+                value={value.status}
+                allowDeselect={false}
+                onChange={(next) => {
+                  if (next && isHazardStatus(next)) set("status", next);
+                }}
+                error={fieldErrors["status"]}
+              />,
+            )}
             {value.status !== "open" && (
               <StateMessage
                 icon={<IconAlertTriangle />}
@@ -572,98 +695,125 @@ function EditableHazardForm({
                 description="The assessment and history remain. Closing needs a reason; transferring does not record acceptance by another organisation."
               />
             )}
-            <TextField
-              label="Responsible email address"
-              type="email"
-              required
-              readOnly={readOnly}
-              description="This records responsibility. It does not invite anyone or grant access."
-              value={value.owner}
-              onChange={(event) => set("owner", event.currentTarget.value)}
-              error={fieldErrors["owner"]}
-            />
-            <TextAreaField
-              label="Cause"
-              required
-              description="What could cause this hazard?"
-              readOnly={readOnly}
-              autosize
-              minRows={3}
-              value={value.cause}
-              onChange={(event) => set("cause", event.currentTarget.value)}
-              error={fieldErrors["cause"]}
-            />
-            <TextAreaField
-              label="Effect on the care pathway"
-              required
-              description="What happens to the care process?"
-              readOnly={readOnly}
-              autosize
-              minRows={3}
-              value={value.effect}
-              onChange={(event) => set("effect", event.currentTarget.value)}
-              error={fieldErrors["effect"]}
-            />
-            <TextAreaField
-              label="Potential harm"
-              required
-              description="What harm could follow for a patient or other person?"
-              readOnly={readOnly}
-              autosize
-              minRows={3}
-              value={value.harm}
-              onChange={(event) => set("harm", event.currentTarget.value)}
-              error={fieldErrors["harm"]}
-            />
+            {slot(
+              "owner",
+              <TextField
+                label="Responsible email address"
+                type="email"
+                required
+                readOnly={readOnly}
+                description="This records responsibility. It does not invite anyone or grant access."
+                value={value.owner}
+                onChange={(event) => set("owner", event.currentTarget.value)}
+                error={fieldErrors["owner"]}
+              />,
+            )}
+            {slot(
+              "cause",
+              <TextAreaField
+                label="Cause"
+                required
+                description="What could cause this hazard?"
+                readOnly={readOnly}
+                autosize
+                minRows={3}
+                value={value.cause}
+                onChange={(event) => set("cause", event.currentTarget.value)}
+                error={fieldErrors["cause"]}
+              />,
+            )}
+            {slot(
+              "effect",
+              <TextAreaField
+                label="Effect on the care pathway"
+                required
+                description="What happens to the care process?"
+                readOnly={readOnly}
+                autosize
+                minRows={3}
+                value={value.effect}
+                onChange={(event) => set("effect", event.currentTarget.value)}
+                error={fieldErrors["effect"]}
+              />,
+            )}
+            {slot(
+              "harm",
+              <TextAreaField
+                label="Potential harm"
+                required
+                description="What harm could follow for a patient or other person?"
+                readOnly={readOnly}
+                autosize
+                minRows={3}
+                value={value.harm}
+                onChange={(event) => set("harm", event.currentTarget.value)}
+                error={fieldErrors["harm"]}
+              />,
+            )}
             {comparison}
-            <AssessmentFields
-              stage="initial"
-              value={value.initial}
-              options={options}
-              preview={previewAssessment}
-              onChange={(next) => set("initial", next)}
-              tried={tried}
-              readOnly={readOnly}
-              errors={{
-                severity: fieldErrors["initial.severity"],
-                likelihood: fieldErrors["initial.likelihood"],
-              }}
-            />
-            <AssessmentFields
-              stage="residual"
-              value={value.residual}
-              options={options}
-              preview={previewAssessment}
-              onChange={(next) => set("residual", next)}
-              tried={tried}
-              readOnly={readOnly}
-              optional={residualOptional}
-              description="Leave this blank until this hazard's mitigations are in place. It must be scored before the hazard is closed or transferred."
-              errors={{
-                severity: fieldErrors["residual.severity"] ?? raisedError("severity"),
-                likelihood: fieldErrors["residual.likelihood"] ?? raisedError("likelihood"),
-              }}
-            />
-            <TextAreaField
-              label="Risk justification or closure reason"
-              required={value.status === "closed" || raised.length > 0}
-              readOnly={readOnly}
-              autosize
-              minRows={3}
-              value={value.justification}
-              onChange={(event) => set("justification", event.currentTarget.value)}
-              error={fieldErrors["justification"]}
-            />
+            {slot(
+              "initial",
+              <AssessmentFields
+                stage="initial"
+                value={value.initial}
+                options={options}
+                preview={previewAssessment}
+                onChange={(next) => set("initial", next)}
+                tried={tried}
+                readOnly={readOnly}
+                errors={{
+                  severity: fieldErrors["initial.severity"],
+                  likelihood: fieldErrors["initial.likelihood"],
+                }}
+              />,
+            )}
+            {slot(
+              "residual",
+              <AssessmentFields
+                stage="residual"
+                value={value.residual}
+                options={options}
+                preview={previewAssessment}
+                onChange={(next) => set("residual", next)}
+                tried={tried}
+                readOnly={readOnly}
+                optional={residualOptional}
+                description="Leave this blank until this hazard's mitigations are in place. It must be scored before the hazard is closed or transferred."
+                errors={{
+                  severity: fieldErrors["residual.severity"] ?? raisedError("severity"),
+                  likelihood: fieldErrors["residual.likelihood"] ?? raisedError("likelihood"),
+                }}
+              />,
+            )}
+            {slot(
+              "justification",
+              <TextAreaField
+                label="Risk justification or closure reason"
+                required={value.status === "closed" || raised.length > 0}
+                readOnly={readOnly}
+                autosize
+                minRows={3}
+                value={value.justification}
+                onChange={(event) => set("justification", event.currentTarget.value)}
+                error={fieldErrors["justification"]}
+              />,
+            )}
             {/* Edited part by part. A part the editor cannot keep exactly,
                 such as one with a comment or an image, is locked on its own,
                 and changed only by unlocking it and ticking that it was
                 checked, so nothing is lost unseen (TH-001). */}
+            {narrativeChanged && !narrativeConflict && (
+              <BodyText>
+                {changedSinceText("Additional narrative", narrativeChanged.by)}
+              </BodyText>
+            )}
             <NarrativeField
               parts={narrative}
               stored={value.body}
               readOnly={readOnly}
               onDraftChange={setNarrativeDraft}
               error={fieldErrors["narrative"]}
+              conflict={narrativeConflict}
             />
           </Stack>
         </Fieldset>

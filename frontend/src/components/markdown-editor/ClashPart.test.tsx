@@ -131,6 +131,18 @@ describe("ClashPart", () => {
     expect(screen.getByText(/^Deleted by Joseph Okafor,/)).toBeInTheDocument();
   });
 
+  it("says you, not your own name, when the newer save was yours", () => {
+    draw({ author: { ...SAMPLE_OKAFOR, by_you: true } });
+
+    expect(
+      screen.getByText("You changed this in two places: decide before saving"),
+    ).toBeInTheDocument();
+    expect(document.querySelector("[data-change-strip]")).toHaveTextContent(
+      /Changed by you elsewhere, .*, while you changed it here\./,
+    );
+    expect(screen.queryByText(/Joseph Okafor/)).toBeNull();
+  });
+
   it("says plainly when Turva cannot say who changed it", () => {
     draw({ author: null });
 

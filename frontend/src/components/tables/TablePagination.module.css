@@ -16,7 +16,7 @@
 .pageSizeButton {
   cursor: pointer;
   padding: 0.25rem 0.5rem;
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-md);
 }
 
 .pageSizeButton:hover {

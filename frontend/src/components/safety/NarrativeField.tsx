@@ -6,6 +6,11 @@
  * so a part it cannot show faithfully is locked on its own, and the rest
  * stays editable. A new record opens with no parts.
  *
+ * After a save was refused because somebody saved first, the form passes
+ * the `conflict` to reopen on, and the editor carries the person's parts
+ * over onto the newer narrative for them to decide, as a document's
+ * editor does (#260).
+ *
  * When Turva cannot open the narrative for editing, the field shows it
  * read-only, with the reason, and the form saves its other fields with the
  * narrative left exactly as stored.
@@ -18,6 +23,7 @@ import { Stack } from "@mantine/core";
 
 import type { NarrativeParts } from "@/api/types";
 import MarkdownEditor, { type DocumentDraft } from "@/components/markdown-editor";
+import type { DocumentConflict } from "@/components/markdown-editor/conflictEditing";
 import { BodyText, BodyTextBold, ErrorMessage, MarkdownView } from "@/components/typography";
 
 export interface NarrativeFieldProps {
@@ -33,6 +39,8 @@ export interface NarrativeFieldProps {
   error?: string;
   /** The field's label. Defaults to "Additional narrative". */
   label?: string;
+  /** The person's parts carried over onto a newer narrative, after a refused save */
+  conflict?: DocumentConflict;
 }
 
 export default function NarrativeField({
@@ -42,6 +50,7 @@ export default function NarrativeField({
   readOnly = false,
   error,
   label = "Additional narrative",
+  conflict,
 }: NarrativeFieldProps) {
   return (
     <Stack gap="xs">
@@ -61,6 +70,8 @@ export default function NarrativeField({
           blocks={parts.blocks}
           readOnly={readOnly}
           onDraftChange={onDraftChange}
+          conflict={conflict}
+          tall
         />
       )}
       {error && <ErrorMessage>{error}</ErrorMessage>}

@@ -137,7 +137,7 @@ tr.read {
 .table.read {
   display: inline-block;
   padding: 0.25rem;
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-md);
 }
 
 .picture {
@@ -152,7 +152,7 @@ tr.read {
   max-width: 100%;
   vertical-align: middle;
   border: 1px dashed var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-xs);
+  border-radius: var(--mantine-radius-md);
 }
 
 /* A PDF: its pages one beneath another, each a picture the server drew. */

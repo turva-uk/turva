@@ -7,7 +7,7 @@
 
 import { createContext, useContext } from "react";
 
-import type { Commit } from "@/api/types";
+import type { SavedChange } from "@/api/types";
 import type { CarriedChange, Decision, TheirChange } from "./conflictEditing";
 
 export interface ConflictParts {
@@ -20,7 +20,7 @@ export interface ConflictParts {
   /** What the person has decided for a carried-over change */
   decision: (id: number) => Decision;
   /** The save at this index in `changed_since.commits`, or null */
-  commit: (index: number | null) => Commit | null;
+  commit: (index: number | null) => SavedChange | null;
   /** Changes each time focus is asked for on a change's first button */
   focusVersion: number;
   /** Whether focus was asked for on this change's first button: true once per request */

@@ -62,7 +62,7 @@ import {
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
 import { BodyTextBold } from "@/components/typography";
 import { TextComparison } from "@/components/text-panel";
-import type { Commit } from "@/api/types";
+import type { SavedChange } from "@/api/types";
 import {
   buildSave,
   classifyBlocks,
@@ -272,6 +272,12 @@ export interface DocumentEditorProps extends CommonProps {
    */
   hideLabel?: boolean;
   /**
+   * A taller writing area, three times an empty editor's one line, so a
+   * short text such as a hazard's narrative has room and does not read as
+   * a single-line field. Longer text grows past it as before.
+   */
+  tall?: boolean;
+  /**
    * After a save met a newer version: `blocks` are the newer version's,
    * and this compares them with the person's draft. The editor opens the
    * newer version whole, with the person's changes carried over for them
@@ -438,7 +444,7 @@ interface OpenedDocumentEditorProps extends Omit<DocumentEditorProps, "blocks" |
   classified: readonly ClassifiedBlock[];
   opening: ConflictOpening;
   /** After a conflict, the saves made since the person opened the document; otherwise null */
-  commits: readonly Commit[] | null;
+  commits: readonly SavedChange[] | null;
 }
 
 function OpenedDocumentEditor({
@@ -450,6 +456,7 @@ function OpenedDocumentEditor({
   readOnly = false,
   autofocus = false,
   hideLabel = false,
+  tall = false,
 }: OpenedDocumentEditorProps) {
   const inConflict = commits !== null;
   const byId = useMemo(
@@ -726,6 +733,7 @@ function OpenedDocumentEditor({
           label={label}
           readOnly={readOnly}
           hideLabel={hideLabel}
+          tall={tall}
           summary={summary}
           {...editor}
         />
@@ -1050,6 +1058,7 @@ interface EditorFrameProps {
   label: string;
   readOnly: boolean;
   hideLabel?: boolean;
+  tall?: boolean;
   /** Kept in view at the top, with the toolbar, such as a conflict's summary */
   summary?: ReactNode;
   editor: Editor | null;
@@ -1061,6 +1070,7 @@ function EditorFrame({
   label,
   readOnly,
   hideLabel = false,
+  tall = false,
   editor,
   clipboardNotice,
   summary,
@@ -1103,7 +1113,11 @@ function EditorFrame({
             <TableControls editor={editor} />
           </RichTextEditor.Toolbar>
         )}
-        <RichTextEditor.Content className={classes.content} />
+        <RichTextEditor.Content
+          className={classes.content}
+          data-tall={tall || undefined}
+          data-testid="editor-writing-area"
+        />
       </RichTextEditor>
     </Stack>
   );

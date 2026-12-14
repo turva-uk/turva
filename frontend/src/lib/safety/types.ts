@@ -29,6 +29,7 @@ export type {
   Mitigation,
   MitigationDetail,
   MitigationOptions,
+  RecordChanges,
   SafetyDocumentContent,
   SafetyDocumentDetail,
   SafetyDocumentSummary,

@@ -44,6 +44,20 @@ describe("NarrativeField", () => {
     ).toHaveAttribute("contenteditable", "true");
   });
 
+  it("gives the narrative the taller writing area, which a document's editor does not take", async () => {
+    renderWithMantine(
+      <NarrativeField
+        parts={{ blocks: [], unavailable: null }}
+        stored=""
+        onDraftChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole("textbox", { name: "Additional narrative" });
+
+    expect(screen.getByTestId("editor-writing-area")).toHaveAttribute("data-tall", "true");
+  });
+
   it("shows a narrative Turva cannot open read-only, with the reason, and no editor", () => {
     renderWithMantine(
       <NarrativeField

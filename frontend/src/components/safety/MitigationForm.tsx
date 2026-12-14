@@ -19,6 +19,14 @@
  * opened goes to `addMitigation` or `updateMitigation` as `expected_head`,
  * so a stale form is refused rather than overwriting newer evidence.
  *
+ * After a save was refused because somebody saved first, the page reopens
+ * the form on the newer version with `settlements`, as `HazardForm` does
+ * (#260): a field only they changed says who, a field both changed is a
+ * `FieldClash` to choose, and the form will not save until each clash is
+ * chosen and each narrative part carried over is decided. A field both
+ * changed shows only its choice, in the field's place, until the form is
+ * saved, so what is saved is exactly the version chosen.
+ *
  * A record with a status or control type Turva does not know opens read
  * only, with the recorded values kept, rather than replacing them.
  *
@@ -36,17 +44,30 @@
  */
 
 import { Box, Fieldset, Group, Stack } from "@mantine/core";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 
 import ButtonPair from "@/components/button/ButtonPair";
 import SecondaryButton from "@/components/button/SecondaryButton";
 import { MultiSelectField, SelectField, TextAreaField, TextField } from "@/components/form";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
+import type { SavedChange } from "@/api/types";
 import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
+import {
+  undecidedText,
+  type DocumentConflict,
+} from "@/components/markdown-editor/conflictEditing";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import { BodyText, BodyTextBold, BodyTextInline, ErrorMessage } from "@/components/typography";
 import {
   blankMitigation,
+  changedSinceText,
   completeMitigation,
   isControlType,
   isMitigationStatus,
@@ -56,13 +77,27 @@ import {
   type Hazard,
   type Mitigation,
   type MitigationDraft,
+  type MitigationFormField,
   type MitigationInput,
   type MitigationOptions,
   type NarrativeParts,
+  type Settlement,
 } from "@/lib/safety";
 
+import FieldClash from "./FieldClash";
 import NarrativeField from "./NarrativeField";
 import { narrativeSave } from "./narrativeSave";
+import { useClashChoices } from "./useClashChoices";
+
+/** Each field's label on the form, for a clash and its message. */
+const LABELS: Readonly<Record<MitigationFormField, string>> = {
+  title: "Mitigation title",
+  status: "Mitigation status",
+  owner: "Responsible email address",
+  control_type: "Control type",
+  hazards: "Linked hazards",
+  evidence: "Implementation and verification evidence",
+};
 
 /** Whether two drafts hold the same words, choices and hazards, field by field. */
 function sameMitigationDraft(a: MitigationDraft, b: MitigationDraft): boolean {
@@ -128,6 +163,12 @@ export interface MitigationFormProps {
    * save in the browser. The caller shows why, directly below the title.
    */
   onNarrativeRefused?: (failure: EditorIntegrityFailure) => void;
+  /** How each field was settled on reopening a newer version, as for `HazardForm` */
+  settlements?: readonly Settlement<MitigationDraft, MitigationFormField>[];
+  /** The person's narrative parts carried over onto the newer narrative, to decide */
+  narrativeConflict?: DocumentConflict;
+  /** Somebody else changed the narrative, which the person did not: who, where Turva can say */
+  narrativeChanged?: { by: SavedChange | null };
 }
 
 /**
@@ -250,6 +291,9 @@ function EditableMitigationForm({
   reference,
   narrative = NEW_NARRATIVE,
   onNarrativeRefused,
+  settlements = [],
+  narrativeConflict,
+  narrativeChanged,
 }: Omit<MitigationFormProps, "initial"> & { initial: MitigationDraft }) {
   const [value, setValue] = useState<MitigationDraft>(initial);
   const [tried, setTried] = useState(false);
@@ -278,8 +322,22 @@ function EditableMitigationForm({
       !sameMitigationDraft(value, initial) || narrativeDraft?.changed === true,
     );
   }, [value, initial, narrativeDraft]);
+  // A field both changed shows only its choice until the form is saved.
+  const clashes = useClashChoices(settlements);
+  const { choices } = clashes;
 
   const problems = mitigationProblems(value);
+  // Each clash must be chosen, and each narrative part carried over
+  // decided, before the form saves against the newer version.
+  const unchosen = settlements.filter(
+    (settlement) => settlement.kind === "clash" && !choices[settlement.field],
+  );
+  for (const settlement of unchosen) {
+    problems.push(`${LABELS[settlement.field]}: choose which to keep.`);
+  }
+  if (narrativeDraft && narrativeDraft.undecided > 0) {
+    problems.push(`Additional narrative: ${undecidedText(narrativeDraft.undecided)}`);
+  }
   const evidenceRequired = value.status === "implemented" || value.status === "verified";
   const hazardChoices = hazards.map((hazard) => ({
     value: hazard.id,
@@ -297,6 +355,61 @@ function EditableMitigationForm({
     setValue((current) => ({ ...current, [key]: next }));
   }
 
+  /** A value as a clash shows it: a list of hazards by identifier, a choice by its word. */
+  function shown(recorded: MitigationDraft[MitigationFormField]): string {
+    if (recorded === null) return "Not chosen";
+    if (Array.isArray(recorded))
+      return recorded.length ? recorded.join(", ") : "No hazards linked";
+
+    return recorded;
+  }
+
+  /**
+   * A field settled on reopening: who changed it, above the field, or a
+   * clash to choose, in its place, with the field to edit if the person
+   * chooses to edit their version.
+   */
+  function settled(field: MitigationFormField, editor?: ReactNode): ReactNode {
+    const settlement = settlements.find((each) => each.field === field);
+
+    if (!settlement) return null;
+    if (settlement.kind === "theirs")
+      return <BodyText>{changedSinceText(LABELS[field], settlement.by)}</BodyText>;
+
+    return (
+      <FieldClash
+        label={LABELS[field]}
+        mine={shown(settlement.mine)}
+        theirs={shown(settlement.theirs)}
+        by={settlement.by}
+        choice={choices[field] ?? null}
+        readOnly={readOnly}
+        editor={editor}
+        error={tried && !choices[field] ? "Choose which to keep." : undefined}
+        onChoose={(choice) =>
+          clashes.choose(field, choice, settlement, value[field], (next) => set(field, next))
+        }
+      />
+    );
+  }
+
+  /**
+   * A field in its place on the form. A field both changed shows its clash
+   * card until the form is saved, with the field inside it only once the
+   * person chooses to edit their version. Any other shows who changed it,
+   * if anyone, then the field.
+   */
+  function slot(field: MitigationFormField, input: ReactNode): ReactNode {
+    if (clashes.clashed(field)) return settled(field, input);
+
+    return (
+      <>
+        {settled(field)}
+        {input}
+      </>
+    );
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
@@ -309,7 +422,7 @@ function EditableMitigationForm({
     if (prepared.kind === "refused") onNarrativeRefused?.(prepared.failure);
 
     const complete = completeMitigation(value);
-    if (prepared.kind !== "send" || !complete) return;
+    if (prepared.kind !== "send" || !complete || unchosen.length > 0) return;
 
     onSubmit(prepared.entries ? { ...complete, narrative: prepared.entries } : complete);
   }
@@ -327,115 +440,141 @@ function EditableMitigationForm({
         )}
         <Fieldset variant="unstyled" legend="Mitigation details">
           <Stack gap="lg">
-            <TextField
-              label="Mitigation title"
-              required
-              maxLength={200}
-              readOnly={readOnly}
-              value={value.title}
-              onChange={(event) => set("title", event.currentTarget.value)}
-              error={
-                fieldErrors["title"] ??
-                (tried && !value.title.trim() ? "Give the mitigation a title." : undefined)
-              }
-            />
+            {slot(
+              "title",
+              <TextField
+                label="Mitigation title"
+                required
+                maxLength={200}
+                readOnly={readOnly}
+                value={value.title}
+                onChange={(event) => set("title", event.currentTarget.value)}
+                error={
+                  fieldErrors["title"] ??
+                  (tried && !value.title.trim() ? "Give the mitigation a title." : undefined)
+                }
+              />,
+            )}
             <GuidanceNote
               icon={<IconAlertTriangle />}
               colour="warning"
               title="Mitigation status does not change risk"
               description="Linking, implementing, verifying or withdrawing a mitigation never changes a hazard's severity or likelihood automatically. Review the assessment separately. A recorded verification is the author's judgement, not certification by Turva."
             />
-            <SelectField
-              label="Mitigation status"
-              readOnly={readOnly}
-              aria-readonly={readOnly}
-              data={options.statuses.map((status) => ({
-                value: status,
-                label: capitalised(status),
-              }))}
-              value={value.status}
-              allowDeselect={false}
-              onChange={(next) => {
-                if (next && isMitigationStatus(next)) set("status", next);
-              }}
-              error={fieldErrors["status"]}
-            />
-            <TextField
-              label="Responsible email address"
-              type="email"
-              required
-              readOnly={readOnly}
-              description="This records responsibility. It does not invite anyone or grant access."
-              value={value.owner}
-              onChange={(event) => set("owner", event.currentTarget.value)}
-              error={
-                fieldErrors["owner"] ??
-                (tried && !value.owner.trim()
-                  ? "Give the email address of the responsible person."
-                  : undefined)
-              }
-            />
-            <SelectField
-              label="Control type"
-              required
-              readOnly={readOnly}
-              aria-readonly={readOnly}
-              description="Controls are listed strongest first: elimination, technical, warning, then procedural."
-              placeholder="Select a control type"
-              data={options.control_types.map((type) => ({
-                value: type,
-                label: capitalised(type),
-              }))}
-              value={value.control_type}
-              allowDeselect={false}
-              onChange={(next) => {
-                if (next && isControlType(next)) set("control_type", next);
-              }}
-              error={
-                fieldErrors["control_type"] ??
-                (tried && value.control_type === null ? "Choose a control type." : undefined)
-              }
-            />
+            {slot(
+              "status",
+              <SelectField
+                label="Mitigation status"
+                readOnly={readOnly}
+                aria-readonly={readOnly}
+                data={options.statuses.map((status) => ({
+                  value: status,
+                  label: capitalised(status),
+                }))}
+                value={value.status}
+                allowDeselect={false}
+                onChange={(next) => {
+                  if (next && isMitigationStatus(next)) set("status", next);
+                }}
+                error={fieldErrors["status"]}
+              />,
+            )}
+            {slot(
+              "owner",
+              <TextField
+                label="Responsible email address"
+                type="email"
+                required
+                readOnly={readOnly}
+                description="This records responsibility. It does not invite anyone or grant access."
+                value={value.owner}
+                onChange={(event) => set("owner", event.currentTarget.value)}
+                error={
+                  fieldErrors["owner"] ??
+                  (tried && !value.owner.trim()
+                    ? "Give the email address of the responsible person."
+                    : undefined)
+                }
+              />,
+            )}
+            {slot(
+              "control_type",
+              <SelectField
+                label="Control type"
+                required
+                readOnly={readOnly}
+                aria-readonly={readOnly}
+                description="Controls are listed strongest first: elimination, technical, warning, then procedural."
+                placeholder="Select a control type"
+                data={options.control_types.map((type) => ({
+                  value: type,
+                  label: capitalised(type),
+                }))}
+                value={value.control_type}
+                allowDeselect={false}
+                onChange={(next) => {
+                  if (next && isControlType(next)) set("control_type", next);
+                }}
+                error={
+                  fieldErrors["control_type"] ??
+                  (tried && value.control_type === null ? "Choose a control type." : undefined)
+                }
+              />,
+            )}
             <OpenedVersion version={version} reference={reference} />
-            <TextAreaField
-              label="Implementation and verification evidence"
-              required={evidenceRequired}
-              readOnly={readOnly}
-              description="Record what demonstrates the control is in place and effective: a test, report, date or document reference. Proposed controls are not evidence of risk reduction."
-              autosize
-              minRows={4}
-              value={value.evidence}
-              onChange={(event) => set("evidence", event.currentTarget.value)}
-              error={
-                fieldErrors["evidence"] ??
-                (tried && evidenceRequired && !value.evidence.trim()
-                  ? `A mitigation marked ${value.status} needs implementation and verification evidence.`
-                  : undefined)
-              }
-            />
-            <MultiSelectField
-              label="Linked hazards"
-              description="Adding or removing a link updates both records. It does not change the hazard's assessment."
-              readOnly={readOnly}
-              data={hazardChoices}
-              value={value.hazards}
-              searchable
-              nothingFoundMessage="No hazards match"
-              removeLabel={(option) => `Remove ${option.value} from linked hazards`}
-              placeholder={value.hazards.length === 0 ? "Optional: choose hazards" : undefined}
-              onChange={(next) => set("hazards", next)}
-              error={fieldErrors["hazards"]}
-            />
+            {slot(
+              "evidence",
+              <TextAreaField
+                label="Implementation and verification evidence"
+                required={evidenceRequired}
+                readOnly={readOnly}
+                description="Record what demonstrates the control is in place and effective: a test, report, date or document reference. Proposed controls are not evidence of risk reduction."
+                autosize
+                minRows={4}
+                value={value.evidence}
+                onChange={(event) => set("evidence", event.currentTarget.value)}
+                error={
+                  fieldErrors["evidence"] ??
+                  (tried && evidenceRequired && !value.evidence.trim()
+                    ? `A mitigation marked ${value.status} needs implementation and verification evidence.`
+                    : undefined)
+                }
+              />,
+            )}
+            {slot(
+              "hazards",
+              <MultiSelectField
+                label="Linked hazards"
+                description="Adding or removing a link updates both records. It does not change the hazard's assessment."
+                readOnly={readOnly}
+                data={hazardChoices}
+                value={value.hazards}
+                searchable
+                nothingFoundMessage="No hazards match"
+                removeLabel={(option) => `Remove ${option.value} from linked hazards`}
+                placeholder={
+                  value.hazards.length === 0 ? "Optional: choose hazards" : undefined
+                }
+                onChange={(next) => set("hazards", next)}
+                error={fieldErrors["hazards"]}
+              />,
+            )}
             {/* Edited part by part. A part the editor cannot keep exactly,
                 such as one with a comment or an image, is locked on its own,
                 and changed only by unlocking it and ticking that it was
                 checked, so nothing is lost unseen (TH-001). */}
+            {narrativeChanged && !narrativeConflict && (
+              <BodyText>
+                {changedSinceText("Additional narrative", narrativeChanged.by)}
+              </BodyText>
+            )}
             <NarrativeField
               parts={narrative}
               stored={value.body}
               readOnly={readOnly}
               onDraftChange={setNarrativeDraft}
               error={fieldErrors["narrative"]}
+              conflict={narrativeConflict}
             />
           </Stack>
         </Fieldset>

@@ -7,7 +7,7 @@
  * change sits apart from the others, since changes that touch are a clash.
  */
 
-import type { Commit, SafetyDocumentChanges } from "@/api/types";
+import type { SafetyDocumentChanges, SavedChange } from "@/api/types";
 import type { OpenedBlock, SaveEntry } from "./blocks";
 import type { ClashSide } from "./clashChanges";
 import { compareVersions } from "./conflict";
@@ -36,20 +36,22 @@ function write(text: string): SaveEntry {
   return { text, structure: structureOf(text) };
 }
 
-const OKAFOR: Commit = {
+const OKAFOR: SavedChange = {
   short_sha: "a1b2c3d4",
   subject: "docs: update the hazard summary",
   author_name: "Joseph Okafor",
   author_email: "j.okafor@riverbank.example.nhs.uk",
   committed_at: "2026-12-07T14:20:00Z",
+  by_you: false,
 };
 
-const PATEL: Commit = {
+const PATEL: SavedChange = {
   short_sha: "e5f6a7b8",
   subject: "docs: tidy the introduction",
   author_name: "Dr Anita Patel",
   author_email: "a.patel@riverbank.example.nhs.uk",
   committed_at: "2026-12-07T14:35:00Z",
+  by_you: false,
 };
 
 const OPENED = version([

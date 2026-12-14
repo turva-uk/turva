@@ -3,7 +3,7 @@
   align-items: center;
   gap: 0.25rem;
   cursor: pointer;
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-md);
   padding: 0.125rem 0.25rem;
   margin: -0.125rem -0.25rem;
 

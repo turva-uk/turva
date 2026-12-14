@@ -17,6 +17,18 @@ describe("TheirChangePart", () => {
     expect(group.querySelector("time")).toHaveAttribute("dateTime", SAMPLE_OKAFOR.committed_at);
   });
 
+  it("says you, not your own name, for your own save elsewhere", () => {
+    renderWithMantine(
+      <TheirChangePart author={{ ...SAMPLE_OKAFOR, by_you: true }}>
+        Fictional text.
+      </TheirChangePart>,
+    );
+
+    expect(
+      screen.getByRole("group", { name: /^Changed by you elsewhere, / }),
+    ).toBeInTheDocument();
+  });
+
   it("says plainly when Turva cannot say who", () => {
     renderWithMantine(<TheirChangePart author={null}>Fictional text.</TheirChangePart>);
 
