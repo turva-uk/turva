@@ -75,13 +75,20 @@ Built as planned, with these differences, each recorded in the pull request's `#
 
 ## Phase 4: The pages draw a narrative with the server's reader
 
-- [ ] **Send the narrative as the server reads it.** `HazardSerializer` and `MitigationSerializer` responses, on the detail views, add the narrative as `render_document()` gives it, with the record's path inside `docs/` as `source_path`, so links resolve as they do on the file's own site. It is the reader the save is proven against, and the one a document page uses.
+- [x] **Send the narrative as the server reads it.** `HazardSerializer` and `MitigationSerializer` responses, on the detail views, add the narrative as `render_document()` gives it, with the record's path inside `docs/` as `source_path`, so links resolve as they do on the file's own site. It is the reader the save is proven against, and the one a document page uses.
 
-- [ ] **Draw it with `DocumentNodes`.** `HazardDetail.tsx` and `MitigationDetail.tsx` draw the narrative from those nodes with `DocumentNodes`, as `SafetyDocumentPage.tsx` draws a document, in place of `MarkdownView`. Whatever `render_document()` counts as not shown is said beside the narrative, as a document page says it. `MarkdownView` stays for the supplier text panels and guidance, which are not saved through this route.
+- [x] **Draw it with `DocumentNodes`.** `HazardDetail.tsx` and `MitigationDetail.tsx` draw the narrative from those nodes with `DocumentNodes`, as `SafetyDocumentPage.tsx` draws a document, in place of `MarkdownView`. Whatever `render_document()` counts as not shown is said beside the narrative, as a document page says it. `MarkdownView` stays for the supplier text panels and guidance, which are not saved through this route.
 
-- [ ] **Test that a page shows what a save proved.** A Django test saves a narrative through the API and checks the detail response's nodes are the reading `checked_save()` compared. Frontend tests cover a narrative with a list, a link and a callout drawn from nodes, and the "not shown" note. Update the detail components' stories.
+- [x] **Test that a page shows what a save proved.** A Django test saves a narrative through the API and checks the detail response's nodes are the reading `checked_save()` compared. Frontend tests cover a narrative with a list, a link and a callout drawn from nodes, and the "not shown" note. Update the detail components' stories.
 
-- [ ] **Record it in `SAFETY.md`**: the paragraph on the shared Markdown display says the hazard and mitigation pages now draw a narrative with the server's reader, under "Text shows the same everywhere" (TH-001, TH-003).
+- [x] **Record it in `SAFETY.md`**: the paragraph on the shared Markdown display says the hazard and mitigation pages now draw a narrative with the server's reader, under "Text shows the same everywhere" (TH-001, TH-003).
+
+Built as planned, with these differences, each recorded in the pull request's `### Decisions to check`:
+
+- **The reading is a field of its own on the detail response, `narrative_reading`**, beside `narrative`, the editor's parts, rather than inside the hazard or mitigation record. Every reader is sent it, since it holds nothing the record's `body` does not.
+- **`shown_reading()` in `app/safetyfiles/documents.py` is the one place a page's reading is made**, for a document and for a narrative, so the two cannot drift. A narrative's refusals use its own words, "this narrative", from `NARRATIVE_UNAVAILABLE_MESSAGES`.
+- **The pages check the reading's shape with `narrativeReadingOf()`**, and show anything else as a narrative that cannot be shown, never as an empty one.
+- **The forms' read-only narrative, in `NarrativeField`, still uses `MarkdownView`.** It is left for a follow-up, and asked about in the pull request.
 
 ## Phase 5: The server says what changed since the opened version
 

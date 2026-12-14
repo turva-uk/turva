@@ -146,6 +146,19 @@ function start({
           blocks: [opened(0, "## Notes", { kind: "heading" }), opened(1, "Fictional only.")],
           unavailable: null,
         },
+        // The same narrative, as the server's reader reads it for the page.
+        narrative_reading: {
+          available: true,
+          unsupported: 0,
+          blocks: [
+            { type: "element", tag: "h2", children: [{ type: "text", text: "Notes" }] },
+            {
+              type: "element",
+              tag: "p",
+              children: [{ type: "text", text: "Fictional only." }],
+            },
+          ],
+        },
       });
     if (url.endsWith("/safety-files/demo/"))
       return json({

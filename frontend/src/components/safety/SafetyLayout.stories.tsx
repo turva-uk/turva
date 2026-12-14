@@ -38,6 +38,7 @@ import {
   SAMPLE_HAZARDS,
   SAMPLE_DOCUMENT,
   SAMPLE_MITIGATIONS,
+  SAMPLE_NARRATIVE_READING,
 } from "@/test/safetyFile";
 
 import DocumentTable from "./DocumentTable";
@@ -158,6 +159,8 @@ export const HazardDetails: Story = {
   render: () => (
     <SafetyPage title={BLOCKING_HAZARD.id}>
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={BLOCKING_HAZARD}
         mitigations={SAMPLE_MITIGATIONS}
         options={SAMPLE_HAZARD_OPTIONS}

@@ -76,7 +76,7 @@ from app.safetyfiles.documents import (
     summarise_document,
 )
 from app.safetyfiles.editing import editing_parts
-from app.safetyfiles.narratives import editing_narrative
+from app.safetyfiles.narratives import editing_narrative, narrative_reading
 from app.safetyfiles.pdf_contract import PDFExportError
 from app.safetyfiles.pdf_export import safety_file_pdf
 from app.safetyfiles.services import (
@@ -575,6 +575,8 @@ class MitigationDetailView(RepositoryView):
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": editor,
                     "mitigation": MitigationSerializer(mitigation).data,
+                    # The narrative as the page draws it, by the reader its save is proven with.
+                    "narrative_reading": narrative_reading(repository, mitigation),
                     # A part holds the narrative's source, so only an editor gets them.
                     "narrative": editing_narrative(repository, mitigation) if editor else None,
                     "owner_name": owner_name,
@@ -738,6 +740,8 @@ class HazardDetailView(RepositoryView):
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": editor,
                     "hazard": HazardSerializer(hazard).data,
+                    # The narrative as the page draws it, by the reader its save is proven with.
+                    "narrative_reading": narrative_reading(repository, hazard),
                     # A part holds the narrative's source, so only an editor gets them.
                     "narrative": editing_narrative(repository, hazard) if editor else None,
                     "owner_name": responsible_name(safety_file, hazard.owner, repository),

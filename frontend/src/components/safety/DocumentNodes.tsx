@@ -25,6 +25,10 @@
  * the server refuses a formatted view, the committed source is shown as
  * text instead.
  *
+ * A hazard's or a mitigation's narrative is drawn the same way, from the
+ * reading the server proved its save with, with `what="narrative"` so the
+ * messages name a narrative.
+ *
  * @example
  * ```tsx
  * <DocumentNodes document={detail.document} slug={detail.safety_file.slug} />
@@ -38,7 +42,7 @@ import { Link } from "react-router";
 import { IconAlertCircle, IconAlertTriangle } from "@/components/icons/appIcons";
 import { StateMessage } from "@/components/message-cards";
 import { BodyText, Heading } from "@/components/typography";
-import { documentPath, type DocumentNode, type SafetyDocumentContent } from "@/lib/safety";
+import { documentPath, type DocumentNode, type DocumentReading } from "@/lib/safety";
 
 import DocumentContentTable from "./DocumentContentTable";
 import classes from "./DocumentNodes.module.css";
@@ -262,13 +266,19 @@ function renderNode(node: DocumentNode, key: number, slug: string): ReactNode {
 }
 
 export interface DocumentNodesProps {
-  /** The document as the document route sends it */
-  document: SafetyDocumentContent;
+  /** The saved text as the server read it: a document, or a hazard's or mitigation's narrative */
+  document: DocumentReading;
   /** The safety file's slug, for links to its other documents */
   slug: string;
+  /** What the text is, for the messages. Defaults to a document. */
+  what?: "document" | "narrative";
 }
 
-export default function DocumentNodes({ document, slug }: DocumentNodesProps) {
+export default function DocumentNodes({
+  document,
+  slug,
+  what = "document",
+}: DocumentNodesProps) {
   if (!document.available) {
     const refusedFormatting = document.reason === "unsupported-formatting";
 
@@ -279,9 +289,9 @@ export default function DocumentNodes({ document, slug }: DocumentNodesProps) {
             icon={<IconAlertCircle />}
             colour="alert"
             title={
-              refusedFormatting ? "Formatted view unavailable" : "This document cannot be shown"
+              refusedFormatting ? "Formatted view unavailable" : `This ${what} cannot be shown`
             }
-            description={document.message ?? "Turva could not show this document."}
+            description={document.message ?? `Turva could not show this ${what}.`}
           />
         </Box>
         {refusedFormatting && typeof document.source === "string" && (
@@ -310,13 +320,13 @@ export default function DocumentNodes({ document, slug }: DocumentNodesProps) {
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Some content is not shown"
-          description={`This document contains ${document.unsupported} ${
+          description={`This ${what} contains ${document.unsupported} ${
             document.unsupported === 1 ? "item" : "items"
           } Turva does not display here, such as images, embedded or active content, or links with unsupported addresses. Each is marked where it occurs. Review the committed source for the complete record.`}
         />
       )}
       {document.blocks.length === 0 ? (
-        <BodyText>This document has no content in the committed version.</BodyText>
+        <BodyText>This {what} has no content in the committed version.</BodyText>
       ) : (
         <Box className={classes.document}>{renderAll(document.blocks, slug)}</Box>
       )}

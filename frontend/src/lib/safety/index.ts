@@ -50,7 +50,14 @@ export {
   raisedText,
 } from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
-export { narrativePartsOf, NEW_NARRATIVE, UNREADABLE_NARRATIVE } from "./narrative";
+export {
+  hasNarrative,
+  narrativePartsOf,
+  narrativeReadingOf,
+  NEW_NARRATIVE,
+  UNREADABLE_NARRATIVE,
+  UNREADABLE_NARRATIVE_READING,
+} from "./narrative";
 export {
   blankMitigation,
   completeMitigation,
@@ -77,6 +84,7 @@ export type {
   Commit,
   ControlType,
   DocumentNode,
+  DocumentReading,
   DocumentRef,
   Extraction,
   ExtractionCandidate,

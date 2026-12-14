@@ -113,6 +113,13 @@ function start({
     mitigations: [],
     head_sha: head,
     narrative: narrative ?? { blocks: [opened(0, recorded.body.trim())], unavailable: null },
+    narrative_reading: {
+      available: true,
+      unsupported: 0,
+      blocks: [
+        { type: "element", tag: "p", children: [{ type: "text", text: recorded.body.trim() }] },
+      ],
+    },
   });
   const writes: Record<string, unknown>[] = [];
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {

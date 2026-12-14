@@ -21,6 +21,7 @@ export type {
   Assessment,
   Commit,
   DocumentNode,
+  DocumentReading,
   Hazard,
   HazardDetail,
   NarrativeParts,

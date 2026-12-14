@@ -6,8 +6,14 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { renderWithMantine } from "@/test/test-utils";
-import { FLAGGING_MITIGATION, SAMPLE_HAZARDS } from "@/test/safetyFile";
+import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
+import {
+  FLAGGING_MITIGATION,
+  NO_NARRATIVE_READING,
+  REFUSED_NARRATIVE_READING,
+  RICH_NARRATIVE_READING,
+  SAMPLE_HAZARDS,
+} from "@/test/safetyFile";
 
 import MitigationDetail from "./MitigationDetail";
 
@@ -20,7 +26,12 @@ describe("MitigationDetail", () => {
     ["Updated:", "2 Mar 2026"],
   ])("shows %s on its own line, with its value", (label, value) => {
     renderWithMantine(
-      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+      <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+      />,
     );
 
     // Each label and its value share one row, apart from the others.
@@ -32,6 +43,8 @@ describe("MitigationDetail", () => {
   it("lists the responsible person second and the control type third", () => {
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={FLAGGING_MITIGATION}
         hazards={SAMPLE_HAZARDS}
         version="2"
@@ -55,6 +68,8 @@ describe("MitigationDetail", () => {
   it("says when the status, control type or responsible person is not recorded", () => {
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={{ ...FLAGGING_MITIGATION, status: "", control_type: "", owner: "" }}
         hazards={[]}
       />,
@@ -67,7 +82,12 @@ describe("MitigationDetail", () => {
 
   it("shows the recorded evidence", () => {
     renderWithMantine(
-      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+      <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+      />,
     );
 
     expect(screen.getByText(FLAGGING_MITIGATION.evidence)).toBeInTheDocument();
@@ -76,6 +96,8 @@ describe("MitigationDetail", () => {
   it("says a proposed control without evidence is not evidence of risk reduction", () => {
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={{ ...FLAGGING_MITIGATION, status: "proposed", evidence: "" }}
         hazards={SAMPLE_HAZARDS}
       />,
@@ -89,6 +111,8 @@ describe("MitigationDetail", () => {
   it("shows the responsible person's name with their address when it is known", () => {
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={FLAGGING_MITIGATION}
         hazards={SAMPLE_HAZARDS}
         ownerName="Joseph Okafor"
@@ -104,6 +128,8 @@ describe("MitigationDetail", () => {
     const reference = "c".repeat(40);
     const { unmount } = renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={FLAGGING_MITIGATION}
         hazards={SAMPLE_HAZARDS}
         version="3"
@@ -118,31 +144,76 @@ describe("MitigationDetail", () => {
     unmount();
 
     renderWithMantine(
-      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+      <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+      />,
     );
     expect(screen.queryByText("Version:")).not.toBeInTheDocument();
   });
 
-  it("renders the narrative's Markdown, with raw HTML kept as text", async () => {
-    const body = "## Heading\n\n*as typed*\n\n<script>alert(1)</script>";
-    renderWithMantine(
+  it("draws the narrative from the server's reading, not from its Markdown", () => {
+    renderWithRouter(
       <MitigationDetail
-        mitigation={{ ...FLAGGING_MITIGATION, body }}
+        narrative={RICH_NARRATIVE_READING}
+        slug="bp-at-home"
+        // The Markdown says something else: the page must draw the reading.
+        mitigation={{ ...FLAGGING_MITIGATION, body: "## Not drawn\n\nOnly the reading is." }}
         hazards={SAMPLE_HAZARDS}
       />,
     );
 
-    expect(await screen.findByRole("heading", { name: "Heading" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Recorded narrative" })).toBeInTheDocument();
-    expect(screen.getByText("as typed").tagName).toBe("EM");
-    expect(screen.getByText(/<script>alert/)).toBeInTheDocument();
-    expect(document.querySelector("script")).toBeNull();
+    const narrative = screen.getByRole("region", { name: "Recorded narrative" });
+    expect(within(narrative).getByText("Check the threshold").tagName).toBe("LI");
+    expect(
+      within(narrative).getByRole("link", { name: "risk management plan" }),
+    ).toHaveAttribute("href", "/safety-files/bp-at-home/documents/risk-management-plan/");
+    expect(
+      within(narrative).getByRole("complementary", { name: "Fictional check" }),
+    ).toBeVisible();
+    expect(within(narrative).getByText(/This narrative contains 1 item/)).toBeInTheDocument();
+    expect(screen.queryByText("Not drawn")).toBeNull();
+  });
+
+  it("shows formatting Turva cannot draw as read-only text, never as HTML", () => {
+    renderWithRouter(
+      <MitigationDetail
+        narrative={REFUSED_NARRATIVE_READING}
+        slug="bp-at-home"
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+      />,
+    );
+
+    expect(screen.getByText("Formatted view unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/<div style="color: red">/)).toBeInTheDocument();
+    expect(document.querySelector('[style*="red"]')).toBeNull();
+  });
+
+  it("shows no narrative section when there is no narrative", () => {
+    renderWithMantine(
+      <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+      />,
+    );
+
+    expect(screen.queryByRole("heading", { name: "Recorded narrative" })).toBeNull();
   });
 
   it("shows only the linked hazards, in a table", () => {
     const hazard = SAMPLE_HAZARDS.find(({ id }) => id === "HAZ-001")!;
     renderWithMantine(
-      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+      <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+      />,
     );
 
     const table = screen.getByRole("table", { name: "Hazards this mitigation addresses" });
@@ -159,6 +230,8 @@ describe("MitigationDetail", () => {
     const select = vi.fn();
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={FLAGGING_MITIGATION}
         hazards={SAMPLE_HAZARDS}
         onSelectHazard={select}
@@ -176,6 +249,8 @@ describe("MitigationDetail", () => {
   it("says when a linked hazard's details were not supplied", () => {
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={{ ...FLAGGING_MITIGATION, hazards: ["HAZ-001", "HAZ-099"] }}
         hazards={SAMPLE_HAZARDS}
       />,
@@ -189,6 +264,8 @@ describe("MitigationDetail", () => {
   it("never says none are recorded when every linked hazard is unavailable", () => {
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={{ ...FLAGGING_MITIGATION, hazards: ["HAZ-099"] }}
         hazards={SAMPLE_HAZARDS}
       />,
@@ -201,6 +278,8 @@ describe("MitigationDetail", () => {
   it("says when nothing is linked", () => {
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={{ ...FLAGGING_MITIGATION, hazards: [] }}
         hazards={SAMPLE_HAZARDS}
       />,
@@ -211,7 +290,12 @@ describe("MitigationDetail", () => {
 
   it("says links and status never change a risk assessment", () => {
     renderWithMantine(
-      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,
+      <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
+        mitigation={FLAGGING_MITIGATION}
+        hazards={SAMPLE_HAZARDS}
+      />,
     );
 
     expect(
@@ -222,6 +306,8 @@ describe("MitigationDetail", () => {
   it("can leave the title to the page header", () => {
     renderWithMantine(
       <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
         mitigation={FLAGGING_MITIGATION}
         hazards={SAMPLE_HAZARDS}
         showTitle={false}

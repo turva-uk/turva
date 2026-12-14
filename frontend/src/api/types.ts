@@ -284,6 +284,11 @@ export interface HazardDetail {
    * somebody who may edit; null for a reader.
    */
   narrative: NarrativeParts | null;
+  /**
+   * The narrative as the page draws it, read by the same reader its save is
+   * proven with. Sent to everyone who may read the hazard.
+   */
+  narrative_reading: DocumentReading;
 }
 
 /** A hazard's or mitigation's narrative, opened for an editor part by part. */
@@ -316,6 +321,8 @@ export interface MitigationDetail {
   head_sha: string;
   /** The narrative's parts, as for `HazardDetail` */
   narrative: NarrativeParts | null;
+  /** The narrative as the page draws it, as for `HazardDetail` */
+  narrative_reading: DocumentReading;
 }
 
 export interface MitigationOptions {
@@ -370,15 +377,11 @@ export type DocumentNode =
   | { type: "reference"; text: string }
   | { type: "unsupported"; description: string };
 
-export interface SafetyDocumentContent {
-  key: string;
-  title: string;
-  path: string;
-  /** The full commit the document was read at. */
-  source_commit: string;
-  /** How many saved changes this document has had, not an approval. Null when
-   *  the document cannot be read. */
-  version: number | null;
+/**
+ * Saved Markdown as Turva's server reads it: the nodes a page draws, or why
+ * they cannot be drawn. A document and a narrative are both sent this way.
+ */
+export interface DocumentReading {
   available: boolean;
   reason?: string;
   message?: string;
@@ -388,6 +391,17 @@ export interface SafetyDocumentContent {
   blocks: DocumentNode[];
   /** How many items in the source are not displayed. */
   unsupported: number;
+}
+
+export interface SafetyDocumentContent extends DocumentReading {
+  key: string;
+  title: string;
+  path: string;
+  /** The full commit the document was read at. */
+  source_commit: string;
+  /** How many saved changes this document has had, not an approval. Null when
+   *  the document cannot be read. */
+  version: number | null;
 }
 
 export interface SafetyDocumentDetail {

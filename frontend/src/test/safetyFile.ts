@@ -25,6 +25,7 @@ import type {
   Extraction,
   ExtractionCandidate,
   ExtractionDecisions,
+  DocumentReading,
   SafetyDocumentContent,
   Hazard,
   HazardOptions,
@@ -981,4 +982,104 @@ export const SAMPLE_SOURCE_HISTORY: Commit[] = [
 export const SAMPLE_NARRATIVE: NarrativeParts = {
   blocks: [...SAMPLE_DOCUMENT_BLOCKS],
   unavailable: null,
+};
+
+/**
+ * The sample hazard's narrative, `MITIGATED_HAZARD.body`, as the detail
+ * route reads it with the server's reader: a heading, then a paragraph.
+ */
+export const SAMPLE_NARRATIVE_READING: DocumentReading = {
+  available: true,
+  unsupported: 0,
+  blocks: [
+    {
+      type: "element",
+      tag: "h2",
+      attrs: { id: "notes" },
+      children: [{ type: "text", text: "Notes" }],
+    },
+    {
+      type: "element",
+      tag: "p",
+      children: [
+        {
+          type: "text",
+          text: "Identified during the pathway walkthrough. Fictional sample only.",
+        },
+      ],
+    },
+  ],
+};
+
+/** A record with no narrative, as the detail route reads it: nothing to draw. */
+export const NO_NARRATIVE_READING: DocumentReading = {
+  available: true,
+  unsupported: 0,
+  blocks: [],
+};
+
+/**
+ * A narrative with a list, a link to the file's plan, a callout and an
+ * image, as the server reads it. Turva leaves the image out, marks where
+ * it was and counts it as not shown.
+ */
+export const RICH_NARRATIVE_READING: DocumentReading = {
+  available: true,
+  unsupported: 1,
+  blocks: [
+    {
+      type: "element",
+      tag: "ul",
+      children: [
+        {
+          type: "element",
+          tag: "li",
+          children: [{ type: "text", text: "Check the threshold" }],
+        },
+        { type: "element", tag: "li", children: [{ type: "text", text: "Replay the pilot" }] },
+      ],
+    },
+    {
+      type: "element",
+      tag: "p",
+      children: [
+        { type: "text", text: "See the " },
+        {
+          type: "document",
+          document: "risk-management-plan",
+          children: [{ type: "text", text: "risk management plan" }],
+        },
+        { type: "text", text: " before release." },
+      ],
+    },
+    {
+      type: "admonition",
+      kind: "warning",
+      title: "Fictional check",
+      collapsible: false,
+      children: [
+        {
+          type: "element",
+          tag: "p",
+          children: [{ type: "text", text: "Check each reading twice." }],
+        },
+      ],
+    },
+    {
+      type: "element",
+      tag: "p",
+      children: [{ type: "unsupported", description: "An image (A fictional chart)." }],
+    },
+  ],
+};
+
+/** A narrative whose formatting the server's reader refused, sent as read-only text. */
+export const REFUSED_NARRATIVE_READING: DocumentReading = {
+  available: false,
+  reason: "unsupported-formatting",
+  message:
+    "Turva cannot faithfully display this narrative's formatting. No formatted interpretation is shown. The committed Markdown source below is read-only text, not rendered HTML; review its markup before relying on the content.",
+  source: '## Notes\n\n<div style="color: red">Fictional kept text</div>\n',
+  blocks: [],
+  unsupported: 0,
 };
