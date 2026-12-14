@@ -10,7 +10,7 @@
  *
  * An assessment not made yet keeps the same three lines, each with a
  * "Not scored" badge in the score badges' purple, never a risk level's
- * green, amber or red, so it cannot be read as a low risk. "Not yet assessed"
+ * teal, cyan or red, so it cannot be read as a low risk. "Not yet assessed"
  * follows in plain text, saying when to score it (SAFETY.md, TH-001).
  *
  * @example
@@ -64,15 +64,14 @@ function Score({ score, words }: { score: number; words: string | null }) {
 
 /**
  * A score not given yet, in the score badges' purple. Never a risk level's
- * colour, so it cannot read as a level, and never the neutral yellow,
- * which sits too close to the amber of level 3. The hazard form shows it
- * too, for a risk with no scores chosen.
+ * colour, so it cannot read as a level. The hazard form shows it too, for
+ * a risk with no scores chosen.
  */
 export function NotScoredBadge() {
   return (
     <Badge
-      color={badgeColours.info.bg}
-      c={badgeColours.info.text}
+      color={badgeColours.score.bg}
+      c={badgeColours.score.text}
       variant={BADGE_VARIANT}
       tt="none"
     >

@@ -172,7 +172,7 @@ function whyNotRead(
  */
 export function ScoreBadge({ children }: { children: string }) {
   return (
-    <Badge color={badgeColours.info.bg} c={badgeColours.info.text} variant={BADGE_VARIANT}>
+    <Badge color={badgeColours.score.bg} c={badgeColours.score.text} variant={BADGE_VARIANT}>
       {children}
     </Badge>
   );

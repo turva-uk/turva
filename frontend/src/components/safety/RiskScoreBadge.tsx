@@ -35,14 +35,12 @@
 
 import { Badge, Group } from "@mantine/core";
 
-import {
-  badgeColours,
-  BADGE_VARIANT,
-  type BadgeColourConfig,
-} from "@/components/badge/badgeColours";
+import { badgeColours, BADGE_VARIANT } from "@/components/badge/badgeColours";
 import AppTooltip from "@/components/tooltip/AppTooltip";
 import { BodyText, ErrorMessage } from "@/components/typography";
 import { isRiskScore, type Assessment } from "@/lib/safety";
+
+import { riskLevelColour } from "./riskLevelColour";
 
 type Props = {
   /** The assessment, with the level the server derived, or null when not yet assessed */
@@ -52,13 +50,6 @@ type Props = {
   /** Show the severity and likelihood in front of the level, as "S4 L3" */
   withScores?: boolean;
 };
-
-function colourFor(level: number): BadgeColourConfig {
-  if (level >= 4) return badgeColours.alert;
-  if (level === 3) return badgeColours.warning;
-
-  return badgeColours.success;
-}
 
 /** The level and both scores in words, as a screen reader hears them. */
 function describeAssessment(assessment: Assessment): string {
@@ -88,7 +79,7 @@ export default function RiskScoreBadge({
       </span>
     );
   }
-  const colour = colourFor(assessment.risk_level);
+  const colour = badgeColours[riskLevelColour(assessment.risk_level)];
   const words = describeAssessment(assessment);
 
   if (compact) {
