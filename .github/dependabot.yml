@@ -42,26 +42,19 @@ updates:
           - "minor"
           - "patch"
 
-  # Note on pip: these pull requests are **notifications, not merges**.
+  # Note on pip: `s/lock` writes the locks in the form Dependabot writes them,
+  # so its pull requests pass the lock check in CI and can be reviewed and
+  # merged like any other. Two things make the forms match: `s/lock` compiles
+  # from inside each lock's own folder, as Dependabot does, and it keeps
+  # extras, such as `psycopg[binary]`.
   #
-  # Dependabot regenerates the lock with its own resolver, which formats extras
-  # differently from ours, so its pull requests fail CI by design - the
-  # repository keeps one canonical lock format, produced by `s/lock`. Expect
-  # these checks to fail on them:
+  # Keeping extras means the lock cannot be a pip constraints file, which
+  # refuses them. A CI job that needs one locked package installs the pin
+  # `s/utils/locked-pin` prints instead.
   #
-  #  - `locks`, because `s/lock` produces a different file;
-  #  - every job that installs PyYAML with `-c app/requirements.txt`, because
-  #    pip refuses a constraints file that names extras, such as
-  #    `psycopg[binary]`.
-  #
-  # When one of these appears, bump the same packages on a branch of their own
-  # with `./s/lock --upgrade-package <name>`, once per package, review the
-  # resolved diff, open a pull request, and close Dependabot's.
-  #
-  # The alternative - relaxing the CI check to ignore formatting - was
-  # considered and rejected: it would let the lock oscillate between two tools'
-  # formats, and the check exists precisely because `s/lock` was once broken for
-  # six days without anyone noticing.
+  # If a Dependabot pip pull request fails the lock check, the two forms have
+  # drifted apart, for example after a uv release. Bring `s/lock` back in
+  # line, rather than regenerating each pull request by hand.
   - package-ecosystem: "pip"
     directories:
       - "/app"
