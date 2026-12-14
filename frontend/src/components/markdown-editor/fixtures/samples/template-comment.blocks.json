@@ -1,0 +1,53 @@
+[
+  {
+    "id": 0,
+    "kind": "heading",
+    "text": "## 6. Approval",
+    "sha256": "9ca95c4f0954a934bf82ded33ea3a8ee962294789a281f7fc9271eee4fdfadd3",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "6-approval",
+        "children": [
+          {
+            "type": "text",
+            "text": "6. Approval"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "comment",
+    "text": "<!-- This section is completed by the Clinical Safety Officer at approval. -->",
+    "sha256": "162b24b2b6e3ee4fa6fa5160d96d2ba61a32656d6aa98869b24ffb643961a672",
+    "structure": [
+      {
+        "type": "comment",
+        "text": " This section is completed by the Clinical Safety Officer at approval. "
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "Approved by the Clinical Safety Officer.",
+    "sha256": "1b78209708bc8ff95f98be27b46021d72d6d75eaf831975760458143360bbb17",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Approved by the Clinical Safety Officer."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

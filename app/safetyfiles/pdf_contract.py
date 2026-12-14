@@ -12,6 +12,12 @@ PDF_PAGES = (
     ("clinical-safety-case-report.md", "Clinical safety case report"),
 )
 
+# The Markdown extensions the download is built with. A new safety file's own
+# site names the same list in its `mkdocs.yml`, so the file, its site and its
+# PDF read one way: nothing typed is turned into a symbol, a fraction, a link,
+# maths or hidden styling. Zensical adds `toc` and `tables` to any list itself.
+STRICT_EXTENSIONS = ("admonition", "pymdownx.details", "pymdownx.superfences", "tables")
+
 
 class PDFExportError(SafetyFileError):
     """No complete, supported PDF could be produced. Never serve a partial one."""

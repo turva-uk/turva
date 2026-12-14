@@ -40,7 +40,11 @@ import ButtonPair from "@/components/button/ButtonPair";
 import SecondaryButton from "@/components/button/SecondaryButton";
 import { MultiSelectField, SelectField, TextAreaField, TextField } from "@/components/form";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
-import MarkdownEditor from "@/components/markdown-editor";
+import MarkdownEditor, {
+  focusUncheckedNarrative,
+  NARRATIVE_UNCHECKED,
+  UNCHECKED_ERROR,
+} from "@/components/markdown-editor";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import { BodyText, BodyTextBold, BodyTextInline, ErrorMessage } from "@/components/typography";
 import {
@@ -209,8 +213,10 @@ function EditableMitigationForm({
 }: Omit<MitigationFormProps, "initial"> & { initial: MitigationDraft }) {
   const [value, setValue] = useState<MitigationDraft>(initial);
   const [tried, setTried] = useState(false);
+  const [narrativeNeedsCheck, setNarrativeNeedsCheck] = useState(false);
 
   const problems = mitigationProblems(value);
+  if (narrativeNeedsCheck) problems.push(NARRATIVE_UNCHECKED);
   const evidenceRequired = value.status === "implemented" || value.status === "verified";
   const hazardChoices = hazards.map((hazard) => ({
     value: hazard.id,
@@ -232,6 +238,10 @@ function EditableMitigationForm({
     event.preventDefault();
     setTried(true);
     if (saving || readOnly) return;
+    if (narrativeNeedsCheck) {
+      focusUncheckedNarrative(event.currentTarget);
+      return;
+    }
 
     const complete = completeMitigation(value);
     if (complete) onSubmit(complete);
@@ -349,13 +359,17 @@ function EditableMitigationForm({
               onChange={(next) => set("hazards", next)}
               error={fieldErrors["hazards"]}
             />
-            {/* A rich text editor that saves Markdown. Anything it cannot keep
-                exactly opens as plain Markdown instead (TH-001). */}
+            {/* A rich text editor that saves Markdown. A narrative it cannot keep
+                exactly, such as one with a comment or an image, is locked
+                whole, and changed only by unlocking it and ticking that it
+                was checked, so nothing is lost unseen (TH-001). */}
             <MarkdownEditor
               label="Additional narrative"
               readOnly={readOnly}
               value={value.body}
               onChange={(markdown) => set("body", markdown)}
+              onNeedsCheckChange={setNarrativeNeedsCheck}
+              checkError={tried && narrativeNeedsCheck ? UNCHECKED_ERROR : undefined}
             />
             {fieldErrors["body"] && <ErrorMessage>{fieldErrors["body"]}</ErrorMessage>}
           </Stack>

@@ -110,6 +110,17 @@ export const statusColourValues = {
 } as const;
 
 /**
+ * The gentle wash behind a `FieldNotice`, one for each colour scheme. Its
+ * text is the foundation colour, the title's, so the wash changes with the
+ * scheme as that text does: pale yellow under the dark purple, and a muted
+ * dark yellow under dark mode's grey. `theme.test.tsx` holds both to 4.5:1.
+ */
+export const noticeColourValues = {
+  light: "#fff3bf", // yellow.1
+  dark: "#3d3314",
+} as const;
+
+/**
  * Status colours used as words on the page, with no fill behind them.
  *
  * A fill takes white text, so it must be dark; a word sits on the page, so
@@ -292,6 +303,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     "--card-border-color": "var(--mantine-color-gray-3)",
     // The ribbon carries the brand purple in light mode.
     "--ribbon-bg": brandColours.primary,
+    "--notice-color": noticeColourValues.light,
     ...statusTextVariables(statusTextColourValues.light),
   },
   dark: {
@@ -311,6 +323,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     // The ribbon is the page's own colour in dark mode: the brand purple
     // would sit as a pale bar over a dark page.
     "--ribbon-bg": DARK_SURFACES.body,
+    "--notice-color": noticeColourValues.dark,
     ...statusTextVariables(statusTextColourValues.dark),
   },
 });

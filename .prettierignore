@@ -20,3 +20,7 @@ docs/site/
 # Vendored third-party JavaScript, kept byte-for-byte as published so it can be
 # checked against upstream.
 app/static/vendor/
+
+# The editor's corpus: sample documents and the reading recorded for each.
+# They are test data whose exact bytes are the point, so nothing reformats them.
+frontend/src/components/markdown-editor/fixtures/

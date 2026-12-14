@@ -1,0 +1,106 @@
+[
+  {
+    "type": "table",
+    "align": [
+      "left",
+      "center",
+      "right",
+      null
+    ],
+    "header": [
+      [
+        {
+          "type": "text",
+          "text": "Role"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Name"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Sessions"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Notes"
+        }
+      ]
+    ],
+    "rows": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "Clinical Safety Officer"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Dr A. Example"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "Accountable"
+              }
+            ]
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Deputy"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "Dr B. Example"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "See "
+          },
+          {
+            "type": "link",
+            "href": "https://example.org/plan",
+            "children": [
+              {
+                "type": "text",
+                "text": "the plan"
+              }
+            ]
+          }
+        ]
+      ]
+    ]
+  }
+]

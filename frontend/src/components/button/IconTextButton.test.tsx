@@ -106,4 +106,13 @@ describe("IconTextButton", () => {
       expect(screen.getByText("Remove file")).toBeInTheDocument();
     });
   });
+
+  it("hands back the button, so focus can return to it", () => {
+    const ref = { current: null as HTMLButtonElement | null };
+
+    renderWithMantine(<IconTextButton icon="pencil" label="Edit document" ref={ref} />);
+    ref.current?.focus();
+
+    expect(screen.getByRole("button", { name: "Edit document" })).toHaveFocus();
+  });
 });

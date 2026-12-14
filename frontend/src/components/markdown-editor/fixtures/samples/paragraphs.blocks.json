@@ -1,0 +1,155 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "A plain paragraph of text.",
+    "sha256": "26cb0e4a6368bcf753cef8a086640048178ed2c0a500a7fb3946e16a1be5a21b",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A plain paragraph of text."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "paragraph",
+    "text": "A paragraph with *emphasis* and **strong text**.",
+    "sha256": "909da916406bd7cb5f1b64ffc214d158617c693dbcbf7685130b123dc7a7686a",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph with "
+          },
+          {
+            "type": "emphasis",
+            "children": [
+              {
+                "type": "text",
+                "text": "emphasis"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " and "
+          },
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "strong text"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "A paragraph with [a link](https://example.org/plan) and [a link with a title](https://example.org/case \"The safety case\").",
+    "sha256": "7ed5b33504b11d472cb63b5375ee76fd5fb53b53391bca79c13066f1eaf21077",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph with "
+          },
+          {
+            "type": "link",
+            "href": "https://example.org/plan",
+            "children": [
+              {
+                "type": "text",
+                "text": "a link"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " and "
+          },
+          {
+            "type": "link",
+            "href": "https://example.org/case",
+            "children": [
+              {
+                "type": "text",
+                "text": "a link with a title"
+              }
+            ],
+            "title": "The safety case"
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 3,
+    "kind": "paragraph",
+    "text": "A paragraph with `inline code`, and a second line\nthat carries on without a line break.",
+    "sha256": "7192d7a3621ec48245bd2a5d1378401b1fb26c58b1be5577aca51ceb5b9bed3f",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A paragraph with "
+          },
+          {
+            "type": "inline_code",
+            "text": "inline code"
+          },
+          {
+            "type": "text",
+            "text": ", and a second line that carries on without a line break."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 4,
+    "kind": "paragraph",
+    "text": "Fish & chips, 5 < 6, and a price of £3.50.",
+    "sha256": "95348386b18639677f09e13fd095f9940e7db2e38de2aaf6cfac9706ca1afca3",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Fish & chips, 5 < 6, and a price of £3.50."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

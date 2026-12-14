@@ -1,0 +1,31 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "Restart <pod-name> now.",
+    "sha256": "eede6f953740804fa4a237f4d5d603ee3335e7936018c5695f7e512391c5dc9b",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Restart "
+          },
+          {
+            "type": "element",
+            "tag": "pod-name",
+            "attrs": {},
+            "children": [
+              {
+                "type": "text",
+                "text": " now."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": false
+  }
+]

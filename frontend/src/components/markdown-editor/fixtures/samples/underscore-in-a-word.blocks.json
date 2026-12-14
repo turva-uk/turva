@@ -1,0 +1,20 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "The snake_case_name setting.",
+    "sha256": "57736842e6a764f317cf19f91471c6c56b9568e7324032378d79c980f5c3b41e",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "The snake_case_name setting."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

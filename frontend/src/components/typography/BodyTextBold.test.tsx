@@ -23,6 +23,11 @@ describe("BodyTextBold", () => {
     expect(screen.getByText("Left")).toHaveStyle({ textAlign: "left" });
   });
 
+  it("takes a colour, for text on a coloured card", () => {
+    renderWithMantine(<BodyTextBold c="var(--status-text-dark)">On a card</BodyTextBold>);
+    expect(screen.getByText("On a card").style.color).toBe("var(--status-text-dark)");
+  });
+
   it("applies centre alignment", () => {
     renderWithMantine(<BodyTextBold justify="centre">Centred</BodyTextBold>);
     expect(screen.getByText("Centred")).toHaveStyle({ textAlign: "center" });

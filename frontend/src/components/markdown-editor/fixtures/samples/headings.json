@@ -1,0 +1,118 @@
+[
+  {
+    "type": "heading",
+    "level": 1,
+    "id": "clinical-risk-management-plan",
+    "children": [
+      {
+        "type": "text",
+        "text": "Clinical risk management plan"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "1-scope",
+    "children": [
+      {
+        "type": "text",
+        "text": "1. Scope"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 3,
+    "id": "who-is-responsible",
+    "children": [
+      {
+        "type": "text",
+        "text": "Who is responsible"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 4,
+    "id": "a-fourth-level",
+    "children": [
+      {
+        "type": "text",
+        "text": "A fourth level"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 5,
+    "id": "a-fifth-level",
+    "children": [
+      {
+        "type": "text",
+        "text": "A fifth level"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 6,
+    "id": "a-sixth-level",
+    "children": [
+      {
+        "type": "text",
+        "text": "A sixth level"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "a-heading-with-emphasis-and-code",
+    "children": [
+      {
+        "type": "text",
+        "text": "A heading with "
+      },
+      {
+        "type": "emphasis",
+        "children": [
+          {
+            "type": "text",
+            "text": "emphasis"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "inline_code",
+        "text": "code"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "review",
+    "children": [
+      {
+        "type": "text",
+        "text": "Review"
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "level": 2,
+    "id": "review_1",
+    "children": [
+      {
+        "type": "text",
+        "text": "Review"
+      }
+    ]
+  }
+]

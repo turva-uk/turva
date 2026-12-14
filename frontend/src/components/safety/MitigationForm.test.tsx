@@ -14,6 +14,8 @@ import {
   SAMPLE_MITIGATION_OPTIONS,
 } from "@/test/safetyFile";
 
+import { NARRATIVE_UNCHECKED, UNCHECKED_ERROR } from "@/components/markdown-editor";
+import { unlockedMarkdown } from "@/components/markdown-editor/blocks";
 import MitigationForm from "./MitigationForm";
 
 function renderForm(props: Partial<Parameters<typeof MitigationForm>[0]> = {}) {
@@ -242,11 +244,55 @@ describe("MitigationForm", () => {
     expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body });
   });
 
-  it("keeps Markdown the editor cannot hold as source, unchanged by another edit", async () => {
+  it("saves an unlocked narrative only once it is ticked as checked", async () => {
     const body = "Before <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)";
     const { onSubmit } = renderForm({ initial: { ...FLAGGING_MITIGATION, body } });
 
-    expect(screen.getByRole("textbox", { name: "Additional narrative" })).toHaveValue(body);
+    await userEvent.click(screen.getByRole("button", { name: "Unlock to edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Unlock and edit" }));
+
+    const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
+
+    expect(
+      await screen.findByRole("textbox", { name: "Additional narrative" }),
+    ).toHaveAttribute("contenteditable", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(box).toHaveFocus();
+    expect(screen.getByText(UNCHECKED_ERROR)).toBeInTheDocument();
+    expect(screen.getByText(NARRATIVE_UNCHECKED)).toBeInTheDocument();
+
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body: unlockedMarkdown(body) });
+  });
+
+  it("saves the stored narrative again once the original is put back", async () => {
+    const body = "Before <!-- >= --> 5 mg.";
+    const { onSubmit } = renderForm({ initial: { ...FLAGGING_MITIGATION, body } });
+
+    await userEvent.click(screen.getByRole("button", { name: "Unlock to edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Unlock and edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Put back the original" }));
+
+    expect(screen.getByText("This part is locked")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
+
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body });
+  });
+
+  it("keeps a narrative the editor cannot hold locked, unchanged by another edit", async () => {
+    const body = "Before <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)";
+    const { onSubmit } = renderForm({ initial: { ...FLAGGING_MITIGATION, body } });
+
+    expect(screen.getByText("This part is locked")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
+    expect(screen.getByTestId("protected-part").querySelector("img")).toBeNull();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Mitigation title" }), " edited");
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));

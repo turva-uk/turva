@@ -100,7 +100,9 @@ export default function PageHeader({
     <>
       <Box className={classes.row} data-align={actionAlign}>
         {heading}
-        <Box className={classes.action}>{action}</Box>
+        <Box className={classes.action} data-page-header-action="">
+          {action}
+        </Box>
       </Box>
       {pageMessages}
     </>

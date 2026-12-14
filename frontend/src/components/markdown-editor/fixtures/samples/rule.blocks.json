@@ -1,0 +1,50 @@
+[
+  {
+    "id": 0,
+    "kind": "paragraph",
+    "text": "Above the rule.",
+    "sha256": "3207fa1cb052cb3723ece4602469cc8fc3dff8ebeb27e651fc49ad4a225478b0",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Above the rule."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "rule",
+    "text": "---",
+    "sha256": "cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b",
+    "structure": [
+      {
+        "type": "rule"
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "paragraph",
+    "text": "Below the rule.",
+    "sha256": "53929833347c50fceb7d930474e9753ab74aa89b326bf56833c89a7f2c63af9c",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Below the rule."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

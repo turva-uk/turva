@@ -1,0 +1,30 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Text panels/Text panel/Guide" />
+
+# Text panels
+
+A text panel is a labelled box for one copy of a text. They exist for one job: showing a part of a safety document as it is stored, beside the copy a person is editing, so they can check one against the other before saving.
+
+## Which to use
+
+- **`TextComparison`** - use this wherever a person compares an original with their edited copy. It puts the original above the edited copy, then the "I have checked this part" tick box and a "Put back the original" button. Unlocking a part of a document uses it, and so does a narrative unlocked in the hazard and mitigation forms.
+- **`OriginalTextPanel`** - the original on its own, read-only, in a pale grey box labelled "Original text".
+- **`EditedTextPanel`** - the copy being edited on its own, in a box with a light border labelled "Edited text".
+- **`TextPanel`** - the box both are built on. Use it only for a new kind of copy. A screen that compares two copies uses the two panels above, so every screen shows the pair the same way.
+
+## Why not a card or a note
+
+- **`BaseCard`** fixes a shadow and a border that cannot be taken off, so the two copies would look like two cards of content.
+- **`GuidanceNote` and `FormStatus`** carry a status colour. A comparison is not an error or a warning, so neither panel has one.
+
+## How they read
+
+- **The label comes first**, at the top and aligned right, so a screen reader meets it before the text.
+- **Each panel is a group named by its label.** A screen reader says "Original text, group" as it enters, so the two copies cannot be mistaken for each other.
+- **The label tells the two apart, not the border.** So the light border of the edited copy needs no particular contrast. WCAG 1.4.11 asks it of a boundary only where the boundary alone identifies the part.
+- **Text keeps the foundation colour and Turva's 19 pixel minimum** on both backgrounds, in light and dark mode.
+
+## The tick box
+
+`TextComparison` holds no state. The caller keeps whether the box is ticked, and never ticks it for the person. When a save is tried with the box unticked, the caller passes an `error`, which shows under the box and is read out with it.

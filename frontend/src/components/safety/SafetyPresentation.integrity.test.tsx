@@ -208,7 +208,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     });
   }, 20_000);
 
-  it("retains unsupported Markdown source through an unrelated title edit", async () => {
+  it("keeps a narrative the editor cannot hold locked through an unrelated title edit", async () => {
     const body = "Before <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)";
     const onSubmit = vi.fn();
     renderWithMantine(
@@ -220,7 +220,9 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
         onCancel={vi.fn()}
       />,
     );
-    expect(screen.getByRole("textbox", { name: "Additional narrative" })).toHaveValue(body);
+    expect(screen.getByText("This part is locked")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
+    expect(screen.getByTestId("protected-part").querySelector("img")).toBeNull();
     await userEvent.type(screen.getByRole("textbox", { name: "Hazard title" }), " edited");
     await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
     expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body });

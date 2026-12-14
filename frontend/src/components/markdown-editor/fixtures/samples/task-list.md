@@ -1,0 +1,2 @@
+- [ ] Check the dose
+- [x] Record the reading

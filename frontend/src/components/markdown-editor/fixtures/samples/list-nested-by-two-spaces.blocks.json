@@ -1,0 +1,41 @@
+[
+  {
+    "id": 0,
+    "kind": "list",
+    "text": "- Parent\n  - Child\n- Last",
+    "sha256": "be5cc27fca0b3c2a136342d46950c57976fb01aad666b00feb58ed39b41ef2f7",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Parent"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Child"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Last"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]
