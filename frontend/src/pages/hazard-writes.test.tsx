@@ -113,6 +113,7 @@ function start({
     mitigations: [],
     head_sha: head,
     narrative: narrative ?? { blocks: [opened(0, recorded.body.trim())], unavailable: null },
+    changed_since: null,
     narrative_reading: {
       available: true,
       unsupported: 0,

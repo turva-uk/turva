@@ -289,6 +289,11 @@ export interface HazardDetail {
    * proven with. Sent to everyone who may read the hazard.
    */
   narrative_reading: DocumentReading;
+  /**
+   * Who changed the hazard after the version given as `?since=`, for
+   * somebody who may edit. Null without `since`, and for a reader.
+   */
+  changed_since: RecordChanges | null;
 }
 
 /** A hazard's or mitigation's narrative, opened for an editor part by part. */
@@ -323,6 +328,8 @@ export interface MitigationDetail {
   narrative: NarrativeParts | null;
   /** The narrative as the page draws it, as for `HazardDetail` */
   narrative_reading: DocumentReading;
+  /** Who changed the mitigation after `?since=`, as for `HazardDetail` */
+  changed_since: RecordChanges | null;
 }
 
 export interface MitigationOptions {
@@ -430,9 +437,15 @@ export interface SafetyDocumentDetail {
 }
 
 /** The saves after the version an editor opened, and who last changed each part. */
+/** A save made after a version was opened, as `changed_since` names it. */
+export interface SavedChange extends Commit {
+  /** Whether the person asking made it themselves, such as in another tab */
+  by_you: boolean;
+}
+
 export interface SafetyDocumentChanges {
   /** The saves that changed the document after it was opened, oldest first */
-  commits: Commit[];
+  commits: SavedChange[];
   /**
    * For each of the latest version's blocks, the index in `commits` of the
    * save that last changed it, or null where it is as opened. Null when
@@ -443,6 +456,19 @@ export interface SafetyDocumentChanges {
   deleted: { id: number; commit: number }[] | null;
   /** Why `blocks` and `deleted` are null, or null */
   unavailable: string | null;
+}
+
+/**
+ * The saves after the version an editor opened a hazard or mitigation at,
+ * and who last changed each narrative part, as for a document, and each field.
+ */
+export interface RecordChanges extends SafetyDocumentChanges {
+  /**
+   * For each form field whose value differs from the opened version, the
+   * index in `commits` of the save that last changed it. Null when Turva
+   * cannot say, and `unavailable` says why.
+   */
+  fields: Record<string, number> | null;
 }
 
 /** A save of a document's parts, checked against the version that was opened. */

@@ -92,13 +92,20 @@ Built as planned, with these differences, each recorded in the pull request's `#
 
 ## Phase 5: The server says what changed since the opened version
 
-- [ ] **Accept `?since=` on the hazard and mitigation detail views**, as the document view does, with `SafetyDocumentSinceSerializer`, for somebody who may edit only, and refuse a version that is not an earlier version of the file in the same words.
+- [x] **Accept `?since=` on the hazard and mitigation detail views**, as the document view does, with `SafetyDocumentSinceSerializer`, for somebody who may edit only, and refuse a version that is not an earlier version of the file in the same words.
 
-- [ ] **Say who changed each field.** Walk the record's saves between the opened version and the newest, following a rename as `hazard_history()` does with `--follow`, since a title change moves the file. For each field that differs, name the save that last changed it. A mitigation's linked hazards are a field like any other. Keep the work in `app/safetyfiles/` beside `document_changes.py`, with no web framework imports, and stop at `MAX_REPLAYED` saves as `changes_since()` does, saying Turva cannot name who changed what.
+- [x] **Say who changed each field.** Walk the record's saves between the opened version and the newest, following a rename as `hazard_history()` does with `--follow`, since a title change moves the file. For each field that differs, name the save that last changed it. A mitigation's linked hazards are a field like any other. Keep the work in `app/safetyfiles/` beside `document_changes.py`, with no web framework imports, and stop at `MAX_REPLAYED` saves as `changes_since()` does, saying Turva cannot name who changed what.
 
-- [ ] **Say who changed each part of the narrative.** Reuse `changes_since()`'s part matching, `align_blocks()` and `block_hashes()`, on the narrative as each save held it rather than on the whole file, so the frontmatter is never treated as a part. Answer in the shape `changed_since_data()` gives a document, so the editor's clash screens take it unchanged.
+- [x] **Say who changed each part of the narrative.** Reuse `changes_since()`'s part matching, `align_blocks()` and `block_hashes()`, on the narrative as each save held it rather than on the whole file, so the frontmatter is never treated as a part. Answer in the shape `changed_since_data()` gives a document, so the editor's clash screens take it unchanged.
 
-- [ ] **Test it through the real API and Git**: a field changed by somebody else is named with their save, a rename between the two versions is followed, a narrative part changed by somebody else is named, and a reader gets no `changed_since`.
+- [x] **Test it through the real API and Git**: a field changed by somebody else is named with their save, a rename between the two versions is followed, a narrative part changed by somebody else is named, and a reader gets no `changed_since`.
+
+Built as planned, with these differences, each recorded in the pull request's `### Decisions to check`:
+
+- **A retitle is followed by the record's identifier, not by `--follow`.** `record_history_between()` in `safety_file/repository.py` asks Git for every save to a file named `<identifier>-*.md` in the record's directory, and `record_path_at()` finds the record's file at each version the same way. `--follow` guesses a rename from how alike two files are, so a large edit with a retitle could be missed.
+- **The fields are the ones each form edits**, `HAZARD_FIELDS` and `MITIGATION_FIELDS` in `app/safetyfiles/record_changes.py`, compared as stored in the frontmatter. A field changed and changed back is not named. A save that touched the record without changing a form field, such as a mitigation linking it, is listed with no field.
+- **`replayed_parts()` in `app/safetyfiles/document_changes.py` is the one part replay**, for a document and for a narrative.
+- **`changed_since` is typed in `frontend/src/api/types.ts` as `RecordChanges`**, ready for Phase 6.
 
 ## Phase 6: A form reopens on the newer version
 

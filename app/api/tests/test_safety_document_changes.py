@@ -97,6 +97,22 @@ def test_one_save_in_between_names_its_author_on_the_part_it_changed(client, own
     assert [commit["author_name"] for commit in body["changed_since"]["commits"]] == [OKAFOR.name]
     assert authors(body) == [None, None, OKAFOR.name, None]
     assert body["changed_since"]["unavailable"] is None
+    assert [commit["by_you"] for commit in body["changed_since"]["commits"]] == [False]
+
+
+def test_a_save_the_person_asking_made_is_marked_as_theirs(client, owner, file, opened):
+    # As when they saved the same document in another tab: the page says
+    # "you", not their own name.
+    commit_as(
+        file,
+        OPENED.replace("Second part.", "Second part, corrected."),
+        Author(name=owner.get_full_name(), email=owner.email),
+    )
+    client.force_login(owner)
+
+    body = changes(client, file, opened)
+
+    assert [commit["by_you"] for commit in body["changed_since"]["commits"]] == [True]
 
 
 def test_the_later_of_two_saves_is_named_on_a_part_both_changed(client, owner, file, opened):
