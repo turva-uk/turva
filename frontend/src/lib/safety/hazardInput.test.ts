@@ -128,10 +128,11 @@ describe("hazardInputFrom", () => {
       cause: HAZARD.cause,
       effect: HAZARD.effect,
       harm: HAZARD.harm,
-      body: HAZARD.body,
       initial: { severity: 4, likelihood: 3 },
       residual: { severity: 3, likelihood: 2 },
     });
+    // The narrative is sent as its parts, never as its stored text.
+    expect(input).not.toHaveProperty("body");
   });
 
   it("drops the risk level and label the hazard carries", () => {

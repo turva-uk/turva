@@ -18,6 +18,7 @@ import {
   RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_HEAD,
+  SAMPLE_NARRATIVE,
   samplePreview,
   UNASSESSED_HAZARD,
 } from "@/test/safetyFile";
@@ -103,9 +104,31 @@ export const UnassessedDraft: Story = {
 export const Editing: Story = {
   args: {
     initial: hazardDraftFrom(MITIGATED_HAZARD),
+    narrative: SAMPLE_NARRATIVE,
     version: "2",
     reference: SAMPLE_HEAD,
     linkedMitigations: MITIGATED_HAZARD.mitigations,
+  },
+};
+
+/** Turva cannot open the narrative for editing: the rest of the form still saves. */
+export const NarrativeCannotBeEdited: Story = {
+  args: {
+    initial: hazardDraftFrom(MITIGATED_HAZARD),
+    narrative: {
+      blocks: null,
+      unavailable:
+        "This narrative is too large to edit here, so the rest of the form saves without changing it.",
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Hazard title" }), " edited");
+    await userEvent.click(canvas.getByRole("button", { name: "Save hazard" }));
+    await expect(args.onSubmit).toHaveBeenCalledTimes(1);
+    await expect(args.onSubmit).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ narrative: expect.anything() }),
+    );
   },
 };
 
@@ -219,7 +242,7 @@ function RevocationDemo(args: HazardFormProps) {
 }
 
 export const RetainedDraftAfterRevocation: Story = {
-  args: { initial: { ...MITIGATED_HAZARD, body: "Before <!-- inline --> after." } },
+  args: { initial: MITIGATED_HAZARD, narrative: SAMPLE_NARRATIVE },
   render: (args) => <RevocationDemo {...args} />,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -229,8 +252,8 @@ export const RetainedDraftAfterRevocation: Story = {
     await waitFor(() => expect(title).toHaveAttribute("readonly"));
     await userEvent.type(title, " unwanted change");
     await expect(title).toHaveValue(`${MITIGATED_HAZARD.title} retained draft`);
-    // The narrative is locked whole, and read-only now offers no unlocking.
-    await expect(canvas.getByText("This part is locked")).toBeVisible();
+    // The narrative's locked parts stay locked, and read-only now offers no unlocking.
+    await expect(canvas.getAllByText("This part is locked")[0]).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Unlock to edit" })).toBeNull();
     const severity = within(
       canvas.getByRole("group", { name: "Your initial assessment" }),

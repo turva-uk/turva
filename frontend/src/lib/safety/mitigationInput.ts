@@ -76,5 +76,14 @@ export function mitigationProblems(draft: MitigationDraft): string[] {
 export function completeMitigation(draft: MitigationDraft): MitigationInput | null {
   if (draft.control_type === null || mitigationProblems(draft).length > 0) return null;
 
-  return { ...draft, control_type: draft.control_type };
+  // Each field sent is named, so the stored narrative is never sent back:
+  // a save sends its parts.
+  return {
+    title: draft.title,
+    status: draft.status,
+    owner: draft.owner,
+    control_type: draft.control_type,
+    hazards: draft.hazards,
+    evidence: draft.evidence,
+  };
 }

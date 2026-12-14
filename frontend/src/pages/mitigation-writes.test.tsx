@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Commit, Hazard, Mitigation, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { opened } from "../components/markdown-editor/sampleDocument";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
@@ -141,6 +142,10 @@ function start({
         history,
         problems: [],
         head_sha: head,
+        narrative: {
+          blocks: [opened(0, "## Notes", { kind: "heading" }), opened(1, "Fictional only.")],
+          unavailable: null,
+        },
       });
     if (url.endsWith("/safety-files/demo/"))
       return json({
@@ -254,8 +259,10 @@ it("retains a stale mitigation draft, its links and its original opened version"
   expect(writes[0]).toMatchObject({
     hazards: mitigation.hazards,
     evidence: mitigation.evidence,
-    body: mitigation.body,
   });
+  // The narrative nobody touched is left out, so Turva keeps it as stored.
+  expect(writes[0]).not.toHaveProperty("body");
+  expect(writes[0]).not.toHaveProperty("narrative");
   expect(
     fetcher.mock.calls.filter(
       ([url, init]) => url.endsWith("/mitigations/MIT-001/") && init.method === "GET",
@@ -380,8 +387,9 @@ it("lets keyboard users explicitly remove a linked hazard without clearing the e
   expect(writes[0]).toMatchObject({
     hazards: [],
     evidence: mitigation.evidence,
-    body: mitigation.body,
   });
+  expect(writes[0]).not.toHaveProperty("body");
+  expect(writes[0]).not.toHaveProperty("narrative");
 });
 
 it.each([

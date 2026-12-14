@@ -43,6 +43,10 @@ import type {
 import { useSession } from "../auth/useSession";
 import { ButtonPair } from "../components/button";
 import { FormStatus } from "../components/form/Form";
+import {
+  EditorIntegrityAlert,
+  type EditorIntegrityFailure,
+} from "../components/markdown-editor";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote, StateMessage } from "../components/message-cards";
@@ -858,6 +862,9 @@ function OpenedPromotion({
   const [addedBehind, setAddedBehind] = useState<{ hazard: string; leave: () => void } | null>(
     null,
   );
+  // Turva could not prove the narrative's save: nothing was added, and the
+  // draft stays as it is (ADR 0014).
+  const [refused, setRefused] = useState<EditorIntegrityFailure | null>(null);
   const busy = useRef(false);
   const leaving = useDirtyFormNavigation({ unsaved, saving });
   const runPath = `/safety-files/${slug}/sources/${sourceId}/extractions/${extractionId}`;
@@ -930,6 +937,7 @@ function OpenedPromotion({
     leaving.startSave();
     setSaving(true);
     setFailure(null);
+    setRefused(null);
     try {
       const saved = await recordDecision(
         slug,
@@ -955,6 +963,10 @@ function OpenedPromotion({
         });
       }
     } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 422) {
+        setRefused({ kind: "not-saved", detail: reason.message });
+        return;
+      }
       setFailure(
         isConflict(reason)
           ? "The safety file has changed since you opened this form, so the hazard was not added. Your draft is kept. Open the row again in another tab to see what changed."
@@ -978,6 +990,7 @@ function OpenedPromotion({
             action={{ label: "Open the new hazard", href: addedBehind.hazard }}
           />
         )}
+        {refused && <EditorIntegrityAlert failure={refused} />}
         {failure && (
           <FormStatus
             variant="error"
@@ -1028,6 +1041,10 @@ function OpenedPromotion({
           readOnly={addedBehind !== null}
           readOnlyExplained
           reference={head}
+          onNarrativeRefused={(why) => {
+            setFailure(null);
+            setRefused(why);
+          }}
           comparison={
             read && (
               <SupplierScores

@@ -279,6 +279,19 @@ export interface HazardDetail {
   history: Commit[];
   problems: string[];
   head_sha: string;
+  /**
+   * The narrative's parts, for the editor, read at `head_sha`. Sent only to
+   * somebody who may edit; null for a reader.
+   */
+  narrative: NarrativeParts | null;
+}
+
+/** A hazard's or mitigation's narrative, opened for an editor part by part. */
+export interface NarrativeParts {
+  /** The parts, or null when Turva cannot open the narrative for editing */
+  blocks: OpenedBlock[] | null;
+  /** Why the narrative cannot be edited, when `blocks` is null; otherwise null */
+  unavailable: string | null;
 }
 
 export interface HazardOptions {
@@ -301,6 +314,8 @@ export interface MitigationDetail {
   history: Commit[];
   problems: string[];
   head_sha: string;
+  /** The narrative's parts, as for `HazardDetail` */
+  narrative: NarrativeParts | null;
 }
 
 export interface MitigationOptions {

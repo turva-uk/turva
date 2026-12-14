@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Hazard, HazardDetail, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { opened } from "../components/markdown-editor/sampleDocument";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
@@ -84,6 +85,7 @@ function start({
   write,
   route,
   changes = 0,
+  narrative,
 }: {
   editing?: boolean;
   canEdit?: boolean;
@@ -92,6 +94,8 @@ function start({
   route?: string;
   /** How many changes the hazard's history holds */
   changes?: number;
+  /** The narrative's parts as the server sends them; by default, the stored narrative's one part */
+  narrative?: HazardDetail["narrative"];
 } = {}) {
   let recorded = hazard;
   const detail = (): HazardDetail => ({
@@ -108,6 +112,7 @@ function start({
     problems: [],
     mitigations: [],
     head_sha: head,
+    narrative: narrative ?? { blocks: [opened(0, recorded.body.trim())], unavailable: null },
   });
   const writes: Record<string, unknown>[] = [];
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
@@ -259,6 +264,45 @@ it("keeps a stale draft and its original precondition, with a separate-tab compa
   expect(writes[1]?.expected_head).toBe(head);
 });
 
+it("says directly below the title when Turva cannot prove the narrative's save, and keeps the draft", async () => {
+  const { actor, writes } = start({
+    editing: true,
+    write: () =>
+      json(
+        {
+          detail: "Nothing was saved, because part 1 no longer matches what you opened.",
+          entries: [0],
+        },
+        422,
+      ),
+  });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  await actor.clear(title);
+  await actor.type(title, "Unsaved judgement");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("part 1 no longer matches what you opened");
+  expectDirectlyBelowTitle(alert);
+  expect(title).toHaveValue("Unsaved judgement");
+  expect(writes).toHaveLength(1);
+});
+
+it("shows a narrative Turva cannot open read-only, with why, and saves the other fields", async () => {
+  const { actor, writes } = start({
+    editing: true,
+    narrative: { blocks: null, unavailable: "This narrative is too large to edit here." },
+  });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  expect(screen.getByText("This narrative is too large to edit here.")).toBeInTheDocument();
+  expect(screen.getByText("Fictional narrative.")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
+  await actor.type(title, " edited");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).not.toHaveProperty("narrative");
+  expect(writes[0]).not.toHaveProperty("body");
+});
+
 it("associates nested validation errors with the score and retains the draft", async () => {
   const { actor } = start({
     write: () => json({ initial: { severity: ["Select a severity score."] } }, 400),
@@ -292,11 +336,14 @@ it("preserves both assessments and narrative on edit, and makes closure explicit
   expect(writes[0]).toEqual(
     expect.objectContaining({
       status: "closed",
-      body: hazard.body,
       initial: { severity: 4, likelihood: 3 },
       residual: { severity: 4, likelihood: 1 },
     }),
   );
+  // The narrative nobody touched is left out, so Turva keeps it exactly as
+  // stored; its text is never sent back (ADR 0014).
+  expect(writes[0]).not.toHaveProperty("body");
+  expect(writes[0]).not.toHaveProperty("narrative");
 });
 
 it.each([

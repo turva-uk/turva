@@ -50,6 +50,7 @@ export {
   raisedText,
 } from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
+export { narrativePartsOf, NEW_NARRATIVE, UNREADABLE_NARRATIVE } from "./narrative";
 export {
   blankMitigation,
   completeMitigation,
@@ -86,6 +87,7 @@ export type {
   ExtractionWrite,
   Hazard,
   HazardDetail,
+  NarrativeParts,
   HazardInput,
   HazardDraft,
   HazardOptions,

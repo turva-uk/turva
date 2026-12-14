@@ -9,7 +9,12 @@
 import type { OpenedBlock } from "./blocks";
 import { structureOf } from "./structure";
 
-function opened(id: number, text: string, overrides: Partial<OpenedBlock> = {}): OpenedBlock {
+/** One part as the server would send it, editable unless told otherwise. */
+export function opened(
+  id: number,
+  text: string,
+  overrides: Partial<OpenedBlock> = {},
+): OpenedBlock {
   return {
     id,
     kind: "paragraph",

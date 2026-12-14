@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { blankMitigation } from "@/lib/safety";
@@ -14,8 +14,18 @@ import {
   SAMPLE_MITIGATION_OPTIONS,
 } from "@/test/safetyFile";
 
-import { NARRATIVE_UNCHECKED, UNCHECKED_ERROR } from "@/components/markdown-editor";
-import { unlockedMarkdown } from "@/components/markdown-editor/blocks";
+import {
+  SAMPLE_HTML_PART,
+  SAMPLE_PLAIN_PART,
+} from "@/components/markdown-editor/sampleDocument";
+import {
+  deletePart,
+  keptOrWritten,
+  lockedPart,
+  SAMPLE_NARRATIVE,
+  theEditor,
+  unlockPart,
+} from "@/test/narrativeParts";
 import MitigationForm from "./MitigationForm";
 
 function renderForm(props: Partial<Parameters<typeof MitigationForm>[0]> = {}) {
@@ -64,7 +74,6 @@ describe("MitigationForm", () => {
       control_type: "technical",
       hazards: [],
       evidence: "",
-      body: "",
     });
   });
 
@@ -231,78 +240,131 @@ describe("MitigationForm", () => {
     expect(owner).toHaveAccessibleDescription(/Enter a valid email address\./);
   });
 
-  it("opens the narrative in the rich text editor, and saves it as Markdown", async () => {
-    const body = "## Notes\n\nA **fictional** narrative.";
-    const { onSubmit } = renderForm({ initial: { ...FLAGGING_MITIGATION, body } });
+  it("opens the narrative's parts in the editor, and leaves it out of a save that does not change it", async () => {
+    const { onSubmit } = renderForm({
+      initial: FLAGGING_MITIGATION,
+      narrative: SAMPLE_NARRATIVE,
+    });
 
     const editor = await screen.findByRole("textbox", { name: "Additional narrative" });
-    expect(within(editor).getByRole("heading", { name: "Notes" })).toBeInTheDocument();
-    expect(within(editor).getByText("fictional").tagName).toBe("STRONG");
+    expect(
+      within(editor).getByRole("heading", { name: "6. Conclusion and sign-off" }),
+    ).toBeInTheDocument();
+    expect(within(editor).getByText("acceptable").tagName).toBe("STRONG");
+    // A part the editor cannot show faithfully is locked on its own.
+    expect(await lockedPart(SAMPLE_HTML_PART)).toHaveTextContent("This part is locked");
 
     await userEvent.type(screen.getByRole("textbox", { name: "Mitigation title" }), " edited");
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body });
+
+    // Nothing changed, so the server keeps it exactly as stored.
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("narrative");
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("body");
   });
 
-  it("saves an unlocked narrative only once it is ticked as checked", async () => {
-    const body = "Before <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)";
-    const { onSubmit } = renderForm({ initial: { ...FLAGGING_MITIGATION, body } });
+  it("sends the narrative as its parts once it changes: kept parts by id, never as text", async () => {
+    const { onSubmit } = renderForm({
+      initial: FLAGGING_MITIGATION,
+      narrative: SAMPLE_NARRATIVE,
+    });
 
-    await userEvent.click(screen.getByRole("button", { name: "Unlock to edit" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Unlock and edit" }));
+    await deletePart(SAMPLE_HTML_PART);
+    await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
 
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(keptOrWritten(onSubmit.mock.calls[0]![0].narrative)).toEqual([0, 1, 2, 4]);
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("body");
+  });
+
+  it("saves an unlocked part only once it is ticked as checked", async () => {
+    const { onSubmit } = renderForm({
+      initial: FLAGGING_MITIGATION,
+      narrative: SAMPLE_NARRATIVE,
+    });
+
+    await unlockPart(SAMPLE_PLAIN_PART);
     const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
-
-    expect(
-      await screen.findByRole("textbox", { name: "Additional narrative" }),
-    ).toHaveAttribute("contenteditable", "true");
 
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(box).toHaveFocus();
-    expect(screen.getByText(UNCHECKED_ERROR)).toBeInTheDocument();
-    expect(screen.getByText(NARRATIVE_UNCHECKED)).toBeInTheDocument();
 
     await userEvent.click(box);
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body: unlockedMarkdown(body) });
+    const entries = onSubmit.mock.calls[0]![0].narrative;
+    expect(keptOrWritten(entries)).toEqual([0, 1, 2, 3, "written"]);
+    expect(entries.at(-1)).toMatchObject({
+      text: "Reviewed at the fictional safety board in March.",
+    });
   });
 
-  it("saves the stored narrative again once the original is put back", async () => {
-    const body = "Before <!-- >= --> 5 mg.";
-    const { onSubmit } = renderForm({ initial: { ...FLAGGING_MITIGATION, body } });
+  it("moves to an unticked part even while another field is still missing", async () => {
+    const { onSubmit } = renderForm({
+      initial: { ...FLAGGING_MITIGATION, title: "" },
+      narrative: SAMPLE_NARRATIVE,
+    });
 
-    await userEvent.click(screen.getByRole("button", { name: "Unlock to edit" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Unlock and edit" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Put back the original" }));
-
-    expect(screen.getByText("This part is locked")).toBeInTheDocument();
-
+    await unlockPart(SAMPLE_PLAIN_PART);
+    const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
 
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(box).toHaveFocus();
   });
 
-  it("keeps a narrative the editor cannot hold locked, unchanged by another edit", async () => {
-    const body = "Before <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)";
-    const { onSubmit } = renderForm({ initial: { ...FLAGGING_MITIGATION, body } });
+  it("hands a narrative save Turva cannot prove to the page, and sends nothing", async () => {
+    const onNarrativeRefused = vi.fn();
+    const { onSubmit } = renderForm({
+      initial: FLAGGING_MITIGATION,
+      narrative: SAMPLE_NARRATIVE,
+      onNarrativeRefused,
+    });
 
-    expect(screen.getByText("This part is locked")).toBeInTheDocument();
+    await deletePart(SAMPLE_HTML_PART);
+    // A line typed with spaces in front: the file's readers would show it
+    // differently, so the browser refuses the save.
+    act(() => {
+      theEditor().commands.insertContentAt(0, {
+        type: "paragraph",
+        content: [{ type: "text", text: "  Indented by hand." }],
+      });
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onNarrativeRefused).toHaveBeenCalledTimes(1);
+    expect(onNarrativeRefused.mock.calls[0]![0]).toMatchObject({ kind: "not-saved" });
+    expect(onNarrativeRefused.mock.calls[0]![0].detail).toContain(
+      "starts with spaces or a tab",
+    );
+  });
+
+  it("shows a narrative Turva cannot open read-only, with why, and still saves the other fields", async () => {
+    const { onSubmit } = renderForm({
+      initial: { ...FLAGGING_MITIGATION, body: "A fictional stored narrative." },
+      narrative: { blocks: null, unavailable: "This narrative is too large to edit here." },
+    });
+
+    expect(screen.getByText("This narrative is too large to edit here.")).toBeInTheDocument();
+    expect(screen.getByText("A fictional stored narrative.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
-    expect(screen.getByTestId("protected-part").querySelector("img")).toBeNull();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Mitigation title" }), " edited");
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body });
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("narrative");
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("body");
   });
 
   it("shows the server's message for the narrative", () => {
     renderForm({
       initial: FLAGGING_MITIGATION,
-      fieldErrors: { body: "Shorten the narrative." },
+      fieldErrors: { narrative: "Shorten the narrative." },
     });
 
     expect(screen.getByText("Shorten the narrative.")).toBeInTheDocument();

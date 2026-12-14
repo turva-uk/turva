@@ -695,12 +695,12 @@ it("adds a row to the hazard log drafted from the supplier's words, with scores 
       cause: "A fault in the calculation library.",
       effect: "Growth misjudged.",
       harm: "Delayed referral.",
-      body: "",
       initial: { severity: 3, likelihood: 2 },
       residual: { severity: 3, likelihood: 1 },
     },
   });
-  expect(JSON.stringify(body)).not.toMatch(/risk_level|supplier_assessment/);
+  // No narrative was written, so none is sent, as text or as parts.
+  expect(JSON.stringify(body)).not.toMatch(/risk_level|supplier_assessment|"body"|"narrative"/);
 
   // Back on the list, naming the hazard it was imported as, in plain text:
   // a link's colour cannot be read on the message's green

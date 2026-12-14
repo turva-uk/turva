@@ -4,8 +4,9 @@
  * Add or change one hazard: its title, status and owner; its cause,
  * effect and harm; a severity and likelihood before and after
  * mitigation; the justification for its residual risk; and its narrative,
- * in the rich text editor, which saves Markdown. A narrative the editor
- * cannot keep exactly opens as its Markdown source instead (TH-001).
+ * edited part by part as a document is, in `NarrativeField`. A part the
+ * editor cannot keep exactly is locked on its own (TH-001). The save sends
+ * the narrative's parts, and Turva proves them before saving (ADR 0014).
  * The fields keep `HazardDetail`'s order.
  *
  * Each reminder sits where it is needed: what not to enter at the top, and
@@ -43,11 +44,7 @@ import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { BrandSpinner } from "@/components/loading-spinner";
 import { BodyText, BodyTextInline, ErrorMessage, Heading } from "@/components/typography";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
-import MarkdownEditor, {
-  focusUncheckedNarrative,
-  NARRATIVE_UNCHECKED,
-  UNCHECKED_ERROR,
-} from "@/components/markdown-editor";
+import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import {
   blankHazard,
@@ -58,16 +55,20 @@ import {
   raisedScores,
   isHazardStatus,
   isRiskScore,
+  NEW_NARRATIVE,
   previewAssessment as askTheServer,
   type AssessmentDraft,
   type Hazard,
   type HazardDraft,
   type HazardInput,
   type HazardOptions,
+  type NarrativeParts,
   type RiskScore,
 } from "@/lib/safety";
 
 import { NotScoredBadge } from "./HazardScores";
+import NarrativeField from "./NarrativeField";
+import { narrativeSave } from "./narrativeSave";
 import RiskScoreBadge from "./RiskScoreBadge";
 import { useAssessmentPreview, type PreviewAssessment } from "./useAssessmentPreview";
 
@@ -251,6 +252,16 @@ export interface HazardFormProps {
    * (ADR 0010). They are never copied into the form's own scores.
    */
   comparison?: ReactNode;
+  /**
+   * The narrative's parts, as Turva sent them with the hazard, or why it
+   * cannot be edited. Leave out for a new hazard, which has none.
+   */
+  narrative?: NarrativeParts;
+  /**
+   * Called instead of `onSubmit` when Turva cannot prove the narrative's
+   * save in the browser. The caller shows why, directly below the title.
+   */
+  onNarrativeRefused?: (failure: EditorIntegrityFailure) => void;
 }
 
 /**
@@ -412,25 +423,36 @@ function EditableHazardForm({
   reference,
   linkedMitigations,
   comparison,
+  narrative = NEW_NARRATIVE,
+  onNarrativeRefused,
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
   const [tried, setTried] = useState(false);
-  const [narrativeNeedsCheck, setNarrativeNeedsCheck] = useState(false);
+  const [narrativeDraft, setNarrativeDraft] = useState<DocumentDraft | null>(null);
   // The latest callback, so a page passing a new one on every render is not
   // told again because of it.
   const draftChanged = useRef(onDraftChange);
+  // The narrative's first draft, which its editor hands back as it opens:
+  // the narrative as it was, not a change.
+  const openedNarrative = useRef<DocumentDraft | null>(null);
 
   useLayoutEffect(() => {
     draftChanged.current = onDraftChange;
   }, [onDraftChange]);
 
-  // Told after every change, never as the form opens: the opened draft is
-  // the same object until the first change replaces it.
+  // Told after every change, to the fields or to the narrative, never as the
+  // form opens: the opened draft is the same object until the first change
+  // replaces it, and the narrative's first draft is the one it opened with.
   useEffect(() => {
-    if (value === initial) return;
+    if (narrativeDraft && !openedNarrative.current) openedNarrative.current = narrativeDraft;
+    const narrativeEdited =
+      narrativeDraft !== null && narrativeDraft !== openedNarrative.current;
+    if (value === initial && !narrativeEdited) return;
 
-    draftChanged.current?.(!sameHazardDraft(value, initial));
-  }, [value, initial]);
+    draftChanged.current?.(
+      !sameHazardDraft(value, initial) || narrativeDraft?.changed === true,
+    );
+  }, [value, initial, narrativeDraft]);
 
   const problems = hazardProblems(value);
   // A residual score above its initial one is shown on its box as soon as it is
@@ -451,7 +473,6 @@ function EditableHazardForm({
     return `Higher than your initial ${score}. Say why in the risk justification, or swap the scores if they are the wrong way round.`;
   }
   if (!value.owner.trim()) problems.push("Give the email address of the hazard's owner.");
-  if (narrativeNeedsCheck) problems.push(NARRATIVE_UNCHECKED);
 
   const statuses = options.statuses.map((status) => ({
     value: status,
@@ -466,8 +487,15 @@ function EditableHazardForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (narrativeNeedsCheck) focusUncheckedNarrative(event.currentTarget);
-    if (saving || readOnly || problems.length !== 0) return;
+    if (saving || readOnly) return;
+
+    // The narrative is checked first, so an unticked part is shown beside
+    // its box, and moved to, even while another field is missing. A save
+    // Turva cannot prove is said directly below the title.
+    const prepared = narrativeSave(narrative, narrativeDraft);
+    if (prepared.kind === "refused") onNarrativeRefused?.(prepared.failure);
+    if (prepared.kind !== "send" || problems.length !== 0) return;
+
     const { severity: initialSeverity, likelihood: initialLikelihood } = value.initial;
     const { severity: residualSeverity, likelihood: residualLikelihood } = value.residual;
     if (!isRiskScore(initialSeverity) || !isRiskScore(initialLikelihood)) return;
@@ -479,10 +507,19 @@ function EditableHazardForm({
       residual = { severity: residualSeverity, likelihood: residualLikelihood };
     }
 
+    // Each field sent is named, so the stored narrative is never sent back:
+    // only its parts are.
     onSubmit({
-      ...value,
+      title: value.title,
+      status: value.status,
+      owner: value.owner,
+      cause: value.cause,
+      effect: value.effect,
+      harm: value.harm,
+      justification: value.justification,
       initial: { severity: initialSeverity, likelihood: initialLikelihood },
       residual,
+      ...(prepared.entries ? { narrative: prepared.entries } : {}),
     });
   }
 
@@ -617,19 +654,17 @@ function EditableHazardForm({
               onChange={(event) => set("justification", event.currentTarget.value)}
               error={fieldErrors["justification"]}
             />
-            {/* A rich text editor that saves Markdown. A narrative it cannot keep
-                exactly, such as one with a comment or an image, is locked
-                whole, and changed only by unlocking it and ticking that it
-                was checked, so nothing is lost unseen (TH-001). */}
-            <MarkdownEditor
-              label="Additional narrative"
+            {/* Edited part by part. A part the editor cannot keep exactly,
+                such as one with a comment or an image, is locked on its own,
+                and changed only by unlocking it and ticking that it was
+                checked, so nothing is lost unseen (TH-001). */}
+            <NarrativeField
+              parts={narrative}
+              stored={value.body}
               readOnly={readOnly}
-              value={value.body}
-              onChange={(markdown) => set("body", markdown)}
-              onNeedsCheckChange={setNarrativeNeedsCheck}
-              checkError={tried && narrativeNeedsCheck ? UNCHECKED_ERROR : undefined}
+              onDraftChange={setNarrativeDraft}
+              error={fieldErrors["narrative"]}
             />
-            {fieldErrors["body"] && <ErrorMessage>{fieldErrors["body"]}</ErrorMessage>}
           </Stack>
         </Fieldset>
         <Stack gap="xs">
