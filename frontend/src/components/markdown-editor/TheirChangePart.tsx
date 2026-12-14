@@ -20,13 +20,13 @@
 
 import type { ReactNode } from "react";
 
-import type { Commit } from "@/api/types";
+import type { SavedChange } from "@/api/types";
 import ChangeMark from "./ChangeMark";
 import { savedAt } from "./conflictEditing";
 
 export interface TheirChangePartProps {
   /** The save that last changed it, or null when Turva cannot say */
-  author: Commit | null;
+  author: SavedChange | null;
   /** True when the change deleted parts, so there is no text to show */
   deletion?: boolean;
   /** The newer version's text, which the person may edit */
@@ -46,7 +46,7 @@ export default function TheirChangePart({
 }
 
 /** "Changed by Joseph Okafor, 7 Dec 2026, 14:20", or what Turva can say instead. */
-function theirLabel(author: Commit | null, deletion: boolean): ReactNode {
+function theirLabel(author: SavedChange | null, deletion: boolean): ReactNode {
   const verb = deletion ? "Deleted" : "Changed";
 
   if (!author)
@@ -56,7 +56,7 @@ function theirLabel(author: Commit | null, deletion: boolean): ReactNode {
 
   return (
     <>
-      {verb} by {author.author_name},{" "}
+      {verb} by {author.by_you ? "you elsewhere" : author.author_name},{" "}
       <time dateTime={author.committed_at}>{savedAt(author)}</time>
     </>
   );

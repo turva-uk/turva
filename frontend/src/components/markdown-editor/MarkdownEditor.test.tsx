@@ -56,6 +56,19 @@ describe("MarkdownEditor", () => {
     expect(toolbar?.getAttribute("style")).toContain(LAYOUT_STICKY_TOP);
   });
 
+  it("keeps a document's writing area its own height unless asked for the taller one", async () => {
+    const { rerender } = renderWithMantine(
+      <MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />,
+    );
+    await screen.findByRole("textbox", { name: "Notes" });
+
+    expect(screen.getByTestId("editor-writing-area")).not.toHaveAttribute("data-tall");
+
+    rerender(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} tall />);
+
+    expect(screen.getByTestId("editor-writing-area")).toHaveAttribute("data-tall", "true");
+  });
+
   describe("table controls", () => {
     const ROWS_AND_COLUMNS = [
       "Add a row above",

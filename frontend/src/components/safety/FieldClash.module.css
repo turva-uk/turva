@@ -1,0 +1,84 @@
+/*
+ * FieldClash styles
+ *
+ * A thin stripe in the info colour down the card's left edge, as
+ * `GuidanceNote` draws, inside the card so `BaseCard`'s own border cannot
+ * cover it. Each value in a box of its own, so the exact words that would be kept
+ * stand apart from the option's label and the explanation above it.
+ */
+.value {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 0.0625rem solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-gray-1);
+  overflow-wrap: anywhere;
+}
+
+[data-mantine-color-scheme="dark"] .value {
+  background-color: var(--mantine-color-gray-8);
+}
+
+.card {
+  position: relative;
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 0.25rem;
+  border-start-start-radius: var(--mantine-radius-md);
+  border-end-start-radius: var(--mantine-radius-md);
+  background-color: var(--field-clash-stripe);
+}
+
+/*
+ * "Choose which to keep" is the card's heading, so it is bold, as the
+ * heading of every other card in a clash is, such as "Changed by ...".
+ * Only the group's own label: each option's label keeps its weight.
+ */
+.card :global(.mantine-RadioGroup-label) {
+  font-weight: 700;
+}
+
+/* The field's label above the card, drawn as every other field's label is. */
+.fieldLabel {
+  font-size: var(--mantine-font-size-md);
+  color: var(--mantine-color-text);
+  margin-bottom: 0.25rem;
+}
+
+.required {
+  color: var(--mantine-color-secondary-5);
+}
+
+/*
+ * The field to edit, under the choices, lined up with the value boxes
+ * above it: the option's own padding, the radio and the gap after it, as
+ * `RadioField`'s detail is placed.
+ */
+.editor {
+  margin-top: var(--mantine-spacing-xs);
+  padding-inline: calc(
+      var(--mantine-spacing-sm) + var(--radio-size-md, 1.25rem) + var(--mantine-spacing-sm)
+    )
+    var(--mantine-spacing-sm);
+}
+
+/*
+ * The field's own label is above the card already, so it is hidden here
+ * but still read, and the field keeps its name. Only a field's own label,
+ * the first thing in it: the scores' selects keep theirs.
+ */
+.editor > div > label:first-child {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  margin: -0.0625rem;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

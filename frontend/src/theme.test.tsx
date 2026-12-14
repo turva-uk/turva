@@ -631,3 +631,64 @@ describe("icons drawn from the theme", () => {
     );
   });
 });
+
+describe("corners", () => {
+  // Every box, field, card and button takes the theme's one corner, `md`,
+  // so a value box never looks sharper than the field beside it. The
+  // exceptions are marks the size of a line of text, which take `xs`,
+  // and round shapes, a pill or a dot.
+  const textMarks = new Map([
+    ["components/safety/DocumentNodes.module.css", ["var(--mantine-radius-xs)"]],
+    ["components/tables/OpenableCell.module.css", ["var(--mantine-radius-xs)"]],
+    ["components/typography/MarkdownView.module.css", ["var(--mantine-radius-xs)"]],
+    ["components/media-dropzone/MediaDropzone.module.css", ["999px"]],
+    ["components/badge/UnreadBadge.module.css", ["50%"]],
+  ]);
+
+  function stylesheets(): string[] {
+    return ["components", "pages", "styles"].flatMap((folder) =>
+      fs
+        .readdirSync(path.join(import.meta.dirname, folder), {
+          recursive: true,
+          encoding: "utf8",
+        })
+        .filter((name) => name.endsWith(".css"))
+        .map((name) => path.join(folder, name)),
+    );
+  }
+
+  it("rounds every box with the theme's md corner", () => {
+    const found = new Map<string, string[]>();
+
+    for (const name of stylesheets()) {
+      const css = fs.readFileSync(path.join(import.meta.dirname, name), "utf8");
+      const other = [...css.matchAll(/radius:\s*([^;]+);/g)]
+        .map((match) => match[1]?.trim() ?? "")
+        .filter((value) => value !== "var(--mantine-radius-md)");
+
+      if (other.length) found.set(name, other);
+    }
+
+    expect(found).toEqual(textMarks);
+  });
+
+  it("sets no other corner on a component in code", () => {
+    const sized = /\bradius="(xs|sm|lg)"/;
+
+    const files = ["components", "pages"].flatMap((folder) =>
+      fs
+        .readdirSync(path.join(import.meta.dirname, folder), {
+          recursive: true,
+          encoding: "utf8",
+        })
+        .filter((name) => name.endsWith(".tsx"))
+        .map((name) => path.join(folder, name)),
+    );
+
+    expect(
+      files.filter((name) =>
+        sized.test(fs.readFileSync(path.join(import.meta.dirname, name), "utf8")),
+      ),
+    ).toEqual([]);
+  });
+});

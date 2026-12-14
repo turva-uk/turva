@@ -40,13 +40,13 @@ import { Box, Button, SegmentedControl, Stack, VisuallyHidden } from "@mantine/c
 import { useElementSize } from "@mantine/hooks";
 import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
 
-import type { Commit } from "@/api/types";
+import type { SavedChange } from "@/api/types";
 import { EditedTextPanel, TextPanel } from "@/components/text-panel";
 import { BodyText, MarkdownView } from "@/components/typography";
 import ChangeMark from "./ChangeMark";
 import classes from "./ClashPart.module.css";
 import { clashChanges, type ClashSide, type Segment } from "./clashChanges";
-import { CLASH_LABELS, type Decision, savedAt } from "./conflictEditing";
+import { CLASH_LABELS, type Decision, OWN_CLASH_LABELS, savedAt } from "./conflictEditing";
 
 /** Which of the clash's views is showing. */
 type ClashView = "changes" | "newer" | "mine";
@@ -68,7 +68,7 @@ export interface ClashPartProps {
   /** The person's parts. Empty when they deleted the part. */
   mine: readonly ClashSide[];
   /** The save that last changed it, or null when Turva cannot say */
-  author: Commit | null;
+  author: SavedChange | null;
   /** Read-only: the clash is shown, and nothing is offered */
   readOnly?: boolean;
   onUseNewer: () => void;
@@ -113,7 +113,7 @@ export default function ClashPart({
   return (
     <ChangeMark
       tone={decision === "kept" || decision === "dropped" ? "decided" : "clash"}
-      label={CLASH_LABELS[decision]}
+      label={(author?.by_you ? OWN_CLASH_LABELS : CLASH_LABELS)[decision]}
       detail={
         <>
           <BodyText>
@@ -208,15 +208,16 @@ export default function ClashPart({
 }
 
 /** "Changed by Joseph Okafor, 7 Dec 2026, 14:20", or what Turva can say instead. */
-function ByLine({ author, deletion }: { author: Commit | null; deletion: boolean }) {
+function ByLine({ author, deletion }: { author: SavedChange | null; deletion: boolean }) {
   const verb = deletion ? "Deleted" : "Changed";
 
   if (!author) return <>{verb} by somebody else since you opened it.</>;
 
   return (
     <>
-      {verb} by {author.author_name},{" "}
-      <time dateTime={author.committed_at}>{savedAt(author)}</time>, while you changed it too.
+      {verb} by {author.by_you ? "you elsewhere" : author.author_name},{" "}
+      <time dateTime={author.committed_at}>{savedAt(author)}</time>, while you changed it
+      {author.by_you ? " here" : " too"}.
     </>
   );
 }

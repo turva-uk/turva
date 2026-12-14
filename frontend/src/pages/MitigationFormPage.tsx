@@ -5,7 +5,14 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useSession } from "../auth/useSession";
-import type { Hazard, Mitigation, MitigationOptions, SafetyFile } from "../api/types";
+import type {
+  Hazard,
+  Mitigation,
+  MitigationDetail,
+  MitigationOptions,
+  SafetyFile,
+  SavedChange,
+} from "../api/types";
 import { FormStatus } from "../components/form/Form";
 import {
   EditorIntegrityAlert,
@@ -15,7 +22,9 @@ import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
+import type { DocumentConflict } from "../components/markdown-editor/conflictEditing";
 import MitigationForm from "../components/safety/MitigationForm";
+import { reopenNarrative } from "../components/safety/reopenNarrative";
 import { BodyText, PageHeader } from "../components/typography";
 import type { PageMessageInput } from "../components/page-message";
 import { NEWER_EDITS_NOT_SAVED, useDirtyFormNavigation } from "../components/warnings";
@@ -26,12 +35,21 @@ import {
   getFile,
   getMitigation,
   hazardVersion,
+  isConflict,
+  MITIGATION_FORM_FIELDS,
+  mitigationInputFrom,
   mitigationOptions,
+  narrativeChangedBy,
   narrativePartsOf,
   NEW_NARRATIVE,
+  reopenedMessage,
+  settleFields,
   updateMitigation,
+  type MitigationDraft,
+  type MitigationFormField,
   type MitigationInput,
   type NarrativeParts,
+  type Settlement,
 } from "../lib/safety";
 
 /** The fields the server may name in a refused save. */
@@ -194,6 +212,23 @@ function Notice({
   );
 }
 
+/** The version the form is open on: the one first opened, or a newer one it reopened on. */
+interface OpenVersion {
+  source: Mitigation | null;
+  hazards: Hazard[];
+  head: string;
+  version?: string;
+  narrative: NarrativeParts;
+}
+
+/** The form reopened on a newer version after a refused save, with the draft carried over. */
+interface Reopening {
+  initial: MitigationDraft;
+  settlements: Settlement<MitigationDraft, MitigationFormField>[];
+  narrativeConflict?: DocumentConflict;
+  narrativeChanged?: { by: SavedChange | null };
+}
+
 function MitigationEditor({
   file,
   source,
@@ -223,6 +258,14 @@ function MitigationEditor({
       hazards.filter((hazard) => hazard.id === initialHazard).map((hazard) => hazard.id),
     ),
   );
+  const [current, setCurrent] = useState<OpenVersion>({
+    source,
+    hazards,
+    head,
+    version,
+    narrative,
+  });
+  const [reopened, setReopened] = useState<Reopening | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   // Turva could not prove the narrative's save, in the browser or on the
@@ -234,8 +277,8 @@ function MitigationEditor({
   // typed: the page stays, and the draft is never saved from here.
   const [savedBehind, setSavedBehind] = useState<string | null>(null);
   const leaving = useDirtyFormNavigation({ unsaved, saving });
-  const latest = source
-    ? `/safety-files/${file.slug}/mitigations/${source.id}`
+  const latest = current.source
+    ? `/safety-files/${file.slug}/mitigations/${current.source.id}`
     : `/safety-files/${file.slug}`;
   const filePath = `/safety-files/${file.slug}`;
 
@@ -245,29 +288,93 @@ function MitigationEditor({
   usePageSublink([
     { parent: "/safety-files", to: filePath, label: file.name },
     { parent: filePath, to: `${filePath}/mitigations`, label: "Mitigations" },
-    ...(source
+    ...(current.source
       ? [
           {
             parent: `${filePath}/mitigations`,
-            to: `${filePath}/mitigations/${source.id}`,
-            label: source.id,
+            to: `${filePath}/mitigations/${current.source.id}`,
+            label: current.source.id,
           },
         ]
       : []),
   ]);
 
+  // A save refused because somebody saved first: reopen the form on the
+  // newer version with the draft carried over, as the hazard form does.
+  // Any step that fails throws, saying why, and the draft stays as it is.
+  async function reopen(opened: Mitigation, input: MitigationInput) {
+    let newer: MitigationDetail;
+
+    try {
+      newer = await getMitigation(file.slug, opened.id, undefined, current.head);
+    } catch (reason) {
+      throw new Error(
+        `Turva could not fetch the newer version${reason instanceof ApiError ? `: ${reason.message}` : "."}`,
+        { cause: reason },
+      );
+    }
+
+    if (!newer.can_edit) throw new Error("You can no longer edit this mitigation.");
+    if (newer.head_sha === current.head) {
+      throw new Error("Turva found no newer version than the one you opened.");
+    }
+
+    const changes = newer.changed_since;
+
+    if (!changes)
+      throw new Error("Turva could not say what changed since you opened the form.");
+
+    const { narrative: sent, ...fields } = input;
+    const settled = settleFields(
+      MITIGATION_FORM_FIELDS,
+      mitigationInputFrom(opened),
+      { ...fields, body: newer.mitigation.body },
+      mitigationInputFrom(newer.mitigation),
+      changes,
+    );
+    const newerNarrative = narrativePartsOf(newer.narrative);
+    let narrativeConflict: DocumentConflict | undefined;
+
+    try {
+      narrativeConflict = reopenNarrative(current.narrative, sent, newerNarrative, changes);
+    } catch (reason) {
+      throw new Error(
+        `Turva could not compare your narrative with the newer one${reason instanceof Error ? `: ${reason.message}` : "."}`,
+        { cause: reason },
+      );
+    }
+
+    setCurrent({
+      source: newer.mitigation,
+      hazards: newer.hazards,
+      head: newer.head_sha,
+      version: hazardVersion(newer.history),
+      narrative: newerNarrative,
+    });
+    setReopened({
+      initial: settled.value,
+      settlements: settled.settlements,
+      narrativeConflict,
+      narrativeChanged:
+        sent === undefined && opened.body !== newer.mitigation.body
+          ? { by: narrativeChangedBy(changes) }
+          : undefined,
+    });
+  }
+
   async function save(input: MitigationInput) {
-    // The version this form opened goes with every save, retries included.
-    // A newer version is never fetched to make a stale judgement save.
+    // The version the form is open on goes with every save. When somebody
+    // saved first, the form reopens on their version for the person to
+    // settle, and saves against it only when they save again (ADR 0004).
     leaving.startSave();
     setSaving(true);
     setFailure(null);
     setRefused(null);
     setFieldErrors({});
     try {
-      const saved = source
-        ? await updateMitigation(file.slug, source.id, input, head)
-        : await addMitigation(file.slug, input, head);
+      const saved = current.source
+        ? await updateMitigation(file.slug, current.source.id, input, current.head)
+        : await addMitigation(file.slug, input, current.head);
       const savedPath = `/safety-files/${file.slug}/mitigations/${saved.mitigation.id}`;
       const savedMessage = {
         flash: {
@@ -284,6 +391,18 @@ function MitigationEditor({
     } catch (error) {
       if (!(error instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was saved; try again.");
+        return;
+      }
+      // A new mitigation has no newer version to reopen on, so it keeps
+      // the server's message below.
+      if (current.source && isConflict(error)) {
+        try {
+          await reopen(current.source, input);
+        } catch (reason) {
+          setFailure(
+            `Somebody saved a newer version first, and Turva could not reopen the form on it. ${reason instanceof Error ? reason.message : ""} Nothing was saved, and your draft is still here.`,
+          );
+        }
         return;
       }
       if (error.status === 422) {
@@ -309,13 +428,26 @@ function MitigationEditor({
   return (
     <Box>
       <Stack gap="lg">
-        <PageHeader title={source ? `Edit ${source.id}` : "Record a mitigation"} />
+        <PageHeader
+          title={current.source ? `Edit ${current.source.id}` : "Record a mitigation"}
+        />
         {savedBehind && (
           <FormStatus
             variant="partial_success"
             title={NEWER_EDITS_NOT_SAVED}
             description="Turva saved the mitigation as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved mitigation and add it there."
             action={{ label: "Open the saved mitigation", href: savedBehind }}
+          />
+        )}
+        {reopened && (
+          <FormStatus
+            // A second reopening is said again.
+            key={current.head}
+            variant="error"
+            {...reopenedMessage(
+              reopened.narrativeConflict !== undefined ||
+                reopened.settlements.some((settlement) => settlement.kind === "clash"),
+            )}
           />
         )}
         {refused && <EditorIntegrityAlert failure={refused} />}
@@ -339,8 +471,10 @@ function MitigationEditor({
         </BodyText>
 
         <MitigationForm
-          initial={source ?? blank}
-          hazards={hazards}
+          // A newer version is a new form: never the old one over new values.
+          key={current.head}
+          initial={reopened?.initial ?? current.source ?? blank}
+          hazards={current.hazards}
           options={options}
           onSubmit={(input) => void save(input)}
           onDraftChange={(changed) => {
@@ -363,9 +497,12 @@ function MitigationEditor({
           readOnly={savedBehind !== null}
           readOnlyExplained
           fieldErrors={fieldErrors}
-          version={version}
-          reference={head}
-          narrative={narrative}
+          version={current.version}
+          reference={current.head}
+          narrative={current.narrative}
+          settlements={reopened?.settlements}
+          narrativeConflict={reopened?.narrativeConflict}
+          narrativeChanged={reopened?.narrativeChanged}
           onNarrativeRefused={(why) => {
             setFailure(null);
             setRefused(why);

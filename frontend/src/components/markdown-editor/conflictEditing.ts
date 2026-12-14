@@ -23,7 +23,7 @@
 
 import type { JSONContent } from "@tiptap/core";
 
-import type { Commit, SafetyDocumentChanges } from "@/api/types";
+import type { Commit, SafetyDocumentChanges, SavedChange } from "@/api/types";
 import { DocumentIntegrityError, type ClassifiedBlock, type SaveEntry } from "./blocks";
 import type { ClashSide } from "./clashChanges";
 import type { Stretch } from "./conflict";
@@ -360,11 +360,22 @@ function lastAuthor(authors: readonly (number | null)[]): number | null {
   return named.length > 0 ? Math.max(...named) : null;
 }
 
-/** "Joseph Okafor saved a newer version while you were editing." */
-export function whoSaved(commits: readonly Commit[]): string {
-  const names = [...new Set(commits.map((commit) => commit.author_name))];
+/**
+ * "Joseph Okafor saved a newer version while you were editing." The
+ * person's own saves, such as from another tab, are "you", named last.
+ */
+export function whoSaved(commits: readonly SavedChange[]): string {
+  const others = [
+    ...new Set(commits.filter((commit) => !commit.by_you).map((commit) => commit.author_name)),
+  ];
+  const names = commits.some((commit) => commit.by_you) ? [...others, "you"] : others;
 
   if (names.length === 0) return "Somebody saved a newer version while you were editing.";
+  if (others.length === 0) {
+    return commits.length === 1
+      ? "You saved a newer version elsewhere while you were editing."
+      : "You saved newer versions elsewhere while you were editing.";
+  }
 
   const last = names.pop() ?? "";
   const who = names.length > 0 ? `${names.join(", ")} and ${last}` : last;
@@ -388,6 +399,14 @@ export const CLASH_LABELS: Readonly<Record<Decision, string>> = {
   kept: "You both changed this: your version is used",
   dropped: "You both changed this: the newer version is used",
   edited: "You both changed this: you are editing it",
+};
+
+/** The same labels, where the newer save was the person's own, such as from another tab. */
+export const OWN_CLASH_LABELS: Readonly<Record<Decision, string>> = {
+  undecided: "You changed this in two places: decide before saving",
+  kept: "You changed this in two places: this version is used",
+  dropped: "You changed this in two places: the version you saved is used",
+  edited: "You changed this in two places: you are editing it",
 };
 
 /** When a save was made, as "7 Dec 2026, 14:20". */

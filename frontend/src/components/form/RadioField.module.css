@@ -1,6 +1,6 @@
 .option {
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-md);
   transition: background-color 150ms ease;
 }
 
@@ -20,6 +20,12 @@
 
 [data-mantine-color-scheme="dark"] .radio:checked {
   border-color: var(--mantine-color-primary-9) !important;
+}
+
+/* Under the option's label, lined up with it, past the radio and its gap. */
+.detail {
+  margin-top: var(--mantine-spacing-xs);
+  padding-left: calc(var(--radio-size-md, 1.25rem) + var(--mantine-spacing-sm));
 }
 
 .option:hover:not([data-disabled]) {

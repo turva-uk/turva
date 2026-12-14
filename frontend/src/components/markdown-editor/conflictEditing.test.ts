@@ -226,4 +226,18 @@ describe("whoSaved", () => {
   it("says somebody when no save is named", () => {
     expect(whoSaved([])).toBe("Somebody saved a newer version while you were editing.");
   });
+
+  it("says you, not your own name, for your own save elsewhere", () => {
+    const yours = { ...SAMPLE_PATEL, by_you: true };
+
+    expect(whoSaved([yours])).toBe(
+      "You saved a newer version elsewhere while you were editing.",
+    );
+    expect(whoSaved([yours, yours])).toBe(
+      "You saved newer versions elsewhere while you were editing.",
+    );
+    expect(whoSaved([yours, SAMPLE_OKAFOR])).toBe(
+      "Joseph Okafor and you saved newer versions while you were editing.",
+    );
+  });
 });

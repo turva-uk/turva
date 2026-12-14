@@ -105,6 +105,7 @@ function start({
   path,
   history = [],
   ownerName = null,
+  newer = [],
 }: {
   editing?: boolean;
   canEdit?: boolean;
@@ -115,8 +116,13 @@ function start({
   history?: Commit[];
   /** The responsible person's name, when the server gives one */
   ownerName?: string | null;
+  /** The newer versions a `?since=` request answers with, in turn, and who changed which field */
+  newer?: { mitigation: Partial<Mitigation>; head: string; fields: Record<string, number> }[];
 } = {}) {
   let recorded = mitigation;
+  let current = head;
+  let changedSince: unknown = null;
+  const versions = [...newer];
   const writes: Record<string, unknown>[] = [];
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
     if (init.method !== "GET") {
@@ -132,7 +138,20 @@ function start({
         statuses: ["proposed", "implemented", "verified", "withdrawn"],
         control_types: ["elimination", "technical", "warning", "procedural"],
       });
-    if (url.endsWith("/mitigations/MIT-001/"))
+    if (url.includes("/mitigations/MIT-001/?since=")) {
+      const next = versions.shift();
+      if (!next) throw new Error("No newer version to fetch.");
+      recorded = { ...recorded, ...next.mitigation };
+      current = next.head;
+      changedSince = {
+        commits: [change],
+        blocks: [null, null],
+        deleted: [],
+        unavailable: null,
+        fields: next.fields,
+      };
+    }
+    if (url.includes("/mitigations/MIT-001/"))
       return json({
         safety_file: file,
         can_edit: canEdit,
@@ -141,7 +160,8 @@ function start({
         hazards: [hazard],
         history,
         problems: [],
-        head_sha: head,
+        head_sha: current,
+        changed_since: changedSince,
         narrative: {
           blocks: [opened(0, "## Notes", { kind: "heading" }), opened(1, "Fictional only.")],
           unavailable: null,
@@ -253,8 +273,9 @@ it("retains a stale mitigation draft, its links and its original opened version"
   await actor.clear(title);
   await actor.type(title, "Unsaved control judgement");
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  // No newer version can be fetched here, so the form cannot reopen on it.
   expect(
-    await screen.findByText(/This safety file changed after you opened it/),
+    await screen.findByText(/Somebody saved a newer version first, and Turva could not reopen/),
   ).toBeInTheDocument();
   expectDirectlyBelowTitle(screen.getByText("Could not save the mitigation"));
   expect(title).toHaveValue("Unsaved control judgement");
@@ -281,6 +302,71 @@ it("retains a stale mitigation draft, its links and its original opened version"
       ([url, init]) => url.endsWith("/mitigations/MIT-001/") && init.method === "GET",
     ),
   ).toHaveLength(1);
+});
+
+it("reopens on the newer version, taking a field only they changed and asking about one both changed", async () => {
+  const later = "c".repeat(40);
+  let count = 0;
+  const { actor, writes } = start({
+    editing: true,
+    write: (body) => {
+      count += 1;
+      if (count === 1) {
+        return json({ detail: "This safety file changed after you opened it." }, 409);
+      }
+      return json({ mitigation: { ...mitigation, ...body }, head_sha: "f".repeat(40) });
+    },
+    newer: [
+      {
+        mitigation: { status: "implemented", evidence: "Their fictional audit." },
+        head: later,
+        fields: { status: 0, evidence: 0 },
+      },
+    ],
+  });
+  const evidence = await screen.findByRole("textbox", {
+    name: "Implementation and verification evidence",
+  });
+  await actor.clear(evidence);
+  await actor.type(evidence, "My fictional test report.");
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+
+  await screen.findByText("A newer version was saved while you were editing");
+  expect(screen.getByRole("combobox", { name: "Mitigation status" })).toHaveValue(
+    "Implemented",
+  );
+  expect(
+    screen.getByText(/^Mitigation status: changed by Dr Anita Patel on 18 Feb 2026/),
+  ).toBeVisible();
+  const clash = screen.getByRole("radiogroup", {
+    name: /Implementation and verification evidence: choose which to keep/i,
+  });
+  expect(within(clash).getByText("Their fictional audit.")).toBeVisible();
+  // The choice stands in the field's place until the form is saved.
+  const evidenceBox = () =>
+    screen.queryByRole("textbox", { name: "Implementation and verification evidence" });
+  expect(evidenceBox()).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Mitigation status" })).not.toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  expect(
+    await screen.findByText("Implementation and verification evidence: choose which to keep."),
+  ).toBeVisible();
+  expect(writes).toHaveLength(1);
+
+  await actor.click(within(clash).getByRole("radio", { name: /Keep your version/ }));
+  expect(evidenceBox()).toBeNull();
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({
+    expected_head: later,
+    status: "implemented",
+    evidence: "My fictional test report.",
+    hazards: mitigation.hazards,
+  });
 });
 
 it("shows field validation without clearing evidence and asks for evidence on verification", async () => {

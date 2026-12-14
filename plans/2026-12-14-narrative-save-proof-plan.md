@@ -109,15 +109,23 @@ Built as planned, with these differences, each recorded in the pull request's `#
 
 ## Phase 6: A form reopens on the newer version
 
-- [ ] **Reopen on a 409.** When a hazard or mitigation save is refused because somebody saved first, the form page fetches the newer version with `?since=` set to the version it opened, and reopens the form on it, saying somebody saved first. The draft is carried over: nothing is lost and nothing is saved. Promotion of a supplier item creates a new hazard, so it has nothing to reopen and keeps today's message.
+- [x] **Reopen on a 409.** When a hazard or mitigation save is refused because somebody saved first, the form page fetches the newer version with `?since=` set to the version it opened, and reopens the form on it, saying somebody saved first. The draft is carried over: nothing is lost and nothing is saved. Promotion of a supplier item creates a new hazard, so it has nothing to reopen and keeps today's message.
 
-- [ ] **Settle each field.** A field the person did not change takes the newer value, marked with who changed it. A field the person changed that nobody else did keeps the draft. A field both changed shows both values and who changed theirs, and the person must pick one before the form saves. Scores are fields like any other, and the risk level beside them comes only from `previewAssessment`, never worked out on the page (TH-008). Build the field clash as a component in `components/`, with stories, as the pages rule requires.
+- [x] **Settle each field.** A field the person did not change takes the newer value, marked with who changed it. A field the person changed that nobody else did keeps the draft. A field both changed shows both values and who changed theirs, and the person must pick one before the form saves. Scores are fields like any other, and the risk level beside them comes only from `previewAssessment`, never worked out on the page (TH-008). Build the field clash as a component in `components/`, with stories, as the pages rule requires.
 
-- [ ] **Settle the narrative as a document is**, with `conflictOpening()` and the editor's clash parts, as `SafetyDocumentPage.tsx` does, from the parts the server named in Phase 5.
+- [x] **Settle the narrative as a document is**, with `conflictOpening()` and the editor's clash parts, as `SafetyDocumentPage.tsx` does, from the parts the server named in Phase 5.
 
-- [ ] **Save against the newer version only once everything is settled.** The form sends the newer version as `expected_head`, so a second person saving first in the meantime reopens it again. ADR 0004's rule holds: a stale judgement is never re-saved without the person seeing what changed.
+- [x] **Save against the newer version only once everything is settled.** The form sends the newer version as `expected_head`, so a second person saving first in the meantime reopens it again. ADR 0004's rule holds: a stale judgement is never re-saved without the person seeing what changed.
 
-- [ ] **Test it**: in `HazardFormPage` and the mitigation form page tests, a 409 reopens the form with the draft, an untouched field takes the newer value, a field both changed blocks the save until picked, and a second 409 reopens again. Add a short note to ADR 0004 saying forms now reopen on the newer version, and record the control in `SAFETY.md` under TH-003 and TH-004, with the Clinical Safety Officer's decision of 14 December 2026 that no hazard changes.
+- [x] **Test it**: in `HazardFormPage` and the mitigation form page tests, a 409 reopens the form with the draft, an untouched field takes the newer value, a field both changed blocks the save until picked, and a second 409 reopens again. Add a short note to ADR 0004 saying forms now reopen on the newer version, and record the control in `SAFETY.md` under TH-003 and TH-004, with the Clinical Safety Officer's decision of 14 December 2026 that no hazard changes.
+
+Built as planned, with these differences, each recorded in the pull request's `### Decisions to check`:
+
+- **Changes are found in the browser and attributed by the server.** `settleFields()` in `frontend/src/lib/safety/reopen.ts` compares the opened, draft and newer values itself, and takes only who changed each field from `changed_since.fields`. So a field still settles when the server cannot say who changed it; the form then says "a newer save".
+- **A field both people changed to the same value needs no choice.**
+- **The clash sits above its field**, as `FieldClash` in `frontend/src/components/safety/`. The draft stays in the box until a choice is made, and the box stays editable after it.
+- **When the newer version cannot be fetched or compared**, the form keeps the draft and the version it opened, with today's link to the latest version, so nothing is lost and nothing is saved against a version the person did not see.
+- **A read-only clash shows both values as text**, since a disabled choice dims them below a readable contrast.
 
 ## Phase 7: Retire the editor's whole-field mode
 

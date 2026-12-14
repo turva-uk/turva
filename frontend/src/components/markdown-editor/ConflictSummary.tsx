@@ -17,13 +17,13 @@
 
 import { Button, Group, Stack } from "@mantine/core";
 
-import type { Commit } from "@/api/types";
+import type { SavedChange } from "@/api/types";
 import { BodyText, BodyTextBold } from "@/components/typography";
 import { undecidedText, whoSaved } from "./conflictEditing";
 
 export interface ConflictSummaryProps {
   /** The saves made after the person opened the document, oldest first */
-  commits: readonly Commit[];
+  commits: readonly SavedChange[];
   /** How many carried-over changes still need a decision */
   undecided: number;
   /** Move to the next carried-over change still to decide */

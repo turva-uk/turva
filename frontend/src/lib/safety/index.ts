@@ -51,6 +51,18 @@ export {
 } from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
 export {
+  changedSinceText,
+  HAZARD_FORM_FIELDS,
+  MITIGATION_FORM_FIELDS,
+  narrativeChangedBy,
+  NEWER_VERSION_TITLE,
+  reopenedMessage,
+  settleFields,
+  type HazardFormField,
+  type MitigationFormField,
+  type Settlement,
+} from "./reopen";
+export {
   hasNarrative,
   narrativePartsOf,
   narrativeReadingOf,
@@ -113,6 +125,7 @@ export type {
   MyAssignment,
   Post,
   ProcessStep,
+  RecordChanges,
   RiskScore,
   SafetyDocument,
   SafetyDocumentContent,

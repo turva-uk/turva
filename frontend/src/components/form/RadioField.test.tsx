@@ -88,6 +88,27 @@ describe("RadioField", () => {
     expect(screen.getByText("Choose your preference")).toBeInTheDocument();
   });
 
+  it("shows an option's detail beneath it, read with the option", () => {
+    renderWithMantine(
+      <RadioField
+        label="Hazard title: choose which to keep"
+        options={[
+          { value: "mine", label: "Keep your version", detail: <p>hazard-test-1-5</p> },
+          { value: "theirs", label: "Keep the newer version" },
+        ]}
+        value={null}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(
+      screen.getByRole("radio", { name: "Keep your version" }),
+    ).toHaveAccessibleDescription("hazard-test-1-5");
+    expect(screen.getByRole("radio", { name: "Keep the newer version" })).not.toHaveAttribute(
+      "aria-describedby",
+    );
+  });
+
   it("gives an option a line under its label, read with the option", () => {
     renderWithMantine(
       <RadioField
