@@ -15,8 +15,8 @@ import { generatedDocument, paragraph } from "./generatedDocuments";
 
 /**
  * Whether a whole document reads the same after the editor has read it and
- * written it out. Looser than `classifyField`, which also asks that nothing
- * is written differently: this checks only that nothing a reader sees, the
+ * written it out. Looser than `classifyBlocks`, which also holds each block
+ * to the server's reading: this checks only that nothing a reader sees, the
  * template's tables and notes above all, is lost on the way through.
  */
 function keepsTheReading(markdown: string): boolean {

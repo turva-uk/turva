@@ -11,6 +11,7 @@ import { useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
 
 import MarkdownEditor from "@/components/markdown-editor";
+import { opened } from "@/components/markdown-editor/sampleDocument";
 import { BodyText } from "@/components/typography";
 import TextComparison from "./TextComparison";
 
@@ -26,18 +27,25 @@ interface ComparisonProps {
 /** A comparison that keeps its own state, as the editor's part will. */
 function Comparison({ ticked = false, error }: ComparisonProps) {
   const [checked, setChecked] = useState(ticked);
-  const [draft, setDraft] = useState(EDITED);
+  const [text, setText] = useState(EDITED);
   const [opening, setOpening] = useState(0);
 
   return (
     <TextComparison
       original={<BodyText>{ORIGINAL}</BodyText>}
-      edited={<MarkdownEditor key={opening} label="Part 3" value={draft} onChange={setDraft} />}
+      edited={
+        <MarkdownEditor
+          key={opening}
+          label="Part 3"
+          blocks={[opened(0, text)]}
+          onDraftChange={() => undefined}
+        />
+      }
       checked={checked}
       onCheckedChange={setChecked}
       error={checked ? undefined : error}
       onPutBack={() => {
-        setDraft(ORIGINAL);
+        setText(ORIGINAL);
         setChecked(false);
         setOpening((count) => count + 1);
       }}

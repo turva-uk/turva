@@ -161,56 +161,225 @@
   },
   "narratives": {
     "HAZ-001": {
-      "editable": true,
-      "reason": null
+      "blocks": 4,
+      "editable": 4,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 2,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 2,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "HAZ-002": {
-      "editable": true,
-      "reason": null
+      "blocks": 2,
+      "editable": 2,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 1,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 1,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "HAZ-003": {
-      "editable": true,
-      "reason": null
+      "blocks": 2,
+      "editable": 2,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 1,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 1,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "HAZ-004": {
-      "editable": true,
-      "reason": null
+      "blocks": 6,
+      "editable": 6,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 3,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 3,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "HAZ-005": {
-      "editable": true,
-      "reason": null
+      "blocks": 2,
+      "editable": 2,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 1,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 1,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "HAZ-006": {
-      "editable": true,
-      "reason": null
+      "blocks": 4,
+      "editable": 4,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 2,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 2,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "MIT-001": {
-      "editable": true,
-      "reason": null
+      "blocks": 6,
+      "editable": 6,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 3,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 3,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "MIT-002": {
-      "editable": true,
-      "reason": null
+      "blocks": 4,
+      "editable": 4,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 2,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 2,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "MIT-003": {
-      "editable": true,
-      "reason": null
+      "blocks": 4,
+      "editable": 4,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 2,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 2,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "MIT-004": {
-      "editable": true,
-      "reason": null
+      "blocks": 4,
+      "editable": 4,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 2,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 2,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "MIT-005": {
-      "editable": true,
-      "reason": null
+      "blocks": 4,
+      "editable": 4,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 2,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 2,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "MIT-006": {
-      "editable": true,
-      "reason": null
+      "blocks": 4,
+      "editable": 4,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 2,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 2,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     },
     "MIT-007": {
-      "editable": true,
-      "reason": null
+      "blocks": 4,
+      "editable": 4,
+      "locked": 0,
+      "kinds": {
+        "heading": {
+          "editable": 2,
+          "locked": 0
+        },
+        "paragraph": {
+          "editable": 2,
+          "locked": 0
+        }
+      },
+      "lockedBecause": {},
+      "lockedBlocks": []
     }
   },
   "totals": {
@@ -219,7 +388,7 @@
       "locked": 0
     },
     "narratives": {
-      "editable": 13,
+      "editable": 50,
       "locked": 0
     }
   }

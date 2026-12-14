@@ -3,6 +3,10 @@ import path from "node:path";
 
 /**
  * MarkdownEditor Component Tests
+ *
+ * The editor opens on the blocks the server sends, here built with
+ * `opened()` from the sample document, and hands back a draft whose
+ * save says what was written.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -10,15 +14,30 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
-import MarkdownEditor from "./MarkdownEditor";
+import type { OpenedBlock } from "./blocks";
+import MarkdownEditor, { type DocumentDraft } from "./MarkdownEditor";
+import { opened } from "./sampleDocument";
+
+/** One paragraph, as the server would send it. */
+const TEXT: readonly OpenedBlock[] = [opened(0, "Some text")];
+
+/** The Markdown of every part the draft would write, joined as the file holds them. */
+function written(draft: DocumentDraft | undefined): string {
+  return (draft?.prepareSave() ?? [])
+    .flatMap((entry) => ("text" in entry ? [entry.text] : []))
+    .join("\n\n");
+}
 
 describe("MarkdownEditor", () => {
   it("shows its label and renders the Markdown it is given", async () => {
     renderWithMantine(
       <MarkdownEditor
         label="Residual risk statement"
-        value={"## Residual risk\n\nTwo hazards remain at **level 3**."}
-        onChange={vi.fn()}
+        blocks={[
+          opened(0, "## Residual risk", { kind: "heading" }),
+          opened(1, "Two hazards remain at **level 3**."),
+        ]}
+        onDraftChange={vi.fn()}
       />,
     );
 
@@ -28,24 +47,26 @@ describe("MarkdownEditor", () => {
   });
 
   it("names the editable area for a screen reader", async () => {
-    renderWithMantine(<MarkdownEditor label="Notes" value="Some text" onChange={vi.fn()} />);
+    renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
 
     expect(await screen.findByRole("textbox", { name: "Notes" })).toBeInTheDocument();
   });
 
   it("offers formatting, unless it is read-only", async () => {
     const { unmount } = renderWithMantine(
-      <MarkdownEditor label="Notes" value="x" onChange={vi.fn()} />,
+      <MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />,
     );
     expect(await screen.findByLabelText("Bold")).toBeInTheDocument();
     unmount();
 
-    renderWithMantine(<MarkdownEditor label="Notes" value="x" onChange={vi.fn()} readOnly />);
+    renderWithMantine(
+      <MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} readOnly />,
+    );
     expect(screen.queryByLabelText("Bold")).not.toBeInTheDocument();
   });
 
   it("keeps its toolbar in view while a long document is scrolled", async () => {
-    renderWithMantine(<MarkdownEditor label="Notes" value="x" onChange={vi.fn()} />);
+    renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
 
     const toolbar = (await screen.findByLabelText("Bold")).closest(
       ".mantine-RichTextEditor-toolbar",
@@ -80,7 +101,7 @@ describe("MarkdownEditor", () => {
     ];
 
     it("offers to insert a table while the cursor is not in one", async () => {
-      renderWithMantine(<MarkdownEditor label="Notes" value="Some text" onChange={vi.fn()} />);
+      renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
 
       expect(await screen.findByRole("button", { name: "Insert a table" })).toBeInTheDocument();
       for (const name of ROWS_AND_COLUMNS) {
@@ -89,13 +110,15 @@ describe("MarkdownEditor", () => {
     });
 
     it("inserts a table, and offers its rows and columns with the cursor in it", async () => {
-      const onChange = vi.fn();
-      renderWithMantine(<MarkdownEditor label="Notes" value="Some text" onChange={onChange} />);
+      const onDraftChange = vi.fn<(draft: DocumentDraft) => void>();
+      renderWithMantine(
+        <MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={onDraftChange} />,
+      );
 
       await userEvent.click(await screen.findByRole("button", { name: "Insert a table" }));
 
       await waitFor(() =>
-        expect(onChange).toHaveBeenLastCalledWith(expect.stringMatching(/^\|.*\|\n\|\s*-+/m)),
+        expect(written(onDraftChange.mock.lastCall?.[0])).toMatch(/^\|.*\|\n\|\s*-+/m),
       );
       for (const name of ROWS_AND_COLUMNS) {
         expect(await screen.findByRole("button", { name })).toBeInTheDocument();
@@ -103,28 +126,32 @@ describe("MarkdownEditor", () => {
     });
 
     it("adds a row below, and writes it in the Markdown", async () => {
-      const onChange = vi.fn();
-      renderWithMantine(<MarkdownEditor label="Notes" value="Some text" onChange={onChange} />);
+      const onDraftChange = vi.fn<(draft: DocumentDraft) => void>();
+      renderWithMantine(
+        <MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={onDraftChange} />,
+      );
       await userEvent.click(await screen.findByRole("button", { name: "Insert a table" }));
-      const before = String(onChange.mock.lastCall?.[0] ?? "");
+      const before = written(onDraftChange.mock.lastCall?.[0]);
 
       await userEvent.click(await screen.findByRole("button", { name: "Add a row below" }));
 
-      const after = String(onChange.mock.lastCall?.[0] ?? "");
+      const after = written(onDraftChange.mock.lastCall?.[0]);
       const lines = (text: string) =>
         text.split("\n").filter((line) => line.trim().startsWith("|"));
       expect(lines(after)).toHaveLength(lines(before).length + 1);
     });
 
     it("offers no merging of cells, which Markdown cannot hold", async () => {
-      renderWithMantine(<MarkdownEditor label="Notes" value="Some text" onChange={vi.fn()} />);
+      renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
       await userEvent.click(await screen.findByRole("button", { name: "Insert a table" }));
 
       expect(screen.queryByRole("button", { name: /merge/i })).not.toBeInTheDocument();
     });
 
     it("offers no table controls when read-only", () => {
-      renderWithMantine(<MarkdownEditor label="Notes" value="x" onChange={vi.fn()} readOnly />);
+      renderWithMantine(
+        <MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} readOnly />,
+      );
 
       expect(screen.queryByRole("button", { name: "Insert a table" })).not.toBeInTheDocument();
     });

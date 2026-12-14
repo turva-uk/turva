@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithMantine } from "@/test/test-utils";
-import { focusUncheckedNarrative } from "./lockedParts";
 import { OriginalCopy, UnlockConfirm } from "./UnlockedBlock";
 
 describe("UnlockConfirm", () => {
@@ -52,22 +51,5 @@ describe("OriginalCopy", () => {
 
     expect(screen.getByText("Reviewed").tagName).toBe("STRONG");
     expect(screen.getByTestId("lost-words")).toHaveTextContent("Signed");
-  });
-});
-
-describe("focusUncheckedNarrative", () => {
-  it("moves to the tick box of the unlocked narrative inside the container", () => {
-    const { container } = renderWithMantine(
-      <div>
-        <input type="checkbox" aria-label="Elsewhere" />
-        <div data-unlocked-narrative="">
-          <input type="checkbox" aria-label="I have checked this part" />
-        </div>
-      </div>,
-    );
-
-    focusUncheckedNarrative(container);
-
-    expect(screen.getByRole("checkbox", { name: "I have checked this part" })).toHaveFocus();
   });
 });

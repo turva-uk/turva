@@ -1,5 +1,8 @@
 /**
  * MarkdownEditor Storybook Stories
+ *
+ * The editor opens on the parts the server sends, built here with
+ * `opened()`. A locked part, and unlocking it, are in the Document stories.
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -8,28 +11,46 @@ import { useState } from "react";
 import { Button, Stack } from "@mantine/core";
 import { StoryNote } from "@/stories/variants";
 import MarkdownEditor from "./MarkdownEditor";
-import { SAMPLE_WORD_CLIPBOARD } from "./sampleDocument";
-import type { NarrativeEditorProps } from "./MarkdownEditor";
+import { opened, SAMPLE_WORD_CLIPBOARD } from "./sampleDocument";
+import type { DocumentDraft, MarkdownEditorProps } from "./MarkdownEditor";
+import type { OpenedBlock } from "./blocks";
 
-const TEXT = `## 5. Residual risk
-
-Fictional draft for interface testing. Assessment and clinical review are
-still required for these example hazards:
-
-- **HAZ-003**, inaccurate readings from an unsuitable monitor
-- **HAZ-004**, patients unable to use the service
-`;
-
-/** The editor holding a narrative, the form these stories show. */
-function NarrativeMarkdownEditor(props: NarrativeEditorProps) {
-  return <MarkdownEditor {...props} />;
+/** The parts of a short residual risk statement, numbered from *first*. */
+function residualRisk(first = 0): OpenedBlock[] {
+  return [
+    opened(first, "## 5. Residual risk", { kind: "heading" }),
+    opened(
+      first + 1,
+      "Fictional draft for interface testing. Assessment and clinical review are\nstill required for these example hazards:",
+    ),
+    opened(
+      first + 2,
+      "- **HAZ-003**, inaccurate readings from an unsuitable monitor\n- **HAZ-004**, patients unable to use the service",
+      { kind: "list" },
+    ),
+  ];
 }
 
-const meta: Meta<typeof NarrativeMarkdownEditor> = {
+/** One paragraph, as the server would send it. */
+function paragraph(text: string): OpenedBlock[] {
+  return [opened(0, text)];
+}
+
+/** The Markdown of every part the draft would write, joined as the file holds them. */
+function written(draft: DocumentDraft | undefined): string {
+  return (draft?.prepareSave() ?? [])
+    .flatMap((entry) => ("text" in entry ? [entry.text] : []))
+    .join("\n\n");
+}
+
+/** Every story's draft spy, so a play can read the drafts it was given. */
+const onDraftChange = fn<(draft: DocumentDraft) => void>();
+
+const meta: Meta<typeof MarkdownEditor> = {
   title: "Forms/Markdown editor",
-  component: NarrativeMarkdownEditor,
+  component: MarkdownEditor,
   parameters: { layout: "padded" },
-  args: { label: "Residual risk statement", value: TEXT, onChange: fn() },
+  args: { label: "Residual risk statement", blocks: residualRisk(), onDraftChange },
   decorators: [
     (Story) => (
       <Stack>
@@ -44,15 +65,17 @@ const meta: Meta<typeof NarrativeMarkdownEditor> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof NarrativeMarkdownEditor>;
+type Story = StoryObj<typeof MarkdownEditor>;
 
 export const Default: Story = {};
 
-export const Empty: Story = { args: { value: "" } };
+export const Empty: Story = { args: { blocks: [] } };
 
 export const LinkedEvidence: Story = {
   args: {
-    value: "Read the [supplier evidence](https://blocked.example.test/evidence) before review.",
+    blocks: paragraph(
+      "Read the [supplier evidence](https://blocked.example.test/evidence) before review.",
+    ),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -66,18 +89,24 @@ export const LinkedEvidence: Story = {
 export const ReadOnly: Story = { args: { readOnly: true } };
 
 /** A table, and a note left as an HTML comment, as a safety file's template has. */
-const SIGN_OFF = `## 6. Conclusion and sign-off
-
-<!-- This section is completed by the Clinical Safety Officer at approval. -->
-
-|                           |                |
-| ------------------------- | -------------- |
-| Clinical Safety Officer   | Dr Anita Patel |
-| Professional registration | GMC 7654321    |
-`;
+function signOff(first = 0): OpenedBlock[] {
+  return [
+    opened(first, "## 6. Conclusion and sign-off", { kind: "heading" }),
+    opened(
+      first + 1,
+      "<!-- This section is completed by the Clinical Safety Officer at approval. -->",
+      { kind: "html" },
+    ),
+    opened(
+      first + 2,
+      "|                           |                |\n| ------------------------- | -------------- |\n| Clinical Safety Officer   | Dr Anita Patel |\n| Professional registration | GMC 7654321    |",
+      { kind: "table" },
+    ),
+  ];
+}
 
 export const TableAndNote: Story = {
-  args: { label: "Clinical safety case report", value: SIGN_OFF },
+  args: { label: "Clinical safety case report", blocks: signOff() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
@@ -94,7 +123,10 @@ export const TableAndNote: Story = {
 export const LongDocument: Story = {
   args: {
     label: "Clinical safety case report",
-    value: Array.from({ length: 12 }, () => TEXT).join("\n") + SIGN_OFF,
+    blocks: [
+      ...Array.from({ length: 12 }, (_, index) => residualRisk(index * 3)).flat(),
+      ...signOff(36),
+    ],
   },
 };
 
@@ -105,83 +137,12 @@ export const TableAndNoteDarkMode: Story = {
   globals: { colorScheme: "dark" },
 };
 
-/**
- * A narrative the editor cannot keep exactly, here for an inline note and
- * an image, opens as one locked part: drawn as the hazard page draws it,
- * under Turva's note, and never as Markdown. Left alone, it saves unchanged.
- */
-export const NarrativeLockedWhole: Story = {
-  args: {
-    label: "Evidence source",
-    value: "Review <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)",
-  },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-
-    await expect(canvas.getByText("This part is locked")).toBeVisible();
-    await expect(canvas.queryByRole("textbox", { name: "Evidence source" })).toBeNull();
-    await expect(
-      canvasElement.querySelector("img,iframe,textarea,[contenteditable=true]"),
-    ).toBeNull();
-    await expect(args.onChange).not.toHaveBeenCalled();
-  },
-};
-
-/**
- * The same narrative unlocked: the original above, read-only, naming what
- * the editor cannot show, and the editor's copy below, with the tick box.
- */
-export const NarrativeUnlocked: Story = {
-  args: NarrativeLockedWhole.args,
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    const page = within(canvasElement.ownerDocument.body);
-
-    await userEvent.click(canvas.getByRole("button", { name: "Unlock to edit" }));
-
-    const dialog = await page.findByRole("dialog", { name: "Unlock this part?" });
-
-    await expect(within(dialog).getByTestId("lost-words")).toHaveTextContent(
-      "Reviewed, diagram",
-    );
-    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
-    await expect(
-      await canvas.findByRole("textbox", { name: "Evidence source" }),
-    ).toHaveAttribute("contenteditable", "true");
-    await expect(canvas.getByRole("group", { name: "Original text" })).toBeVisible();
-    await expect(
-      canvas.getByRole("checkbox", { name: "I have checked this part" }),
-    ).not.toBeChecked();
-    await expect(args.onChange).toHaveBeenCalled();
-    await expect(canvasElement.querySelector("img,iframe,textarea")).toBeNull();
-  },
-};
-
-export const NarrativeLockedWholeDarkMode: Story = {
-  ...NarrativeLockedWhole,
-  globals: { colorScheme: "dark" },
-};
-
-export const NarrativeUnlockedDarkMode: Story = {
-  ...NarrativeUnlocked,
-  globals: { colorScheme: "dark" },
-};
-
-function RevocationDemo(args: NarrativeEditorProps) {
-  const [value, setValue] = useState(args.value);
+function RevocationDemo(args: MarkdownEditorProps) {
   const [readOnly, setReadOnly] = useState(false);
   return (
     <Stack>
       <Button onClick={() => setReadOnly(true)}>Simulate read-only</Button>
-      <MarkdownEditor
-        {...args}
-        value={value}
-        readOnly={readOnly}
-        onChange={(next) => {
-          setValue(next);
-          args.onChange(next);
-        }}
-      />
+      <MarkdownEditor {...args} readOnly={readOnly} />
     </Stack>
   );
 }
@@ -209,16 +170,16 @@ async function cursorAtEnd(input: HTMLElement) {
 }
 
 export const RetainedDraftAndRevocation: Story = {
-  args: { label: "Evidence draft", value: "Opened narrative." },
+  args: { label: "Evidence draft", blocks: paragraph("Opened narrative.") },
   render: (args) => <RevocationDemo {...args} />,
-  play: async ({ canvasElement, args }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByRole("textbox", { name: "Evidence draft" });
     focusAtEnd(input);
     await userEvent.keyboard(" Retained edit.");
     await waitFor(() => expect(input).toHaveTextContent("Retained edit."));
     await waitFor(() =>
-      expect(args.onChange).toHaveBeenLastCalledWith(expect.stringContaining("Retained edit.")),
+      expect(written(onDraftChange.mock.lastCall?.[0])).toContain("Retained edit."),
     );
     await userEvent.click(canvas.getByRole("button", { name: "Simulate read-only" }));
     await waitFor(() => expect(input).toHaveAttribute("contenteditable", "false"));
@@ -245,8 +206,8 @@ export const RetainedDraftAndRevocation: Story = {
  * the image left out and named, and nothing loaded from the clipboard.
  */
 export const SafeFormattedPaste: Story = {
-  args: { label: "Evidence draft", value: "Draft. " },
-  play: async ({ canvasElement, args }) => {
+  args: { label: "Evidence draft", blocks: paragraph("Draft.") },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByRole("textbox", { name: "Evidence draft" });
     await cursorAtEnd(input);
@@ -263,8 +224,10 @@ export const SafeFormattedPaste: Story = {
     await waitFor(() => expect(input.querySelector("strong")).toHaveTextContent("Review"));
     await expect(canvasElement.querySelector("img,iframe")).toBeNull();
     await expect(canvas.getByRole("status")).toHaveTextContent("Left out: images");
-    await expect(args.onChange).toHaveBeenLastCalledWith(
-      expect.stringMatching(/^Draft\. \*\*Review\*\* the dose\.\s*$/),
+    await waitFor(() =>
+      expect(written(onDraftChange.mock.lastCall?.[0])).toMatch(
+        /^Draft\.\*\*Review\*\* the dose\.\s*$/,
+      ),
     );
   },
 };
@@ -274,7 +237,7 @@ export const SafeFormattedPaste: Story = {
  * table and link kept, and the notice naming what was left out.
  */
 export const WordPaste: Story = {
-  args: { label: "Evidence draft", value: "Draft." },
+  args: { label: "Evidence draft", blocks: paragraph("Draft.") },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByRole("textbox", { name: "Evidence draft" });
@@ -299,7 +262,7 @@ export const WordPaste: Story = {
  * back as it was.
  */
 export const ParagraphWrittenOverTwoLines: Story = {
-  args: { label: "Wrapped paragraph", value: "One line\nand the next." },
+  args: { label: "Wrapped paragraph", blocks: paragraph("One line\nand the next.") },
   play: async ({ canvasElement }) => {
     const editor = await within(canvasElement).findByRole("textbox", {
       name: "Wrapped paragraph",

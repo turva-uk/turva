@@ -15,7 +15,7 @@
  * ```tsx
  * <TextComparison
  *   original={<MarkdownView>{stored}</MarkdownView>}
- *   edited={<MarkdownEditor label="Part 3" value={draft} onChange={setDraft} />}
+ *   edited={<NodeViewContent />}
  *   checked={checked}
  *   onCheckedChange={setChecked}
  *   error={tried && !checked ? "Check this part, then tick the box" : undefined}

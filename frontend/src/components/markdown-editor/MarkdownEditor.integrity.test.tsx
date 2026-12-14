@@ -4,9 +4,32 @@ import userEvent from "@testing-library/user-event";
 import { EditorView } from "@tiptap/pm/view";
 import { Editor } from "@tiptap/core";
 import { renderWithMantine, expectFieldNotice } from "@/test/test-utils";
-import MarkdownEditor from "./MarkdownEditor";
-import { classifyField, unlockedMarkdown } from "./blocks";
+import MarkdownEditor, { type DocumentDraft } from "./MarkdownEditor";
+import { classifyBlocks, unlockedMarkdown, type OpenedBlock } from "./blocks";
 import { markdownEditorExtensions } from "./extensions";
+import { opened } from "./sampleDocument";
+
+/** One part, as the server would send it. */
+function one(text: string, overrides: Partial<OpenedBlock> = {}): OpenedBlock[] {
+  return [opened(0, text, overrides)];
+}
+
+/** Whether the browser opens every part as formatted text. */
+function opensWhole(blocks: OpenedBlock[]): boolean {
+  return classifyBlocks(blocks).every((each) => each.editable);
+}
+
+/** The Markdown of every part the draft would write, joined as the file holds them. */
+function written(draft: DocumentDraft | undefined): string {
+  return (draft?.prepareSave() ?? [])
+    .flatMap((entry) => ("text" in entry ? [entry.text] : []))
+    .join("\n\n");
+}
+
+/** A draft-change spy, typed so its calls hold drafts. */
+function drafts() {
+  return vi.fn<(draft: DocumentDraft) => void>();
+}
 
 function serialised(source: string): string {
   const editor = new Editor({
@@ -23,14 +46,26 @@ function serialised(source: string): string {
 
 describe("evidence editor integrity (TH-001)", () => {
   it("keeps the standalone sign-off note and its blank-headed table in rich editing", () => {
-    const source =
-      "## 6. Conclusion and sign-off\n\n<!-- This section is completed by the Clinical Safety Officer at approval. -->\n\n|                           |                |\n| ------------------------- | -------------- |\n| Clinical Safety Officer   | Dr Anita Patel |\n| Professional registration | GMC 7654321    |\n";
-    expect(classifyField(source).editable).toBe(true);
+    const blocks = [
+      opened(0, "## 6. Conclusion and sign-off", { kind: "heading" }),
+      opened(
+        1,
+        "<!-- This section is completed by the Clinical Safety Officer at approval. -->",
+        { kind: "html" },
+      ),
+      opened(
+        2,
+        "|                           |                |\n| ------------------------- | -------------- |\n| Clinical Safety Officer   | Dr Anita Patel |\n| Professional registration | GMC 7654321    |",
+        { kind: "table" },
+      ),
+    ];
+    expect(opensWhole(blocks)).toBe(true);
   });
   it("revokes editing when the read-only state changes", async () => {
-    const onChange = vi.fn();
+    const onDraftChange = drafts();
+    const blocks = one("Retained narrative");
     const { rerender } = renderWithMantine(
-      <MarkdownEditor label="Evidence" value="Retained narrative" onChange={onChange} />,
+      <MarkdownEditor label="Evidence" blocks={blocks} onDraftChange={onDraftChange} />,
     );
     expect(await screen.findByRole("textbox", { name: "Evidence" })).toHaveAttribute(
       "contenteditable",
@@ -39,8 +74,8 @@ describe("evidence editor integrity (TH-001)", () => {
     rerender(
       <MarkdownEditor
         label="Evidence"
-        value="Retained narrative"
-        onChange={onChange}
+        blocks={blocks}
+        onDraftChange={onDraftChange}
         readOnly
       />,
     );
@@ -55,11 +90,11 @@ describe("evidence editor integrity (TH-001)", () => {
       "true",
     );
     expect(screen.queryByLabelText("Bold")).not.toBeInTheDocument();
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onDraftChange.mock.lastCall?.[0].changed).toBe(false);
   });
 
   it("detects the loss of punctuation-only notes, not just missing words", () => {
-    expect(classifyField("Dose <!-- >= --> 5 mg.").editable).toBe(false);
+    expect(opensWhole(one("Dose <!-- >= --> 5 mg."))).toBe(false);
   });
 
   it.each([
@@ -83,9 +118,12 @@ describe("evidence editor integrity (TH-001)", () => {
     "[![Diagram](https://blocked.example.test/scan.png)](https://example.test)",
     '<div data-html-comment data-body="forged">Retained?</div>',
   ])("refuses HTML/resources before creating browser elements: %s", (value) => {
+    // The server's reading arrives with the part; building it here is the
+    // fixture's work, before the check starts.
+    const blocks = one(value);
     const create = vi.spyOn(document, "createElement");
     try {
-      expect(classifyField(value).editable).toBe(false);
+      expect(opensWhole(blocks)).toBe(false);
       expect(create).not.toHaveBeenCalled();
     } finally {
       create.mockRestore();
@@ -93,29 +131,24 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it.each([
-    "Do **not** deploy before review.",
-    "Read [supplier evidence](https://example.test/evidence?id=4&version=2).",
-    "## Notes\n\n<!-- >= 5 is a review threshold, not a decision. -->\n\nDraft only.",
-  ])("keeps supported punctuation, emphasis and references: %s", (value) => {
-    expect(classifyField(value).editable).toBe(true);
+    ["Do **not** deploy before review."],
+    ["Read [supplier evidence](https://example.test/evidence?id=4&version=2)."],
+    ["## Notes", "<!-- >= 5 is a review threshold, not a decision. -->", "Draft only."],
+  ])("keeps supported punctuation, emphasis and references: %s", (...parts) => {
+    const kinds = ["heading", "html", "paragraph"] as const;
+    const blocks = parts.map((text, id) =>
+      opened(id, text, { kind: parts.length > 1 ? kinds[id] : "paragraph" }),
+    );
+
+    expect(opensWhole(blocks)).toBe(true);
   });
 
-  it("locks a narrative holding < or >, which the editor would write as &lt; and &gt;", () => {
-    // Both forms read the same, but a narrative has no server reading to
-    // check against, so it opens as formatted text only when saving it
-    // untouched would change no character.
-    expect(classifyField("Review if dose >= 5 mg and < 10 mg.")).toEqual({
-      editable: false,
-      reason: "it is not written as the editor writes it",
-    });
-  });
-
-  it("offers no Markdown editing for a locked narrative: a narrative is unlocked whole", () => {
+  it("offers no Markdown editing for a locked part: a part is unlocked whole", () => {
     renderWithMantine(
       <MarkdownEditor
         label="Evidence"
-        value="Before <!-- an inline review note --> after."
-        onChange={vi.fn()}
+        blocks={one("Before <!-- an inline review note --> after.")}
+        onDraftChange={vi.fn()}
       />,
     );
 
@@ -123,10 +156,15 @@ describe("evidence editor integrity (TH-001)", () => {
     expect(screen.queryByRole("button", { name: "More for this locked part" })).toBeNull();
   });
 
-  it("moves into the editor once a narrative is unlocked, and freezes it when read-only", async () => {
-    const value = "Before <!-- an inline review note --> after.";
+  it("moves into the editor once a part is unlocked, and freezes it when read-only", async () => {
+    const blocks = one("Before <!-- an inline review note --> after.");
     const view = (readOnly: boolean) => (
-      <MarkdownEditor label="Evidence" value={value} onChange={vi.fn()} readOnly={readOnly} />
+      <MarkdownEditor
+        label="Evidence"
+        blocks={blocks}
+        onDraftChange={vi.fn()}
+        readOnly={readOnly}
+      />
     );
     const { rerender } = renderWithMantine(view(false));
 
@@ -144,8 +182,10 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it("pastes formatted content through the allowlist, never as the editor's own HTML", async () => {
-    const onChange = vi.fn();
-    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft." onChange={onChange} />);
+    const onDraftChange = drafts();
+    renderWithMantine(
+      <MarkdownEditor label="Evidence" blocks={one("Draft.")} onDraftChange={onDraftChange} />,
+    );
     const input = await screen.findByRole("textbox", { name: "Evidence" });
     // jsdom has no layout to scroll to; the browser story scrolls for real.
     const scroll = vi
@@ -170,9 +210,7 @@ describe("evidence editor integrity (TH-001)", () => {
         "Pasted with its formatting",
         "Its headings, bold and italic text, lists, tables and links were kept. Review it before saving. Left out: images, scripts and embedded content.",
       );
-      expect(onChange).toHaveBeenLastCalledWith(
-        expect.stringContaining("**Review** the dose."),
-      );
+      expect(written(onDraftChange.mock.lastCall?.[0])).toContain("**Review** the dose.");
     } finally {
       scroll.mockRestore();
       parseHtml.mockRestore();
@@ -180,7 +218,9 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it("pastes the plain text when the HTML holds nothing the editor can show", async () => {
-    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    renderWithMantine(
+      <MarkdownEditor label="Evidence" blocks={one("Draft.")} onDraftChange={vi.fn()} />,
+    );
     const input = await screen.findByRole("textbox", { name: "Evidence" });
     const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
     try {
@@ -203,7 +243,9 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it("takes out characters nobody can see, and turns a tab into spaces, when pasting", async () => {
-    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    renderWithMantine(
+      <MarkdownEditor label="Evidence" blocks={one("Draft.")} onDraftChange={vi.fn()} />,
+    );
     const input = await screen.findByRole("textbox", { name: "Evidence" });
     const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
     try {
@@ -224,7 +266,9 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it("names a zero-width space taken out of a paste, and says nothing visible changed", async () => {
-    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    renderWithMantine(
+      <MarkdownEditor label="Evidence" blocks={one("Draft.")} onDraftChange={vi.fn()} />,
+    );
     const input = await screen.findByRole("textbox", { name: "Evidence" });
     const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
     try {
@@ -244,7 +288,9 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it("says nothing when pasted text had nothing to take out", async () => {
-    renderWithMantine(<MarkdownEditor label="Evidence" value="Draft. " onChange={vi.fn()} />);
+    renderWithMantine(
+      <MarkdownEditor label="Evidence" blocks={one("Draft.")} onDraftChange={vi.fn()} />,
+    );
     const input = await screen.findByRole("textbox", { name: "Evidence" });
     const paste = vi.spyOn(EditorView.prototype, "pasteText").mockReturnValue(true);
     try {
@@ -259,9 +305,13 @@ describe("evidence editor integrity (TH-001)", () => {
   });
 
   it("does not insert an image-only clipboard or external drop", async () => {
-    const onChange = vi.fn();
+    const onDraftChange = drafts();
     renderWithMantine(
-      <MarkdownEditor label="Evidence" value="Retained narrative" onChange={onChange} />,
+      <MarkdownEditor
+        label="Evidence"
+        blocks={one("Retained narrative")}
+        onDraftChange={onDraftChange}
+      />,
     );
     const input = await screen.findByRole("textbox", { name: "Evidence" });
     fireEvent.paste(input, { clipboardData: { getData: () => "" } });
@@ -271,20 +321,21 @@ describe("evidence editor integrity (TH-001)", () => {
     });
     expect(input).toHaveTextContent("Retained narrative");
     expect(input.querySelector("img,iframe")).toBeNull();
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onDraftChange.mock.lastCall?.[0].changed).toBe(false);
     expect(screen.getByRole("status")).toHaveTextContent(
       "instead of dropping external content",
     );
   });
 
   it("retains the mounted draft until another document/version is intentionally opened", async () => {
-    const onChange = vi.fn();
+    const onDraftChange = drafts();
+    const incoming = one("Incoming version", { sha256: "fictional hash incoming" });
     const { rerender } = renderWithMantine(
       <MarkdownEditor
         key="opened-head"
         label="Evidence"
-        value="Opened narrative"
-        onChange={onChange}
+        blocks={one("Opened narrative")}
+        onDraftChange={onDraftChange}
       />,
     );
     await screen.findByRole("textbox", { name: "Evidence" });
@@ -292,8 +343,8 @@ describe("evidence editor integrity (TH-001)", () => {
       <MarkdownEditor
         key="opened-head"
         label="Evidence"
-        value="Incoming version"
-        onChange={onChange}
+        blocks={incoming}
+        onDraftChange={onDraftChange}
       />,
     );
     expect(screen.getByRole("textbox", { name: "Evidence" })).toHaveTextContent(
@@ -306,8 +357,8 @@ describe("evidence editor integrity (TH-001)", () => {
       <MarkdownEditor
         key="intentionally-opened-head"
         label="Evidence"
-        value="Incoming version"
-        onChange={onChange}
+        blocks={incoming}
+        onDraftChange={onDraftChange}
       />,
     );
     expect(await screen.findByRole("textbox", { name: "Evidence" })).toHaveTextContent(
@@ -315,47 +366,50 @@ describe("evidence editor integrity (TH-001)", () => {
     );
   });
 
-  it("shows a narrative it cannot keep as one locked part, read-only, with nothing offered", () => {
-    const onChange = vi.fn();
-    const value = "Before <!-- inline --> after.";
+  it("shows a part it cannot keep as a locked part, read-only, with nothing offered", () => {
+    const onDraftChange = drafts();
 
     renderWithMantine(
-      <MarkdownEditor label="Evidence" value={value} onChange={onChange} readOnly />,
+      <MarkdownEditor
+        label="Evidence"
+        blocks={one("Before <!-- inline --> after.")}
+        onDraftChange={onDraftChange}
+        readOnly
+      />,
     );
 
     // Drawn as the hazard page draws a narrative, never in a box to edit.
     expect(screen.getByTestId("protected-part")).toHaveTextContent(/Before.*after\./);
     expect(screen.queryByRole("button", { name: "Unlock to edit" })).not.toBeInTheDocument();
     expect(document.querySelector('[contenteditable="true"], textarea')).toBeNull();
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onDraftChange.mock.lastCall?.[0].changed ?? false).toBe(false);
   });
 
   it.each([
     "Before <!-- an inline review note --> after.",
     "![Reviewed diagram](evidence/diagram.png)",
     '<iframe src="https://blocked.example.test/evidence"></iframe>',
-  ])(
-    "keeps a narrative it cannot hold as one locked part, never as Markdown: %s",
-    async (value) => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
+  ])("keeps a part it cannot hold as a locked part, never as Markdown: %s", async (value) => {
+    const user = userEvent.setup();
+    const onDraftChange = drafts();
 
-      renderWithMantine(<MarkdownEditor label="Evidence" value={value} onChange={onChange} />);
+    renderWithMantine(
+      <MarkdownEditor label="Evidence" blocks={one(value)} onDraftChange={onDraftChange} />,
+    );
 
-      expect(screen.getByText("This part is locked")).toBeInTheDocument();
-      expect(
-        document.querySelector('[contenteditable="true"], textarea, iframe, img'),
-      ).toBeNull();
-      expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText("This part is locked")).toBeInTheDocument();
+    expect(document.querySelector("textarea, iframe, img")).toBeNull();
+    expect(onDraftChange.mock.lastCall?.[0].changed).toBe(false);
 
-      await user.click(screen.getByRole("button", { name: "Unlock to edit" }));
-      await user.click(await screen.findByRole("button", { name: "Unlock and edit" }));
+    await user.click(screen.getByRole("button", { name: "Unlock to edit" }));
+    await user.click(await screen.findByRole("button", { name: "Unlock and edit" }));
 
-      const input = await screen.findByRole("textbox", { name: "Evidence" });
+    const input = await screen.findByRole("textbox", { name: "Evidence" });
 
-      expect(input).toHaveAttribute("contenteditable", "true");
-      expect(document.querySelector("iframe, img")).toBeNull();
-      expect(onChange).toHaveBeenCalledWith(unlockedMarkdown(value));
-    },
-  );
+    expect(input).toHaveAttribute("contenteditable", "true");
+    expect(document.querySelector("iframe, img")).toBeNull();
+    // Saved only once its box is ticked, as the editor's own copy.
+    await user.click(screen.getByRole("checkbox", { name: "I have checked this part" }));
+    expect(written(onDraftChange.mock.lastCall?.[0])).toBe(unlockedMarkdown(value).trimEnd());
+  });
 });
