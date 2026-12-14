@@ -506,6 +506,276 @@
     ]
   },
   {
+    "type": "heading",
+    "level": 3,
+    "id": "risk-matrix",
+    "children": [
+      {
+        "type": "text",
+        "text": "Risk matrix"
+      }
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "The risk level for each pair of likelihood and severity:"
+      }
+    ]
+  },
+  {
+    "type": "table",
+    "align": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "header": [
+      [
+        {
+          "type": "text",
+          "text": "Likelihood"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Minor"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Significant"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Considerable"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Major"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "Catastrophic"
+        }
+      ]
+    ],
+    "rows": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "Very high"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "5"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "5"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "High"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "5"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Medium"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "5"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Low"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "4"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "type": "text",
+            "text": "Very low"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "3"
+          }
+        ]
+      ]
+    ]
+  },
+  {
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "This matrix is stricter than the example in NHS Digital's DCB0129 and DCB0160 implementation guidance: five cells are one level higher."
+      }
+    ]
+  },
+  {
     "type": "paragraph",
     "children": [
       {

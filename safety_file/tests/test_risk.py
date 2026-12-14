@@ -8,28 +8,139 @@ risk level presents a serious risk as acceptable.
 from __future__ import annotations
 
 import itertools
+import re
 from typing import Any
 
 import pytest
 
 from safety_file.errors import InvalidRiskScore
 from safety_file.risk import (
+    LIKELIHOOD_LABELS,
     MAX_SCORE,
     MIN_SCORE,
     RISK_LEVEL_LABELS,
+    SEVERITY_LABELS,
     derive_risk_level,
     requires_elimination,
     risk_level_label,
 )
 
+from .conftest import TEMPLATE_DIR
 
-class TestGoldenVectors:
-    """The two worked examples preserved in the archived VMPT specification.
+#: The matrix a Clinical Safety Officer decided to keep on 14 December 2026
+#: (GitHub #65, TH-008 in SAFETY.md). Rows are likelihood 1-5, columns are
+#: severity 1-5. Written out here, never read from `safety_file/risk.py`, so
+#: an edit to the code's table cannot also edit the test's.
+DECIDED_MATRIX: tuple[tuple[int, ...], ...] = (
+    (1, 1, 2, 2, 3),
+    (1, 2, 3, 3, 4),
+    (2, 3, 3, 4, 5),
+    (2, 3, 4, 4, 5),
+    (3, 4, 4, 5, 5),
+)
 
-    These are the only documented assertions about what this matrix should
-    produce, so they are pinned as golden vectors. If a future change to the
-    matrix breaks one of them, that change needs a Clinical Safety Officer's
-    sign-off, not a test update.
+#: NHS Digital's example matrix, typed from Table 9 of the DCB0160
+#: implementation guidance, version 4.2, 2 May 2018, PDF page 35, SHA-256
+#: 4e2cff49e717e9344d7922fce4b47faaa47f80691663f84bab6733f6ac28462b. Rows are
+#: likelihood 1-5 (Very low to Very high), columns severity 1-5 (Minor to
+#: Catastrophic): the PDF prints Very high at the top.
+NHS_TABLE_9: tuple[tuple[int, ...], ...] = (
+    (1, 1, 2, 2, 3),
+    (1, 2, 2, 3, 4),
+    (2, 2, 3, 3, 4),
+    (2, 3, 3, 4, 5),
+    (3, 4, 4, 5, 5),
+)
+
+#: The (likelihood, severity) cells where Turva is one level stricter than
+#: Table 9, by the decision of 14 December 2026.
+STRICTER_THAN_TABLE_9: frozenset[tuple[int, int]] = frozenset(
+    {(2, 3), (3, 2), (3, 4), (3, 5), (4, 3)}
+)
+
+ALL_CELLS = list(itertools.product(range(1, 6), repeat=2))
+
+
+class TestDecidedMatrix:
+    """Every cell of the matrix a Clinical Safety Officer decided to keep.
+
+    If a change to the matrix breaks one of these, that change needs a
+    Clinical Safety Officer's decision, recorded under TH-008, not a test
+    update.
+    """
+
+    @pytest.mark.parametrize(("likelihood", "severity"), ALL_CELLS)
+    def test_cell_is_the_decided_level(self, likelihood: int, severity: int) -> None:
+        expected = DECIDED_MATRIX[likelihood - 1][severity - 1]
+
+        assert derive_risk_level(severity=severity, likelihood=likelihood) == expected
+
+
+class TestAgainstNhsTable9:
+    """Turva's matrix against NHS Digital's published example, cell by cell.
+
+    The example is an independent source, so this catches an edit to the
+    decided table as well as to the code: Turva matches Table 9 everywhere
+    except the five cells the decision names, where it is exactly one level
+    higher, never lower.
+    """
+
+    @pytest.mark.parametrize(("likelihood", "severity"), ALL_CELLS)
+    def test_cell_matches_table_9_or_is_one_level_stricter(
+        self, likelihood: int, severity: int
+    ) -> None:
+        published = NHS_TABLE_9[likelihood - 1][severity - 1]
+        turva = derive_risk_level(severity=severity, likelihood=likelihood)
+
+        if (likelihood, severity) in STRICTER_THAN_TABLE_9:
+            assert turva == published + 1, f"L{likelihood}/S{severity}"
+        else:
+            assert turva == published, f"L{likelihood}/S{severity}"
+
+    def test_five_cells_differ(self) -> None:
+        assert len(STRICTER_THAN_TABLE_9) == 5
+
+
+class TestTemplateMatrix:
+    """The matrix printed in a new safety file's risk management plan.
+
+    The plan says risk levels are derived "using the matrix in this plan", so
+    the table it prints must be the one the code uses, cell by cell.
+    """
+
+    def test_template_table_is_the_matrix_turva_uses(self) -> None:
+        plan = (TEMPLATE_DIR / "docs" / "clinical-risk-management-plan.md").read_text(
+            encoding="utf-8"
+        )
+        section = plan.split("### Risk matrix", 1)[1].split("\n#", 1)[0]
+        rows = [
+            [cell.strip() for cell in line.strip().strip("|").split("|")]
+            for line in section.splitlines()
+            if line.startswith("|")
+        ]
+        header, body = rows[0], rows[2:]
+        severity_by_label = {label: score for score, label in SEVERITY_LABELS.items()}
+        likelihood_by_label = {label: score for score, label in LIKELIHOOD_LABELS.items()}
+        severities = [severity_by_label[label] for label in header[1:]]
+
+        seen: set[tuple[int, int]] = set()
+        for row in body:
+            likelihood = likelihood_by_label[row[0]]
+            for severity, cell in zip(severities, row[1:], strict=True):
+                assert re.fullmatch(r"[1-5]", cell), f"L{likelihood}/S{severity}: {cell!r}"
+                assert int(cell) == derive_risk_level(severity=severity, likelihood=likelihood), (
+                    f"L{likelihood}/S{severity}"
+                )
+                seen.add((likelihood, severity))
+
+        assert seen == set(ALL_CELLS)
+
+
+class TestWorkedExamples:
+    """Turva's own two worked examples, from the archived VMPT specification.
+
+    They are Turva's, not NHS Digital's: the first is one of the five cells
+    where Turva is stricter than Table 9.
     """
 
     def test_major_severity_medium_likelihood_requires_elimination(self) -> None:

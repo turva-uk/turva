@@ -7,9 +7,9 @@ its severity or likelihood, which is the failure this module exists to prevent
 (hazard TH-008 in SAFETY.md).
 
 The matrix is written as an explicit table rather than an arithmetic formula.
-A formula would be shorter and would be wrong: the published matrix is not a
-simple product, and inventing one that approximates it would silently disagree
-with the standard in individual cells.
+A formula would be shorter and would be wrong: Turva's matrix is not a simple
+product, and inventing one that approximates it would silently disagree with
+the table in individual cells.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ RISK_LEVEL_LABELS: dict[int, str] = {
     5: "Unacceptable",
 }
 
-# Risk level by (likelihood, severity), following the DCB0129 5x5 matrix.
+# Risk level by (likelihood, severity): Turva's own 5x5 matrix.
 #
 # Rows are likelihood 1-5, columns are severity 1-5:
 #
@@ -56,16 +56,23 @@ RISK_LEVEL_LABELS: dict[int, str] = {
 #              4    2   3   4   4   5
 #              5    3   4   4   5   5
 #
-# Verified against the two worked examples preserved in
+# A Clinical Safety Officer decided on 14 December 2026 to keep this matrix
+# (GitHub #65, roadmap R17, recorded under TH-008 in SAFETY.md). It is
+# stricter than the example matrix NHS Digital publishes: five cells are one
+# level higher, L2/S3, L3/S2, L3/S4, L3/S5 and L4/S3, and no cell is lower.
+# The example is Table 9 of the DCB0160 implementation guidance, version 4.2,
+# 2 May 2018, PDF page 35, SHA-256
+# 4e2cff49e717e9344d7922fce4b47faaa47f80691663f84bab6733f6ac28462b. Table 9 of
+# the DCB0129 implementation guidance, version 3.2, is the same. The guidance
+# calls its table an example and leaves the choice to the organisation.
+#
+# safety_file/tests/test_risk.py holds this table to the decision, cell by
+# cell, and to Table 9, typed from the PDF, so a change to any cell fails a
+# test. It also keeps Turva's two worked examples, from
 # specifications/archive/architecture/vmpt.md:
 #   severity 4, likelihood 3 -> 4 ("Mandatory risk elimination")
 #   severity 4, likelihood 1 -> 2 ("Acceptable with justification")
-# Both are asserted in the test suite as golden vectors.
-#
-# NOTE: this table should be checked against the current published DCB0129
-# matrix by the Clinical Safety Officer and the check recorded, rather than
-# trusted because it is in code. It is the kind of table that is easy to
-# transcribe subtly wrongly and hard to notice afterwards.
+# The first is one of the five cells where Turva is stricter than Table 9.
 _RISK_MATRIX: tuple[tuple[int, ...], ...] = (
     (1, 1, 2, 2, 3),
     (1, 2, 3, 3, 4),

@@ -61,6 +61,20 @@ Each hazard is assessed for severity of harm and likelihood of occurrence on the
 | 4   | Mandatory elimination - must be reduced before deployment |
 | 5   | Unacceptable - cannot proceed until reduced               |
 
+### Risk matrix
+
+The risk level for each pair of likelihood and severity:
+
+| Likelihood | Minor | Significant | Considerable | Major | Catastrophic |
+| ---------- | ----- | ----------- | ------------ | ----- | ------------ |
+| Very high  | 3     | 4           | 4            | 5     | 5            |
+| High       | 2     | 3           | 4            | 4     | 5            |
+| Medium     | 2     | 3           | 3            | 4     | 5            |
+| Low        | 1     | 2           | 3            | 3     | 4            |
+| Very low   | 1     | 1           | 2            | 2     | 3            |
+
+This matrix is stricter than the example in NHS Digital's DCB0129 and DCB0160 implementation guidance: five cells are one level higher.
+
 Each hazard is assessed twice: an **initial** assessment before new controls, and a **residual** assessment after the controls in this file are in place.
 
 ## 5. Risk acceptability

@@ -684,6 +684,312 @@
   },
   {
     "id": 19,
+    "kind": "heading",
+    "text": "### Risk matrix",
+    "sha256": "34cb6f7f44a2015f4dc2caa7e90514968b046eb77b79b92b2b56a314155dc075",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 3,
+        "id": "risk-matrix",
+        "children": [
+          {
+            "type": "text",
+            "text": "Risk matrix"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 20,
+    "kind": "paragraph",
+    "text": "The risk level for each pair of likelihood and severity:",
+    "sha256": "339e09d614d0de65ef91e06782b061c5c9efe4ea48c897ad061520f91fa61781",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "The risk level for each pair of likelihood and severity:"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 21,
+    "kind": "table",
+    "text": "| Likelihood | Minor | Significant | Considerable | Major | Catastrophic |\n| ---------- | ----- | ----------- | ------------ | ----- | ------------ |\n| Very high  | 3     | 4           | 4            | 5     | 5            |\n| High       | 2     | 3           | 4            | 4     | 5            |\n| Medium     | 2     | 3           | 3            | 4     | 5            |\n| Low        | 1     | 2           | 3            | 3     | 4            |\n| Very low   | 1     | 1           | 2            | 2     | 3            |",
+    "sha256": "c6598846887803b1b927d63400f88e6bb4895a17d2316f51723000fc5f02845c",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "header": [
+          [
+            {
+              "type": "text",
+              "text": "Likelihood"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Minor"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Significant"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Considerable"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Major"
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "Catastrophic"
+            }
+          ]
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "Very high"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "5"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "5"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "High"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "5"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Medium"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "5"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Low"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Very low"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 22,
+    "kind": "paragraph",
+    "text": "This matrix is stricter than the example in NHS Digital's DCB0129 and DCB0160 implementation guidance: five cells are one level higher.",
+    "sha256": "7c84654f5f281836f8284b419fe72964be27bbdbac9e31d8d60db676bdb9b000",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "This matrix is stricter than the example in NHS Digital's DCB0129 and DCB0160 implementation guidance: five cells are one level higher."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 23,
     "kind": "paragraph",
     "text": "Each hazard is assessed twice: an **initial** assessment before new controls, and a **residual** assessment after the controls in this file are in place.",
     "sha256": "c8b5c3f1a7cebabb3365990fc82910d1bf5e8672cf432e65992308efc77463ae",
@@ -727,7 +1033,7 @@
     "editable": true
   },
   {
-    "id": 20,
+    "id": 24,
     "kind": "heading",
     "text": "## 5. Risk acceptability",
     "sha256": "846ebc126b908fbb93aa4cbdfcf238c97d6e0f14301eec94c9a3f2025b2ee35c",
@@ -747,7 +1053,7 @@
     "editable": true
   },
   {
-    "id": 21,
+    "id": 25,
     "kind": "paragraph",
     "text": "No hazard may remain open at go-live with a derived residual risk level of 4 or 5. A residual risk level of 3 requires documented justification and the explicit acceptance of the Clinical Safety Officer. Risk level is derived from severity and likelihood using the matrix in this plan and is never assigned directly.",
     "sha256": "acb903ca1d86684a7f0610aa37716cf79f3918ed41d1b32a387ffce27257d6a5",
@@ -765,7 +1071,7 @@
     "editable": true
   },
   {
-    "id": 22,
+    "id": 26,
     "kind": "paragraph",
     "text": "No hazard with a residual risk level of 4 or 5 may remain open at go-live. A hazard whose residual risk has not yet been assessed counts as the highest risk, so it also blocks go-live. Residual risk level 3 requires documented justification and the Clinical Safety Officer's explicit acceptance.",
     "sha256": "bd7617501425463963088fe0deac50b009aa01a59cae8cd3f375a15151ae773d",
@@ -783,7 +1089,7 @@
     "editable": true
   },
   {
-    "id": 23,
+    "id": 27,
     "kind": "heading",
     "text": "## 6. Hierarchy of controls",
     "sha256": "299a62d882c0918addc0471ca04f1a2d8ca3e06d8e1fd3dac4a7d004bc7668f2",
@@ -803,7 +1109,7 @@
     "editable": true
   },
   {
-    "id": 24,
+    "id": 28,
     "kind": "paragraph",
     "text": "Controls are preferred in this order, strongest first:",
     "sha256": "6c4e52b012d23a632c1e02178fbca44545293cfb6521606ae0663ab5100f55a7",
@@ -821,7 +1127,7 @@
     "editable": true
   },
   {
-    "id": 25,
+    "id": 29,
     "kind": "list",
     "text": "1. Eliminate the hazard through design or configuration\n2. Reduce risk through technical controls\n3. Warnings and alerts\n4. Training and procedures",
     "sha256": "650720ae10856eebf49419d9b7d6ca2cf346222516c854143dbd54d2afefcdaa",
@@ -869,7 +1175,7 @@
     "editable": true
   },
   {
-    "id": 26,
+    "id": 30,
     "kind": "paragraph",
     "text": "A safety argument resting mainly on training and procedure is weaker than one resting on design, and is treated as such in review.",
     "sha256": "f611d9c19021da688db4c09f8703e1af0e94b8de6abbd44ee940c502070a3c5f",
@@ -887,7 +1193,7 @@
     "editable": true
   },
   {
-    "id": 27,
+    "id": 31,
     "kind": "heading",
     "text": "## 7. Governance",
     "sha256": "13f24ba5a96b5315e03d4a8951a45a75f002beb8f646553b61c49660117d1f50",
@@ -907,7 +1213,7 @@
     "editable": true
   },
   {
-    "id": 28,
+    "id": 32,
     "kind": "paragraph",
     "text": "Clinical safety for this deployment is overseen by the Riverbank Health Federation Clinical Governance Group, which meets monthly and receives a standing report on BP@Home safety. The Clinical Safety Officer reports to the Federation Medical Director and has delegated authority to suspend the service. Each member practice nominates a clinical lead responsible for local safety-netting arrangements.",
     "sha256": "bc53907ad0d3240615d9dd02fb54187bab6e5244566361f88c50566ca359c492",
@@ -925,7 +1231,7 @@
     "editable": true
   },
   {
-    "id": 29,
+    "id": 33,
     "kind": "heading",
     "text": "## 8. Review",
     "sha256": "f771ac39dd2ef4dc825987f49200fae4dade8a2bc6ddef682a10abb6ae1f8e8e",
@@ -945,7 +1251,7 @@
     "editable": true
   },
   {
-    "id": 30,
+    "id": 34,
     "kind": "paragraph",
     "text": "This file is reviewed:",
     "sha256": "d30b2bacc7d05321687918ea768e524e580f729cfcfb7f65947f16a8f9ef92e0",
@@ -963,7 +1269,7 @@
     "editable": true
   },
   {
-    "id": 31,
+    "id": 35,
     "kind": "list",
     "text": "- Before go-live\n- On any change to the system, the care pathway, or the user group\n- Following any clinical safety incident involving the system\n- At least annually",
     "sha256": "79c05c17aa4d6dc33181014ba2b2ba6cb81bbbc232f2270f5cf6b9cb2e70a1eb",
@@ -1010,7 +1316,7 @@
     "editable": true
   },
   {
-    "id": 32,
+    "id": 36,
     "kind": "paragraph",
     "text": "A safety decision is valid only for the system state in which it was made. When that state changes, affected assessments are revisited rather than assumed to still hold.",
     "sha256": "ae0692241210a89a74df7d7ebc4057cf36196009c8d155e5ca79cb93810eb1d2",
