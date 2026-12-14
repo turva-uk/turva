@@ -619,3 +619,32 @@ define_test_environment() {
 	[ "$status" -eq 0 ]
 	[[ "$(docker_calls)" == *"${IMAGE} plan"* ]]
 }
+
+@test "the required checks are exactly the jobs that run on every pull request" {
+	run python3 - "${BATS_TEST_DIRNAME}/../.." <<'PY'
+from pathlib import Path
+import re, sys, yaml
+
+root = Path(sys.argv[1])
+rulesets = (root / "terraform/github/rulesets.tf").read_text()
+listed = re.search(r"required_checks = \[(.*?)\]", rulesets, re.S).group(1)
+required = set(re.findall(r'"([^"]+)"', listed))
+
+every_pull_request = set()
+for workflow in sorted((root / ".github/workflows").glob("*.yml")):
+    spec = yaml.safe_load(workflow.read_text())
+    triggers = spec.get(True, spec.get("on")) or {}
+    pull_request = triggers.get("pull_request", "absent") if isinstance(triggers, dict) else "absent"
+    if pull_request == "absent" or (isinstance(pull_request, dict) and ("paths" in pull_request or "paths-ignore" in pull_request or "branches" in pull_request)):
+        continue
+    for job_id, job in spec["jobs"].items():
+        if "if" not in job:
+            every_pull_request.add(job.get("name", job_id))
+
+print("required, but not run on every pull request:", sorted(required - every_pull_request))
+print("run on every pull request, but not required:", sorted(every_pull_request - required))
+assert required == every_pull_request
+PY
+
+	[ "$status" -eq 0 ]
+}
