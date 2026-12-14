@@ -15,6 +15,7 @@ import {
   FLAGGING_MITIGATION,
   SAMPLE_HAZARDS,
   SAMPLE_MITIGATION_OPTIONS,
+  SAMPLE_NARRATIVE,
 } from "@/test/safetyFile";
 
 import MitigationForm from "./MitigationForm";
@@ -70,7 +71,7 @@ export const NewMitigation: Story = {
 };
 
 export const Editing: Story = {
-  args: { initial: FLAGGING_MITIGATION },
+  args: { initial: FLAGGING_MITIGATION, narrative: SAMPLE_NARRATIVE },
 };
 
 /** An implemented control needs its evidence before it saves. */

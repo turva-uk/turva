@@ -4,9 +4,10 @@
  * Add or change one mitigation: its title, status, responsible person and
  * control type; its implementation and verification evidence; the hazards
  * it addresses; and its narrative. The fields, and the version opened, keep
- * `MitigationDetail`'s order. The narrative is in the rich text editor, which saves Markdown.
- * A narrative the editor cannot keep exactly opens as its Markdown source
- * instead (TH-001), as in `HazardForm`.
+ * `MitigationDetail`'s order. The narrative is edited part by part, as in
+ * `HazardForm`: a part the editor cannot keep exactly is locked on its own
+ * (TH-001), and the save sends the narrative's parts for Turva to prove
+ * (ADR 0014).
  *
  * Turva records the link between a hazard and a mitigation on the
  * mitigation, so this form names the hazards it addresses. Linking,
@@ -27,6 +28,7 @@
  *   initial={detail.mitigation}
  *   hazards={detail.hazards}
  *   options={options}
+ *   narrative={detail.narrative}
  *   onSubmit={save}
  *   onCancel={back}
  * />
@@ -40,11 +42,7 @@ import ButtonPair from "@/components/button/ButtonPair";
 import SecondaryButton from "@/components/button/SecondaryButton";
 import { MultiSelectField, SelectField, TextAreaField, TextField } from "@/components/form";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
-import MarkdownEditor, {
-  focusUncheckedNarrative,
-  NARRATIVE_UNCHECKED,
-  UNCHECKED_ERROR,
-} from "@/components/markdown-editor";
+import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import { BodyText, BodyTextBold, BodyTextInline, ErrorMessage } from "@/components/typography";
 import {
@@ -54,12 +52,17 @@ import {
   isMitigationStatus,
   mitigationInputFrom,
   mitigationProblems,
+  NEW_NARRATIVE,
   type Hazard,
   type Mitigation,
   type MitigationDraft,
   type MitigationInput,
   type MitigationOptions,
+  type NarrativeParts,
 } from "@/lib/safety";
+
+import NarrativeField from "./NarrativeField";
+import { narrativeSave } from "./narrativeSave";
 
 /** Whether two drafts hold the same words, choices and hazards, field by field. */
 function sameMitigationDraft(a: MitigationDraft, b: MitigationDraft): boolean {
@@ -115,6 +118,16 @@ export interface MitigationFormProps {
   version?: string;
   /** The full reference of the safety file the form opened, shown short with the full form on hover */
   reference?: string;
+  /**
+   * The narrative's parts, as Turva sent them with the mitigation, or why
+   * it cannot be edited. Leave out for a new mitigation, which has none.
+   */
+  narrative?: NarrativeParts;
+  /**
+   * Called instead of `onSubmit` when Turva cannot prove the narrative's
+   * save in the browser. The caller shows why, directly below the title.
+   */
+  onNarrativeRefused?: (failure: EditorIntegrityFailure) => void;
 }
 
 /**
@@ -235,28 +248,38 @@ function EditableMitigationForm({
   cancelLabel,
   version,
   reference,
+  narrative = NEW_NARRATIVE,
+  onNarrativeRefused,
 }: Omit<MitigationFormProps, "initial"> & { initial: MitigationDraft }) {
   const [value, setValue] = useState<MitigationDraft>(initial);
   const [tried, setTried] = useState(false);
-  const [narrativeNeedsCheck, setNarrativeNeedsCheck] = useState(false);
+  const [narrativeDraft, setNarrativeDraft] = useState<DocumentDraft | null>(null);
   // The latest callback, so a page passing a new one on every render is not
   // told again because of it.
   const draftChanged = useRef(onDraftChange);
+  // The narrative's first draft, which its editor hands back as it opens:
+  // the narrative as it was, not a change.
+  const openedNarrative = useRef<DocumentDraft | null>(null);
 
   useLayoutEffect(() => {
     draftChanged.current = onDraftChange;
   }, [onDraftChange]);
 
-  // Told after every change, never as the form opens: the opened draft is
-  // the same object until the first change replaces it.
+  // Told after every change, to the fields or to the narrative, never as the
+  // form opens: the opened draft is the same object until the first change
+  // replaces it, and the narrative's first draft is the one it opened with.
   useEffect(() => {
-    if (value === initial) return;
+    if (narrativeDraft && !openedNarrative.current) openedNarrative.current = narrativeDraft;
+    const narrativeEdited =
+      narrativeDraft !== null && narrativeDraft !== openedNarrative.current;
+    if (value === initial && !narrativeEdited) return;
 
-    draftChanged.current?.(!sameMitigationDraft(value, initial));
-  }, [value, initial]);
+    draftChanged.current?.(
+      !sameMitigationDraft(value, initial) || narrativeDraft?.changed === true,
+    );
+  }, [value, initial, narrativeDraft]);
 
   const problems = mitigationProblems(value);
-  if (narrativeNeedsCheck) problems.push(NARRATIVE_UNCHECKED);
   const evidenceRequired = value.status === "implemented" || value.status === "verified";
   const hazardChoices = hazards.map((hazard) => ({
     value: hazard.id,
@@ -278,13 +301,17 @@ function EditableMitigationForm({
     event.preventDefault();
     setTried(true);
     if (saving || readOnly) return;
-    if (narrativeNeedsCheck) {
-      focusUncheckedNarrative(event.currentTarget);
-      return;
-    }
+
+    // The narrative is checked first, so an unticked part is shown beside
+    // its box, and moved to, even while another field is missing. A save
+    // Turva cannot prove is said directly below the title.
+    const prepared = narrativeSave(narrative, narrativeDraft);
+    if (prepared.kind === "refused") onNarrativeRefused?.(prepared.failure);
 
     const complete = completeMitigation(value);
-    if (complete) onSubmit(complete);
+    if (prepared.kind !== "send" || !complete) return;
+
+    onSubmit(prepared.entries ? { ...complete, narrative: prepared.entries } : complete);
   }
 
   return (
@@ -399,19 +426,17 @@ function EditableMitigationForm({
               onChange={(next) => set("hazards", next)}
               error={fieldErrors["hazards"]}
             />
-            {/* A rich text editor that saves Markdown. A narrative it cannot keep
-                exactly, such as one with a comment or an image, is locked
-                whole, and changed only by unlocking it and ticking that it
-                was checked, so nothing is lost unseen (TH-001). */}
-            <MarkdownEditor
-              label="Additional narrative"
+            {/* Edited part by part. A part the editor cannot keep exactly,
+                such as one with a comment or an image, is locked on its own,
+                and changed only by unlocking it and ticking that it was
+                checked, so nothing is lost unseen (TH-001). */}
+            <NarrativeField
+              parts={narrative}
+              stored={value.body}
               readOnly={readOnly}
-              value={value.body}
-              onChange={(markdown) => set("body", markdown)}
-              onNeedsCheckChange={setNarrativeNeedsCheck}
-              checkError={tried && narrativeNeedsCheck ? UNCHECKED_ERROR : undefined}
+              onDraftChange={setNarrativeDraft}
+              error={fieldErrors["narrative"]}
             />
-            {fieldErrors["body"] && <ErrorMessage>{fieldErrors["body"]}</ErrorMessage>}
           </Stack>
         </Fieldset>
         {tried && problems.length > 0 && (

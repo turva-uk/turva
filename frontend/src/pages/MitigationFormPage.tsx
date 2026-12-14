@@ -7,6 +7,10 @@ import { ApiError } from "../api/client";
 import { useSession } from "../auth/useSession";
 import type { Hazard, Mitigation, MitigationOptions, SafetyFile } from "../api/types";
 import { FormStatus } from "../components/form/Form";
+import {
+  EditorIntegrityAlert,
+  type EditorIntegrityFailure,
+} from "../components/markdown-editor";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
@@ -23,8 +27,11 @@ import {
   getMitigation,
   hazardVersion,
   mitigationOptions,
+  narrativePartsOf,
+  NEW_NARRATIVE,
   updateMitigation,
   type MitigationInput,
+  type NarrativeParts,
 } from "../lib/safety";
 
 /** The fields the server may name in a refused save. */
@@ -35,7 +42,7 @@ const FIELDS: readonly FieldPath<MitigationInput>[] = [
   "control_type",
   "hazards",
   "evidence",
-  "body",
+  "narrative",
 ];
 
 /** What the form opens on: the file, the mitigation if editing, and the version read. */
@@ -46,6 +53,8 @@ interface Opened {
   head: string | null;
   /** Which version of the mitigation was read; none for a new one or an empty history */
   version?: string;
+  /** The narrative's parts for the editor, or why it cannot be edited */
+  narrative: NarrativeParts;
   canEdit: boolean;
   repositoryMissing: boolean;
 }
@@ -91,6 +100,7 @@ function OpenedMitigationForm({
           hazards: detail.hazards,
           head: detail.head_sha,
           version: hazardVersion(detail.history),
+          narrative: narrativePartsOf(detail.narrative),
           canEdit: detail.can_edit,
           repositoryMissing: false,
         }))
@@ -99,6 +109,7 @@ function OpenedMitigationForm({
           mitigation: null,
           hazards: detail.hazards ?? [],
           head: detail.head_sha ?? null,
+          narrative: NEW_NARRATIVE,
           canEdit: detail.can_edit,
           repositoryMissing: detail.repository_missing,
         }));
@@ -149,6 +160,7 @@ function OpenedMitigationForm({
       hazards={opened.hazards}
       head={opened.head}
       version={opened.version}
+      narrative={opened.narrative}
       options={options}
       initialHazard={query.get("hazard")}
     />
@@ -188,6 +200,7 @@ function MitigationEditor({
   hazards,
   head,
   version,
+  narrative,
   options,
   initialHazard,
 }: {
@@ -196,6 +209,7 @@ function MitigationEditor({
   hazards: Hazard[];
   head: string;
   version?: string;
+  narrative: NarrativeParts;
   options: MitigationOptions;
   initialHazard: string | null;
 }) {
@@ -211,6 +225,9 @@ function MitigationEditor({
   );
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // Turva could not prove the narrative's save, in the browser or on the
+  // server: nothing was saved, and the draft stays as it is (ADR 0014).
+  const [refused, setRefused] = useState<EditorIntegrityFailure | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [unsaved, setUnsaved] = useState(false);
   // Where the saved mitigation is, when the save answered once more was
@@ -245,6 +262,7 @@ function MitigationEditor({
     leaving.startSave();
     setSaving(true);
     setFailure(null);
+    setRefused(null);
     setFieldErrors({});
     try {
       const saved = source
@@ -266,6 +284,10 @@ function MitigationEditor({
     } catch (error) {
       if (!(error instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was saved; try again.");
+        return;
+      }
+      if (error.status === 422) {
+        setRefused({ kind: "not-saved", detail: error.message });
         return;
       }
       const result = apiFailure<MitigationInput>(
@@ -296,6 +318,7 @@ function MitigationEditor({
             action={{ label: "Open the saved mitigation", href: savedBehind }}
           />
         )}
+        {refused && <EditorIntegrityAlert failure={refused} />}
         {failure && (
           <FormStatus
             variant="error"
@@ -342,6 +365,11 @@ function MitigationEditor({
           fieldErrors={fieldErrors}
           version={version}
           reference={head}
+          narrative={narrative}
+          onNarrativeRefused={(why) => {
+            setFailure(null);
+            setRefused(why);
+          }}
         />
         {leaving.guard}
       </Stack>

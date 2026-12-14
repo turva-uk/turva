@@ -15,6 +15,7 @@
  */
 
 import type { Assessment, Hazard, Mitigation, SafetyFile } from "@/api/types";
+import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
 export type {
   Assessment,
@@ -22,6 +23,7 @@ export type {
   DocumentNode,
   Hazard,
   HazardDetail,
+  NarrativeParts,
   HazardOptions,
   Mitigation,
   MitigationDetail,
@@ -164,7 +166,13 @@ export interface HazardInput {
   /** Null while the hazard is open and its residual risk is not yet assessed (layout rule 14). */
   residual: AssessmentInput | null;
   justification: string;
-  body: string;
+  /**
+   * The narrative's save, part by part, as a document's is: the parts left
+   * alone by their id and hash, and the parts written. Left out, the
+   * narrative stays exactly as stored. The server proves it before saving
+   * (ADR 0014).
+   */
+  narrative?: SaveEntry[];
 }
 
 /**
@@ -180,9 +188,14 @@ export type DecisionInput =
 
 /** An opened form may have unchosen scores; these are never a valid write input. */
 export type AssessmentDraft = { severity: RiskScore | null; likelihood: RiskScore | null };
-export type HazardDraft = Omit<HazardInput, "initial" | "residual"> & {
+export type HazardDraft = Omit<HazardInput, "initial" | "residual" | "narrative"> & {
   initial: AssessmentDraft;
   residual: AssessmentDraft;
+  /**
+   * The narrative as stored, shown when Turva cannot open it for editing.
+   * Never sent: a save sends the narrative's parts instead.
+   */
+  body: string;
 };
 
 /** A mitigation as a form edits it. */
@@ -193,15 +206,18 @@ export interface MitigationInput {
   control_type: ControlType;
   hazards: string[];
   evidence: string;
-  body: string;
+  /** The narrative's save, part by part, as a hazard's is. Left out, it stays as stored. */
+  narrative?: SaveEntry[];
 }
 
 /**
  * A mitigation as a form holds it before it is complete: the control type
  * may not be chosen yet. Nothing assumes one for the officer.
  */
-export interface MitigationDraft extends Omit<MitigationInput, "control_type"> {
+export interface MitigationDraft extends Omit<MitigationInput, "control_type" | "narrative"> {
   control_type: ControlType | null;
+  /** The narrative as stored, shown when Turva cannot open it for editing. Never sent. */
+  body: string;
 }
 
 /** What a hazard write hands back: the hazard, and the version it made. */

@@ -30,6 +30,7 @@ import type {
   HazardOptions,
   Mitigation,
   MitigationOptions,
+  NarrativeParts,
   RiskScore,
   SafetyFile,
   SafetyFileDetail,
@@ -45,6 +46,7 @@ import type {
   SupplierParagraph,
   SupplierPdf,
 } from "@/api/types";
+import { SAMPLE_DOCUMENT_BLOCKS } from "@/components/markdown-editor/sampleDocument";
 
 /**
  * Turva's risk matrix, copied for sample data only: rows are likelihood
@@ -971,3 +973,12 @@ export const SAMPLE_SOURCE_HISTORY: Commit[] = [
     committed_at: "2026-05-04T10:30:00Z",
   },
 ];
+
+/**
+ * A narrative opened part by part, as Turva sends it to an editor: the
+ * sample document's parts, two of them locked.
+ */
+export const SAMPLE_NARRATIVE: NarrativeParts = {
+  blocks: [...SAMPLE_DOCUMENT_BLOCKS],
+  unavailable: null,
+};

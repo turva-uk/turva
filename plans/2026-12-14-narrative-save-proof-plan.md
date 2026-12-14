@@ -37,17 +37,22 @@ This phase adds the checked route alongside today's `body` field, so it is safe 
 
 ## Phase 2: The forms send the narrative as parts
 
-- [ ] **Edit the narrative as the parts the server sent.** `HazardForm.tsx` and `MitigationForm.tsx` use the editor's document mode, with the server's `narrative.blocks`, as `SafetyDocumentEditor.tsx` does, and send the result of `buildSave()` as `narrative`. A new record opens with no parts. Promotion in `ExtractionPages.tsx` uses `HazardForm` with a blank narrative, so it needs no change of its own beyond the form's. A part the editor cannot show is locked on its own, and changed only by unlocking it, under the rules the document editor already has.
+- [x] **Edit the narrative as the parts the server sent.** `HazardForm.tsx` and `MitigationForm.tsx` use the editor's document mode, with the server's `narrative.blocks`, as `SafetyDocumentEditor.tsx` does, and send the result of `buildSave()` as `narrative`. A new record opens with no parts. Promotion in `ExtractionPages.tsx` uses `HazardForm` with a blank narrative, so it needs no change of its own beyond the form's. A part the editor cannot show is locked on its own, and changed only by unlocking it, under the rules the document editor already has.
 
-- [ ] **A narrative that cannot be opened is shown, not edited.** When `narrative.unavailable` is set, the form shows the narrative read-only with that reason beside it, sends no `narrative`, and still saves every other field. The narrative then stays exactly as stored.
+- [x] **A narrative that cannot be opened is shown, not edited.** When `narrative.unavailable` is set, the form shows the narrative read-only with that reason beside it, sends no `narrative`, and still saves every other field. The narrative then stays exactly as stored.
 
-- [ ] **Show a refused narrative as the document page does.** A 422 with entries puts "Nothing was saved" in the form's `FormStatus`, directly below the title, and marks the parts concerned in the editor with `EditorIntegrityAlert`. The draft is kept, every field included, as `SafetyDocumentPage.tsx` keeps a document's.
+- [x] **Show a refused narrative as the document page does.** A 422 with entries puts "Nothing was saved" in the form's `FormStatus`, directly below the title, and marks the parts concerned in the editor with `EditorIntegrityAlert`. The draft is kept, every field included, as `SafetyDocumentPage.tsx` keeps a document's.
 
-- [ ] **Update the types and the client.** In `frontend/src/lib/safety/`, the hazard and mitigation inputs carry `narrative` entries in place of `body`, and the detail types carry the `narrative` parts. Type the response with a type guard, not `as`.
+- [x] **Update the types and the client.** In `frontend/src/lib/safety/`, the hazard and mitigation inputs carry `narrative` entries in place of `body`, and the detail types carry the `narrative` parts. Type the response with a type guard, not `as`.
 
-- [ ] **Remove the whole-field mode once nothing uses it.** With both forms moved, `classifyField()` and the editor's `value` and `onChange` mode have no caller. Remove them, and their tests and stories, and update the examples in the doc comments of `EditedTextPanel.tsx` and `TextComparison.tsx`, which name that mode.
+- [x] **Test the forms**: `HazardForm.test.tsx`, `MitigationForm.test.tsx` and the promotion tests cover a narrative left alone sending kept parts, a changed part sending its text and structure, an unavailable narrative saving the other fields, and a 422 keeping the draft with the alert shown. Update the forms' stories for a narrative with a locked part and an unavailable one.
 
-- [ ] **Test the forms**: `HazardForm.test.tsx`, `MitigationForm.test.tsx` and the promotion tests cover a narrative left alone sending kept parts, a changed part sending its text and structure, an unavailable narrative saving the other fields, and a 422 keeping the draft with the alert shown. Update the forms' stories for a narrative with a locked part and an unavailable one.
+Built as planned, with these differences, each recorded in the pull request's `### Decisions to check`:
+
+- **A narrative nobody changed is left out of the save**, rather than sent as every part kept. Phase 1's server keeps a narrative that is left out exactly as stored, so the result is the same with nothing to prove, and an untouched narrative can never be refused. A changed narrative sends kept parts by id and written parts as text, as a document does.
+- **A refused narrative shows `EditorIntegrityAlert` directly below the title**, which is built on `FormStatus` and says "Nothing was saved". It does not mark the parts concerned in the editor, because the document page does not either: `outcomeOf()` passes no part ids today. Marking them is for both editors at once.
+- **The editor's whole-field mode is not removed here.** It carries about sixty tests of the editor's own fidelity, so its removal is Phase 7, which ports them first.
+- **The form and its two callers share `NarrativeField` and `narrativeSave()`**, in `components/safety/`, so the hazard form, the mitigation form and promotion behave alike.
 
 ## Phase 3: The server takes no narrative text, and reads each save back
 
@@ -92,6 +97,14 @@ This phase adds the checked route alongside today's `body` field, so it is safe 
 - [ ] **Save against the newer version only once everything is settled.** The form sends the newer version as `expected_head`, so a second person saving first in the meantime reopens it again. ADR 0004's rule holds: a stale judgement is never re-saved without the person seeing what changed.
 
 - [ ] **Test it**: in `HazardFormPage` and the mitigation form page tests, a 409 reopens the form with the draft, an untouched field takes the newer value, a field both changed blocks the save until picked, and a second 409 reopens again. Add a short note to ADR 0004 saying forms now reopen on the newer version, and record the control in `SAFETY.md` under TH-003 and TH-004, with the Clinical Safety Officer's decision of 14 December 2026 that no hazard changes.
+
+## Phase 7: Retire the editor's whole-field mode
+
+Split out of Phase 2 while building it. The whole-field mode, `NarrativeEditor` in `MarkdownEditor.tsx` with `classifyField()` in `blocks.ts`, carries about sixty tests, and many of them guard the editor's own fidelity rather than the forms. Removing it in Phase 2 would have made that unit two units' reading, and deleting those tests outright would lose what they prove.
+
+- [ ] **Port each of its tests that guards the editor itself to the document mode**, in `MarkdownEditor.integrity.test.tsx`, `MarkdownEditor.test.tsx`, `blocks.test.ts`, `dialect.test.ts`, `extensions.test.ts`, `hazardBody.test.ts` and `measurement.test.ts`, so what each proves still holds once the mode is gone. A test that proves only `classifyField()`'s verdict on a whole narrative goes with it, named in the pull request.
+
+- [ ] **Remove the mode.** Take out `NarrativeEditor`, `classifyField()`, `focusUncheckedNarrative`, `NARRATIVE_UNCHECKED` and anything else only it uses, and its stories. Update the examples in the doc comments of `EditedTextPanel.tsx` and `TextComparison.tsx`, which name that mode.
 
 ## Decisions
 
