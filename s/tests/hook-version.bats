@@ -271,7 +271,7 @@ for filename, job, consumer in [
 ]:
     steps = yaml.safe_load((root / filename).read_text())['jobs'][job]['steps']
     python = next(i for i, step in enumerate(steps) if step.get('uses', '').startswith('actions/setup-python@'))
-    install = next(i for i, step in enumerate(steps) if 'pip install --only-binary=:all: -c app/requirements.txt PyYAML' in step.get('run', ''))
+    install = next(i for i, step in enumerate(steps) if 'pin="$(bash s/utils/locked-pin PyYAML)"\npython -m pip install --only-binary=:all: "$pin"' in step.get('run', ''))
     use = next(i for i, step in enumerate(steps) if consumer in step.get('run', ''))
     assert python < install < use, (filename, job)
 PY

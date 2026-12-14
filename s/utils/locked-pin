@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Prints the pin app/requirements.txt holds for one package, as
+# <name>==<version>, without any extras.
+#
+# Usage: s/utils/locked-pin <package>
+#
+# For a CI job that needs one package at its locked version, such as PyYAML:
+#
+#   pin="$(bash s/utils/locked-pin PyYAML)"
+#   python -m pip install --only-binary=:all: "$pin"
+#
+# Keep the assignment on a line of its own. Under `bash -e` it stops the step
+# when there is no pin, where `pip install "$(...)"` would be handed an empty
+# string, install nothing and still succeed.
+#
+# The lock keeps extras, such as psycopg[binary], because that is how
+# Dependabot writes it. pip refuses a constraints file that names an extra, so
+# `pip install -c app/requirements.txt` cannot be used. The name is matched as
+# pip matches it: case, `-`, `_` and `.` do not matter.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+normalise() {
+	printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[-_.]+/-/g'
+}
+
+main() {
+	if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+		echo "Usage: s/utils/locked-pin <package>" >&2
+		exit 2
+	fi
+
+	local lock="${root}/app/requirements.txt"
+	local wanted line name version
+	wanted=$(normalise "$1")
+
+	while IFS= read -r line; do
+		if [[ "$line" =~ ^([A-Za-z0-9._-]+)(\[[^]]*\])?==([^[:space:]]+)$ ]]; then
+			name="${BASH_REMATCH[1]}"
+			version="${BASH_REMATCH[3]}"
+			if [ "$(normalise "$name")" = "$wanted" ]; then
+				printf '%s==%s\n' "$name" "$version"
+				return 0
+			fi
+		fi
+	done <"$lock"
+
+	echo "No pin for '$1' in app/requirements.txt; nothing was installed." >&2
+	exit 1
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi

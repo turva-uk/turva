@@ -10,7 +10,7 @@ try:
     import yaml
 except ImportError:
     print(
-        "PyYAML is required to read hook pins. Install it explicitly with your Python's pip using '-c app/requirements.txt PyYAML'; no packages were installed.",
+        'PyYAML is required to read hook pins. Install its locked version explicitly with your Python\'s pip using "$(bash s/utils/locked-pin PyYAML)"; no packages were installed.',
         file=sys.stderr,
     )
     sys.exit(1)

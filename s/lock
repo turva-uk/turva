@@ -10,6 +10,12 @@
 # The Python version must match the Dockerfiles. A lock resolved for one
 # interpreter and installed on another is an untested dependency set, which is
 # also why Dependabot is restricted to patch bumps of the python image.
+#
+# The locks are written in the form Dependabot writes them, so its pull
+# requests pass the lock check in CI rather than needing this script run by
+# hand. Dependabot compiles from inside each lock's own folder, so the
+# `# via -r` lines name `requirements.in`, not `app/requirements.in`, and it
+# keeps extras, such as `psycopg[binary]`. Both are matched here.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -21,18 +27,24 @@ PYTHON_VERSION=3.14
 EXTRA_ARGS=("$@")
 
 compile() {
-	local stem="$1"
-	echo "==> ${stem}.txt"
-	uv pip compile "${stem}.in" \
-		--python-version "$PYTHON_VERSION" \
-		--output-file "${stem}.txt" \
-		--quiet \
-		"${EXTRA_ARGS[@]}"
+	local folder="$1"
+	local stem="$2"
+
+	echo "==> ${folder}/${stem}.txt"
+	(
+		cd "$folder"
+		uv pip compile "${stem}.in" \
+			--python-version "$PYTHON_VERSION" \
+			--output-file "${stem}.txt" \
+			--no-strip-extras \
+			--quiet \
+			"${EXTRA_ARGS[@]}"
+	)
 }
 
-compile app/requirements
-compile app/requirements.dev
-compile docs/requirements
+compile app requirements
+compile app requirements.dev
+compile docs requirements
 
 echo
 echo "Locks regenerated for Python ${PYTHON_VERSION}."

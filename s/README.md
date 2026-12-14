@@ -132,7 +132,7 @@ Storybook browser tests use the supported Vitest addon and the same WCAG 2.2 AA 
 
 ### `./s/lock`
 
-Regenerates the pinned dependency locks from the `.in` declarations, for both `app/` and `docs/`. Run after editing any `requirements*.in`, and commit the `.in` and `.txt` changes together.
+Regenerates the pinned dependency locks from the `.in` declarations, for both `app/` and `docs/`. Run after editing any `requirements*.in`, and commit the `.in` and `.txt` changes together. It writes them in the form Dependabot writes them, so Dependabot's pull requests pass the lock check in CI.
 
 ### `./s/manage`
 
@@ -191,7 +191,7 @@ The local pre-commit hook checks staged content only; `./s/lint` is not a full-h
 
 ### `./s/checks/hook-version`
 
-Prints the requested repository's decoded release pin from `.pre-commit-config.yaml`, without its optional leading `v`. Zizmor's online CI audit and the Gitleaks installer use this one reader. It selects `.venv/bin/python` when available, otherwise `python3`, and requires the project's existing direct PyYAML dependency. Install that package deliberately with the selected interpreter, for example `python3 -m pip install -c app/requirements.txt PyYAML`; CI explicitly installs only that locked package, not Django. The reader never installs packages itself.
+Prints the requested repository's decoded release pin from `.pre-commit-config.yaml`, without its optional leading `v`. Zizmor's online CI audit and the Gitleaks installer use this one reader. It selects `.venv/bin/python` when available, otherwise `python3`, and requires the project's existing direct PyYAML dependency. Install that package deliberately with the selected interpreter, for example `python3 -m pip install "$(bash s/utils/locked-pin PyYAML)"`; CI explicitly installs only that locked package, not Django. The reader never installs packages itself.
 
 Quoted scalars, comments and flow-style YAML are supported. Missing, duplicate, malformed, multiline and non-release pins fail before a URL or workflow output is written. Input is limited to `1 MiB`, 40 composition levels and 20,000 nodes. YAML aliases/merge keys are deliberately refused; full pre-commit schema validation remains a separate gate. A successful result is exactly one three-component release version, not an arbitrary Git reference.
 
@@ -258,6 +258,7 @@ The seeding step refuses to run with `DEBUG` off. It creates an account whose pa
 - **`s/utils/test-counts.py`** - validates explicitly selected suite reports and buffers every successful count before emitting a complete measurement stream.
 - **`s/utils/gitleaks-report.py`** - validates the bounded, redacted report for the synthetic canary. A findings exit code without the expected rule, file and line is not evidence that the scan worked.
 - **`s/utils/hook-version.py`** - shared duplicate-aware safe YAML boundary for release pins used by tool installers and CI outputs.
+- **`s/utils/locked-pin`** - prints one package's pin from `app/requirements.txt`, without extras, so CI installs that package at its locked version. The lock keeps extras, which pip refuses in a constraints file.
 - **`s/utils/github-rulesets.py`** - validates and selects repository-owned ruleset identities for `s/terraform`. Its refusal paths are covered by `s/tests/terraform.bats`.
 
 - **`s/utils/logging.sh`** - `log` and `error`, each printing the script's name in front, such as `[terraform] ERROR: ...`. Errors go to standard error, in red only in a terminal. Source it straight after the `set` line at the top, and always pass the name:
