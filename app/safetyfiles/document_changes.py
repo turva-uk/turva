@@ -20,6 +20,7 @@ This module imports no web framework.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.safetyfiles.blocks import align_blocks, block_hashes
@@ -82,30 +83,60 @@ def changes_since(
         return DocumentChanges(commits, None, None, NOT_REPLAYED)
 
     try:
-        hashes = _hashes(repository, since, path)
-        # For each block of the version reached so far: the opened block it
-        # still is, and the save that last changed it.
-        origins: list[int | None] = list(range(len(hashes)))
-        authors: list[int | None] = [None] * len(hashes)
-        deleted: list[tuple[int, int]] = []
-
-        for index, commit in enumerate(commits):
-            after = _hashes(repository, commit.sha, path)
-            matched = {j: i for i, j in align_blocks(hashes, after)}
-            survivors = {matched[j] for j in matched}
-
-            deleted += [
-                (origin, index)
-                for i, origin in enumerate(origins)
-                if origin is not None and i not in survivors
-            ]
-            origins = [origins[matched[j]] if j in matched else None for j in range(len(after))]
-            authors = [authors[matched[j]] if j in matched else index for j in range(len(after))]
-            hashes = after
+        authors, deleted = replayed_parts(
+            since, commits, lambda revision: _hashes(repository, revision, path)
+        )
     except DocumentIntegrityError, UnreadableSourceError:
         return DocumentChanges(commits, None, None, NOT_SPLIT)
 
-    return DocumentChanges(commits, authors, sorted(deleted), None)
+    return DocumentChanges(commits, authors, deleted, None)
+
+
+def replayed_parts(
+    since: str, commits: list[Commit], hashes_at: Callable[[str], list[str]]
+) -> tuple[list[int | None], list[tuple[int, int]]]:
+    """Replay the saves in order, and say which save last changed each part.
+
+    A document's parts and a narrative's are replayed the same way: only
+    how the parts at a version are found differs, which `hashes_at` says.
+
+    Args:
+        since: The version the person opened.
+        commits: The saves after it, oldest first.
+        hashes_at: The hash of each part at a version.
+
+    Returns:
+        For each part of the last version, the index in `commits` of the
+        save that last changed it, or None where it is as opened; and for
+        each opened part no longer there, its id and the save that removed
+        it, in order.
+
+    Raises:
+        DocumentIntegrityError: A version cannot be divided into parts.
+        UnreadableSourceError: A version cannot be read.
+    """
+    hashes = hashes_at(since)
+    # For each part of the version reached so far: the opened part it still
+    # is, and the save that last changed it.
+    origins: list[int | None] = list(range(len(hashes)))
+    authors: list[int | None] = [None] * len(hashes)
+    deleted: list[tuple[int, int]] = []
+
+    for index, commit in enumerate(commits):
+        after = hashes_at(commit.sha)
+        matched = {j: i for i, j in align_blocks(hashes, after)}
+        survivors = {matched[j] for j in matched}
+
+        deleted += [
+            (origin, index)
+            for i, origin in enumerate(origins)
+            if origin is not None and i not in survivors
+        ]
+        origins = [origins[matched[j]] if j in matched else None for j in range(len(after))]
+        authors = [authors[matched[j]] if j in matched else index for j in range(len(after))]
+        hashes = after
+
+    return authors, sorted(deleted)
 
 
 def _hashes(repository: SafetyFileRepository, revision: str, path: str) -> list[str]:

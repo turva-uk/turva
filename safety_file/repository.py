@@ -45,7 +45,14 @@ from .errors import (
 )
 from .git import Author, Commit
 from .locking import RepositoryLock
-from .models import Hazard, Manifest, Mitigation, SupplierReference
+from .models import (
+    HAZARD_ID_PATTERN,
+    MITIGATION_ID_PATTERN,
+    Hazard,
+    Manifest,
+    Mitigation,
+    SupplierReference,
+)
 from .render import render_hazard_log
 from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
 from .sources.models import Candidate, Decision, Original
@@ -77,6 +84,20 @@ _NOT_DOCUMENTS = (HAZARDS_DIR, MITIGATIONS_DIR)
 
 _SLUG_STRIP = re.compile(r"[^a-z0-9]+")
 _FULL_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+def _record_directory(identifier: str) -> Path:
+    """The directory a hazard's or mitigation's file is in, from its identifier.
+
+    Raises:
+        ValueError: The identifier is not a hazard's or mitigation's.
+    """
+    if HAZARD_ID_PATTERN.fullmatch(identifier):
+        return HAZARDS_DIR
+    if MITIGATION_ID_PATTERN.fullmatch(identifier):
+        return MITIGATIONS_DIR
+
+    raise ValueError(f"{identifier!r} is not a hazard's or mitigation's identifier.")
 
 
 def _require_full_sha(revision: str) -> None:
@@ -1754,6 +1775,49 @@ class SafetyFileRepository:
             return False
 
         return git.is_ancestor(self.root, ancestor, descendant)
+
+    def record_history_between(self, identifier: str, since: str, until: str) -> list[Commit]:
+        """The commits after `since`, up to `until`, that changed one hazard or mitigation.
+
+        Oldest first. A retitle moves the record's file, so this follows it
+        by identifier, under any of its names.
+
+        Raises:
+            ValueError: A version is not a full commit reference, or the
+                identifier is not a hazard's or mitigation's.
+        """
+        _require_full_sha(since)
+        _require_full_sha(until)
+
+        return git.record_history_between(
+            self.root, since, until, _record_directory(identifier).as_posix(), identifier
+        )
+
+    def record_path_at(self, revision: str, identifier: str) -> str | None:
+        """Where a hazard or mitigation was committed at `revision`, or None if it was not.
+
+        Found by its identifier, so a retitle in between does not lose it.
+
+        Raises:
+            ValueError: The version is not a full commit reference, or the
+                identifier is not a hazard's or mitigation's.
+            ValidationError: Two files at that version name the record.
+        """
+        _require_full_sha(revision)
+        directory = _record_directory(identifier)
+        names = [
+            name
+            for name in git.tree_names(self.root, revision, directory.as_posix())
+            if name.startswith(f"{identifier}-") and name.endswith(".md")
+        ]
+
+        if len(names) > 1:
+            raise ValidationError(
+                f"{identifier} has more than one file at {revision}, so Turva cannot tell "
+                "which is the record."
+            )
+
+        return (directory / names[0]).as_posix() if names else None
 
     def hazard_history(self, hazard_id: str, limit: int | None = 50) -> list[Commit]:
         """Every recorded decision about one hazard."""
