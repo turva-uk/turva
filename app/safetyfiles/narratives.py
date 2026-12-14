@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from app.safetyfiles.document_saves import SITE_SETTINGS_UNKNOWN, Part, SaveRefused, checked_save
-from app.safetyfiles.documents import SiteReading, site_reading_at
+from app.safetyfiles.documents import SiteReading, shown_reading, site_reading_at
 from app.safetyfiles.editing import editing_parts
 from safety_file import SafetyFileRepository
 from safety_file.models import Hazard, Mitigation
@@ -27,6 +27,18 @@ NARRATIVE_AS_PARTS = (
     "Send the narrative as its parts, in narrative. Turva does not save a narrative "
     "sent as text, because it cannot check it."
 )
+
+#: Why a narrative cannot be drawn, in a narrative's words rather than a document's.
+NARRATIVE_UNAVAILABLE_MESSAGES = {
+    "too-complex": (
+        "This narrative is too large or deeply nested to display safely. Nothing from it is shown."
+    ),
+    "unsupported-formatting": (
+        "Turva cannot faithfully display this narrative's formatting. "
+        "No formatted interpretation is shown. The committed Markdown source below is read-only "
+        "text, not rendered HTML; review its markup before relying on the content."
+    ),
+}
 
 
 def stored_narrative(body: str) -> str:
@@ -52,6 +64,27 @@ def stored_narrative(body: str) -> str:
 def narrative_path(repository: SafetyFileRepository, record: Hazard | Mitigation) -> str:
     """The record's page inside `docs/`, as the site resolves its links against it."""
     return str(repository.path_for(record)).removeprefix(f"{DOCS_DIR}/")
+
+
+def narrative_reading(repository: SafetyFileRepository, record: Hazard | Mitigation) -> dict:
+    """A record's narrative as its page draws it, read by the reader its save is proven with.
+
+    `checked_save()` refuses a save Turva's reader cannot display, so the
+    page draws the narrative with that same reader, and links resolve
+    against the record's own page, as on the file's site.
+
+    Args:
+        repository: The safety file's repository.
+        record: The hazard or mitigation, as read at HEAD.
+
+    Returns:
+        What `shown_reading()` gives, with a narrative's messages.
+    """
+    return shown_reading(
+        stored_narrative(record.body),
+        narrative_path(repository, record),
+        messages=NARRATIVE_UNAVAILABLE_MESSAGES,
+    )
 
 
 def editing_narrative(repository: SafetyFileRepository, record: Hazard | Mitigation) -> dict:

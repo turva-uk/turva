@@ -12,7 +12,7 @@ import AuditTrailTable from "../components/safety/AuditTrailTable";
 import { usePageSublink } from "../components/navigation";
 import MitigationDetail from "../components/safety/MitigationDetail";
 import { BodyText, Heading, PageHeader } from "../components/typography";
-import { getMitigation, hazardVersion, isNotFound } from "../lib/safety";
+import { getMitigation, hazardVersion, isNotFound, narrativeReadingOf } from "../lib/safety";
 
 const NOT_FOUND = "That mitigation does not exist, or you do not have access to it.";
 
@@ -121,6 +121,8 @@ function Mitigation({ data, slug }: { data: MitigationDetailData; slug: string }
 
         <MitigationDetail
           mitigation={mitigation}
+          narrative={narrativeReadingOf(data.narrative_reading)}
+          slug={slug}
           hazards={data.hazards}
           ownerName={data.owner_name}
           version={hazardVersion(data.history)}

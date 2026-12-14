@@ -10,6 +10,7 @@ import {
   SAMPLE_MITIGATIONS,
   assessment,
   samplePreview,
+  SAMPLE_NARRATIVE_READING,
 } from "@/test/safetyFile";
 import RiskScoreBadge from "./RiskScoreBadge";
 import HazardDetail from "./HazardDetail";
@@ -61,7 +62,12 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     "does not let a %s status hide a recorded high residual assessment",
     (status) => {
       renderWithMantine(
-        <HazardDetail hazard={{ ...BLOCKING_HAZARD, status }} mitigations={[]} />,
+        <HazardDetail
+          narrative={SAMPLE_NARRATIVE_READING}
+          slug="bp-at-home"
+          hazard={{ ...BLOCKING_HAZARD, status }}
+          mitigations={[]}
+        />,
       );
       expect(screen.getByText(/residual risk requires elimination/i)).toBeInTheDocument();
       expect(screen.getByText(/does not.*reduce.*assessment/i)).toBeInTheDocument();
@@ -69,7 +75,14 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   );
 
   it("distinguishes an unavailable linked mitigation from no recorded mitigation", () => {
-    renderWithMantine(<HazardDetail hazard={MITIGATED_HAZARD} mitigations={[]} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={MITIGATED_HAZARD}
+        mitigations={[]}
+      />,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent(/MIT-001/);
     expect(screen.queryByText("No mitigation is recorded against it.")).not.toBeInTheDocument();
   });
@@ -77,7 +90,12 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   it("keeps mitigation ownership in the named control's own row", () => {
     // The evidence itself is on the mitigation's page, which the row opens.
     renderWithMantine(
-      <HazardDetail hazard={MITIGATED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />,
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={MITIGATED_HAZARD}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
     );
     const control = screen.getByText("MIT-001").closest("tr");
     expect(control).not.toBeNull();
@@ -89,6 +107,8 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   it("keeps the hazard identity, recorded responsibility and missing fields visible", () => {
     renderWithMantine(
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={{ ...MITIGATED_HAZARD, cause: "" }}
         mitigations={SAMPLE_MITIGATIONS}
       />,

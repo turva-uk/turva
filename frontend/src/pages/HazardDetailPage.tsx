@@ -12,7 +12,13 @@ import AuditTrailTable from "../components/safety/AuditTrailTable";
 import HazardDetail from "../components/safety/HazardDetail";
 import { BodyText, Heading, PageHeader } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
-import { getHazard, hazardOptions, hazardVersion, isNotFound } from "../lib/safety";
+import {
+  getHazard,
+  hazardOptions,
+  hazardVersion,
+  isNotFound,
+  narrativeReadingOf,
+} from "../lib/safety";
 
 const NOT_FOUND = "That hazard does not exist, or you do not have access to it.";
 
@@ -135,6 +141,8 @@ function Hazard({
 
         <HazardDetail
           hazard={hazard}
+          narrative={narrativeReadingOf(data.narrative_reading)}
+          slug={slug}
           mitigations={data.mitigations}
           options={options}
           showTitle={false}

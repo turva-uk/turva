@@ -7,7 +7,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import { Stack } from "@mantine/core";
 import { StoryNote } from "@/stories/variants";
 import MitigationDetail from "./MitigationDetail";
-import { FLAGGING_MITIGATION, SAMPLE_HAZARDS } from "@/test/safetyFile";
+import { FLAGGING_MITIGATION, NO_NARRATIVE_READING, SAMPLE_HAZARDS } from "@/test/safetyFile";
 
 const meta: Meta<typeof MitigationDetail> = {
   title: "Safety/Mitigation detail",
@@ -26,6 +26,8 @@ const meta: Meta<typeof MitigationDetail> = {
   ],
   args: {
     mitigation: FLAGGING_MITIGATION,
+    narrative: NO_NARRATIVE_READING,
+    slug: "bp-at-home",
     hazards: SAMPLE_HAZARDS,
     ownerName: "Joseph Okafor",
     version: "2",
@@ -45,12 +47,31 @@ export const Implemented: Story = {
   },
 };
 
-/** With a narrative, rendered from the Markdown that was saved. */
+/** With a narrative, drawn from the server's reading of the Markdown that was saved. */
 export const WithNarrative: Story = {
   args: {
     mitigation: {
       ...FLAGGING_MITIGATION,
       body: "## How it was verified\n\nReplayed the pilot's readings against the threshold.",
+    },
+    narrative: {
+      available: true,
+      unsupported: 0,
+      blocks: [
+        {
+          type: "element",
+          tag: "h2",
+          attrs: { id: "how-it-was-verified" },
+          children: [{ type: "text", text: "How it was verified" }],
+        },
+        {
+          type: "element",
+          tag: "p",
+          children: [
+            { type: "text", text: "Replayed the pilot's readings against the threshold." },
+          ],
+        },
+      ],
     },
   },
 };

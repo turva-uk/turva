@@ -16,6 +16,7 @@ and the bounded committed source is returned for display as escaped text.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from posixpath import normpath
 from urllib.parse import unquote, urlsplit
@@ -1063,22 +1064,47 @@ def read_document(repository: SafetyFileRepository, document: SafetyDocument) ->
         if source.rstrip() != canonical.rstrip():
             return payload | unavailable("hazard-log-out-of-date")
 
+    # Source has already passed the committed-file, UTF-8 and byte bounds,
+    # plus canonical hazard-log verification. It is never executed as HTML.
+    return payload | shown_reading(source, document.path)
+
+
+def shown_reading(
+    source: str, source_path: str, *, messages: Mapping[str, str] = UNAVAILABLE_MESSAGES
+) -> dict:
+    """What a page draws for some Markdown: its nodes, or why they cannot be drawn.
+
+    One reader for every page that shows saved text, a document's or a
+    narrative's, and the one a save is proven against, so a page never
+    shows what a save did not prove.
+
+    Args:
+        source: The Markdown, already read within Turva's bounds.
+        source_path: Its page inside `docs/`, so links resolve as on the
+            file's own site.
+        messages: The words for each reason, by default a document's.
+
+    Returns:
+        `available` True with `blocks` and `unsupported`, as
+        `render_document()` gives them; or `available` False with the
+        reason and its message, and the source as text for formatting
+        Turva cannot show.
+    """
     try:
-        rendered = render_document(source, document.path)
+        rendered = render_document(source, source_path)
     except _UnrepresentedFormatting:
-        # Source has already passed the committed-file, UTF-8 and byte bounds,
-        # plus canonical hazard-log verification. It is never executed as HTML.
-        return payload | unavailable("unsupported-formatting") | {"source": source}
+        return unavailable("unsupported-formatting", messages) | {"source": source}
     except _TooComplex, RecursionError:
-        return payload | unavailable("too-complex")
-    return payload | {"available": True, **rendered}
+        return unavailable("too-complex", messages)
+
+    return {"available": True, **rendered}
 
 
-def unavailable(reason: str) -> dict:
+def unavailable(reason: str, messages: Mapping[str, str] = UNAVAILABLE_MESSAGES) -> dict:
     return {
         "available": False,
         "reason": reason,
-        "message": UNAVAILABLE_MESSAGES[reason],
+        "message": messages[reason],
         "blocks": [],
         "unsupported": 0,
     }

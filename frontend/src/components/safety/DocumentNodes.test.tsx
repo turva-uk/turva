@@ -388,6 +388,25 @@ describe("DocumentNodes", () => {
       screen.getByText("This document has no content in the committed version."),
     ).toBeInTheDocument();
   });
+
+  it("names a narrative in its own messages, for a hazard's or mitigation's page", () => {
+    const { unmount } = renderWithRouter(
+      <DocumentNodes document={SAMPLE_DOCUMENT_WITH_GAPS} slug="demo" what="narrative" />,
+    );
+    expect(screen.getByText(/This narrative contains 1 item/)).toBeInTheDocument();
+    unmount();
+
+    renderWithRouter(
+      <DocumentNodes
+        document={{ available: false, reason: "too-complex", blocks: [], unsupported: 0 }}
+        slug="demo"
+        what="narrative"
+      />,
+    );
+    expect(screen.getByText("This narrative cannot be shown")).toBeInTheDocument();
+    expect(screen.getByText("Turva could not show this narrative.")).toBeInTheDocument();
+    expect(screen.queryByText(/document/)).toBeNull();
+  });
 });
 
 // The fills, `--<name>-color`, are below the 3:1 a line needs on the dark

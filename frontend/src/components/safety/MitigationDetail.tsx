@@ -9,8 +9,9 @@
  * change a hazard's assessment, and that a recorded verification is the
  * author's judgement.
  *
- * Last is the narrative, rendered by `MarkdownView`, as `HazardDetail`
- * renders a hazard's: sanitised, with no images drawn (see `SAFETY.md`).
+ * Last is the narrative, drawn by `DocumentNodes` from the reading the
+ * server proved its save with, as `HazardDetail` draws a hazard's (see
+ * `SAFETY.md`).
  *
  * @example
  * ```tsx
@@ -30,20 +31,19 @@ import { IconAlertCircle } from "@/components/icons/appIcons";
 import { StateMessage } from "@/components/message-cards";
 import { DataTable } from "@/components/tables";
 import type { Column } from "@/components/tables/DataTable";
-import {
-  BodyText,
-  BodyTextBold,
-  BodyTextInline,
-  Heading,
-  MarkdownView,
-} from "@/components/typography";
-import type { Hazard, Mitigation } from "@/lib/safety";
+import { BodyText, BodyTextBold, BodyTextInline, Heading } from "@/components/typography";
+import { hasNarrative, type DocumentReading, type Hazard, type Mitigation } from "@/lib/safety";
 
+import DocumentNodes from "./DocumentNodes";
 import HazardStatusBadge from "./HazardStatusBadge";
 import MitigationStatusBadge from "./MitigationStatusBadge";
 
 export interface MitigationDetailProps {
   mitigation: Mitigation;
+  /** The mitigation's narrative, as the detail route reads it */
+  narrative: DocumentReading;
+  /** The safety file's slug, for links in the narrative to the file's documents */
+  slug: string;
   /** The file's hazards, so the ones this mitigation names can be shown */
   hazards: Hazard[];
   /**
@@ -80,6 +80,8 @@ const hazardColumns: Column<Hazard>[] = [
 
 export default function MitigationDetail({
   mitigation,
+  narrative,
+  slug,
   hazards,
   ownerName,
   version,
@@ -192,13 +194,13 @@ export default function MitigationDetail({
         </BodyText>
       </Stack>
 
-      {mitigation.body.trim() && (
+      {hasNarrative(narrative) && (
         <Stack component="section" aria-label="Recorded narrative" gap="xs">
           <Heading>Recorded narrative</Heading>
           {/* In a card, as on the hazard page, so the narrative's own headings
               stay apart from the page's. */}
           <BaseCard>
-            <MarkdownView source={mitigation.body} />
+            <DocumentNodes document={narrative} slug={slug} what="narrative" />
           </BaseCard>
         </Stack>
       )}

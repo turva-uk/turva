@@ -12,7 +12,10 @@ import {
   BLOCKING_HAZARD,
   MITIGATED_HAZARD,
   RAISED_HAZARD,
+  REFUSED_NARRATIVE_READING,
+  RICH_NARRATIVE_READING,
   SAMPLE_HAZARD_OPTIONS,
+  SAMPLE_NARRATIVE_READING,
   SAMPLE_MITIGATIONS,
   UNASSESSED_HAZARD,
 } from "@/test/safetyFile";
@@ -21,6 +24,8 @@ const meta: Meta<typeof HazardDetail> = {
   title: "Safety/Hazard detail",
   component: HazardDetail,
   parameters: { layout: "padded" },
+  // The narrative as the detail route reads it, with the server's reader.
+  args: { narrative: SAMPLE_NARRATIVE_READING, slug: "bp-at-home" },
   decorators: [
     (Story) => (
       <Stack>
@@ -112,5 +117,36 @@ export const ClosedWithHighResidualRisk: Story = {
     await expect(
       within(canvasElement).getByText(/does not by itself reduce that assessment/),
     ).toBeVisible();
+  },
+};
+
+/**
+ * A narrative with a list, a link to the file's plan and a callout, drawn
+ * from the server's reading. The image Turva leaves out is marked where it
+ * was, and counted above the narrative.
+ */
+export const NarrativeWithContentNotShown: Story = {
+  args: {
+    hazard: MITIGATED_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+    narrative: RICH_NARRATIVE_READING,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Some content is not shown")).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("link", { name: "risk management plan" }),
+    ).toBeInTheDocument();
+  },
+};
+
+/** A narrative whose formatting Turva cannot show faithfully, given as read-only text. */
+export const NarrativeFormattingNotShown: Story = {
+  args: {
+    hazard: MITIGATED_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+    narrative: REFUSED_NARRATIVE_READING,
   },
 };
