@@ -1,12 +1,28 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import type { User } from "./api/types";
 import { SessionProvider } from "./auth/SessionProvider";
+import { useSession } from "./auth/useSession";
 import { cssVariablesResolver, theme } from "./theme";
+
+vi.mock("./pages/ProfilePage", () => ({
+  ProfilePage: function DraftProbe() {
+    const { refresh } = useSession();
+    return (
+      <>
+        <label>
+          Draft
+          <input />
+        </label>
+        <button onClick={() => void refresh()}>Check session</button>
+      </>
+    );
+  },
+}));
 
 const person: User = {
   id: "demo-user",
@@ -64,13 +80,85 @@ function start(path: string, session: () => Promise<Response>) {
       <RouterProvider router={router} />
     </MantineProvider>,
   );
+  return router;
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("the app shell", () => {
+  it("keeps a failed initial session check at the requested URL, not login", async () => {
+    const router = start("/settings/profile?from=test#details", async () => {
+      throw new TypeError("Offline");
+    });
+    expect(await screen.findByText("Turva is unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings/profile");
+    expect(router.state.location.search).toBe("?from=test");
+    expect(router.state.location.hash).toBe("#details");
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Draft")).not.toBeInTheDocument();
+  });
+
+  it.each(["no user", "401"])("still redirects to login for %s", async (kind) => {
+    const router = start("/settings/profile", async () =>
+      kind === "401"
+        ? new Response("{}", { status: 401 })
+        : json({ user: null, authenticated: false }),
+    );
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+
+  it("manual retry opens the requested page without changing its address", async () => {
+    const session = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Offline"))
+      .mockResolvedValue(json({ user: person, authenticated: true }));
+    const router = start("/settings/profile?from=test#details", session);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Draft")).toBeInTheDocument();
+    expect(
+      router.state.location.pathname +
+        router.state.location.search +
+        router.state.location.hash,
+    ).toBe("/settings/profile?from=test#details");
+  });
+
+  it("recovers automatically without asking the person to sign in again", async () => {
+    vi.useFakeTimers();
+    const session = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Offline"))
+      .mockResolvedValue(json({ user: person, authenticated: true }));
+    const router = start("/settings/profile", session);
+    await act(async () => {});
+    expect(screen.getByText("Turva is unavailable")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.getByLabelText("Draft")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/settings/profile");
+  });
+
+  it("retains a mounted draft through a failed refresh and its retry", async () => {
+    const session = vi
+      .fn()
+      .mockResolvedValueOnce(json({ user: person, authenticated: true }))
+      .mockRejectedValueOnce(new TypeError("Offline"))
+      .mockResolvedValue(json({ user: person, authenticated: true }));
+    start("/settings/profile", session);
+    const draft = await screen.findByLabelText("Draft");
+    fireEvent.change(draft, { target: { value: "Unsaved fictional assessment" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check session" }));
+    expect(await screen.findByText("Turva is unavailable")).toBeInTheDocument();
+    expect(screen.getByLabelText("Draft")).toBe(draft);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await act(async () => {});
+    expect(screen.queryByText("Turva is unavailable")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Draft")).toHaveValue("Unsaved fictional assessment");
+  });
+
   it("shows the page spinner while it checks the session", () => {
     start("/settings/profile", () => new Promise<Response>(() => undefined));
 

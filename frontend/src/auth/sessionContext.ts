@@ -7,14 +7,23 @@ export interface SessionValue {
   /** True until the first `auth/session/` call resolves. Rendering routes
    *  before this settles would flash the login screen at a signed-in user. */
   loading: boolean;
+  /** An initial failed check is not evidence that the person is signed out. */
+  status: "loading" | "unavailable" | "ready";
+  /** Also shown after a failed refresh, without unmounting an open draft. */
+  unavailable: boolean;
+  checking: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   register: (details: RegistrationInput) => Promise<boolean>;
   signOut: () => Promise<void>;
   signOutError: string | null;
   signingOut: boolean;
   /** Re-read the user after a profile change, so the header and the CSO
-   *  status do not go stale. */
+   *  status do not go stale. Always a new read: one already running may have
+   *  started before the change, and would show the old session. */
   refresh: () => Promise<void>;
+  /** Try the session check again after it could not be reached. Joins a
+   *  check already running rather than sending a second one. */
+  retry: () => Promise<void>;
 }
 
 /**
