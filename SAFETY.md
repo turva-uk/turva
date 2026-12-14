@@ -86,6 +86,13 @@ On 14 December 2026, Mark Bailey decided as Clinical Safety Officer to keep Turv
 
 A test is not clinical validation, so TH-008 remains open.
 
+On the same day, Mark Bailey decided that the risk badges use NHS Digital's colours exactly ([R15](specifications/roadmap.md#risk-presentation-and-matrix-assurance)). Each level has its own fill from Table 9, read from the PDF's drawing instructions: mint green, yellow, peach, dusky pink and dark orange. Every badge takes dark text, since white text fails on all five. These fills are used only for risk levels, so a status badge such as a hazard's Open no longer shares a colour with one. Levels 3 and 4 look alike, especially with colour blindness, so:
+
+- **Every badge still shows its level's number**, with its words beside it or in its tooltip and its screen reader label, so colour is never the only signal.
+- **Levels 4 and 5, which block go-live, carry a border.** It is red on a white page in light mode and white in dark mode, so it stands out against the page in either. It is faint against the badge's own fill, at 2.3:1 on level 4's pink and 1.7:1 on level 5's orange in light mode. The number still carries the level.
+
+`frontend/src/theme.test.tsx` pins the five hex values and holds the text to 4.5:1 and the border to 3:1 against the page. Exports are unaffected, since a risk level reaches a PDF as text.
+
 ### Accepted supplier source storage design
 
 The [supplier input storage design](specifications/supplier-input-storage.md) ([#56](https://github.com/turva-uk/turva/issues/56)) sets out the TH-010 controls, and Mark Bailey accepted it on 4 December 2026 ([#223](https://github.com/turva-uk/turva/issues/223)). [#274](https://github.com/turva-uk/turva/pull/274) builds them. Mark Bailey approved these controls and the residual risk as CSO on 9 December 2026, and the control for a row Turva could not read on 12 December 2026, with TH-010 left open at severity 4 and likelihood 3:

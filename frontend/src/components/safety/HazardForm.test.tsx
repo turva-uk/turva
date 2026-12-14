@@ -354,7 +354,7 @@ describe("HazardForm", () => {
         expect(badge).not.toBeNull();
         // Never a risk level's colour, so it cannot read as a low risk.
         expect(badge?.getAttribute("style") ?? "").not.toMatch(
-          /--(success|warning|alert|neutral)-color/,
+          /--(risk-[1-5]|success|warning|alert|neutral)-color/,
         );
       }
     });

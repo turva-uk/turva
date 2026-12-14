@@ -9,8 +9,10 @@
  * on the server, and arrives in the assessment; this component never
  * works it out (TH-008).
  *
- * Coloured by level: 1 and 2 acceptable, 3 undesirable, 4 and 5 must be
- * reduced before go-live.
+ * Each level has its own colour, exactly as NHS Digital publishes them,
+ * with dark text. Levels 4 and 5, which must be reduced before go-live,
+ * also carry a border: red in light mode, white in dark. It sets level 4
+ * apart from level 3, whose colours look alike.
  *
  * `compact` shows the number alone, for a table with two of these in a
  * row: a level's words run to "Acceptable if cost of reduction exceeds
@@ -35,11 +37,12 @@
 
 import { Badge, Group } from "@mantine/core";
 
-import { badgeColours, BADGE_VARIANT } from "@/components/badge/badgeColours";
+import { BADGE_VARIANT } from "@/components/badge/badgeColours";
 import AppTooltip from "@/components/tooltip/AppTooltip";
 import { BodyText, ErrorMessage } from "@/components/typography";
 import { isRiskScore, type Assessment } from "@/lib/safety";
 
+import classes from "./RiskScoreBadge.module.css";
 import { riskLevelColour } from "./riskLevelColour";
 
 type Props = {
@@ -79,7 +82,8 @@ export default function RiskScoreBadge({
       </span>
     );
   }
-  const colour = badgeColours[riskLevelColour(assessment.risk_level)];
+  const colour = riskLevelColour(assessment.risk_level);
+  const border = colour.blocksGoLive ? classes.blocksGoLive : undefined;
   const words = describeAssessment(assessment);
 
   if (compact) {
@@ -92,7 +96,7 @@ export default function RiskScoreBadge({
           aria-label={words}
           tabIndex={0}
           role="img"
-          className="mantine-focus-auto"
+          className={border ? `mantine-focus-auto ${border}` : "mantine-focus-auto"}
         >
           {assessment.risk_level}
         </Badge>
@@ -116,7 +120,7 @@ export default function RiskScoreBadge({
           S{assessment.severity} L{assessment.likelihood}
         </BodyText>
       )}
-      <Badge color={colour.bg} c={colour.text} variant={BADGE_VARIANT}>
+      <Badge color={colour.bg} c={colour.text} variant={BADGE_VARIANT} className={border}>
         {assessment.risk_level}
       </Badge>
       <BodyText>{assessment.risk_label}</BodyText>

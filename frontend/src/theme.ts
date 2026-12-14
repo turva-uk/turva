@@ -135,6 +135,40 @@ export const statusColourValues = {
 } as const;
 
 /**
+ * The fill of each derived risk level, 1 to 5, exactly as NHS Digital
+ * publishes them: Table 9, the example clinical risk matrix, in the DCB0160
+ * implementation guidance, version 4.2, 2 May 2018, PDF page 35 (page 37 in
+ * the DCB0129 guidance, version 3.2), SHA-256
+ * 4e2cff49e717e9344d7922fce4b47faaa47f80691663f84bab6733f6ac28462b. Read
+ * from the PDF's drawing instructions, in its sRGB IEC61966-2.1 colour
+ * space, not from a screenshot (GitHub #65, roadmap R15).
+ *
+ * Never swap one for a Mantine colour. Every fill takes the dark text
+ * `--status-text-dark`, since white text fails on all five, and the same
+ * five are used in both colour schemes, as the guidance gives one set.
+ * Levels 3 and 4 look alike, so a badge always shows its level's number,
+ * and levels 4 and 5 also carry `--risk-blocks-go-live-border`.
+ */
+export const riskColourValues = {
+  1: "#9efeb5", // mint green
+  2: "#ffff66", // yellow
+  3: "#fabf8f", // peach
+  4: "#d99594", // dusky pink
+  5: "#e36c0a", // dark orange
+} as const;
+
+/**
+ * The border on a risk badge whose level blocks go-live, 4 or 5, one for
+ * each colour scheme. Red on white in light mode, but white in dark mode,
+ * where red on a dark card would be only 2.5:1. `theme.test.tsx` holds
+ * each to 3:1 against its page and its cards.
+ */
+export const riskBorderColourValues = {
+  light: statusColourValues.alert,
+  dark: "#ffffff",
+} as const;
+
+/**
  * The gentle wash behind a `FieldNotice`, one for each colour scheme. Its
  * text is the foundation colour, the title's, so the wash changes with the
  * scheme as that text does: pale yellow under the dark purple, and a muted
@@ -319,6 +353,11 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     "--outstanding-color": statusColourValues.outstanding,
     "--update-color": statusColourValues.update,
     "--status-text-dark": "#1a1a1a",
+    "--risk-1-color": riskColourValues[1],
+    "--risk-2-color": riskColourValues[2],
+    "--risk-3-color": riskColourValues[3],
+    "--risk-4-color": riskColourValues[4],
+    "--risk-5-color": riskColourValues[5],
   },
   light: {
     "--mantine-color-dimmed": "var(--mantine-color-text)",
@@ -331,6 +370,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     // The ribbon carries the brand purple in light mode.
     "--ribbon-bg": brandColours.primary,
     "--notice-color": noticeColourValues.light,
+    "--risk-blocks-go-live-border": riskBorderColourValues.light,
     ...statusTextVariables(statusTextColourValues.light),
     // Side bar icons: grey 6, at least 3:1 on white and on an ordinary
     // link's grey 0 hover. The current link's purple wash needs grey 7,
@@ -356,6 +396,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     // would sit as a pale bar over a dark page.
     "--ribbon-bg": DARK_SURFACES.body,
     "--notice-color": noticeColourValues.dark,
+    "--risk-blocks-go-live-border": riskBorderColourValues.dark,
     ...statusTextVariables(statusTextColourValues.dark),
     // Side bar icons: grey 5, at least 3:1 on the body, the card, the
     // current link's wash, and the input surface Mantine hovers a link

@@ -25,6 +25,8 @@ import {
   navIconCurrentColourValues,
   noticeColourValues,
   primaryScale,
+  riskBorderColourValues,
+  riskColourValues,
   secondaryScale,
   statusColourValues,
   statusTextColourValues,
@@ -91,6 +93,55 @@ describe("shared component tokens", () => {
   it("gives dark text at least 4.5:1 on the fills that take it", () => {
     expect(contrast("#1a1a1a", statusColourValues.neutral)).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#1a1a1a", statusColourValues.update)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps the risk level fills exactly as NHS Digital publishes them", () => {
+    // Table 9, DCB0160 implementation guidance v4.2, PDF page 35. Never a
+    // Mantine colour standing in for one (GitHub #65, roadmap R15).
+    expect(riskColourValues).toEqual({
+      1: "#9efeb5",
+      2: "#ffff66",
+      3: "#fabf8f",
+      4: "#d99594",
+      5: "#e36c0a",
+    });
+  });
+
+  it("gives the dark text at least 4.5:1 on every risk level fill", () => {
+    for (const fill of Object.values(riskColourValues)) {
+      expect(contrast("#1a1a1a", fill)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("exposes each risk level fill as a CSS variable, the same in both schemes", () => {
+    const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
+
+    for (const [level, fill] of Object.entries(riskColourValues)) {
+      expect(resolved.variables[`--risk-${level}-color`]).toBe(fill);
+    }
+    expect(resolved.variables["--status-text-dark"]).toBe("#1a1a1a");
+  });
+
+  it.each([
+    ["light", "#ffffff", "#ffffff"],
+    ["dark", DARK_SURFACES.body, DARK_SURFACES.card],
+  ] as const)(
+    "gives the go-live border at least 3:1 on the %s page and its cards",
+    (scheme, page, card) => {
+      const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
+      const border = riskBorderColourValues[scheme];
+
+      expect(resolved[scheme]["--risk-blocks-go-live-border"]).toBe(border);
+      expect(contrast(border, page)).toBeGreaterThanOrEqual(3);
+      expect(contrast(border, card)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it("draws the go-live border red in light mode and white in dark", () => {
+    expect(riskBorderColourValues).toEqual({
+      light: statusColourValues.alert,
+      dark: "#ffffff",
+    });
   });
 
   it("gives the foundation text at least 4.5:1 on the notice wash, in each colour scheme", () => {

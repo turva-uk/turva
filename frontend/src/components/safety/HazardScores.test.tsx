@@ -94,6 +94,11 @@ describe("HazardScores", () => {
       .closest<HTMLElement>(".mantine-Badge-root");
     const style = risk?.getAttribute("style") ?? "";
     for (const colour of [
+      "--risk-1-color",
+      "--risk-2-color",
+      "--risk-3-color",
+      "--risk-4-color",
+      "--risk-5-color",
       "--success-color",
       "--warning-color",
       "--alert-color",

@@ -17,7 +17,7 @@ import { expect, within } from "storybook/test";
 import { ScoreBadge } from "@/components/safety/ExtractionItem";
 import { NotScoredBadge } from "@/components/safety/HazardScores";
 import RiskScoreBadge from "@/components/safety/RiskScoreBadge";
-import { riskLevelColour } from "@/components/safety/riskLevelColour";
+import { RISK_COLOUR_NAMES, riskLevelColour } from "@/components/safety/riskLevelColour";
 import { BodyText, Heading } from "@/components/typography";
 import type { RiskScore } from "@/lib/safety";
 import { StoryNote } from "@/stories/variants";
@@ -101,9 +101,6 @@ export const Status: Story = {
   ),
 };
 
-/** The name a person would give each risk level colour. */
-const RISK_COLOUR_NAMES = { success: "Teal", warning: "Cyan", alert: "Red" } as const;
-
 /**
  * One sample assessment for each risk level, from the shared sample
  * matrix, with what the level means for go-live.
@@ -121,11 +118,12 @@ const RISK_LEVELS: {
   { level: 5, severity: 5, likelihood: 3, meaning: "must be reduced before go-live" },
 ];
 
-/** The colour's name and hex for a risk level, as its badge draws it. */
+/** The colour's name and hex for a risk level, as its badge draws it, and its border. */
 function riskColourNote(level: RiskScore): string {
   const colour = riskLevelColour(level);
+  const border = colour.blocksGoLive ? ", with the go-live border" : "";
 
-  return `${RISK_COLOUR_NAMES[colour]}, ${statusColourValues[colour]}`;
+  return `${RISK_COLOUR_NAMES[level]}, ${colour.hex}${border}`;
 }
 
 /**
@@ -159,9 +157,11 @@ export const Badges: Story = {
           </Stack>
         ))}
         <StoryNote>
-          Teal, cyan and red are shared with status badges, such as a hazard&apos;s Open and
-          Closed. A risk level always shows its number and words, never its colour alone, so a
-          new badge never puts a number on these three colours.
+          The five colours are NHS Digital&apos;s, from Table 9 of its DCB0129 and DCB0160
+          guidance, and only risk levels use them. Levels 3 and 4 look alike, so levels 4 and 5
+          carry a border: {statusColourValues.alert} in light mode and white in dark. A risk
+          level always shows its number and words, never its colour alone, so a new badge never
+          puts a number on these colours.
         </StoryNote>
       </Stack>
     </Stack>
