@@ -29,6 +29,7 @@ from app.safetyfiles.blocks import MAX_BLOCKS
 from app.safetyfiles.document_saves import KeptPart, Part, WrittenPart
 from app.safetyfiles.documents import MAX_DEPTH, MAX_NODES, MAX_SOURCE_BYTES
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
+from app.safetyfiles.narratives import NARRATIVE_AS_PARTS
 from safety_file.errors import SafetyFileError
 from safety_file.models import CONTROL_TYPES, HAZARD_STATUSES, MITIGATION_STATUSES
 from safety_file.risk import risk_level_label
@@ -447,15 +448,20 @@ def narrative_parts() -> serializers.ListField:
     )
 
 
-def refuse_two_narratives(attrs: dict) -> None:
-    """Refuse a save that sends the narrative both as text and as parts."""
-    if "body" in attrs and "narrative" in attrs:
-        raise serializers.ValidationError(
-            {"narrative": "Send the narrative as its parts or as text, not both."}
-        )
+class NarrativeWriteSerializer(StrictWriteSerializer):
+    """A write that carries a narrative, which it takes only as its parts.
+
+    A narrative sent as text, `body`, is refused before anything runs,
+    saying why, so an old client is never saved unchecked (ADR 0014).
+    """
+
+    def to_internal_value(self, data: object) -> dict:
+        if isinstance(data, dict) and "body" in data:
+            raise serializers.ValidationError({"body": [NARRATIVE_AS_PARTS]})
+        return super().to_internal_value(data)
 
 
-class HazardWriteSerializer(StrictWriteSerializer):
+class HazardWriteSerializer(NarrativeWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
     title = EvidenceText(max_length=200)
     status = serializers.ChoiceField(choices=HAZARD_STATUSES, default="open")
@@ -464,7 +470,6 @@ class HazardWriteSerializer(StrictWriteSerializer):
     effect = EvidenceText()
     harm = EvidenceText()
     justification = EvidenceText(allow_blank=True, required=False)
-    body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
     narrative = narrative_parts()
     initial = AssessmentWriteSerializer()
     # Null while the risk left after the mitigations has not been assessed:
@@ -479,11 +484,10 @@ class HazardWriteSerializer(StrictWriteSerializer):
                 {"expected_head": "The version you opened is required."}
             )
         refuse_closing_unassessed(attrs)
-        refuse_two_narratives(attrs)
         return attrs
 
 
-class MitigationWriteSerializer(StrictWriteSerializer):
+class MitigationWriteSerializer(NarrativeWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
     title = EvidenceText(max_length=200)
     status = serializers.ChoiceField(choices=MITIGATION_STATUSES, default="proposed")
@@ -493,7 +497,6 @@ class MitigationWriteSerializer(StrictWriteSerializer):
         child=serializers.RegexField(r"^HAZ-[0-9]{3}$"), max_length=999, default=list
     )
     evidence = EvidenceText(allow_blank=True, required=False)
-    body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
     narrative = narrative_parts()
 
     def validate(self, attrs):
@@ -503,7 +506,6 @@ class MitigationWriteSerializer(StrictWriteSerializer):
             )
         if "hazards" in attrs and len(attrs["hazards"]) != len(set(attrs["hazards"])):
             raise serializers.ValidationError({"hazards": "Select each hazard only once."})
-        refuse_two_narratives(attrs)
         return attrs
 
 

@@ -29,7 +29,7 @@ from app.accounts.models import User
 from app.safetyfiles import scanners
 from app.safetyfiles.access import can_edit, edit_evidence, read_evidence
 from app.safetyfiles.models import SafetyFile
-from app.safetyfiles.narratives import proven_narrative
+from app.safetyfiles.narratives import NARRATIVE_AS_PARTS, proven_narrative
 from app.safetyfiles.scanners import LoggedScanner
 from app.safetyfiles.services import author_for
 from safety_file.errors import GitError, ValidationError
@@ -437,7 +437,6 @@ PROMOTION_FIELDS = {
     "effect",
     "harm",
     "justification",
-    "body",
     "initial",
     "residual",
 }
@@ -512,8 +511,8 @@ def record_supplier_decision(
     if new_hazard is not None:
         new_hazard = dict(new_hazard)
         narrative = new_hazard.pop("narrative", None)
-        if narrative is not None and "body" in new_hazard:
-            raise ValidationError("Send the narrative as its parts or as text, not both.")
+        if "body" in new_hazard:
+            raise ValidationError(NARRATIVE_AS_PARTS)
 
     with edit_evidence(safety_file, actor, expected_head) as repository:
         promoted = (

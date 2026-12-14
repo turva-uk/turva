@@ -24,10 +24,10 @@ from app.api.serializers import (
     AssessmentWriteSerializer,
     CommitSerializer,
     EvidenceText,
+    NarrativeWriteSerializer,
     SafetyFileSerializer,
     StrictWriteSerializer,
     narrative_parts,
-    refuse_two_narratives,
 )
 from app.api.views import RepositoryView
 from app.safetyfiles.access import can_edit, read_evidence, visible_to
@@ -133,7 +133,7 @@ class OriginalRequestSerializer(StrictWriteSerializer):
     version = serializers.RegexField(HEAD)
 
 
-class PromotedHazardSerializer(StrictWriteSerializer):
+class PromotedHazardSerializer(NarrativeWriteSerializer):
     """The hazard a CSO writes from a supplier item: their own words and scores.
 
     Nothing here defaults to the supplier's values (rejected case 9): the
@@ -147,16 +147,11 @@ class PromotedHazardSerializer(StrictWriteSerializer):
     effect = EvidenceText()
     harm = EvidenceText()
     justification = EvidenceText(allow_blank=True, required=False)
-    body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
     narrative = narrative_parts()
     initial = AssessmentWriteSerializer()
     # A hazard brought in from a supplier is open, and may wait for its
     # residual assessment until this deployment's mitigations are in place.
     residual = AssessmentWriteSerializer(allow_null=True)
-
-    def validate(self, attrs):
-        refuse_two_narratives(attrs)
-        return attrs
 
 
 class DecisionSerializer(StrictWriteSerializer):

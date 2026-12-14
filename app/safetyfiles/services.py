@@ -28,7 +28,7 @@ from app.safetyfiles.document_saves import (
 )
 from app.safetyfiles.documents import BY_KEY, MAX_SOURCE_BYTES, site_reading_at
 from app.safetyfiles.models import SafetyFile
-from app.safetyfiles.narratives import proven_narrative
+from app.safetyfiles.narratives import NARRATIVE_AS_PARTS, proven_narrative
 from safety_file import Author, SafetyFileRepository
 from safety_file.errors import UnreadableSourceError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
@@ -206,15 +206,14 @@ def save_hazard(
         "effect",
         "harm",
         "justification",
-        "body",
         "initial",
         "residual",
     }
+    _no_narrative_text(values)
     if set(values) - allowed:
         raise ValidationError(
             "Identifiers, dates, mitigation links and derived risk cannot be set by this save."
         )
-    _one_narrative(values, narrative)
 
     with edit_evidence(safety_file, actor, expected_head) as repository:
         data = dict(values)
@@ -260,10 +259,13 @@ def save_hazard(
         return repository.hazard(hazard.id), repository.head_sha
 
 
-def _one_narrative(values: dict, narrative: Sequence[Part] | None) -> None:
-    """Refuse a save that sends the narrative both as text and as parts."""
-    if narrative is not None and "body" in values:
-        raise ValidationError("Send the narrative as its parts or as text, not both.")
+def _no_narrative_text(values: dict) -> None:
+    """Refuse a narrative sent as text, which nothing could prove (ADR 0014).
+
+    A narrative reaches Git only as its parts, through `proven_narrative()`.
+    """
+    if "body" in values:
+        raise ValidationError(NARRATIVE_AS_PARTS)
 
 
 def save_mitigation(
@@ -285,10 +287,10 @@ def save_mitigation(
         SaveRefused: The narrative's save could not be proven. Nothing was
             saved.
     """
-    allowed = {"title", "status", "owner", "control_type", "hazards", "evidence", "body"}
+    allowed = {"title", "status", "owner", "control_type", "hazards", "evidence"}
+    _no_narrative_text(values)
     if set(values) - allowed:
         raise ValidationError("Identifiers, dates and risk assessments cannot be set by this save.")
-    _one_narrative(values, narrative)
 
     with edit_evidence(safety_file, actor, expected_head) as repository:
         if mitigation_id is None:

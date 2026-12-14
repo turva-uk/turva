@@ -1028,8 +1028,8 @@ class SafetyFileRepository:
         self._write_hazard_log()
 
         named = f" as {', '.join(entry.named_hazards)}" if entry.named_hazards else ""
-        git.commit_all(
-            self.root,
+        self._commit_read_back(
+            [path.as_posix(), *hazard_paths, str(HAZARD_LOG_PATH)],
             f"feat({source_id}): {entry.decision} {extraction_id}/{entry.item}{named}",
             author=author,
         )
@@ -1244,7 +1244,60 @@ class SafetyFileRepository:
         for item in pending:
             self._write_artefact(item)
         self._write_hazard_log()
-        return git.commit_all(self.root, message, author=author)
+        return self._commit_read_back(paths, message, author=author)
+
+    def _commit_read_back(self, written: list[str], message: str, *, author: Author) -> str | None:
+        """Commit everything, then prove Git holds each written file exactly as written.
+
+        A hazard's or mitigation's narrative is saved as a document is, so it
+        is read back as a document is (ADR 0014). Git can change what it
+        stores, through a line-ending rule or a filter in `.gitattributes`,
+        so each file in `written` is read back from the new commit and
+        compared, byte for byte, with what was put on disk.
+
+        Returns the commit SHA, or None, with no commit, when nothing changed.
+
+        Raises:
+            DocumentReadBackError: Git holds different bytes from what was
+                written. The commit is named, and left in place for an
+                administrator: never reset, and never followed by a second
+                commit that would bury it.
+            DocumentIntegrityError: Nothing was committed, but only because
+                a rule made Git store the change as no change.
+        """
+        meant = {relative: (self.root / relative).read_bytes() for relative in written}
+
+        sha = git.commit_all(self.root, message, author=author)
+
+        # Read back even when nothing was committed: Git may have stored the
+        # files as unchanged only because a rule rewrote them.
+        for relative, data in meant.items():
+            if self._stored_bytes(sha or "HEAD", relative, size=len(data)) == data:
+                continue
+            if sha is None:
+                raise DocumentIntegrityError(
+                    f"Nothing was committed: Git would store {relative} differently from what "
+                    "was saved, because of a rule in the safety file's .gitattributes. Ask an "
+                    "administrator to inspect it before anything else is saved."
+                )
+            raise DocumentReadBackError(
+                f"{relative} was committed as {sha}, but Git holds different text from what "
+                "was saved. The commit has not been undone. Ask an administrator to inspect "
+                "it, and the safety file's .gitattributes, before anything else is saved.",
+                commit=sha,
+            )
+
+        return sha
+
+    def _stored_bytes(self, revision: str, relative: str, *, size: int) -> bytes | None:
+        """What Git holds for `relative` at `revision`, or None if it cannot be read.
+
+        Read with a limit of the size that was written, so a blob that grew
+        is unreadable, and so different.
+        """
+        text = self._stored_text(revision, relative, size=size)
+
+        return None if text is None else text.encode("utf-8")
 
     def _write_artefact(self, item: Hazard | Mitigation) -> None:
         """Write one artefact to its file, named from its title.
