@@ -498,7 +498,7 @@ class TestChangedParts:
         def cannot_divide(*args: object, **kwargs: object) -> None:
             raise DocumentIntegrityError("The document's blocks leave a gap or overlap.")
 
-        monkeypatch.setattr("app.api.views.open_blocks", cannot_divide)
+        monkeypatch.setattr("app.safetyfiles.editing.open_blocks", cannot_divide)
         client.force_login(owner)
 
         document = opened(client, file)

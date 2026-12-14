@@ -322,32 +322,6 @@ def refuse_closing_unassessed(attrs: dict) -> None:
         )
 
 
-class HazardWriteSerializer(StrictWriteSerializer):
-    expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
-    title = EvidenceText(max_length=200)
-    status = serializers.ChoiceField(choices=HAZARD_STATUSES, default="open")
-    owner = serializers.EmailField()
-    cause = EvidenceText()
-    effect = EvidenceText()
-    harm = EvidenceText()
-    justification = EvidenceText(allow_blank=True, required=False)
-    body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
-    initial = AssessmentWriteSerializer()
-    # Null while the risk left after the mitigations has not been assessed:
-    # sent explicitly, so a client never leaves it out by accident.
-    residual = AssessmentWriteSerializer(allow_null=True)
-
-    def validate(self, attrs):
-        # DRF skips required fields under partial=True. The precondition is
-        # mandatory even for a PATCH that changes just one field.
-        if "expected_head" not in attrs:
-            raise serializers.ValidationError(
-                {"expected_head": "The version you opened is required."}
-            )
-        refuse_closing_unassessed(attrs)
-        return attrs
-
-
 class PDFRequestSerializer(StrictWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
@@ -463,6 +437,52 @@ class SafetyDocumentSinceSerializer(serializers.Serializer):
     )
 
 
+def narrative_parts() -> serializers.ListField:
+    """A narrative's save, part by part, as a document's is. See ADR 0014.
+
+    Left out, the stored narrative is kept. An empty list empties it.
+    """
+    return serializers.ListField(
+        child=DocumentPartField(), allow_empty=True, required=False, max_length=MAX_BLOCKS * 2
+    )
+
+
+def refuse_two_narratives(attrs: dict) -> None:
+    """Refuse a save that sends the narrative both as text and as parts."""
+    if "body" in attrs and "narrative" in attrs:
+        raise serializers.ValidationError(
+            {"narrative": "Send the narrative as its parts or as text, not both."}
+        )
+
+
+class HazardWriteSerializer(StrictWriteSerializer):
+    expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+    title = EvidenceText(max_length=200)
+    status = serializers.ChoiceField(choices=HAZARD_STATUSES, default="open")
+    owner = serializers.EmailField()
+    cause = EvidenceText()
+    effect = EvidenceText()
+    harm = EvidenceText()
+    justification = EvidenceText(allow_blank=True, required=False)
+    body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
+    narrative = narrative_parts()
+    initial = AssessmentWriteSerializer()
+    # Null while the risk left after the mitigations has not been assessed:
+    # sent explicitly, so a client never leaves it out by accident.
+    residual = AssessmentWriteSerializer(allow_null=True)
+
+    def validate(self, attrs):
+        # DRF skips required fields under partial=True. The precondition is
+        # mandatory even for a PATCH that changes just one field.
+        if "expected_head" not in attrs:
+            raise serializers.ValidationError(
+                {"expected_head": "The version you opened is required."}
+            )
+        refuse_closing_unassessed(attrs)
+        refuse_two_narratives(attrs)
+        return attrs
+
+
 class MitigationWriteSerializer(StrictWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
     title = EvidenceText(max_length=200)
@@ -474,6 +494,7 @@ class MitigationWriteSerializer(StrictWriteSerializer):
     )
     evidence = EvidenceText(allow_blank=True, required=False)
     body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
+    narrative = narrative_parts()
 
     def validate(self, attrs):
         if "expected_head" not in attrs:
@@ -482,6 +503,7 @@ class MitigationWriteSerializer(StrictWriteSerializer):
             )
         if "hazards" in attrs and len(attrs["hazards"]) != len(set(attrs["hazards"])):
             raise serializers.ValidationError({"hazards": "Select each hazard only once."})
+        refuse_two_narratives(attrs)
         return attrs
 
 

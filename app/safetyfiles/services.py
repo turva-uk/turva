@@ -28,6 +28,7 @@ from app.safetyfiles.document_saves import (
 )
 from app.safetyfiles.documents import BY_KEY, MAX_SOURCE_BYTES, site_reading_at
 from app.safetyfiles.models import SafetyFile
+from app.safetyfiles.narratives import proven_narrative
 from safety_file import Author, SafetyFileRepository
 from safety_file.errors import UnreadableSourceError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
@@ -181,12 +182,21 @@ def save_hazard(
     *,
     expected_head: str,
     hazard_id: str | None = None,
+    narrative: Sequence[Part] | None = None,
 ) -> tuple[Hazard, str]:
     """One deliberate, authorised form save to the repository, never a DB row.
 
     Identifier allocation, stale-version check, validation, generated log and
     attributable commit are inside one shared repository lock. Existing links,
     identifiers and creation dates cannot be changed by this operation.
+
+    `narrative` is the narrative's save, part by part, proven against the
+    stored narrative with `proven_narrative()` before anything is written.
+    Left out, the stored narrative is kept as it is.
+
+    Raises:
+        SaveRefused: The narrative's save could not be proven. Nothing was
+            saved.
     """
     allowed = {
         "title",
@@ -204,6 +214,8 @@ def save_hazard(
         raise ValidationError(
             "Identifiers, dates, mitigation links and derived risk cannot be set by this save."
         )
+    _one_narrative(values, narrative)
+
     with edit_evidence(safety_file, actor, expected_head) as repository:
         data = dict(values)
         for field in ("initial", "residual"):
@@ -224,17 +236,34 @@ def save_hazard(
                 updated=timezone.localdate(),
                 **data,
             )
+            current: Hazard | None = None
         else:
             current = repository.hazard(hazard_id)
             hazard = replace(current, **data)
-            if hazard != current:
-                hazard.updated = timezone.localdate()
+
+        if narrative is not None:
+            hazard.body = proven_narrative(
+                repository,
+                hazard,
+                narrative,
+                stored=current.body if current else "",
+                version=expected_head,
+            )
+
+        if current is not None and hazard != current:
+            hazard.updated = timezone.localdate()
         repository.save_hazard(
             hazard,
             author_for(actor),
             message=f"feat({hazard.id}): {'record' if hazard_id is None else 'update'} hazard - {hazard.title}",
         )
         return repository.hazard(hazard.id), repository.head_sha
+
+
+def _one_narrative(values: dict, narrative: Sequence[Part] | None) -> None:
+    """Refuse a save that sends the narrative both as text and as parts."""
+    if narrative is not None and "body" in values:
+        raise ValidationError("Send the narrative as its parts or as text, not both.")
 
 
 def save_mitigation(
@@ -244,15 +273,23 @@ def save_mitigation(
     *,
     expected_head: str,
     mitigation_id: str | None = None,
+    narrative: Sequence[Part] | None = None,
 ) -> tuple[Mitigation, str]:
     """Save evidence and both sides of its hazard links as one opened-version edit.
 
     Linking or changing a mitigation never changes a hazard's risk assessment.
     Responsibility is recorded text, not an invitation or access grant.
+    `narrative` is proven as `save_hazard()` proves a hazard's.
+
+    Raises:
+        SaveRefused: The narrative's save could not be proven. Nothing was
+            saved.
     """
     allowed = {"title", "status", "owner", "control_type", "hazards", "evidence", "body"}
     if set(values) - allowed:
         raise ValidationError("Identifiers, dates and risk assessments cannot be set by this save.")
+    _one_narrative(values, narrative)
+
     with edit_evidence(safety_file, actor, expected_head) as repository:
         if mitigation_id is None:
             mitigation = Mitigation(
@@ -261,11 +298,22 @@ def save_mitigation(
                 updated=timezone.localdate(),
                 **values,
             )
+            current: Mitigation | None = None
         else:
             current = repository.mitigation(mitigation_id)
             mitigation = replace(current, **values)
-            if mitigation != current:
-                mitigation.updated = timezone.localdate()
+
+        if narrative is not None:
+            mitigation.body = proven_narrative(
+                repository,
+                mitigation,
+                narrative,
+                stored=current.body if current else "",
+                version=expected_head,
+            )
+
+        if current is not None and mitigation != current:
+            mitigation.updated = timezone.localdate()
         repository.save_mitigation(
             mitigation,
             author_for(actor),

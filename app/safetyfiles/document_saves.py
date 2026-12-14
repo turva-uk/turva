@@ -195,13 +195,24 @@ def _check_parts(opened: Sequence[OpenBlock], parts: Sequence[Part]) -> None:
         _check_written_text(part, position)
 
 
-#: Why a document the site reads as a whole cannot be changed. Shared with
-#: the API, which says so before a person starts editing.
-SITE_READS_WHOLE = (
-    "This document is arranged as a whole, for example with its footnotes gathered at the "
-    "end of the page, so Turva cannot check that the parts you did not edit would still read "
-    "as they did."
-)
+def site_reads_whole(what: str) -> str:
+    """Why text the site reads as a whole cannot be changed, naming what it is.
+
+    Shared with `editing_parts()`, which says so before a person starts
+    editing.
+
+    Args:
+        what: What the text is, as a person would name it, such as "document".
+    """
+    return (
+        f"This {what} is arranged as a whole, for example with its footnotes gathered at the "
+        "end of the page, so Turva cannot check that the parts you did not edit would still "
+        "read as they did."
+    )
+
+
+#: Why a document the site reads as a whole cannot be changed.
+SITE_READS_WHOLE = site_reads_whole("document")
 
 #: Why nothing in a safety file can be changed when its website settings are
 #: not ones Turva knows. Shared with the API, which says so before editing.
