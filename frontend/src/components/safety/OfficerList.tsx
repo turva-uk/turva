@@ -13,10 +13,11 @@
  * Not yet in Turva's API: the safety posts have no route yet, so this takes them as a prop.
  */
 
-import { Alert, SimpleGrid, Stack } from "@mantine/core";
+import { SimpleGrid, Stack } from "@mantine/core";
 import { BaseCard, CardActionRow } from "@/components/base-card";
 import IconButton from "@/components/button/IconButton";
-import { IconPencil } from "@/components/icons/appIcons";
+import { IconAlertCircle, IconAlertTriangle, IconPencil } from "@/components/icons/appIcons";
+import { GuidanceNote, StateMessage } from "@/components/message-cards";
 import { BodyText, BodyTextBold } from "@/components/typography";
 import type { Post } from "@/lib/safety";
 import { postHolderProblem } from "./proposedWorkflow";
@@ -36,9 +37,13 @@ export interface OfficerListProps {
 export default function OfficerList({ posts, onEdit, loading, error }: OfficerListProps) {
   if (error)
     return (
-      <Alert role="alert" color="red" title="Safety posts unavailable">
-        {error}
-      </Alert>
+      <StateMessage
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="Safety posts unavailable"
+        description={error}
+        role="alert"
+      />
     );
   if (loading) return <BrandSpinner label="Reading safety posts" />;
   if (posts.length === 0) return <BodyText>No safety posts were supplied.</BodyText>;
@@ -61,13 +66,20 @@ export default function OfficerList({ posts, onEdit, loading, error }: OfficerLi
           >
             <BodyTextBold>{post.title}</BodyTextBold>
             {postHolderProblem(post) ? (
-              <Alert role="alert" color="yellow" title="Post holder unavailable">
-                {postHolderProblem(post)}
-                <BodyText preserveLines>
-                  Recorded identity: {post.holder_id ?? "Not supplied"}; name:{" "}
-                  {post.holder_name ?? "Not supplied"}.
-                </BodyText>
-              </Alert>
+              <GuidanceNote
+                icon={<IconAlertTriangle />}
+                colour="warning"
+                title="Post holder unavailable"
+                description={
+                  <Stack gap={4}>
+                    <BodyText>{postHolderProblem(post)}</BodyText>
+                    <BodyText preserveLines>
+                      Recorded identity: {post.holder_id ?? "Not supplied"}; name:{" "}
+                      {post.holder_name ?? "Not supplied"}.
+                    </BodyText>
+                  </Stack>
+                }
+              />
             ) : post.holder_name ? (
               <>
                 <BodyText>{post.holder_name}</BodyText>
@@ -82,10 +94,12 @@ export default function OfficerList({ posts, onEdit, loading, error }: OfficerLi
                 </BodyText>
               ))}
               {post.registration_verified && (
-                <Alert role="alert" color="yellow" title="Unsupported verification claim">
-                  The supplied record claims verification. Turva does not check professional
-                  registers; the recorded registrations are not verified by this view.
-                </Alert>
+                <GuidanceNote
+                  icon={<IconAlertTriangle />}
+                  colour="warning"
+                  title="Unsupported verification claim"
+                  description="The supplied record claims verification. Turva does not check professional registers; the recorded registrations are not verified by this view."
+                />
               )}
             </Stack>
           </CardActionRow>

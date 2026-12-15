@@ -26,6 +26,22 @@ export default tseslint.config(
       // though it worked. In a tool where a half-saved hazard is a safety
       // concern, that is worth an error rather than a warning.
       "@typescript-eslint/no-floating-promises": "error",
+      // A message uses one of Turva's own components, whose colours and
+      // contrast are designed and tested in both schemes. Mantine's Alert
+      // takes Mantine's own colour names, which are neither.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@mantine/core",
+              importNames: ["Alert"],
+              message:
+                "Use GuidanceNote, StateMessage, FieldNotice or StatusLine from @/components/message-cards, FormStatus, or ErrorMessage.",
+            },
+          ],
+        },
+      ],
     },
     languageOptions: {
       ecmaVersion: 2022,

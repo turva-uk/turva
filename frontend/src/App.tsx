@@ -1,8 +1,9 @@
-import { Alert, Stack, Text } from "@mantine/core";
+import { Box, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import { useSession } from "./auth/useSession";
+import { FormStatus } from "./components/form/Form";
 import { MainLayout } from "./components/layouts";
 import { PageSpinner } from "./components/loading-spinner";
 import SessionUnavailable from "./components/session-unavailable/SessionUnavailable";
@@ -102,9 +103,14 @@ export function App() {
         signedInAs={user?.full_name}
       >
         {signOutError && (
-          <Alert color="red" mb="md" role="alert" title="You have not been signed out">
-            {signOutError}
-          </Alert>
+          // A failure after pressing Sign out: FormStatus makes it an alert and moves focus to it.
+          <Box mb="md">
+            <FormStatus
+              variant="error"
+              title="You have not been signed out"
+              description={signOutError}
+            />
+          </Box>
         )}
         <SessionRoutes>
           <Route

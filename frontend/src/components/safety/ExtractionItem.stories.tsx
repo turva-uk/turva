@@ -90,6 +90,17 @@ export const ScannedDocument: Story = {
   args: { item: SCANNED_EXTRACTION.unreadable[0] ?? SAMPLE_UNREADABLE, headers: [] },
 };
 
+/** The server could not be asked for the risk level: a red line where the badge would be. */
+export const LevelUnavailable: Story = {
+  args: { previewAssessment: () => Promise.reject(new Error("offline")) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Risk level unavailable: it could not be worked out just now.",
+    );
+  },
+};
+
 export const LevelLoading: Story = {
   args: { previewAssessment: () => new Promise(() => undefined) },
 };

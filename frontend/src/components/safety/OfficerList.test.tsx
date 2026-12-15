@@ -16,6 +16,16 @@ describe("OfficerList", () => {
     expect(screen.getByText("GMC 7654321, not verified")).toBeInTheDocument();
   });
 
+  it("says the posts could not be read as a red alert, named by its title", () => {
+    renderWithMantine(
+      <OfficerList posts={[]} error="Turva could not read the safety posts." />,
+    );
+
+    expect(screen.getByRole("alert", { name: "Safety posts unavailable" })).toHaveTextContent(
+      "Turva could not read the safety posts.",
+    );
+  });
+
   it("says a post is vacant", () => {
     renderWithMantine(<OfficerList posts={SAMPLE_POSTS} />);
     expect(screen.getByText("Vacant")).toBeInTheDocument();

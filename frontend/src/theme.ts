@@ -365,7 +365,6 @@ export const theme = createTheme({
   components: {
     // Semantic alert fills still distinguish warnings/errors, but their small
     // headings need normal text contrast (the default yellow heading fails AA).
-    Alert: { styles: { title: { color: "var(--mantine-color-text)" } } },
     // No fixed colour on Anchor: `--mantine-color-anchor` is `--link-color`,
     // primary shade 7 in light mode and a pale purple in dark, where shade 8
     // would be 2.1:1 on the dark body.

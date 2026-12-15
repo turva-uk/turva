@@ -30,7 +30,7 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
       <OfficerList posts={[{ ...SAMPLE_POSTS[0]!, registration_verified: true }]} />,
     );
     expect(screen.getByText("GMC 7654321, not verified")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(getGuidanceNote("Unsupported verification claim")).toHaveTextContent(
       /does not check professional registers/i,
     );
   });
@@ -38,7 +38,9 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
   it("does not turn an incomplete holder identity into a vacant post", () => {
     renderWithMantine(<OfficerList posts={[{ ...SAMPLE_POSTS[0]!, holder_name: null }]} />);
     expect(screen.queryByText("Vacant")).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(/holder.*unavailable/i);
+    expect(getGuidanceNote("Post holder unavailable")).toHaveTextContent(
+      /Recorded identity: .*; name: Not supplied\./,
+    );
   });
 
   it("does not replace missing sign-off information with a claim that nothing was signed", () => {

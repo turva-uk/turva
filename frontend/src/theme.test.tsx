@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
-  Alert,
   Anchor,
   Badge,
   DEFAULT_THEME,
@@ -48,21 +47,6 @@ function contrast(foreground: string, background: string): number {
 
   return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
 }
-
-it("uses normal text colour for small alert headings, not low-contrast semantic ink", () => {
-  render(
-    <MantineProvider theme={theme}>
-      <Alert color="yellow" title="Closing does not reduce risk">
-        Recorded scores remain.
-      </Alert>
-    </MantineProvider>,
-  );
-  expect(
-    screen
-      .getByText("Closing does not reduce risk")
-      .closest<HTMLElement>(".mantine-Alert-title")?.style.color,
-  ).toBe("var(--mantine-color-text)");
-});
 
 describe("shared component tokens", () => {
   it("names Turva's own scales as primary and secondary, and nothing else", () => {

@@ -27,9 +27,10 @@ export const UnsupportedVerificationClaim: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("GMC 7654321, not verified")).toBeVisible();
-    await expect(canvas.getByRole("alert")).toHaveTextContent(
-      "does not check professional registers",
-    );
+    await expect(canvas.getByText("Unsupported verification claim")).toBeVisible();
+    await expect(canvas.getByText(/does not check professional registers/)).toBeVisible();
+    // There as the list opens, so it is standing guidance, not an interruption.
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
 
@@ -37,6 +38,15 @@ export const Default: Story = { args: { posts: SAMPLE_POSTS } };
 
 export const Editable: Story = {
   args: { posts: SAMPLE_POSTS, onEdit: fn() },
+};
+
+/** The safety posts could not be read: a red card in place of the list. */
+export const Unavailable: Story = {
+  args: { posts: [], error: "Turva could not read the safety posts. Try again." },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("alert", { name: "Safety posts unavailable" })).toBeVisible();
+  },
 };
 
 export const DarkMode: Story = {
