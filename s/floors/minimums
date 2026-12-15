@@ -8,13 +8,13 @@
 # floor; commit increases with the work. Full test runners apply suite floors.
 #
 # One line per check: <check> <floor>  # how it was set
-bandit-lines 7765  # 90% of 8628, measured 2026-12-09
-mypy-files 30  # 90% of 34, measured 2026-12-09
-cspell-files 51  # 90% of 57, measured 2026-12-09
+bandit-lines 14907  # 90% of 16564, measured 2026-12-14
+mypy-files 54  # 90% of 61, measured 2026-12-14
+cspell-files 101  # 90% of 113, measured 2026-12-14
 zizmor-files 5  # 90% of 6, measured 2026-12-10
-dev-details-files 716  # 90% of 796, measured 2026-12-09
+dev-details-files 972  # 90% of 1080, measured 2026-12-14
 safety-file-tests 158  # 90% of 176, measured 2026-12-08
 django-tests 616  # 90% of 685, measured 2026-12-08
 vitest-tests 1502  # 90% of 1669, measured 2026-12-08
 bats-tests 278  # 90% of 309, measured 2026-12-09
-bandit-test-lines 6809  # 90% of 7566, measured 2026-12-09
+bandit-test-lines 16768  # 90% of 18632, measured 2026-12-14

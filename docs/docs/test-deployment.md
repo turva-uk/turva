@@ -31,7 +31,7 @@ Expect a short outage. A failed migration leaves serving disabled. Helm rollback
 
 Administration uses the separately managed Bitwarden SSH identity. Do not export that private key for CI. On the host, the kubeconfig is root-only at `/etc/rancher/k3s/k3s.yaml`; set `KUBECONFIG` to that path for Helm.
 
-The single node runs K3s `v1.37.3+k3s1`, Helm `v4.3.3`, Traefik and cert-manager `v1.21.3`. SSH and HTTP/HTTPS are public; port 6443 is not. The `turva-test` namespace enforces the restricted pod security standard. Application/frontend containers run as uid 1000 without a service-account token. PostgreSQL runs as uid 999 with a separate non-superuser application role. Network policies restrict database access to application, migration and scanner-watch pods, application access to the frontend, and malware scanner access to application and scanner-watch pods.
+The single node runs K3s `v1.37.3+k3s1`, Helm `v4.3.3`, Traefik and cert-manager `v1.21.3`. SSH and HTTP/HTTPS are public; port 6443 is not. SSH accepts keys only, for `root` and `turva-deploy` alone: passwords and keyboard-interactive login are refused, before PAM is reached. Root signs in with a key, never a password. TCP forwarding stays on for administrators, because the Kubernetes API is reached through SSH; the deployment key's `restrict` option still blocks it for `turva-deploy`. After changing the SSH file, run `sshd -t` before `systemctl reload ssh`, and check a fresh key login before closing the session you made the change from. The `turva-test` namespace enforces the restricted pod security standard. Application/frontend containers run as uid 1000 without a service-account token. PostgreSQL runs as uid 999 with a separate non-superuser application role. Network policies restrict database access to application, migration and scanner-watch pods, application access to the frontend, and malware scanner access to application and scanner-watch pods.
 
 The trusted host files are installed by an administrator, not by each selected branch:
 
@@ -42,6 +42,7 @@ The trusted host files are installed by an administrator, not by each selected b
 | `s/deployment/receive-test`                | `/usr/local/sbin/turva-test-receive`        |
 | `s/deployment/cluster-test.yaml`           | Administrator-applied cluster prerequisites |
 | `s/deployment/containerd-apparmor-profile` | `/etc/apparmor.d/cri-containerd.apparmor.d` |
+| `s/deployment/sshd-test.conf`              | `/etc/ssh/sshd_config.d/90-turva-test.conf` |
 
 Keep these root-owned and not writable by `turva-deploy`. Copy updates from reviewed `main`, render/lint the chart and inspect the change before installing them. A branch deployment changes images, not these controls. Set a restrictive umask when generating the runtime secret. Create `turva-runtime` in namespace `turva-test` with independent random `SECRET_KEY`, `DB_PASSWORD` and `POSTGRES_PASSWORD` values; do not print them. It is created once, not regenerated on deploy. Application pods receive only the first two. Changing PostgreSQL password values requires an explicit database password change; changing a Secret alone does not rotate an existing database.
 
