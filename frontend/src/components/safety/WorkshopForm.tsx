@@ -15,8 +15,10 @@
  */
 
 import { useState, type FormEvent } from "react";
-import { Alert, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import BaseCard from "@/components/base-card/BaseCard";
+import { GuidanceNote } from "@/components/message-cards";
+import { IconAlertTriangle } from "@/components/icons/appIcons";
 import { ButtonPair } from "@/components/button";
 import DateField from "@/components/form/DateField";
 import MultiSelectField from "@/components/form/MultiSelectField";
@@ -80,10 +82,13 @@ export default function WorkshopForm({
             form does not record a workshop.
           </BodyText>
           {unavailable.length > 0 && (
-            <Alert role="alert" color="yellow" title="Selected hazards unavailable">
-              Some selected hazards are no longer in the supplied list. Their identifiers are
-              retained; resolve the selection before submitting this proposal.
-            </Alert>
+            <GuidanceNote
+              icon={<IconAlertTriangle />}
+              colour="warning"
+              title="Selected hazards unavailable"
+              description="Some selected hazards are no longer in the supplied list. Their identifiers are retained; resolve the selection before submitting this proposal."
+              role="alert"
+            />
           )}
           <DateField
             label="Held on"

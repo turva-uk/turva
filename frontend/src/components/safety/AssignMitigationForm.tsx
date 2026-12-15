@@ -19,8 +19,10 @@
  */
 
 import { useState, type FormEvent } from "react";
-import { Alert, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import BaseCard from "@/components/base-card/BaseCard";
+import { GuidanceNote } from "@/components/message-cards";
+import { IconAlertTriangle } from "@/components/icons/appIcons";
 import { ButtonPair } from "@/components/button";
 import SelectField from "@/components/form/SelectField";
 import { BodyText, ErrorMessage, FieldDescription, Heading } from "@/components/typography";
@@ -88,20 +90,33 @@ export default function AssignMitigationForm({
             or independent verification authority is granted by this form.
           </FieldDescription>
           {unsupported.length > 0 && (
-            <Alert role="alert" color="yellow" title="Unsupported mitigation status">
-              Mitigations with an unsupported recorded status are not offered for assignment.
-              {unsupported.map((item) => (
-                <BodyText preserveLines key={item.id}>
-                  {item.id}: {item.status}
-                </BodyText>
-              ))}
-            </Alert>
+            <GuidanceNote
+              icon={<IconAlertTriangle />}
+              colour="warning"
+              title="Unsupported mitigation status"
+              description={
+                <Stack gap={4}>
+                  <BodyText>
+                    Mitigations with an unsupported recorded status are not offered for
+                    assignment.
+                  </BodyText>
+                  {unsupported.map((item) => (
+                    <BodyText preserveLines key={item.id}>
+                      {item.id}: {item.status}
+                    </BodyText>
+                  ))}
+                </Stack>
+              }
+            />
           )}
           {(missingMitigation || missingMember) && (
-            <Alert role="alert" color="yellow" title="Selected assignment unavailable">
-              A selected mitigation or member is now unavailable. The selections are retained;
-              choose an eligible replacement or deliberately clear them before continuing.
-            </Alert>
+            <GuidanceNote
+              icon={<IconAlertTriangle />}
+              colour="warning"
+              title="Selected assignment unavailable"
+              description="A selected mitigation or member is now unavailable. The selections are retained; choose an eligible replacement or deliberately clear them before continuing."
+              role="alert"
+            />
           )}
           <SelectField
             label="Mitigation"

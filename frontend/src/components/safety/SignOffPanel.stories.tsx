@@ -44,7 +44,9 @@ export const MissingSourceVersion: Story = {
   args: { head: null },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("alert")).toHaveTextContent("Source version unavailable");
+    await expect(canvas.getByText("Sign-off proposal unavailable")).toBeVisible();
+    await expect(canvas.getByText(/Source version unavailable/)).toBeVisible();
+    await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Approve the safety case" })).toBeNull();
   },
 };

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithMantine } from "@/test/test-utils";
+import { getGuidanceNote, renderWithMantine } from "@/test/test-utils";
 import { SAMPLE_HEAD, SAMPLE_MY_ASSIGNMENT } from "@/test/safetyFile";
 import type { AssigneeStatus } from "@/lib/safety";
 import AssignmentEvidenceForm from "./AssignmentEvidenceForm";
@@ -36,6 +36,43 @@ describe("AssignmentEvidenceForm", () => {
       "Tested on 7 November 2026.",
       SAMPLE_HEAD,
     );
+  });
+
+  it("interrupts when the assignment changes under an open draft", () => {
+    const onSubmit = vi.fn();
+    const { rerender } = renderWithMantine(
+      <AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={onSubmit} />,
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    rerender(
+      <AssignmentEvidenceForm
+        assignment={{ ...SAMPLE_MY_ASSIGNMENT, head_sha: "f".repeat(40) }}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    expect(
+      screen.getByRole("alert", { name: "Read-only opened assignment" }),
+    ).toHaveTextContent(/not the opened assignment\/version/);
+  });
+
+  it("shows a status it cannot change as standing guidance, without interrupting", () => {
+    renderWithMantine(
+      <AssignmentEvidenceForm
+        assignment={{
+          ...SAMPLE_MY_ASSIGNMENT,
+          mitigation: { ...SAMPLE_MY_ASSIGNMENT.mitigation, status: "verified" },
+        }}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(getGuidanceNote("Read-only opened assignment")).toHaveTextContent(
+      "Recorded status verified cannot be changed by this delegate form.",
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("does not offer withdrawing the mitigation", async () => {

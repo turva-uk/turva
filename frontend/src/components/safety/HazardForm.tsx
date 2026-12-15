@@ -27,7 +27,7 @@
  * given `linkedMitigations`.
  */
 
-import { Alert, Button, Fieldset, Stack } from "@mantine/core";
+import { Button, Fieldset, Stack } from "@mantine/core";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
@@ -285,10 +285,13 @@ function ReadOnlyHazard({
 }) {
   return (
     <Stack gap="md">
-      <Alert role="alert" color="yellow" title="Read-only hazard">
-        {reason} Recorded values are retained below. This version of Turva cannot edit this
-        record; no replacement status or score has been chosen.
-      </Alert>
+      {/* Shown as the record opens, so it takes no live role: it is standing guidance. */}
+      <GuidanceNote
+        icon={<IconAlertTriangle />}
+        colour="warning"
+        title="Read-only hazard"
+        description={`${reason} Recorded values are retained below. This version of Turva cannot edit this record; no replacement status or score has been chosen.`}
+      />
       <TextAreaField label="Hazard" value={record.title} readOnly autosize minRows={1} />
       <TextField label="Recorded status" value={record.status} readOnly />
       <TextField label="Owner's email" value={record.owner} readOnly />
@@ -426,9 +429,14 @@ function EditableHazardForm({
     <form onSubmit={submit} onInvalid={() => setTried(true)}>
       <Stack gap="lg">
         {readOnly && (
-          <Alert color="yellow" title="Read-only draft">
-            Editing is no longer available. Your opened draft is retained; no save is enabled.
-          </Alert>
+          // Editing stops part way through, so a screen reader breaks in to say so.
+          <GuidanceNote
+            icon={<IconAlertTriangle />}
+            colour="warning"
+            title="Read-only draft"
+            description="Editing is no longer available. Your opened draft is retained; no save is enabled."
+            role="alert"
+          />
         )}
         <GuidanceNote
           icon={<IconAlertTriangle />}

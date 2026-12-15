@@ -194,9 +194,9 @@ export const UnsupportedRecord: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("alert", { name: "Read-only hazard" })).toHaveTextContent(
-      "Read-only hazard",
-    );
+    await expect(canvas.getByText("Read-only hazard")).toBeVisible();
+    // Shown as the record opens, so it is standing guidance, not an interruption.
+    await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(canvas.getByRole("textbox", { name: "Recorded status" })).toHaveValue(
       "under review",
     );
