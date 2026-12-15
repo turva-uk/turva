@@ -1,9 +1,9 @@
 /**
  * A short fictional document, as the server would send its blocks, for
  * stories. It holds editable text, a note the template leaves as an HTML
- * comment, and two parts the editor keeps locked: one of raw HTML, whose
- * words the editor cannot show, and one the server locked whose words all
- * survive unlocking.
+ * comment, and two parts the editor keeps locked: one of raw HTML, holding
+ * an image whose description unlocking loses, and one the server locked
+ * whose words all survive unlocking.
  */
 
 import type { OpenedBlock } from "./blocks";
@@ -35,14 +35,22 @@ export const SAMPLE_DOCUMENT_BLOCKS: readonly OpenedBlock[] = [
     2,
     "The residual risk of every fictional hazard is **acceptable**, subject to the controls in section 5.",
   ),
-  opened(3, '<div class="sign-off">Signed for the fictional Riverbank deployment.</div>', {
-    kind: "html",
-    editable: false,
-  }),
+  opened(
+    3,
+    '<div class="sign-off"><img alt="Officer\'s signature"> Signed for the fictional Riverbank deployment.</div>',
+    {
+      kind: "html",
+      editable: false,
+    },
+  ),
   opened(4, "Reviewed at the fictional safety board in March.", { editable: false }),
 ];
 
-/** The locked part whose words the editor cannot show. */
+/**
+ * The locked part of raw HTML, with an image whose description unlocking
+ * loses. Nobody can type HTML in Turva: a part like this comes from the
+ * file being written outside it, which is what unlocking is for.
+ */
 export const SAMPLE_HTML_PART = 3;
 /** The locked part whose words all survive unlocking. */
 export const SAMPLE_PLAIN_PART = 4;

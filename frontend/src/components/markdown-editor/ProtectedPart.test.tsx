@@ -37,6 +37,18 @@ describe("ProtectedPart", () => {
     expect(part).toHaveTextContent(/Kept as it is\./);
   });
 
+  it("holds the note and the part it is about in one card", () => {
+    renderPart();
+
+    const part = screen.getByTestId("protected-part");
+    const card = within(part)
+      .getByText(/Kept as it is\./)
+      .closest(".mantine-Card-root");
+
+    expect(card).not.toBeNull();
+    expect(card).toContainElement(within(part).getByTestId("guidance-note"));
+  });
+
   it("unlocks only after the pop-up is accepted", async () => {
     const { onUnlock } = renderPart();
 

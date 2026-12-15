@@ -18,6 +18,7 @@ import {
 } from "@/components/markdown-editor/blocks";
 import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
 import { NEWER_EDITS_NOT_SAVED } from "@/components/warnings";
+import { NEWER_VERSION_TITLE } from "@/lib/safety";
 
 /** How the last save went, and so what the person is told. */
 export type Outcome =
@@ -64,13 +65,17 @@ export const CONFLICT =
 
 /** Said directly below the title when the editor reopens on the newer version. */
 export const REOPENED = {
-  title: "Someone saved a newer version while you were editing",
+  title: NEWER_VERSION_TITLE,
   description: "Nothing has been saved yet. Decide each marked part, then save.",
 };
 
 /** Beside Save, once somebody has saved a newer version while this one is open. */
 export const NEWER_BESIDE_SAVE =
   "A newer version has been saved. When you save, Turva shows you each difference to decide.";
+
+/** Beside a hazard's or mitigation's Save, once somebody has saved a newer version of it. */
+export const NEWER_BESIDE_RECORD_SAVE =
+  "A newer version has been saved. When you save, Turva shows you what changed and asks about anything you both changed.";
 
 export const UNCERTAIN =
   "Turva has not confirmed whether the save happened. Your draft is still here. Open the latest version in a new tab to check, before you save again.";

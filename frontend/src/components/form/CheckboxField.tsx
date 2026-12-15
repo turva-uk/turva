@@ -51,6 +51,7 @@ export default function CheckboxField({ description, error, ...props }: Checkbox
       classNames={{
         root: classes.root,
         inner: classes.inner,
+        icon: classes.icon,
         label: classes.label,
       }}
     />

@@ -257,6 +257,8 @@ describe("news from the page about the version being edited", () => {
 
     expect(await screen.findByText("A fictional notice from the page.")).toBeVisible();
     expect(screen.getByText(NEWER_BESIDE_SAVE)).toBeVisible();
+    // Announced as it appears, without moving focus.
+    expect(screen.getByRole("status")).toHaveTextContent(NEWER_BESIDE_SAVE);
   });
 
   it("keeps a failed save's message above the notice, and drops the line once Save is held", async () => {

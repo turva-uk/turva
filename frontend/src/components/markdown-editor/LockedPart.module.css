@@ -1,0 +1,10 @@
+/*
+ * The space round a locked or unlocked part, inside the editor, so its
+ * card stands apart from the text before and after it, which the lock
+ * does not cover. Padding, not margin: the editor's text styles take the
+ * margin off a first and a last child, which would close the gap when a
+ * part opens or ends the text.
+ */
+.part {
+  padding-block: 0.3125rem 0.9375rem;
+}

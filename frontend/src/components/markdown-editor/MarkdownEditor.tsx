@@ -494,7 +494,7 @@ function OpenedDocumentEditor({
         const at = replaceLockedPart(editor.editor, id, {
           type: "unlockedBlock",
           attrs: { blockId: id },
-          content: unlockedContent(from.block.text),
+          content: unlockedContent(from.block.text, from.block.structure),
         });
 
         // Into the edited copy: the button that was pressed has gone.

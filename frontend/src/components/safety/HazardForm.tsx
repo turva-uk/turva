@@ -82,9 +82,11 @@ import {
   type Settlement,
 } from "@/lib/safety";
 
+import { NEWER_BESIDE_RECORD_SAVE } from "./documentSaveOutcome";
 import FieldClash from "./FieldClash";
 import { NotScoredBadge } from "./HazardScores";
 import NarrativeField from "./NarrativeField";
+import NewerVersionNote from "./NewerVersionNote";
 import { narrativeSave } from "./narrativeSave";
 import RiskScoreBadge from "./RiskScoreBadge";
 import { useAssessmentPreview, type PreviewAssessment } from "./useAssessmentPreview";
@@ -302,6 +304,12 @@ export interface HazardFormProps {
   narrativeConflict?: DocumentConflict;
   /** Somebody else changed the narrative, which the person did not: who, where Turva can say */
   narrativeChanged?: { by: SavedChange | null };
+  /**
+   * A check in the background found that somebody saved a newer version
+   * of this record while the form is open. Said beside Save; the save is
+   * still sent against the version opened.
+   */
+  newerVersionSaved?: boolean;
 }
 
 /**
@@ -468,6 +476,7 @@ function EditableHazardForm({
   settlements = [],
   narrativeConflict,
   narrativeChanged,
+  newerVersionSaved = false,
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
   const [tried, setTried] = useState(false);
@@ -858,6 +867,11 @@ function EditableHazardForm({
           <span role="alert">
             <ErrorMessage>{error}</ErrorMessage>
           </span>
+        )}
+        {!readOnly && (
+          <NewerVersionNote
+            message={newerVersionSaved ? NEWER_BESIDE_RECORD_SAVE : undefined}
+          />
         )}
         <ButtonPair
           acceptLabel="Save hazard"

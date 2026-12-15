@@ -9,6 +9,7 @@ import { useMemo } from "react";
 
 import { TextComparison } from "@/components/text-panel";
 import { lostWords } from "./blocks";
+import classes from "./LockedPart.module.css";
 import { UNCHECKED_ERROR, useLockedParts } from "./lockedParts";
 import { OriginalCopy } from "./UnlockedBlock";
 
@@ -22,7 +23,7 @@ export default function UnlockedPartView({ node }: ReactNodeViewProps) {
   );
 
   return (
-    <NodeViewWrapper data-unlocked-part={id}>
+    <NodeViewWrapper data-unlocked-part={id} className={classes.part}>
       <TextComparison
         original={<OriginalCopy text={opened?.text ?? ""} lost={lost} />}
         edited={<NodeViewContent />}

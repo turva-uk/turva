@@ -78,6 +78,11 @@ export {
 } from "./mitigationInput";
 export { isRiskScore, RISK_SCORES } from "./risk";
 export {
+  NEWER_VERSION_CHECK_MS,
+  useNewerVersionCheck,
+  type NewerVersionCheck,
+} from "./useNewerVersionCheck";
+export {
   EXTRACTION_FIELDS,
   SUPPLIER_DOCUMENT_TYPES,
   isControlType,

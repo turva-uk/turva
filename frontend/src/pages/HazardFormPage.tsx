@@ -1,5 +1,5 @@
 import { Box, Stack } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FieldPath } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 
@@ -13,6 +13,7 @@ import type {
   SavedChange,
 } from "../api/types";
 import { FormStatus } from "../components/form/Form";
+import NewerSaveNotice from "../components/safety/NewerSaveNotice";
 import {
   EditorIntegrityAlert,
   type EditorIntegrityFailure,
@@ -44,6 +45,7 @@ import {
   reopenedMessage,
   settleFields,
   updateHazard,
+  useNewerVersionCheck,
   type HazardDraft,
   type HazardFormField,
   type HazardInput,
@@ -216,6 +218,17 @@ function Notice({
   );
 }
 
+/** A newer save the background check found, and the version it was found against. */
+interface NewerFound {
+  head: string;
+  save: SavedChange;
+}
+
+/** One save told apart from another, so a dismissed message stays dismissed. */
+function saveKey(save: SavedChange): string {
+  return `${save.short_sha} ${save.committed_at}`;
+}
+
 /** The version the form is open on: the one first opened, or a newer one it reopened on. */
 interface OpenVersion {
   source: Hazard | null;
@@ -265,6 +278,38 @@ function HazardEditor({
   // the page stays, and the draft can no longer be saved from here.
   const [savedBehind, setSavedBehind] = useState<string | null>(null);
   const leaving = useDirtyFormNavigation({ unsaved, saving });
+  // While the form is open on a recorded hazard, ask now and then whether
+  // somebody saved a newer version of it. Only a save that changed this
+  // hazard counts, not one to another record in the file. The answer is
+  // kept with the version it was found against, so the line beside Save
+  // goes once the form reopens on a newer one.
+  const [newerFound, setNewerFound] = useState<NewerFound | null>(null);
+  // The save whose message the person dismissed: the same save found again
+  // stays quiet, and a later one speaks. The line beside Save stays.
+  const [dismissedNewer, setDismissedNewer] = useState<string | null>(null);
+  const askNewer = useCallback(
+    async (signal: AbortSignal): Promise<NewerFound | null> => {
+      if (!current.source) return null;
+
+      const latest = await getHazard(file.slug, current.source.id, signal, current.head);
+      const commits = latest.changed_since?.commits ?? [];
+      const save = commits[commits.length - 1];
+
+      return save ? { head: current.head, save } : null;
+    },
+    [file.slug, current.source, current.head],
+  );
+
+  useNewerVersionCheck({
+    enabled: current.source !== null,
+    ask: askNewer,
+    onNewer: setNewerFound,
+  });
+
+  // A newer save found against the version the form now holds: once the
+  // form reopens on a newer one, it is gone.
+  const newer = newerFound?.head === current.head ? newerFound.save : null;
+
   const latest = current.source
     ? `/safety-files/${file.slug}/hazards/${current.source.id}`
     : `/safety-files/${file.slug}`;
@@ -441,6 +486,15 @@ function HazardEditor({
             )}
           />
         )}
+        {newer && saveKey(newer) !== dismissedNewer && (
+          <NewerSaveNotice
+            save={newer}
+            what="the hazard"
+            onSave="record"
+            latestHref={latest}
+            onDismiss={() => setDismissedNewer(saveKey(newer))}
+          />
+        )}
         {refused && <EditorIntegrityAlert failure={refused} />}
         {failure && (
           <Stack gap="xs">
@@ -489,6 +543,7 @@ function HazardEditor({
           settlements={reopened?.settlements}
           narrativeConflict={reopened?.narrativeConflict}
           narrativeChanged={reopened?.narrativeChanged}
+          newerVersionSaved={newer !== null}
           onNarrativeRefused={(why) => {
             setFailure(null);
             setRefused(why);
