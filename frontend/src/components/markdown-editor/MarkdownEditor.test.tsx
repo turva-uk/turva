@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 /**
  * MarkdownEditor Component Tests
  */
@@ -112,5 +115,30 @@ describe("MarkdownEditor", () => {
 
       expect(screen.queryByRole("button", { name: "Insert a table" })).not.toBeInTheDocument();
     });
+  });
+});
+
+// The fills, `--<name>-color`, are below the 3:1 a line needs on the dark
+// card, so every line here takes a status word colour, `--<name>-text-color`.
+describe("MarkdownEditor.module.css line colours", () => {
+  const css = fs.readFileSync(
+    path.join(import.meta.dirname, "MarkdownEditor.module.css"),
+    "utf-8",
+  );
+
+  it("draws callout stripes in the status word colours", () => {
+    expect(css).toMatch(
+      /\.callout\s*{[^}]*border-left:\s*0\.25rem solid var\(--info-text-color\);/,
+    );
+    expect(css).toMatch(
+      /\[data-callout="bug"\]\s*{[^}]*border-left-color:\s*var\(--alert-text-color\);/,
+    );
+    expect(css).toMatch(
+      /\[data-callout="warning"\]\s*{[^}]*border-left-color:\s*var\(--warning-text-color\);/,
+    );
+    expect(css).toMatch(
+      /\[data-callout="success"\]\s*{[^}]*border-left-color:\s*var\(--success-text-color\);/,
+    );
+    expect(css).not.toMatch(/var\(--(success|warning|outstanding|info|accent|alert)-color\)/);
   });
 });

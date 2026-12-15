@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 /**
  * Tests for ClashPart: a part both people changed, decided on its own.
  */
@@ -156,5 +159,21 @@ describe("ClashPart", () => {
     expect(strip).toContainElement(screen.getByRole("radiogroup", { name: "Show" }));
     expect(strip).toContainElement(screen.getByRole("button", { name: "Use mine" }));
     expect(strip?.querySelector("del, ins")).toBeNull();
+  });
+});
+
+// The fills, `--<name>-color`, are below the 3:1 a line needs on the dark
+// card, so every line here takes a status word colour, `--<name>-text-color`.
+describe("ClashPart.module.css line colours", () => {
+  const css = fs.readFileSync(path.join(import.meta.dirname, "ClashPart.module.css"), "utf-8");
+
+  it("draws the strike through deleted words and the line under inserted words in status word colours", () => {
+    expect(css).toMatch(
+      /\.changes del\s*{[^}]*text-decoration-color:\s*var\(--alert-text-color\);/,
+    );
+    expect(css).toMatch(
+      /\.changes ins\s*{[^}]*text-decoration-color:\s*var\(--success-text-color\);/,
+    );
+    expect(css).not.toMatch(/var\(--(success|warning|outstanding|info|accent|alert)-color\)/);
   });
 });

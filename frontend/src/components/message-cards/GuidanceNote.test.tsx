@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 
 import { IconAlertTriangle } from "@/components/icons/appIcons";
 import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
-import { statusColours } from "@/styles/semanticColours";
+import { statusColours, type StatusColourName } from "@/styles/semanticColours";
 import GuidanceNote from "./GuidanceNote";
 
 const css = fs.readFileSync(path.join(import.meta.dirname, "GuidanceNote.module.css"), "utf-8");
@@ -119,26 +119,51 @@ describe("GuidanceNote", () => {
     expect(style).not.toContain(`background-color: ${statusColours.warning.bg}`);
   });
 
-  it("draws a stripe down its left edge, and its icon, in the status colour", () => {
+  it("draws a stripe down its left edge", () => {
     renderNote("warning");
 
     expect(screen.getByTestId("guidance-note").getAttribute("class")).toMatch(/note/);
-    expect(styleOf("guidance-note")).toContain(
-      `--guidance-note-stripe: ${statusColours.warning.bg}`,
-    );
     expect(css).toMatch(/\.note::before\s*{[^}]*inset-inline-start:\s*0;/);
     expect(css).toMatch(
       /\.note::before\s*{[^}]*background-color:\s*var\(--guidance-note-stripe\);/,
     );
-    expect(styleOf("guidance-note-icon")).toContain(`color: ${statusColours.warning.bg}`);
   });
+
+  // Every status fill, `bg`, is below the 3:1 a graphic needs on the dark
+  // card. The stripe and the icon are drawn on the card, so they take `fg`,
+  // which changes with the colour scheme.
+  it.each(Object.keys(statusColours) as StatusColourName[])(
+    "draws the %s stripe and icon in the status word colour, never the fill",
+    (colour) => {
+      renderWithMantine(
+        <GuidanceNote
+          icon={<IconAlertTriangle />}
+          colour={colour}
+          title="Do not enter patient data"
+        />,
+      );
+
+      const { fg, bg } = statusColours[colour];
+
+      expect(styleOf("guidance-note")).toContain(`--guidance-note-stripe: ${fg}`);
+      expect(styleOf("guidance-note-icon")).toContain(`color: ${fg}`);
+      expect(styleOf("guidance-note")).not.toContain(`--guidance-note-stripe: ${bg}`);
+      expect(styleOf("guidance-note-icon")).not.toContain(`color: ${bg}`);
+    },
+  );
 
   it("uses the info colour when none is given", () => {
     renderNote();
 
     expect(styleOf("guidance-note")).toContain(
-      `--guidance-note-stripe: ${statusColours.info.bg}`,
+      `--guidance-note-stripe: ${statusColours.info.fg}`,
     );
+  });
+
+  it("hides its icon from screen readers, as the title says what it means", () => {
+    renderNote("warning");
+
+    expect(screen.getByTestId("guidance-note-icon")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("offers no button without an action", () => {

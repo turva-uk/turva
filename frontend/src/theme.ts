@@ -121,7 +121,9 @@ export const noticeColourValues = {
 } as const;
 
 /**
- * Status colours used as words on the page, with no fill behind them.
+ * Status colours used as words on the page, with no fill behind them, and
+ * for icons and lines drawn on the page: a word needs 4.5:1, so these pass
+ * the 3:1 a graphic needs with room to spare.
  *
  * A fill takes white text, so it must be dark; a word sits on the page, so
  * in dark mode it must be light. Light values pass 4.5:1 on white and on

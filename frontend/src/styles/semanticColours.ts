@@ -28,11 +28,16 @@ export const brand = brandColours;
 /* ------------------------------------------------------------------ */
 
 type StatusColourConfig = {
-  /** Background colour (Mantine colour token or hex) */
+  /**
+   * Background colour (Mantine colour token or hex): a fill behind text
+   * only. Never an icon or a line: every fill is below the 3:1 a graphic
+   * needs on the dark card.
+   */
   bg: string;
   /**
-   * Colour for the status as a word on the page, with no fill: follows
-   * the colour scheme, where `bg` does not. Never use `bg` for text.
+   * Colour for the status on the page, with no fill: a word, an icon, a
+   * stripe, a border or the line under or through a word. Follows the
+   * colour scheme, where `bg` does not. Never use `bg` for any of these.
    */
   fg: string;
   /**

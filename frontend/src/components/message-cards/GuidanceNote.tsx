@@ -6,6 +6,11 @@
  * with a thin stripe in its status colour down the left edge, a small
  * icon, a bold title and the text in the page's own colours.
  *
+ * The stripe and the icon take the status colour's `fg`, never its `bg`.
+ * `bg` is a dark fill made to sit behind white text, and it is below the
+ * 3:1 a graphic needs on the dark card; `fg` changes with the colour
+ * scheme, so it shows in both.
+ *
  * It can carry outline buttons: a link for a nudge such as "check your
  * profile", where the note says why and the button goes there, or actions
  * run on the page, such as "Unlock to edit". They stay outline buttons so
@@ -68,7 +73,7 @@ export type GuidanceNoteAction =
     };
 
 export interface GuidanceNoteProps {
-  /** Tabler icon element, drawn small in the status colour */
+  /** Tabler icon element, drawn small in the status colour, and hidden from screen readers, as the title says what it means */
   icon: ReactElement;
   /** The guidance in a few words */
   title: string;
@@ -77,7 +82,7 @@ export interface GuidanceNoteProps {
    * Left out when the title says it all.
    */
   description?: ReactNode;
-  /** Status colour for the stripe and the icon (defaults to "info") */
+  /** Status colour for the stripe and the icon, drawn in its `fg` (defaults to "info") */
   colour?: StatusColourName;
   /**
    * Optional buttons beneath the text: a nudge to go and check something,
@@ -99,7 +104,7 @@ export default function GuidanceNote({
   action,
   role,
 }: GuidanceNoteProps) {
-  const stripe = statusColours[colour].bg;
+  const stripe = statusColours[colour].fg;
   const actions: readonly GuidanceNoteAction[] =
     action === undefined ? [] : "label" in action ? [action] : action;
 
@@ -112,7 +117,7 @@ export default function GuidanceNote({
       aria-label={role === undefined ? undefined : title}
     >
       <Group gap="sm" wrap="nowrap" align="flex-start">
-        <Box className={classes.icon} c={stripe} data-testid="guidance-note-icon">
+        <Box className={classes.icon} c={stripe} aria-hidden data-testid="guidance-note-icon">
           <Icon icon={icon} size="md" />
         </Box>
         <Stack gap={4}>
