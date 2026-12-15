@@ -39,12 +39,14 @@ export default function BurgerButton({ navOpen, onClick, stroke = 2.5 }: BurgerB
         aria-label={navOpen ? "Close navigation" : "Open navigation"}
         aria-expanded={navOpen}
         aria-keyshortcuts="Alt+Shift+M"
-        // The theme's secondary 5 as a variable, not a value read when this
+        // The theme's secondary 4 as a variable, not a value read when this
         // file loads, so the icon follows the brand of the theme around it.
+        // Shade 4 is 3.22:1 on the purple ribbon, where shade 5 was 2.99:1,
+        // under WCAG 2.2 AA's 3:1 for a graphic.
         style={{
-          color: "var(--mantine-color-secondary-5)",
+          color: "var(--mantine-color-secondary-4)",
           "--ai-hover": "var(--burger-hover-bg)",
-          "--ai-hover-color": "var(--mantine-color-secondary-5)",
+          "--ai-hover-color": "var(--mantine-color-secondary-4)",
         }}
       >
         <IconMenu2 size={32} stroke={stroke} />

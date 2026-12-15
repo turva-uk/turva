@@ -40,13 +40,14 @@ describe("BurgerButton", () => {
     });
   });
   describe("Brand colour", () => {
+    // Shade 4, which `theme.test.tsx` holds at 3:1 on the purple ribbon.
     it("takes its amber from the theme, so it follows the brand", () => {
       renderWithMantine(<BurgerButton navOpen={false} onClick={vi.fn()} />);
       const button = screen.getByRole("button", { name: "Open navigation" });
 
-      expect(button.style.color).toBe("var(--mantine-color-secondary-5)");
+      expect(button.style.color).toBe("var(--mantine-color-secondary-4)");
       expect(button.style.getPropertyValue("--ai-hover-color")).toBe(
-        "var(--mantine-color-secondary-5)",
+        "var(--mantine-color-secondary-4)",
       );
     });
   });

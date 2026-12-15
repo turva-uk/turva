@@ -12,6 +12,13 @@
   font-size: var(--mantine-font-size-md);
 }
 
+/* The current page's link sits on a purple wash, where the ordinary icon
+   grey is under 3:1, so its icon takes a darker grey. The selector is the
+   one Mantine's own stylesheet uses for the wash. */
+.link:where([data-active], [aria-current="page"]) {
+  --nav-icon-color: var(--nav-icon-current-color);
+}
+
 .label {
   font-size: var(--mantine-font-size-md);
   /* As bold as `BodyText`. Mantine's own weight here is 400. */

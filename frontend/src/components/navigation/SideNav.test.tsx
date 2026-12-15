@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -308,5 +311,17 @@ describe("LogoutNavLink", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(onSignOut).not.toHaveBeenCalled();
+  });
+});
+
+describe("SideNav.module.css", () => {
+  const css = fs.readFileSync(path.join(import.meta.dirname, "SideNav.module.css"), "utf-8");
+
+  // The current link's purple wash is under 3:1 for the ordinary icon
+  // grey, so without this rule its icon would quietly fail.
+  it("gives the current link's icon the darker side bar grey", () => {
+    expect(css).toMatch(
+      /\.link:where\(\[data-active\], \[aria-current="page"\]\)\s*\{\s*--nav-icon-color: var\(--nav-icon-current-color\);\s*\}/,
+    );
   });
 });

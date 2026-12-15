@@ -72,6 +72,31 @@ export const secondaryScale = [
 export const greyScale = DEFAULT_THEME.colors.gray;
 
 /**
+ * The side bar's icon colour in each scheme, as `--nav-icon-color`. A grey,
+ * so the side bar stays softer than the page, and the lightest of Mantine's
+ * greys that is at least 3:1 on every surface an ordinary side bar link
+ * sits on, plain and hovered: WCAG 2.2 AA's minimum for a graphic. The
+ * current page's link sits on a purple wash, so it takes
+ * `navIconCurrentColourValues` instead. `theme.test.tsx` checks both.
+ */
+export const navIconColourValues = {
+  light: greyScale[6],
+  dark: greyScale[5],
+} as const;
+
+/**
+ * The current page's side bar icon colour in each scheme, as
+ * `--nav-icon-current-color`. Its link sits on Mantine's purple wash,
+ * where grey 6 is under 3:1, so light mode steps up to grey 7. Dark mode
+ * keeps grey 5, which already passes on every dark side bar surface.
+ * `SideNav.module.css` switches to it on the current link.
+ */
+export const navIconCurrentColourValues = {
+  light: greyScale[7],
+  dark: greyScale[5],
+} as const;
+
+/**
  * The brand colours by role, for the shared components and the colour
  * stories. Each is a shade of the two scales above, or the one ink that may
  * sit on the yellow, so nothing here is a new colour.
@@ -307,6 +332,11 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     "--ribbon-bg": brandColours.primary,
     "--notice-color": noticeColourValues.light,
     ...statusTextVariables(statusTextColourValues.light),
+    // Side bar icons: grey 6, at least 3:1 on white and on an ordinary
+    // link's grey 0 hover. The current link's purple wash needs grey 7,
+    // where grey 6 is 2.59:1, and 1.93:1 hovered.
+    "--nav-icon-color": navIconColourValues.light,
+    "--nav-icon-current-color": navIconCurrentColourValues.light,
   },
   dark: {
     // `c="dimmed"` is the foundation text colour here too, as in light mode.
@@ -327,6 +357,11 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     "--ribbon-bg": DARK_SURFACES.body,
     "--notice-color": noticeColourValues.dark,
     ...statusTextVariables(statusTextColourValues.dark),
+    // Side bar icons: grey 5, at least 3:1 on the body, the card, the
+    // current link's wash, and the input surface Mantine hovers a link
+    // to, where grey 6 is 2.84:1. The same grey on the current link.
+    "--nav-icon-color": navIconColourValues.dark,
+    "--nav-icon-current-color": navIconCurrentColourValues.dark,
   },
 });
 

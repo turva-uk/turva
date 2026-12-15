@@ -103,5 +103,6 @@ export default function NavIcon({ name, size = "lg" }: NavIconProps) {
   const Icon = iconMap[name];
   const iconPixelSize = iconSizeMap[size];
 
-  return <Icon size={iconPixelSize} color="var(--mantine-color-gray-6)" />;
+  // A grey at least 3:1 on the side bar in each scheme, from the theme.
+  return <Icon size={iconPixelSize} color="var(--nav-icon-color)" />;
 }

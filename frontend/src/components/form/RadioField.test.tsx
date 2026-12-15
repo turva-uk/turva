@@ -12,6 +12,17 @@ const options = [
 ];
 
 describe("RadioField", () => {
+  // Secondary 2, which `theme.test.tsx` holds at 3:1 on the checked fill.
+  it("draws the checked dot in secondary 2", () => {
+    const { container } = renderWithMantine(
+      <RadioField options={options} value="a" onChange={() => {}} />,
+    );
+
+    expect(container.querySelector<SVGElement>(".mantine-Radio-icon")?.style.color).toBe(
+      "var(--mantine-color-secondary-2)",
+    );
+  });
+
   it("pads each tappable label and moves the radio with it on phones", () => {
     const { container } = renderWithMantine(
       <RadioField options={options} value={null} onChange={() => {}} />,

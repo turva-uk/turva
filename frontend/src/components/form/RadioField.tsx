@@ -56,8 +56,10 @@ const radioStyles = {
     fontWeight: 500,
     color: "var(--mantine-color-text)",
   },
+  // The dot is 3.41:1 on the checked radio's purple, primary 5, in both
+  // schemes. Secondary 5 was 2.68:1, under WCAG 2.2 AA's 3:1 for a graphic.
   icon: {
-    color: "var(--mantine-color-secondary-5)",
+    color: "var(--mantine-color-secondary-2)",
   },
   // At the body size and in the foundation colour, as every other text is.
   description: {
