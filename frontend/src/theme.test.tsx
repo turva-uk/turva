@@ -19,7 +19,10 @@ import {
   brandColours,
   DARK_SURFACES,
   cssVariablesResolver,
+  greyScale,
   linkColourVariables,
+  navIconColourValues,
+  navIconCurrentColourValues,
   noticeColourValues,
   primaryScale,
   secondaryScale,
@@ -376,5 +379,73 @@ describe("light-mode text", () => {
 
   it("leaves dark mode to Mantine's own text colour", () => {
     expect(resolved.dark["--mantine-color-text"]).toBeUndefined();
+  });
+});
+
+/** WCAG 2.2 AA's minimum for a graphic (1.4.11, non-text contrast). */
+const GRAPHIC_MINIMUM = 3;
+
+describe("icons drawn from the theme", () => {
+  const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
+  // The surfaces a side bar link sits on, as Mantine's NavLink stylesheet
+  // draws them. An ordinary link: the page, and its hover, which is grey 0
+  // in light and `dark-6`, Turva's input surface, in dark. The current
+  // link: Mantine's primary light wash, plain and hovered, which is
+  // primary 1 and 2 in light, and primary 9 darkened by half and by 0.3
+  // in dark.
+  const lightOrdinary = ["#ffffff", greyScale[0]];
+  const lightCurrent = [primaryScale[1], primaryScale[2]];
+  const darkOrdinary = [DARK_SURFACES.body, DARK_SURFACES.card, DARK_SURFACES.input];
+  const darkCurrent = ["#242238", "#32304e"];
+
+  it("registers the side bar icon colours in each scheme", () => {
+    expect(resolved.light["--nav-icon-color"]).toBe(navIconColourValues.light);
+    expect(resolved.dark["--nav-icon-color"]).toBe(navIconColourValues.dark);
+    expect(resolved.light["--nav-icon-current-color"]).toBe(navIconCurrentColourValues.light);
+    expect(resolved.dark["--nav-icon-current-color"]).toBe(navIconCurrentColourValues.dark);
+  });
+
+  it.each([
+    ["an ordinary link", "light", navIconColourValues.light, lightOrdinary],
+    ["an ordinary link", "dark", navIconColourValues.dark, darkOrdinary],
+    ["the current link", "light", navIconCurrentColourValues.light, lightCurrent],
+    ["the current link", "dark", navIconCurrentColourValues.dark, darkCurrent],
+  ] as const)(
+    "keeps the icon of %s in %s mode at least 3:1 on every surface it sits on",
+    (_link, _scheme, icon, surfaces) => {
+      for (const surface of surfaces) {
+        expect(contrast(icon, surface)).toBeGreaterThanOrEqual(GRAPHIC_MINIMUM);
+      }
+    },
+  );
+
+  it("draws an ordinary link's icon in grey 6 in light mode, the lightest grey that passes", () => {
+    expect(navIconColourValues.light).toBe(greyScale[6]);
+    expect(
+      lightOrdinary.some((surface) => contrast(greyScale[5], surface) < GRAPHIC_MINIMUM),
+    ).toBe(true);
+  });
+
+  // Grey 6 is under 3:1 on the current link's wash in light mode, and on a
+  // hovered link in dark mode, which is why those take a darker grey.
+  it.each([
+    ["the current link in light mode", lightCurrent],
+    ["any link in dark mode", darkOrdinary],
+  ] as const)("needs more than grey 6 on %s", (_where, surfaces) => {
+    expect(surfaces.some((surface) => contrast(greyScale[6], surface) < GRAPHIC_MINIMUM)).toBe(
+      true,
+    );
+  });
+
+  it("keeps the burger's secondary 4 at least 3:1 on the purple ribbon", () => {
+    expect(contrast(secondaryScale[4], primaryScale[6])).toBeGreaterThanOrEqual(
+      GRAPHIC_MINIMUM,
+    );
+  });
+
+  it("keeps the radio's secondary 2 dot at least 3:1 on its primary 5 fill", () => {
+    expect(contrast(secondaryScale[2], primaryScale[5])).toBeGreaterThanOrEqual(
+      GRAPHIC_MINIMUM,
+    );
   });
 });

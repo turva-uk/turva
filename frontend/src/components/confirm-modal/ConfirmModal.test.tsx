@@ -16,6 +16,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
+import { statusColours } from "@/styles/semanticColours";
 import ConfirmModal from "./ConfirmModal";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
@@ -90,6 +91,15 @@ describe("ConfirmModal", () => {
     renderWithMantine(<ConfirmModal {...defaultProps} icon={<IconAlertTriangle />} />);
     // Icon is wrapped in our Icon component - check for svg
     expect(screen.getByText("Are you sure?").closest("[class*='Modal']")).toBeInTheDocument();
+  });
+
+  it("draws its icon in the alert word colour, which shows in dark mode, not the alert fill", () => {
+    renderWithMantine(<ConfirmModal {...defaultProps} icon={<IconAlertTriangle />} />);
+
+    const icon = document.querySelector("svg.tabler-icon-alert-triangle");
+
+    expect(icon).toHaveAttribute("stroke", statusColours.alert.fg);
+    expect(icon).not.toHaveAttribute("stroke", statusColours.alert.bg);
   });
 
   it("uses default button labels", () => {

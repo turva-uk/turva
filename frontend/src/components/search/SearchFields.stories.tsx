@@ -63,7 +63,7 @@ export const DefaultTable: Story = {
   },
   decorators: [
     (Story) => (
-      <Box bg="white" p="xl">
+      <Box bg="var(--card-bg)" p="xl">
         <Story />
       </Box>
     ),

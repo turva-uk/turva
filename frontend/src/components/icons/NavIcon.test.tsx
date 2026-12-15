@@ -3,6 +3,15 @@ import { renderWithMantine } from "@/test/test-utils";
 import NavIcon from "./NavIcon";
 
 describe("NavIcon Component", () => {
+  // The variable `theme.test.tsx` holds at 3:1 on the side bar.
+  it("draws in the side bar's icon colour, not grey 6", () => {
+    const { container } = renderWithMantine(<NavIcon name="home" />);
+
+    expect(container.querySelector("svg")?.getAttribute("stroke")).toBe(
+      "var(--nav-icon-color)",
+    );
+  });
+
   describe("Icon rendering", () => {
     it("renders home icon", () => {
       const { container } = renderWithMantine(<NavIcon name="home" />);

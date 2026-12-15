@@ -19,7 +19,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 
 import type { Session, User } from "../src/api/types";
 import { SessionProvider } from "../src/auth/SessionProvider";
-import { EXTRA_RULES, WCAG_TAGS } from "../src/lib/accessibility/axeConfig";
+import { AXE_CONFIG, WCAG_TAGS } from "../src/lib/accessibility/axeConfig";
 import { cssVariablesResolver, theme } from "../src/theme";
 
 /**
@@ -176,7 +176,7 @@ const preview: Preview = {
       options: {
         runOnly: { type: "tag", values: [...WCAG_TAGS] },
       },
-      config: { rules: [...EXTRA_RULES] },
+      config: AXE_CONFIG,
     },
     layout: "padded",
     options: {

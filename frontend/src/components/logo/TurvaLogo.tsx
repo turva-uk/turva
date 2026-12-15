@@ -7,6 +7,10 @@
  *
  * Its corners are rounded with the theme's `md` radius, as the cards are.
  *
+ * It carries `data-logo`, which leaves it out of the icon contrast check
+ * in `axeConfig.ts`: WCAG 1.4.11 does not cover a logo. No other
+ * component may carry it, which `axeConfig.test.ts` checks.
+ *
  * It is an image called "Turva" by default. Pass `decorative` when text
  * beside it already says "Turva", so a screen reader does not say it twice.
  *
@@ -47,6 +51,7 @@ export default function TurvaLogo({
       focusable="false"
       className={classes.logo}
       data-testid="turva-logo"
+      data-logo=""
       {...naming}
     >
       <rect width="375" height="375" fill={GROUND} />

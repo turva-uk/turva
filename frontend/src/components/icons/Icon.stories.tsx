@@ -93,23 +93,23 @@ export const WithColour: Story = {
   render: () => (
     <Group gap="lg">
       <Stack gap="xs" align="center">
-        <Icon icon={<IconCheck />} size="lg" colour="var(--mantine-color-teal-filled)" />
+        <Icon icon={<IconCheck />} size="lg" colour={statusColours.success.fg} />
         <StoryNote mt={0}>Success</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">
-        <Icon icon={<IconPencil />} size="lg" colour="var(--mantine-color-blue-filled)" />
+        <Icon icon={<IconPencil />} size="lg" colour={statusColours.info.fg} />
         <StoryNote mt={0}>Info</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">
-        <Icon icon={<IconX />} size="lg" colour="var(--mantine-color-red-filled)" />
+        <Icon icon={<IconX />} size="lg" colour={statusColours.alert.fg} />
         <StoryNote mt={0}>Alert</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">
-        <Icon icon={<IconPencil />} size="lg" colour="var(--mantine-color-cyan-6)" />
+        <Icon icon={<IconPencil />} size="lg" colour={statusColours.warning.fg} />
         <StoryNote mt={0}>Warning</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">
-        <Icon icon={<IconPencil />} size="lg" colour="var(--mantine-color-violet-filled)" />
+        <Icon icon={<IconPencil />} size="lg" colour={statusColours.accent.fg} />
         <StoryNote mt={0}>Accent</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">
@@ -121,7 +121,10 @@ export const WithColour: Story = {
 };
 
 /**
- * Icons with a circular container background using status colours.
+ * Icons with a circular container background using status colours. A light
+ * container draws its icon in the container colour unless `colour` is given,
+ * and every fill is below 3:1 on the dark card, so a light one takes the
+ * status colour's `fg` as its `colour`.
  */
 export const WithContainer: Story = {
   parameters: { layout: "padded" },
@@ -132,11 +135,19 @@ export const WithContainer: Story = {
   render: () => (
     <Group gap="lg">
       <Stack gap="xs" align="center">
-        <Icon icon={<IconCheck />} container={statusColours.success.bg} />
+        <Icon
+          icon={<IconCheck />}
+          container={statusColours.success.bg}
+          colour={statusColours.success.fg}
+        />
         <StoryNote mt={0}>Light success</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">
-        <Icon icon={<IconX />} container={statusColours.alert.bg} />
+        <Icon
+          icon={<IconX />}
+          container={statusColours.alert.bg}
+          colour={statusColours.alert.fg}
+        />
         <StoryNote mt={0}>Light alert</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">
@@ -152,7 +163,11 @@ export const WithContainer: Story = {
         <StoryNote mt={0}>Filled alert</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">
-        <Icon icon={<IconPencil />} container={statusColours.info.bg} />
+        <Icon
+          icon={<IconPencil />}
+          container={statusColours.info.bg}
+          colour={statusColours.info.fg}
+        />
         <StoryNote mt={0}>Light info</StoryNote>
       </Stack>
       <Stack gap="xs" align="center">

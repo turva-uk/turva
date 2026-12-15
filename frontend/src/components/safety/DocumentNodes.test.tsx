@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 /**
  * DocumentNodes Component Tests
  *
@@ -384,5 +387,27 @@ describe("DocumentNodes", () => {
     expect(
       screen.getByText("This document has no content in the committed version."),
     ).toBeInTheDocument();
+  });
+});
+
+// The fills, `--<name>-color`, are below the 3:1 a line needs on the dark
+// card, so every line here takes a status word colour, `--<name>-text-color`.
+describe("DocumentNodes.module.css line colours", () => {
+  const css = fs.readFileSync(
+    path.join(import.meta.dirname, "DocumentNodes.module.css"),
+    "utf-8",
+  );
+
+  it("draws admonition stripes and the dashed border round a gap in the status word colours", () => {
+    expect(css).toMatch(
+      /\.admonition\s*{[^}]*border-left:\s*0\.25rem solid var\(--info-text-color\);/,
+    );
+    expect(css).toMatch(/\.danger\s*{[^}]*border-left-color:\s*var\(--alert-text-color\);/);
+    expect(css).toMatch(/\.warning\s*{[^}]*border-left-color:\s*var\(--warning-text-color\);/);
+    expect(css).toMatch(/\.success\s*{[^}]*border-left-color:\s*var\(--success-text-color\);/);
+    expect(css).toMatch(
+      /\.unsupported\s*{[^}]*border:\s*1px dashed var\(--warning-text-color\);/,
+    );
+    expect(css).not.toMatch(/var\(--(success|warning|outstanding|info|accent|alert)-color\)/);
   });
 });

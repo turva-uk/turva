@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -50,5 +53,25 @@ describe("ChangeMark", () => {
 
     expect(screen.getByRole("group")).toHaveAttribute("data-tone", "clash");
     expect(screen.getByRole("group").querySelector("svg")).toBeNull();
+  });
+});
+
+// The fills, `--<name>-color`, are below the 3:1 a line needs on the dark
+// card, so every line here takes a status word colour, `--<name>-text-color`.
+describe("ChangeMark.module.css line colours", () => {
+  const css = fs.readFileSync(path.join(import.meta.dirname, "ChangeMark.module.css"), "utf-8");
+
+  it("draws the bar for each kind of change in a status word colour", () => {
+    expect(css).toMatch(/\.mark\s*{[^}]*--change-mark-colour:\s*var\(--info-text-color\);/);
+    expect(css).toMatch(
+      /\[data-tone="mine"\]\s*{[^}]*--change-mark-colour:\s*var\(--accent-text-color\);/,
+    );
+    expect(css).toMatch(
+      /\[data-tone="clash"\]\s*{[^}]*--change-mark-colour:\s*var\(--warning-text-color\);/,
+    );
+    expect(css).toMatch(
+      /\[data-tone="decided"\]\s*{[^}]*--change-mark-colour:\s*var\(--success-text-color\);/,
+    );
+    expect(css).not.toMatch(/var\(--(success|warning|outstanding|info|accent|alert)-color\)/);
   });
 });

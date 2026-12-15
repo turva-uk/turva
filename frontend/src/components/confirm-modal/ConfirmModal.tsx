@@ -27,6 +27,7 @@ import ButtonPairRed from "@/components/button/ButtonPairRed";
 import Heading from "@/components/typography/Heading";
 import BodyText from "@/components/typography/BodyText";
 import Icon from "@/components/icons/Icon";
+import { statusColours } from "@/styles/semanticColours";
 
 export interface ConfirmModalProps {
   /** Controls modal visibility */
@@ -157,7 +158,8 @@ export default function ConfirmModal({
       <Stack gap="md" py="md">
         {icon && (
           <Box ta="center" mb="calc(-1 * var(--mantine-spacing-xs))">
-            <Icon icon={icon} size="xl" colour="var(--alert-color)" />
+            {/* `fg`, not the alert fill: the fill is below 3:1 on a dark surface. */}
+            <Icon icon={icon} size="xl" colour={statusColours.alert.fg} />
           </Box>
         )}
         {/*

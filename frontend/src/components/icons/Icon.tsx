@@ -56,7 +56,12 @@ interface IconProps {
   className?: string;
   /** Wrap the icon in a circular ThemeIcon container with this colour */
   container?: MantineColor;
-  /** ThemeIcon variant when container is set (default: "light") */
+  /**
+   * ThemeIcon variant when container is set (default: "light"). A light
+   * container draws the icon in the container colour, which on the dark
+   * card is below 3:1 for every status fill: pass the status colour's `fg`
+   * as `colour` with it.
+   */
   containerVariant?: "light" | "filled" | "outline";
   /**
    * Keep the wide-screen size at every width, rather than shrinking on
