@@ -60,6 +60,14 @@ function partOf(
   return part;
 }
 
+/** A part stands apart from the text round it: 5px above and 15px below. */
+async function expectSetApart(part: HTMLElement): Promise<void> {
+  const style = getComputedStyle(part);
+
+  await expect(style.paddingTop).toBe("5px");
+  await expect(style.paddingBottom).toBe("15px");
+}
+
 async function askToUnlock(canvasElement: HTMLElement, id: number): Promise<HTMLElement> {
   const part = await waitFor(() => partOf(canvasElement, "locked", id));
 
@@ -80,16 +88,20 @@ export const Document: Story = {
       canvas.getByRole("textbox", { name: "Clinical safety case report" }),
     ).toHaveTextContent("acceptable");
     await expect(canvasElement.querySelector("textarea")).toBeNull();
+    await expectSetApart(partOf(canvasElement, "locked", SAMPLE_HTML_PART));
   },
 };
 
-/** "Unlock to edit" on a part whose words the editor cannot show: the pop-up names them. */
+/**
+ * "Unlock to edit" on a part with words the editor cannot show, an image's
+ * description: the pop-up names them. Its other words are copied.
+ */
 export const UnlockPopUpWithLostWords: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await askToUnlock(canvasElement, SAMPLE_HTML_PART);
 
     await expect(within(dialog).getByTestId("lost-words")).toHaveTextContent(
-      "Signed, for, the, fictional, Riverbank, deployment",
+      "Officer's, signature",
     );
   },
 };
@@ -121,6 +133,7 @@ export const UnlockedPart: Story = {
     await expect(
       within(part).getByRole("checkbox", { name: "I have checked this part" }),
     ).not.toBeChecked();
+    await expectSetApart(part);
   },
 };
 

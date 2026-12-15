@@ -24,6 +24,7 @@ import {
   UNASSESSED_HAZARD,
 } from "@/test/safetyFile";
 
+import { NEWER_BESIDE_RECORD_SAVE } from "./documentSaveOutcome";
 import HazardForm from "./HazardForm";
 import type { HazardFormProps } from "./HazardForm";
 
@@ -322,6 +323,25 @@ export const WorkingOutTheLevel: Story = {
 
 export const DarkMode: Story = {
   ...Editing,
+  globals: { colorScheme: "dark" },
+};
+
+/**
+ * A check in the background found that somebody saved a newer version of
+ * this hazard while the form is open: said beside Save, as a status
+ * message. The draft is untouched, and the save is still checked.
+ */
+export const NewerVersionSaved: Story = {
+  args: { ...Editing.args, newerVersionSaved: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("status")).toHaveTextContent(
+      NEWER_BESIDE_RECORD_SAVE,
+    );
+  },
+};
+
+export const NewerVersionSavedDarkMode: Story = {
+  ...NewerVersionSaved,
   globals: { colorScheme: "dark" },
 };
 

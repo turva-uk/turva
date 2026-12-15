@@ -1335,17 +1335,50 @@ describe("unlocking a locked part", () => {
   });
 
   it("names each word the editor cannot show, once, in the order it appears", () => {
-    const html = "<div>Kept as it is, as stored.</div>";
+    const image = "![A diagram of a diagram](d.png) Below.";
 
-    expect(lostWords(html, structureOf(html))).toEqual(["Kept", "as", "it", "is", "stored"]);
-    expect(
-      lostWords("![A diagram](d.png) Below.", structureOf("![A diagram](d.png) Below.")),
-    ).toEqual(["A", "diagram"]);
+    expect(lostWords(image, structureOf(image))).toEqual(["A", "diagram", "of", "a"]);
   });
 
   it("never reads raw HTML or an image into the editor, and never opens empty", () => {
     expect(unlockedContent("<div>Kept as it is.</div>")).toEqual([{ type: "paragraph" }]);
     expect(unlockedMarkdown("Dose <span>five</span> mg.")).toBe("Dose five mg.");
+  });
+
+  it("copies the words of a raw HTML part from the server's reading, as plain text", () => {
+    const html =
+      '<div class="callout-box">\n  <p>Readings above <strong>180/110</strong> are flagged.</p>\n</div>';
+    const reading = structureOf(html);
+
+    expect(unlockedContent(html, reading)).toEqual([
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "Readings above 180/110 are flagged." }],
+      },
+    ]);
+    expect(lostWords(html, reading)).toEqual([]);
+  });
+
+  it("copies a raw HTML table's cells as a line each", () => {
+    const html = "<table><tr><td>Severity</td><td>Major</td></tr></table>";
+
+    expect(unlockedMarkdown(html, structureOf(html))).toBe("Severity\n\nMajor");
+  });
+
+  it("copies only words shown, never an attribute, an image's description or a script", () => {
+    const html =
+      '<div title="Not copied"><p>Shown.</p><img alt="A chart"><script>alert("x")</script>' +
+      "<p hidden>Hidden</p></div>";
+    const reading = structureOf(html);
+
+    expect(unlockedMarkdown(html, reading)).toBe("Shown.");
+    expect(lostWords(html, reading)).toEqual(["A", "chart", "alert", "x", "Hidden"]);
+  });
+
+  it("keeps the editor's own reading, with its formatting, when it loses no more words", () => {
+    const text = "Dose **5** <span>five</span> mg.";
+
+    expect(unlockedMarkdown(text, structureOf(text))).toBe("Dose **5** five mg.");
   });
 
   it("sends a ticked part as new blocks, each with what the person sees, in its place", () => {

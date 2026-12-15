@@ -140,7 +140,7 @@ export const ReopenedAfterConflict: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       await within(canvasElement).findByText(
-        "Someone saved a newer version while you were editing",
+        "A newer version was saved while you were editing",
       ),
     ).toBeVisible();
   },
@@ -178,12 +178,15 @@ export const NewerVersionSaved: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await expect(
-      await canvas.findByText(
-        "A newer version has been saved. When you save, Turva shows you each difference to decide.",
-      ),
-    ).toBeVisible();
-    await expect(canvas.getByRole("status")).toHaveTextContent("none of theirs");
+    const statuses = await canvas.findAllByRole("status");
+
+    // Two status messages: the page's notice, and the line beside Save.
+    await expect(statuses).toHaveLength(2);
+    await expect(statuses[0]).toHaveTextContent("none of theirs");
+    await expect(statuses[1]).toHaveTextContent(
+      "A newer version has been saved. When you save, Turva shows you each difference to decide.",
+    );
+    await expect(statuses[1]).toBeVisible();
   },
 };
 

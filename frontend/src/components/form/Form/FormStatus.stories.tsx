@@ -6,7 +6,7 @@
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Stack } from "@mantine/core";
+import { Box, Stack } from "@mantine/core";
 import { expect, userEvent, within } from "storybook/test";
 import { StoryNote } from "@/stories/variants";
 import FormStatus from "./FormStatus";
@@ -125,6 +125,36 @@ export const WithAnAction: Story = {
     await userEvent.tab();
     await expect(link).toHaveFocus();
     await expect(getComputedStyle(link).outlineColor).toBe("rgb(255, 255, 255)");
+  },
+};
+
+/**
+ * In a phone's width, the button's words and the description wrap inside
+ * the card rather than running past its edge, where they would be cut off.
+ */
+export const NarrowWithAnAction: Story = {
+  render: () => (
+    <Box maw="20rem" data-testid="narrow">
+      <FormStatus
+        variant="partial_success"
+        title="A newer version was saved while you are editing"
+        description="Dr Anita Patel saved the hazard. Your changes are still here, and none of theirs have been put into them."
+        action={{
+          label: "Open the latest version",
+          href: "/safety-files/demo/hazards/HAZ-001",
+        }}
+        onDismiss={() => undefined}
+        stayPut
+      />
+    </Box>
+  ),
+  play: async ({ canvasElement }) => {
+    const narrow = within(canvasElement).getByTestId("narrow");
+    const link = within(narrow).getByRole("link", { name: /Open the latest version/ });
+    const edge = narrow.getBoundingClientRect().right;
+
+    await expect(narrow.scrollWidth).toBeLessThanOrEqual(narrow.clientWidth);
+    await expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
   },
 };
 

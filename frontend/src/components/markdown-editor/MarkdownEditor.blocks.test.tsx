@@ -215,7 +215,17 @@ describe("a document opened block by block", () => {
   });
 
   it("names, in the pop-up and under the old copy, each word unlocking would lose", async () => {
-    open();
+    // An image's description cannot be copied as words; the rest can.
+    open(
+      DOCUMENT.map((each) =>
+        each.id === 1
+          ? block(1, '<div><img alt="A chart"> Kept as it is.</div>', {
+              kind: "html",
+              editable: false,
+            })
+          : each,
+      ),
+    );
 
     await userEvent.click(
       within(await lockedPart(1)).getByRole("button", { name: "Unlock to edit" }),
@@ -224,7 +234,7 @@ describe("a document opened block by block", () => {
     const dialog = await screen.findByRole("dialog", { name: "Unlock this part?" });
 
     expect(within(dialog).getByTestId("lost-words")).toHaveTextContent(
-      "These words cannot be shown in the editor and will be removed:Kept, as, it, is",
+      "These words cannot be shown in the editor and will be removed:A, chart",
     );
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
@@ -232,7 +242,31 @@ describe("a document opened block by block", () => {
 
     const original = within(unlockedPart(1)).getByRole("group", { name: "Original text" });
 
-    expect(within(original).getByTestId("lost-words")).toHaveTextContent("Kept, as, it, is");
+    expect(within(original).getByTestId("lost-words")).toHaveTextContent("A, chart");
+    expect(
+      within(unlockedPart(1)).getByRole("group", { name: "Edited text" }),
+    ).toHaveTextContent("Kept as it is.");
+  });
+
+  it("copies the words of a raw HTML part into its edited copy, and names none lost", async () => {
+    open();
+
+    await userEvent.click(
+      within(await lockedPart(1)).getByRole("button", { name: "Unlock to edit" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Unlock this part?" });
+
+    expect(within(dialog).queryByTestId("lost-words")).toBeNull();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
+
+    const edited = await waitFor(() =>
+      within(unlockedPart(1)).getByRole("group", { name: "Edited text" }),
+    );
+
+    expect(edited).toHaveTextContent("Kept as it is.");
+    expect(edited).not.toHaveTextContent("<div>");
   });
 
   it("shows the old copy above the new one, and changes only that part", async () => {

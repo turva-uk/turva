@@ -15,6 +15,7 @@ import type {
 } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 import { opened, SAMPLE_HTML_PART } from "../components/markdown-editor/sampleDocument";
+import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutcome";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { deletePart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
@@ -91,16 +92,19 @@ interface Newer {
   fields: Record<string, number>;
   /** The newer narrative's parts, and who last changed each, when they changed it */
   narrative?: { parts: HazardDetail["narrative"]; blocks: (number | null)[] };
+  /** The saves of this hazard since the version asked about; by default, theirs */
+  commits?: SavedChange[];
 }
 
 /** The server's `changed_since` for one save by somebody else. */
 function changedSince(
   fields: Record<string, number>,
   blocks: (number | null)[] = [null],
+  commits: SavedChange[] = [theirSave],
 ): RecordChanges {
   const deleted = blocks.flatMap((commit, id) => (commit === null ? [] : [{ id, commit }]));
 
-  return { commits: [theirSave], blocks, deleted, unavailable: null, fields };
+  return { commits, blocks, deleted, unavailable: null, fields };
 }
 
 function json(body: unknown, status = 200) {
@@ -201,7 +205,7 @@ function start({
       parts = next.narrative?.parts ?? parts;
       return json({
         ...detail(),
-        changed_since: changedSince(next.fields, next.narrative?.blocks),
+        changed_since: changedSince(next.fields, next.narrative?.blocks, next.commits),
       });
     }
     if (url.endsWith("/hazards/HAZ-001/")) return json(detail());
@@ -967,4 +971,127 @@ it("moves to the saved hazard, without asking, when nothing was typed during the
     expect(router.state.location.pathname).toBe("/safety-files/demo/hazards/HAZ-001"),
   );
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+/* A check in the background for a newer save of the open hazard */
+
+/** Whether the page has asked the server what changed since `version`. */
+function askedSince(fetcher: ReturnType<typeof vi.fn>, version: string): boolean {
+  return fetcher.mock.calls.some(([url]) => String(url).includes(`?since=${version}`));
+}
+
+/** The person comes back to the window, which starts a check. */
+function comeBack() {
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+}
+
+it("says beside Save, a minute after the form opened, that somebody saved a newer version", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { fetcher } = start({
+      editing: true,
+      newer: [
+        {
+          hazard: { cause: "Their fictional cause" },
+          head: "c".repeat(40),
+          fields: { cause: 0 },
+        },
+      ],
+    });
+    await screen.findByRole("textbox", { name: "Cause" });
+    expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    const line = await screen.findByText(NEWER_BESIDE_RECORD_SAVE);
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    expect(askedSince(fetcher, head)).toBe(true);
+    // The same message below the title as a safety document shows, naming who.
+    expect(
+      screen
+        .getByText("A newer version was saved while you are editing")
+        .closest('[role="status"]'),
+    ).toHaveTextContent(/Sam Okafor saved the hazard on 14 Dec 2026/);
+    // A warning only: the draft is untouched, and nothing is saved.
+    expect(screen.getByRole("textbox", { name: "Cause" })).toHaveValue(hazard.cause);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("says you, not your own name, when the newer save was yours from another tab", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    start({
+      editing: true,
+      newer: [
+        {
+          hazard: { cause: "Their fictional cause" },
+          head: "c".repeat(40),
+          fields: { cause: 0 },
+          commits: [{ ...theirSave, author_name: "Dr Anita Patel", by_you: true }],
+        },
+      ],
+    });
+    await screen.findByRole("textbox", { name: "Cause" });
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(
+      await screen.findByText(/^You saved the hazard elsewhere, such as in another tab/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Dr Anita Patel/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("says nothing when the only newer saves were to other records in the file", async () => {
+  const { fetcher } = start({
+    editing: true,
+    newer: [{ hazard: {}, head: "c".repeat(40), fields: {}, commits: [] }],
+  });
+  await screen.findByRole("textbox", { name: "Cause" });
+
+  comeBack();
+
+  await waitFor(() => expect(askedSince(fetcher, head)).toBe(true));
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+});
+
+it("drops the line once a refused save reopens the form on the newer version", async () => {
+  const later = "c".repeat(40);
+  const theirs = {
+    hazard: { cause: "Their fictional cause" },
+    head: later,
+    fields: { cause: 0 },
+  };
+  const { actor } = start({ editing: true, write: refusing(1), newer: [theirs, theirs] });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+
+  comeBack();
+  expect(await screen.findByText(NEWER_BESIDE_RECORD_SAVE)).toBeVisible();
+
+  await actor.clear(title);
+  await actor.type(title, "My fictional title");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+
+  await screen.findByText("A newer version was saved while you were editing");
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+});
+
+it("makes no check while recording a new hazard, which nobody else can have saved", async () => {
+  const { fetcher } = start();
+  await screen.findByRole("textbox", { name: "Hazard title" });
+
+  comeBack();
+
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes("?since="))).toBe(false);
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
 });

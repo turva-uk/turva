@@ -538,6 +538,11 @@ function isInlineElement(node: StructureNode): boolean {
   return node.type === "element" && !BLOCK_TAGS.has(String(node["tag"]));
 }
 
+/** Whether a node sits inside a line of text, rather than being a block of its own. */
+export function isInlineNode(node: StructureNode): boolean {
+  return INLINE_TYPES.has(node.type) || isInlineElement(node);
+}
+
 function normalisedBlock(node: StructureNode): StructureNode {
   const children = (field: string): StructureNode[] => normalised(nodesIn(node[field]));
 

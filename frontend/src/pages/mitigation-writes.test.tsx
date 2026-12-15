@@ -8,6 +8,7 @@ import { App } from "../App";
 import type { Commit, Hazard, Mitigation, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 import { opened } from "../components/markdown-editor/sampleDocument";
+import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutcome";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
@@ -117,7 +118,13 @@ function start({
   /** The responsible person's name, when the server gives one */
   ownerName?: string | null;
   /** The newer versions a `?since=` request answers with, in turn, and who changed which field */
-  newer?: { mitigation: Partial<Mitigation>; head: string; fields: Record<string, number> }[];
+  newer?: {
+    mitigation: Partial<Mitigation>;
+    head: string;
+    fields: Record<string, number>;
+    /** The saves of this mitigation since the version asked about; by default, one */
+    commits?: Commit[];
+  }[];
 } = {}) {
   let recorded = mitigation;
   let current = head;
@@ -144,7 +151,7 @@ function start({
       recorded = { ...recorded, ...next.mitigation };
       current = next.head;
       changedSince = {
-        commits: [change],
+        commits: next.commits ?? [change],
         blocks: [null, null],
         deleted: [],
         unavailable: null,
@@ -683,4 +690,86 @@ it("moves to the saved mitigation, without asking, when nothing was typed during
     expect(router.state.location.pathname).toBe("/safety-files/demo/mitigations/MIT-001"),
   );
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+/* A check in the background for a newer save of the open mitigation */
+
+it("says beside Save that somebody saved a newer version, and drops it once the form reopens", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const later = "c".repeat(40);
+    const theirs = {
+      mitigation: { status: "implemented" as const },
+      head: later,
+      fields: { status: 0 },
+    };
+    let count = 0;
+    const { fetcher } = start({
+      editing: true,
+      write: () => {
+        count += 1;
+        return count === 1
+          ? json({ detail: "This safety file changed after you opened it." }, 409)
+          : json({ mitigation, head_sha: "f".repeat(40) });
+      },
+      newer: [theirs, theirs],
+    });
+    await screen.findByRole("button", { name: "Save mitigation" });
+    expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    const line = await screen.findByText(NEWER_BESIDE_RECORD_SAVE);
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    expect(
+      fetcher.mock.calls.some(([url]) =>
+        String(url).includes(`/mitigations/MIT-001/?since=${head}`),
+      ),
+    ).toBe(true);
+    expect(
+      screen.getByText("A newer version was saved while you are editing"),
+    ).toBeInTheDocument();
+
+    act(() => {
+      screen.getByRole("button", { name: "Save mitigation" }).click();
+    });
+
+    await screen.findByText("A newer version was saved while you were editing");
+    expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+    // The message below the title goes too, once the form is on the newer version.
+    expect(screen.queryByText("A newer version was saved while you are editing")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("says nothing when the only newer saves were to other records in the file", async () => {
+  const { fetcher } = start({
+    editing: true,
+    newer: [{ mitigation: {}, head: "c".repeat(40), fields: {}, commits: [] }],
+  });
+  await screen.findByRole("button", { name: "Save mitigation" });
+
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  await waitFor(() =>
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("?since="))).toBe(true),
+  );
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+});
+
+it("makes no check while recording a new mitigation", async () => {
+  const { fetcher } = start();
+  await screen.findByRole("button", { name: "Save mitigation" });
+
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes("?since="))).toBe(false);
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
 });

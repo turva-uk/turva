@@ -24,6 +24,7 @@ import { isLooseList, markdownEditorExtensions, startOf } from "./extensions";
 import { commentBody } from "./htmlComment";
 import {
   fidelityParser,
+  isInlineNode,
   normalised,
   sameReading,
   stable,
@@ -628,19 +629,26 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
 }
 
 /**
- * What the editor holds for a locked block once it is unlocked: its text
- * read by the editor, with any raw HTML and images taken out first, since
- * reading them would build browser elements. What is taken out, and
- * anything else the editor cannot show, is named by `lostWords`.
+ * What the editor holds for a locked block once it is unlocked.
+ *
+ * Usually its text read by the editor, with any raw HTML and images taken
+ * out first, since reading them would build browser elements. When that
+ * loses words and `reading`, the server's reading of the block, is given,
+ * its words are copied from the reading instead, as plain paragraphs,
+ * wherever that keeps more of them: so a `<div>` round a sentence opens
+ * as the sentence. Anything still lost is named by `lostWords`.
  *
  * Never empty: a block the editor shows nothing of opens as one empty
  * paragraph, for the person to write in.
  */
-export function unlockedContent(text: string): JSONContent[] {
+export function unlockedContent(
+  text: string,
+  reading?: readonly StructureNode[],
+): JSONContent[] {
   const scribe = new Scribe();
 
   try {
-    const content = scribe.read(withoutHtmlOrImages(text));
+    const { content } = unlockedOpening(text, reading, scribe);
 
     return content.length > 0 ? content : [{ type: "paragraph" }];
   } finally {
@@ -649,37 +657,147 @@ export function unlockedContent(text: string): JSONContent[] {
 }
 
 /**
- * The Markdown the editor would write for a locked narrative once it is
+ * The Markdown the editor would write for a locked block once it is
  * unlocked: `unlockedContent`, written out.
  */
-export function unlockedMarkdown(text: string): string {
+export function unlockedMarkdown(text: string, reading?: readonly StructureNode[]): string {
   const scribe = new Scribe();
 
   try {
-    scribe.read(withoutHtmlOrImages(text));
-
-    return scribe.write();
+    return unlockedOpening(text, reading, scribe).markdown;
   } finally {
     scribe.destroy();
   }
 }
 
+/** What unlocking a block opens, and the Markdown the editor writes for it. */
+function unlockedOpening(
+  text: string,
+  reading: readonly StructureNode[] | undefined,
+  scribe: Scribe,
+): { content: JSONContent[]; markdown: string } {
+  const content = scribe.read(withoutHtmlOrImages(text));
+  const read = { content, markdown: scribe.write() };
+
+  // Only raw HTML and images are taken out before reading, so only they
+  // can leave words that a copy from the reading would keep.
+  if (reading === undefined || htmlOrImagesIn(text).length === 0) return read;
+
+  const copied = copiedWords(reading);
+
+  if (copied.length === 0) return read;
+
+  const copy = { content: copied, markdown: scribe.writeContent(copied) };
+
+  // The editor's own reading keeps formatting too, so it wins a tie.
+  return wordsMissing(copy.markdown, reading).length <
+    wordsMissing(read.markdown, reading).length
+    ? copy
+    : read;
+}
+
+/** Elements whose text a browser never shows on the page. */
+const UNSHOWN_TAGS = new Set(["noscript", "script", "style", "template"]);
+
+/** Whether a browser shows an element's text: not a script's, nor a hidden element's. */
+function shownElement(node: StructureNode): boolean {
+  const attrs = node["attrs"];
+  const hidden = attrs !== null && typeof attrs === "object" && "hidden" in attrs;
+
+  return !UNSHOWN_TAGS.has(String(node["tag"])) && !hidden;
+}
+
+/**
+ * The words of a reading as plain paragraphs, one for each block of text
+ * it holds, with no formatting. Only text is copied, as data, never as
+ * HTML: never an attribute, an image's description, a note left as an
+ * HTML comment, the text of a script or a style, or a hidden element's.
+ */
+function copiedWords(reading: readonly StructureNode[]): JSONContent[] {
+  const paragraphs: string[] = [];
+  let line = "";
+
+  const finishLine = (): void => {
+    const words = line.replace(/\s+/g, " ").trim();
+
+    if (words) paragraphs.push(words);
+    line = "";
+  };
+
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      // An array inside an array is a table's row or cell: each is a line.
+      for (const each of value) {
+        visit(each);
+        if (Array.isArray(each)) finishLine();
+      }
+
+      return;
+    }
+    if (value === null || typeof value !== "object") return;
+
+    const node = value as StructureNode;
+
+    if (node.type === "text" || node.type === "inline_code") {
+      line += String(node["text"] ?? "");
+
+      return;
+    }
+    if (node.type === "break") {
+      line += " ";
+
+      return;
+    }
+    if (["image", "comment", "raw", "code"].includes(node.type)) return;
+    if (node.type === "element" && !shownElement(node)) return;
+
+    const block = !isInlineNode(node);
+
+    if (block) finishLine();
+    for (const [field, child] of Object.entries(node)) {
+      if (field !== "attrs") visit(child);
+    }
+    if (block) finishLine();
+  };
+
+  visit(reading);
+  finishLine();
+
+  return paragraphs.map((words) => ({
+    type: "paragraph",
+    content: [{ type: "text", text: words }],
+  }));
+}
+
 /**
  * The words a locked block would lose if it were unlocked.
  *
- * The block's text is read into the editor and written out, and each word
+ * The block is opened as unlocking opens it, and written out, and each word
  * of `reading`, the server's reading of the block, that the result no
  * longer holds is named once, in the order it first appears. Formatting
  * is left aside: a word that loses its bold is not lost. A word that
  * appears twice and survives once is lost once, and named.
  */
 export function lostWords(text: string, reading: readonly StructureNode[]): string[] {
+  let written: string | null;
+
+  try {
+    written = unlockedMarkdown(text, reading);
+  } catch {
+    // Nothing could be written out, so every word would be lost.
+    written = null;
+  }
+
+  return wordsMissing(written, reading);
+}
+
+/** The words of `reading` that `written`, read again, no longer holds. */
+function wordsMissing(written: string | null, reading: readonly StructureNode[]): string[] {
   let after: StructureNode[];
 
   try {
-    after = structureOf(unlockedMarkdown(text));
+    after = written === null ? [] : structureOf(written);
   } catch {
-    // Nothing could be written out, so every word would be lost.
     after = [];
   }
 
@@ -1427,7 +1545,12 @@ class Scribe {
 
   /** Write one block of the editor's document out as Markdown. */
   writeBlock(content: JSONContent): string {
-    this.open({ type: "doc", content: [content] }, "json");
+    return this.writeContent([content]);
+  }
+
+  /** Write blocks of the editor's document out as Markdown. */
+  writeContent(content: JSONContent[]): string {
+    this.open({ type: "doc", content }, "json");
 
     return this.write();
   }

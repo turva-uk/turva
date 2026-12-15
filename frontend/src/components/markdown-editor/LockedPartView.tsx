@@ -5,6 +5,7 @@
 
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 
+import classes from "./LockedPart.module.css";
 import { useLockedParts } from "./lockedParts";
 import ProtectedPart from "./ProtectedPart";
 
@@ -14,7 +15,7 @@ export default function LockedPartView({ node }: ReactNodeViewProps) {
   const opened = parts.block(id)?.block;
 
   return (
-    <NodeViewWrapper contentEditable={false} data-locked-part={id}>
+    <NodeViewWrapper contentEditable={false} data-locked-part={id} className={classes.part}>
       <ProtectedPart
         text={opened?.text ?? ""}
         reading={opened?.structure ?? []}

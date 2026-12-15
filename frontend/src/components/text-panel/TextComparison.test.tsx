@@ -1,8 +1,9 @@
 /**
  * TextComparison Component Tests
  *
- * The original sits above the edited copy, the tick box and "Put back the
- * original" call their handlers, and an error shows under the box.
+ * The original sits above the edited copy, all in one card with the tick
+ * box and "Put back the original", which call their handlers, and an
+ * error shows under the box.
  */
 
 import { screen } from "@testing-library/react";
@@ -40,6 +41,23 @@ describe("TextComparison", () => {
     expect(
       original.compareDocumentPosition(edited) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it("holds both copies, the tick box and putting the original back in one card", () => {
+    renderComparison();
+
+    const card = screen
+      .getByRole("group", { name: "Original text" })
+      .closest(".mantine-Card-root");
+
+    expect(card).not.toBeNull();
+    expect(card).toContainElement(screen.getByRole("group", { name: "Edited text" }));
+    expect(card).toContainElement(
+      screen.getByRole("checkbox", { name: "I have checked this part" }),
+    );
+    expect(card).toContainElement(
+      screen.getByRole("button", { name: "Put back the original" }),
+    );
   });
 
   it("never ticks the box for the person, and says when it was ticked", async () => {
