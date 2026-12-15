@@ -56,6 +56,8 @@ services:
       - "${TURVA_WEB_PORT:-8000}:8000"
     env_file:
       - app/.env
+    environment:
+      TURVA_ENVIRONMENT: local
     # Overridden for development: the autoreloader picks up Python and template
     # changes. Gunicorn (the image default) is what runs in deployment.
     command: python manage.py runserver 0.0.0.0:8000
