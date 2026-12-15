@@ -17,6 +17,12 @@
  * a failed save or an empty state. Use this for guidance that is always
  * there, so the page does not open looking like a warning.
  *
+ * It has no live role unless given one. Pass `role="alert"` for a note
+ * that appears while somebody is working, such as a draft turning
+ * read-only, so a screen reader breaks in to read it. Standing guidance,
+ * there as the page opens, takes none: it would interrupt every visit.
+ * With a role, the note is named by its title.
+ *
  * @example
  * ```tsx
  * <GuidanceNote
@@ -44,6 +50,7 @@ import Icon from "@/components/icons";
 import { BodyTextBold, BodyTextInline } from "@/components/typography";
 import { statusColours, type StatusColourName } from "@/styles/semanticColours";
 import classes from "./GuidanceNote.module.css";
+import type { MessageRole } from "./messageRole";
 
 /** A button beneath the note, drawn as an outline button: a link within the app, or an action run here. */
 export type GuidanceNoteAction =
@@ -77,6 +84,11 @@ export interface GuidanceNoteProps {
    * or the actions the note offers. One, or several side by side.
    */
   action?: GuidanceNoteAction | readonly GuidanceNoteAction[];
+  /**
+   * A live role, for a note that appears while somebody is working.
+   * Left out for standing guidance, which is there as the page opens.
+   */
+  role?: MessageRole;
 }
 
 export default function GuidanceNote({
@@ -85,6 +97,7 @@ export default function GuidanceNote({
   description,
   colour = "info",
   action,
+  role,
 }: GuidanceNoteProps) {
   const stripe = statusColours[colour].bg;
   const actions: readonly GuidanceNoteAction[] =
@@ -95,6 +108,8 @@ export default function GuidanceNote({
       className={classes.note}
       __vars={{ "--guidance-note-stripe": stripe }}
       data-testid="guidance-note"
+      role={role}
+      aria-label={role === undefined ? undefined : title}
     >
       <Group gap="sm" wrap="nowrap" align="flex-start">
         <Box className={classes.icon} c={stripe} data-testid="guidance-note-icon">

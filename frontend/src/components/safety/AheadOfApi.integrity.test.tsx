@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
+import { getGuidanceNote, renderWithMantine, renderWithRouter } from "@/test/test-utils";
 import {
   SAMPLE_CANDIDATE,
   SAMPLE_EXTRACTION,
@@ -163,7 +163,9 @@ describe("ahead-of-API evidence presentation (TH-001/TH-008/TH-010/TH-011)", () 
         onColumnMapChange={vi.fn()}
       />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(/does not show.*no hazards/i);
+    // There as the reading opens, so it is standing guidance, not an interruption.
+    expect(getGuidanceNote("Nothing read")).toHaveTextContent(/does not show.*no hazards/i);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("warns when the supplied source cells do not cover the table's columns", async () => {
@@ -174,9 +176,7 @@ describe("ahead-of-API evidence presentation (TH-001/TH-008/TH-010/TH-011)", () 
         onColumnMapChange={vi.fn()}
       />,
     );
-    expect(screen.getByRole("alert", { name: "Source row incomplete" })).toHaveTextContent(
-      "This row has 1 cells",
-    );
+    expect(getGuidanceNote("Source row incomplete")).toHaveTextContent("This row has 1 cells");
     expect(screen.getByText("Only one supplied cell")).toBeInTheDocument();
     await within(screen.getByTestId(`supplier-level-${SAMPLE_CANDIDATE.id}`)).findByText("2");
   });

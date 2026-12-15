@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithMantine } from "@/test/test-utils";
+import { getGuidanceNote, renderWithMantine } from "@/test/test-utils";
 import {
   SAMPLE_CANDIDATE,
   SAMPLE_EXTRACTION,
@@ -279,9 +279,12 @@ describe("ExtractionItem", () => {
       />,
     );
 
-    expect(
-      await screen.findByText("The risk level could not be worked out just now."),
-    ).toBeInTheDocument();
+    // The preview failed after the item opened, so it interrupts, as a red line in
+    // the "Overall risk:" row where the badge would be.
+    const row = screen.getByTestId(`supplier-level-${SAMPLE_CANDIDATE.id}`);
+    expect(await within(row).findByRole("alert")).toHaveTextContent(
+      "Risk level unavailable: it could not be worked out just now.",
+    );
   });
 
   it("warns when the row's cells do not match the table's headings", () => {
@@ -294,9 +297,10 @@ describe("ExtractionItem", () => {
       />,
     );
 
-    expect(screen.getByRole("alert", { name: "Source row incomplete" })).toHaveTextContent(
+    expect(getGuidanceNote("Source row incomplete")).toHaveTextContent(
       "This row has 1 cells and the table has 5 headings.",
     );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("says why Turva could not read a row, where it is, and what it could see", () => {

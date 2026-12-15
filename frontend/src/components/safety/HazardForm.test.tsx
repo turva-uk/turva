@@ -53,6 +53,23 @@ function initialLikelihood(): HTMLElement {
 }
 
 describe("HazardForm", () => {
+  it("says the draft turned read-only as an alert, since it happens while somebody works", () => {
+    renderWithMantine(
+      <HazardForm
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={vi.fn<PreviewAssessment>(samplePreview)}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        readOnly
+      />,
+    );
+
+    expect(screen.getByRole("alert", { name: "Read-only draft" })).toHaveTextContent(
+      "Your opened draft is retained; no save is enabled.",
+    );
+  });
+
   it("heads its fields with an h2 that also names the group", () => {
     renderForm();
 

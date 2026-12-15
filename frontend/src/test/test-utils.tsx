@@ -313,3 +313,21 @@ export function expectFieldNotice(title: string, description: string): void {
   expect(within(notice).getByText(title)).toBeInTheDocument();
   expect(within(notice).getByText(description)).toBeInTheDocument();
 }
+
+/**
+ * The `GuidanceNote` on screen whose title is *title*. For a note that
+ * takes no live role, which `getByRole` cannot find by name. Fails unless
+ * exactly one note has that title.
+ *
+ * @example
+ * expect(getGuidanceNote("Read-only hazard")).toHaveTextContent(/under review/);
+ */
+export function getGuidanceNote(title: string): HTMLElement {
+  const notes = screen
+    .queryAllByTestId("guidance-note")
+    .filter((note) => within(note).queryByText(title, { exact: true }) !== null);
+
+  expect(notes, `one guidance note titled "${title}"`).toHaveLength(1);
+
+  return notes[0] as HTMLElement;
+}

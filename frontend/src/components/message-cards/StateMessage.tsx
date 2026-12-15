@@ -11,6 +11,10 @@
  * **Never put a link in it.** A link's colour cannot be read on the card's
  * coloured background. Name the thing in plain text, such as "HAZ-003",
  * and put any link on the page around the card.
+ *
+ * It has no live role unless given one. Pass `role="alert"` for a failure,
+ * such as a list that could not be read, so a screen reader breaks in to
+ * read it. With a role, the card is named by its title.
  */
 
 import type { ReactElement, ReactNode } from "react";
@@ -23,6 +27,7 @@ import {
   statusTextColour,
   type StatusColourName,
 } from "@/styles/semanticColours";
+import type { MessageRole } from "./messageRole";
 
 export interface StateMessageProps {
   /** Tabler icon element to display */
@@ -39,6 +44,8 @@ export interface StateMessageProps {
    * lets it be this card rather than a copy of it.
    */
   children?: ReactNode;
+  /** A live role, for a failure or anything else that appears while somebody is working */
+  role?: MessageRole;
 }
 
 /**
@@ -53,6 +60,7 @@ export default function StateMessage({
   description,
   colour = "info",
   children,
+  role,
 }: StateMessageProps) {
   // The palette has always carried a `text` value per colour; this
   // component hardcoded white and so quietly disagreed with it for
@@ -61,7 +69,13 @@ export default function StateMessage({
   const textColour = statusTextColour(colour);
 
   return (
-    <BaseCard bg={statusColours[colour].bg} c={textColour} data-testid="state-message">
+    <BaseCard
+      bg={statusColours[colour].bg}
+      c={textColour}
+      data-testid="state-message"
+      role={role}
+      aria-label={role === undefined ? undefined : title}
+    >
       <Group gap="md" wrap="nowrap" align="flex-start">
         <Box style={{ flexShrink: 0, color: textColour }}>
           <Icon icon={icon} size="lg" />

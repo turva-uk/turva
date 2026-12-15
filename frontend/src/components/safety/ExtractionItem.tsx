@@ -30,9 +30,11 @@
  * ```
  */
 
-import { Alert, Badge, Stack } from "@mantine/core";
+import { Badge, Box, Stack } from "@mantine/core";
 import type { ReactNode } from "react";
 import BaseCard from "@/components/base-card/BaseCard";
+import { IconAlertTriangle } from "@/components/icons/appIcons";
+import { GuidanceNote } from "@/components/message-cards";
 import { badgeColours, BADGE_VARIANT } from "@/components/badge/badgeColours";
 import AppTooltip from "@/components/tooltip/AppTooltip";
 import { DataTable } from "@/components/tables";
@@ -42,6 +44,7 @@ import {
   BodyTextBold,
   FieldDescription,
   Heading,
+  ErrorMessage,
   Subheading,
 } from "@/components/typography";
 import { BrandSpinner } from "@/components/loading-spinner";
@@ -371,9 +374,13 @@ function SupplierLevel({
     shown = <ScoreBadge>{String(level.assessment.risk_level)}</ScoreBadge>;
   } else if (level.state === "failed") {
     shown = (
-      <Alert role="alert" color="red" title="Risk level unavailable">
-        The risk level could not be worked out just now.
-      </Alert>
+      // The red line for an error about one control, in place of the badge it stands for.
+      // The preview failed after the page opened, so a screen reader breaks in to say so.
+      <Box role="alert">
+        <ErrorMessage>
+          Risk level unavailable: it could not be worked out just now.
+        </ErrorMessage>
+      </Box>
     );
   } else if (level.state === "working") {
     shown = <BrandSpinner label={`Working out the risk level for ${item.id}`} size="2rem" />;
@@ -463,10 +470,12 @@ function CandidateComparison({
         <Stack gap="sm">
           <PartTitle>The supplier&apos;s data and Turva&apos;s extraction</PartTitle>
           {item.cells.length !== headers.length && (
-            <Alert role="alert" color="yellow" title="Source row incomplete">
-              This row has {item.cells.length} cells and the table has {headers.length}{" "}
-              headings. Check the row in the supplier&apos;s document.
-            </Alert>
+            <GuidanceNote
+              icon={<IconAlertTriangle />}
+              colour="warning"
+              title="Source row incomplete"
+              description={`This row has ${item.cells.length} cells and the table has ${headers.length} headings. Check the row in the supplier's document.`}
+            />
           )}
           <DataTable
             data={compare(item, headers, columnMap)}

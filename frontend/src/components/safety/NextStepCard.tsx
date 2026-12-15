@@ -20,10 +20,12 @@
  */
 
 import type { ReactNode } from "react";
-import { Alert, Group, List, Stack } from "@mantine/core";
+import { Group, List, Stack } from "@mantine/core";
 import BaseCard from "@/components/base-card/BaseCard";
 import IconTextButton from "@/components/button/IconTextButton";
 import { BodyText, FieldDescription, Heading } from "@/components/typography";
+import { IconAlertCircle } from "@/components/icons/appIcons";
+import { StateMessage } from "@/components/message-cards";
 import type { SafetyProcess } from "@/lib/safety";
 import { processProblem } from "./processPresentation";
 
@@ -40,9 +42,13 @@ export default function NextStepCard({ process, onOpenGuide, action }: NextStepC
   const problem = processProblem(process);
   if (problem) {
     return (
-      <Alert role="alert" color="red" title="Process status unavailable">
-        {problem} No completion or next action can be established from this view.
-      </Alert>
+      <StateMessage
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="Process status unavailable"
+        description={`${problem} No completion or next action can be established from this view.`}
+        role="alert"
+      />
     );
   }
   const index = process.steps.findIndex((step) => step.id === process.next_step);

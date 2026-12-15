@@ -16,8 +16,10 @@
  */
 
 import { useState, type FormEvent } from "react";
-import { Alert, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import BaseCard from "@/components/base-card/BaseCard";
+import { GuidanceNote } from "@/components/message-cards";
+import { IconAlertTriangle } from "@/components/icons/appIcons";
 import { ButtonPair } from "@/components/button";
 import SelectField from "@/components/form/SelectField";
 import TextAreaField from "@/components/form/TextAreaField";
@@ -98,13 +100,21 @@ export default function AssignmentEvidenceForm({
             a control works.
           </BodyText>
           {(changed || !supported || !sourceAvailable) && (
-            <Alert role="alert" color="yellow" title="Read-only opened assignment">
-              {changed
-                ? "The incoming record is not the opened assignment/version. Resolve this retained draft before deliberately opening another version."
-                : !sourceAvailable
-                  ? "The opened assignment has no supported full source version."
-                  : `Recorded status ${mitigation.status} cannot be changed by this delegate form. No replacement status was chosen.`}
-            </Alert>
+            <GuidanceNote
+              icon={<IconAlertTriangle />}
+              colour="warning"
+              title="Read-only opened assignment"
+              description={
+                changed
+                  ? "The incoming record is not the opened assignment/version. Resolve this retained draft before deliberately opening another version."
+                  : !sourceAvailable
+                    ? "The opened assignment has no supported full source version."
+                    : `Recorded status ${mitigation.status} cannot be changed by this delegate form. No replacement status was chosen.`
+              }
+              // The record changing under an open draft happens while somebody works,
+              // so it interrupts. The other two reasons are there as the form opens.
+              role={changed ? "alert" : undefined}
+            />
           )}
           {mitigation.body && <BodyText preserveLines>{mitigation.body}</BodyText>}
           <SelectField

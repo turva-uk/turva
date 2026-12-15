@@ -14,8 +14,10 @@
  */
 
 import { useState } from "react";
-import { Alert, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import BaseCard from "@/components/base-card/BaseCard";
+import { GuidanceNote } from "@/components/message-cards";
+import { IconAlertTriangle } from "@/components/icons/appIcons";
 import IconTextButton from "@/components/button/IconTextButton";
 import CodeConfirmModal from "@/components/confirm-modal/CodeConfirmModal";
 import { BodyText, BodyTextInline, FieldDescription, Heading } from "@/components/typography";
@@ -184,9 +186,13 @@ export default function SignOffPanel({ file, head, onSign }: SignOffPanelProps) 
         {head ?? "Not supplied"}.
       </BodyText>
       {problem && (
-        <Alert role="alert" color="yellow" title="Sign-off proposal unavailable">
-          {problem}
-        </Alert>
+        // Worked out from the file as it opens, so it takes no live role.
+        <GuidanceNote
+          icon={<IconAlertTriangle />}
+          colour="warning"
+          title="Sign-off proposal unavailable"
+          description={problem}
+        />
       )}
       {stale && (
         <BodyText>

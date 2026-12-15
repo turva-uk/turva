@@ -18,6 +18,17 @@ describe("NextStepCard", () => {
     expect(screen.getByText("no hazard workshop has been recorded")).toBeInTheDocument();
   });
 
+  it("says the process cannot be read as an alert, and offers no next step", () => {
+    renderWithMantine(
+      <NextStepCard process={{ ...SAMPLE_PROCESS, next_step: null }} onOpenGuide={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("alert", { name: "Process status unavailable" })).toHaveTextContent(
+      "No completion or next action can be established from this view.",
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("never says the deployment is safe", () => {
     renderWithMantine(<NextStepCard process={SAMPLE_PROCESS} onOpenGuide={vi.fn()} />);
 

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
+import { getGuidanceNote, renderWithMantine, renderWithRouter } from "@/test/test-utils";
 import {
   FLAGGING_MITIGATION,
   SAMPLE_ASSIGNMENTS,
@@ -30,7 +30,7 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
       <OfficerList posts={[{ ...SAMPLE_POSTS[0]!, registration_verified: true }]} />,
     );
     expect(screen.getByText("GMC 7654321, not verified")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(getGuidanceNote("Unsupported verification claim")).toHaveTextContent(
       /does not check professional registers/i,
     );
   });
@@ -38,14 +38,20 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
   it("does not turn an incomplete holder identity into a vacant post", () => {
     renderWithMantine(<OfficerList posts={[{ ...SAMPLE_POSTS[0]!, holder_name: null }]} />);
     expect(screen.queryByText("Vacant")).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(/holder.*unavailable/i);
+    expect(getGuidanceNote("Post holder unavailable")).toHaveTextContent(
+      /Recorded identity: .*; name: Not supplied\./,
+    );
   });
 
   it("does not replace missing sign-off information with a claim that nothing was signed", () => {
     renderWithMantine(
       <SignOffPanel file={SAMPLE_EXTRAS} head={SAMPLE_HEAD} onSign={vi.fn()} />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(/sign-off information.*unavailable/i);
+    // Worked out as the panel opens, so it is standing guidance, not an interruption.
+    expect(getGuidanceNote("Sign-off proposal unavailable")).toHaveTextContent(
+      /sign-off information.*unavailable/i,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("Not yet signed.")).not.toBeInTheDocument();
   });
 
@@ -58,7 +64,9 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
       expect(
         screen.queryByRole("button", { name: "Approve the safety case" }),
       ).not.toBeInTheDocument();
-      expect(screen.getByRole("alert")).toHaveTextContent(/source version/i);
+      expect(getGuidanceNote("Sign-off proposal unavailable")).toHaveTextContent(
+        /source version/i,
+      );
     },
   );
 
@@ -280,7 +288,7 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     );
     await userEvent.click(screen.getByRole("combobox", { name: "Mitigation" }));
     expect(screen.queryByRole("option", { name: /^MIT-UNKNOWN/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(/unsupported.*status/i);
+    expect(getGuidanceNote("Unsupported mitigation status")).toHaveTextContent(/MIT-UNKNOWN/);
   });
 
   it.each(["member", "assigned", "status", "title", "name"])(
@@ -320,7 +328,9 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
           }
         />,
       );
-      expect(screen.getByRole("alert")).toHaveTextContent(/selected.*unavailable/i);
+      expect(
+        screen.getByRole("alert", { name: "Selected assignment unavailable" }),
+      ).toHaveTextContent(/selections are retained/);
       expect(screen.getByText(`Selected: ${PROPOSED.id}: ${PROPOSED.title}`)).toBeVisible();
       expect(screen.getByText("Selected: Sam Rivers")).toBeVisible();
       fireEvent.submit(screen.getByRole("form"));
@@ -491,7 +501,7 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     },
   ])("does not offer sign-off actions for contradictory reported context", (file) => {
     renderWithMantine(<SignOffPanel file={file} head={SAMPLE_HEAD} onSign={vi.fn()} />);
-    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(getGuidanceNote("Sign-off proposal unavailable")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Approve the safety case" }),
     ).not.toBeInTheDocument();

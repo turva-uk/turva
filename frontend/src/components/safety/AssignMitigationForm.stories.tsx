@@ -68,9 +68,11 @@ export const NativeSubmission: Story = {
 export const UnsupportedStatus: Story = {
   args: { mitigations: [{ ...FLAGGING_MITIGATION, status: "unknown-status" }] },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("alert")).toHaveTextContent(
-      "unsupported recorded status",
-    );
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Unsupported mitigation status")).toBeVisible();
+    await expect(canvas.getByText(/unsupported recorded status are not offered/)).toBeVisible();
+    // There as the form opens, so it is standing guidance, not an interruption.
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
 

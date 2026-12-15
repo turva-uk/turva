@@ -21,10 +21,10 @@
  * ```
  */
 
-import { Alert, List, SimpleGrid, Stack } from "@mantine/core";
+import { List, SimpleGrid, Stack } from "@mantine/core";
 import type { ReactNode } from "react";
 import BaseCard from "@/components/base-card/BaseCard";
-import { IconAlertCircle } from "@/components/icons/appIcons";
+import { IconAlertCircle, IconAlertTriangle } from "@/components/icons/appIcons";
 import { GuidanceNote } from "@/components/message-cards";
 import { BodyText, BodyTextInline, FieldDescription, Heading } from "@/components/typography";
 import { SelectField } from "@/components/form";
@@ -276,9 +276,12 @@ export default function ExtractionReview({
       />
       {documentView}
       {items.length === 0 && (
-        <Alert role="alert" color="yellow" title="Nothing read">
-          This reading has no rows. That does not show the document holds no hazards.
-        </Alert>
+        <GuidanceNote
+          icon={<IconAlertTriangle />}
+          colour="warning"
+          title="Nothing read"
+          description="This reading has no rows. That does not show the document holds no hazards."
+        />
       )}
 
       <BaseCard>

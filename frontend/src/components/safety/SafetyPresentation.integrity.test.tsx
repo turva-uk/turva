@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
+import { getGuidanceNote, renderWithMantine, renderWithRouter } from "@/test/test-utils";
 import {
   BLOCKING_HAZARD,
   MITIGATED_HAZARD,
@@ -257,7 +257,9 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
         onCancel={vi.fn()}
       />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(/read-only/i);
+    // Shown as the record opens, so it is standing guidance, not an interruption.
+    expect(getGuidanceNote("Read-only hazard")).toHaveTextContent(/under review/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Recorded status")).toHaveValue("under review");
     // An unsupported record shows its narrative as exact, read-only source.
     expect(screen.getByLabelText("Additional narrative")).toHaveAttribute("readonly");
@@ -281,7 +283,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
           onCancel={vi.fn()}
         />,
       );
-      expect(screen.getByRole("alert")).toHaveTextContent("Read-only hazard");
+      expect(getGuidanceNote("Read-only hazard")).toHaveTextContent(/cannot edit this record/);
       expect(screen.getByLabelText(`Recorded ${which} assessment`)).toHaveValue(
         `Severity 6, likelihood ${MITIGATED_HAZARD[which]?.likelihood}`,
       );
