@@ -45,7 +45,11 @@ class TestSession:
         """
         response = client.get(reverse("v1:session"))
         assert response.status_code == 200
-        assert response.json() == {"authenticated": False, "user": None}
+        assert response.json() == {
+            "authenticated": False,
+            "user": None,
+            "display": {"risk_colours": "colour-blind"},
+        }
 
     def test_it_sets_the_csrf_cookie(self, client):
         """Otherwise the first unsafe request has no token to send, and the
@@ -59,6 +63,20 @@ class TestSession:
         assert body["authenticated"] is True
         assert body["user"]["email"] == user.email
         assert body["user"]["full_name"] == "Anita Patel"
+
+    @pytest.mark.parametrize("risk_colours", ["colour-blind", "nhs"])
+    def test_both_answers_say_which_risk_colours_to_draw(
+        self, client, user, settings, risk_colours
+    ):
+        """The sign-in page and the pages after it draw risk badges alike."""
+        settings.RISK_COLOURS = risk_colours
+
+        anonymous = client.get(reverse("v1:session")).json()
+        client.force_login(user)
+        signed_in = client.get(reverse("v1:session")).json()
+
+        assert anonymous["display"] == {"risk_colours": risk_colours}
+        assert signed_in["display"] == {"risk_colours": risk_colours}
 
 
 class TestLogin:

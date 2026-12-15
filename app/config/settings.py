@@ -65,6 +65,24 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def env_choice(name: str, choices: tuple[str, ...], default: str) -> str:
+    """One of a fixed set of values, trimmed and lower-cased.
+
+    Anything else stops Django at start-up, naming the accepted values, so a
+    typo is found at once rather than quietly giving a value nobody chose.
+    """
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+
+    value = raw.strip().lower()
+    if value not in choices:
+        accepted = ", ".join(choices)
+        raise ConfigurationError(f"{name} must be one of {accepted}, got {raw!r}")
+
+    return value
+
+
 # --------------------------------------------------------------------- core
 
 SECRET_KEY = env_str("SECRET_KEY")
@@ -331,6 +349,20 @@ SITE_BASE_URL = env_str("SITE_BASE_URL", "http://localhost")
 FRONTEND_BASE_URL = env_str(
     "FRONTEND_BASE_URL", "http://localhost:5173" if DEBUG else SITE_BASE_URL
 )
+
+# ---------------------------------------------------------------- display
+
+#: The two sets of risk level colours the screen can draw. `colour-blind` is
+#: a traffic light from sage green to red, whose five levels stay apart
+#: under every common kind of colour blindness. `nhs` is the exact set NHS
+#: Digital publishes, whose levels 1 and 3 look alike under red-green colour
+#: blindness. The values themselves live in `frontend/src/theme.ts`.
+RISK_COLOUR_SETS: tuple[str, ...] = ("colour-blind", "nhs")
+
+#: Which set the whole deployment draws risk badges in, sent to the frontend
+#: with the session. Only the screen changes: risk levels reach a PDF and a
+#: safety file's own site as text.
+RISK_COLOURS = env_choice("RISK_COLOURS", RISK_COLOUR_SETS, "colour-blind")
 
 # ---------------------------------------------------------------- safety files
 

@@ -135,38 +135,99 @@ export const statusColourValues = {
 } as const;
 
 /**
- * The fill of each derived risk level, 1 to 5, exactly as NHS Digital
- * publishes them: Table 9, the example clinical risk matrix, in the DCB0160
- * implementation guidance, version 4.2, 2 May 2018, PDF page 35 (page 37 in
- * the DCB0129 guidance, version 3.2), SHA-256
- * 4e2cff49e717e9344d7922fce4b47faaa47f80691663f84bab6733f6ac28462b. Read
- * from the PDF's drawing instructions, in its sRGB IEC61966-2.1 colour
- * space, not from a screenshot (GitHub #65, roadmap R15).
- *
- * Never swap one for a Mantine colour. Every fill takes the dark text
- * `--status-text-dark`, since white text fails on all five, and the same
- * five are used in both colour schemes, as the guidance gives one set.
- * Levels 3 and 4 look alike, so a badge always shows its level's number,
- * and levels 4 and 5 also carry `--risk-blocks-go-live-border`.
+ * The sets of colours a risk badge can be drawn in. One is chosen for the
+ * whole deployment by `RISK_COLOURS` in Django's settings, which the
+ * session sends to the page (see `lib/riskColourSet.ts`).
  */
-export const riskColourValues = {
-  1: "#9efeb5", // mint green
-  2: "#ffff66", // yellow
-  3: "#fabf8f", // peach
-  4: "#d99594", // dusky pink
-  5: "#e36c0a", // dark orange
-} as const;
+export const RISK_COLOUR_SETS = ["colour-blind", "nhs"] as const;
+
+/** One set of risk colours, by its name in `RISK_COLOURS`. */
+export type RiskColourSet = (typeof RISK_COLOUR_SETS)[number];
+
+/** The set drawn until the session says otherwise, and whenever it cannot. */
+export const DEFAULT_RISK_COLOUR_SET: RiskColourSet = "colour-blind";
+
+const DARK_TEXT = "#1a1a1a";
 
 /**
- * The border on a risk badge whose level blocks go-live, 4 or 5, one for
- * each colour scheme. Red on white in light mode, but white in dark mode,
- * where red on a dark card would be only 2.5:1. `theme.test.tsx` holds
- * each to 3:1 against its page and its cards.
+ * Each set's fill and text for each derived risk level, 1 to 5. No level
+ * carries a border in either set: on 15 December 2026 Mark Bailey removed
+ * the go-live border from levels 4 and 5.
+ *
+ * `colour-blind`, the default, runs like a traffic light: sage green,
+ * yellow, light orange, orange and red. It was chosen on 15 December 2026
+ * by searching for the green-to-red set whose closest pair of levels stays
+ * furthest apart (CIELAB colour difference) for normal vision and under
+ * deuteranopia, protanopia and tritanopia, simulated with Machado, Oliveira
+ * and Fernandes (2009). Its closest pair is 27 or more apart, against 13
+ * for the NHS set, where under about 20 looks the same. Red-green colour
+ * blindness keeps the levels apart mainly by how dark they are, so the
+ * green is a muted sage and the colours darken from yellow to red. Level 5
+ * is `#bd0000`, chosen by eye. White text goes on level 5, dark on 1 to 4.
+ *
+ * `nhs` is exactly as NHS Digital publishes it: Table 9, the example
+ * clinical risk matrix, in the DCB0160 implementation guidance, version 4.2,
+ * 2 May 2018, PDF page 35 (page 37 in the DCB0129 guidance, version 3.2),
+ * SHA-256 4e2cff49e717e9344d7922fce4b47faaa47f80691663f84bab6733f6ac28462b.
+ * Read from the PDF's drawing instructions, in its sRGB IEC61966-2.1 colour
+ * space, not from a screenshot (GitHub #65, roadmap R15). Dark text on all
+ * five, since white fails on every one. Its levels 3 and 4 look alike, and
+ * its levels 1 and 3 under red-green colour blindness.
+ *
+ * Never swap a fill for a Mantine colour. Each set uses the same fills in
+ * both colour schemes. Every badge also shows its level's number and words,
+ * so colour is never the only signal. `theme.test.tsx` holds every text to
+ * 4.5:1 on its fill and the colour-blind set's levels apart.
  */
-export const riskBorderColourValues = {
-  light: statusColourValues.alert,
-  dark: "#ffffff",
-} as const;
+export const riskColourSets = {
+  "colour-blind": {
+    fills: {
+      1: "#64966f", // sage green
+      2: "#fefe08", // yellow
+      3: "#febc7c", // light orange
+      4: "#fd700a", // orange
+      5: "#bd0000", // red
+    },
+    text: { 1: DARK_TEXT, 2: DARK_TEXT, 3: DARK_TEXT, 4: DARK_TEXT, 5: "#ffffff" },
+  },
+  nhs: {
+    fills: {
+      1: "#9efeb5", // mint green
+      2: "#ffff66", // yellow
+      3: "#fabf8f", // peach
+      4: "#d99594", // dusky pink
+      5: "#e36c0a", // dark orange
+    },
+    text: { 1: DARK_TEXT, 2: DARK_TEXT, 3: DARK_TEXT, 4: DARK_TEXT, 5: DARK_TEXT },
+  },
+} as const satisfies Record<
+  RiskColourSet,
+  {
+    fills: Record<1 | 2 | 3 | 4 | 5, string>;
+    text: Record<1 | 2 | 3 | 4 | 5, string>;
+  }
+>;
+
+const RISK_LEVELS = [1, 2, 3, 4, 5] as const;
+
+/**
+ * Every set's values as CSS variables, `--risk-<set>-<level>-color` and
+ * `-text`, for the resolver. `styles/risk-colours.css` points the names the
+ * badge draws with, `--risk-<level>-color` and `-text`, at one set, chosen
+ * by the page's `data-risk-colours` attribute.
+ */
+function riskColourVariables(): Record<string, string> {
+  const variables: Record<string, string> = {};
+
+  for (const set of RISK_COLOUR_SETS) {
+    for (const level of RISK_LEVELS) {
+      variables[`--risk-${set}-${level}-color`] = riskColourSets[set].fills[level];
+      variables[`--risk-${set}-${level}-text`] = riskColourSets[set].text[level];
+    }
+  }
+
+  return variables;
+}
 
 /**
  * The gentle wash behind a `FieldNotice`, one for each colour scheme. Its
@@ -353,11 +414,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     "--outstanding-color": statusColourValues.outstanding,
     "--update-color": statusColourValues.update,
     "--status-text-dark": "#1a1a1a",
-    "--risk-1-color": riskColourValues[1],
-    "--risk-2-color": riskColourValues[2],
-    "--risk-3-color": riskColourValues[3],
-    "--risk-4-color": riskColourValues[4],
-    "--risk-5-color": riskColourValues[5],
+    ...riskColourVariables(),
   },
   light: {
     "--mantine-color-dimmed": "var(--mantine-color-text)",
@@ -370,7 +427,6 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     // The ribbon carries the brand purple in light mode.
     "--ribbon-bg": brandColours.primary,
     "--notice-color": noticeColourValues.light,
-    "--risk-blocks-go-live-border": riskBorderColourValues.light,
     ...statusTextVariables(statusTextColourValues.light),
     // Side bar icons: grey 6, at least 3:1 on white and on an ordinary
     // link's grey 0 hover. The current link's purple wash needs grey 7,
@@ -396,7 +452,6 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     // would sit as a pale bar over a dark page.
     "--ribbon-bg": DARK_SURFACES.body,
     "--notice-color": noticeColourValues.dark,
-    "--risk-blocks-go-live-border": riskBorderColourValues.dark,
     ...statusTextVariables(statusTextColourValues.dark),
     // Side bar icons: grey 5, at least 3:1 on the body, the card, the
     // current link's wash, and the input surface Mantine hovers a link

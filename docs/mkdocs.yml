@@ -41,6 +41,7 @@ nav:
       - Start here: documentation.md
       - Try Turva locally: getting-started.md
       - Technical overview: technical-overview.md
+      - Accessibility: accessibility.md
       - Test deployment: test-deployment.md
       - Supplier documents: supplier-originals.md
       - Malware scanning: malware-scanning.md

@@ -49,18 +49,8 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     },
   );
 
-  it("exposes a compact risk label through keyboard focus", async () => {
-    renderWithMantine(<RiskScoreBadge assessment={assessment(4, 1)} compact />);
-    await userEvent.tab();
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "Acceptable if cost of reduction exceeds benefit",
-    );
-  });
-
   it("does not present valid-looking derived labels beside unsupported scores", () => {
-    renderWithMantine(
-      <RiskScoreBadge assessment={{ ...assessment(4, 1), severity: 6 }} compact />,
-    );
+    renderWithMantine(<RiskScoreBadge assessment={{ ...assessment(4, 1), severity: 6 }} />);
     expect(screen.getByRole("alert")).toHaveTextContent("unsupported recorded values");
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });

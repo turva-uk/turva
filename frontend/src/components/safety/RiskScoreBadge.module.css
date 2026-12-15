@@ -1,9 +1,0 @@
-/*
- * The border on a risk level that blocks go-live, 4 or 5. An inset shadow,
- * not a border, so the badge is exactly the size of the others and a
- * table's badge column never jumps between rows. Its colour changes with
- * the scheme, in `theme.ts`.
- */
-.blocksGoLive {
-  box-shadow: inset 0 0 0 0.125rem var(--risk-blocks-go-live-border);
-}

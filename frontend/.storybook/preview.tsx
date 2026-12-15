@@ -11,6 +11,7 @@ import "../src/styles/dark-overrides.css";
 import "../src/styles/touch-targets.css";
 import "../src/styles/disabled-controls.css";
 import "../src/styles/focus-ring.css";
+import "../src/styles/risk-colours.css";
 import "../src/styles/global.css";
 
 import { MantineProvider } from "@mantine/core";
@@ -19,6 +20,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 
 import type { Session, User } from "../src/api/types";
 import { SessionProvider } from "../src/auth/SessionProvider";
+import { applyRiskColourSet, riskColourSetFrom } from "../src/lib/riskColourSet";
 import { AXE_CONFIG, WCAG_TAGS } from "../src/lib/accessibility/axeConfig";
 import { cssVariablesResolver, theme } from "../src/theme";
 
@@ -51,6 +53,13 @@ const STORY_USER: User = {
  */
 let storyUser: Partial<User> = {};
 
+/**
+ * The set of risk colours the "Risk colours" toolbar has chosen, which the
+ * mocked session sends, as Django sends `RISK_COLOURS`. Set by the decorator
+ * before each story renders.
+ */
+let storyRiskColours = riskColourSetFrom(undefined);
+
 /** A JSON response, as the API would send it. */
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -74,6 +83,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const session: Session = {
       authenticated: true,
       user: { ...STORY_USER, ...storyUser },
+      display: { risk_colours: storyRiskColours },
     };
 
     return json(session);
@@ -101,6 +111,10 @@ const decorators: Decorator[] = [
     const routerPath = context.parameters["routerPath"];
 
     storyUser = mockUserFrom(context.parameters["mockUser"]);
+    storyRiskColours = riskColourSetFrom({ risk_colours: context.globals["riskColours"] });
+    // Before the story renders, so a story without the session, and the
+    // first paint of one with it, draw the chosen set too.
+    applyRiskColourSet(storyRiskColours);
 
     // A story that brings its own router opts out of this one.
     if (context.parameters["disableDefaultRouter"]) {
@@ -162,9 +176,22 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    riskColours: {
+      description: "Which set of risk colours the deployment draws in, Django's RISK_COLOURS",
+      toolbar: {
+        title: "Risk colours",
+        icon: "paintbrush",
+        items: [
+          { value: "colour-blind", title: "Colour-blind friendly" },
+          { value: "nhs", title: "NHS" },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
   initialGlobals: {
     colorScheme: "light",
+    riskColours: "colour-blind",
   },
   parameters: {
     controls: { expanded: true },

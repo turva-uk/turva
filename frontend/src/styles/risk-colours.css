@@ -1,0 +1,38 @@
+/**
+ * Which set of risk colours a badge draws in, for the whole page.
+ *
+ * The values are in `theme.ts`, `riskColourSets`, which the theme's CSS
+ * variables resolver writes as `--risk-<set>-<level>-color` and `-text`.
+ * Here the names a badge draws with point at one set. The colour-blind friendly set is the default on `:root`, so it
+ * also applies before the session answers. `data-risk-colours="nhs"` on
+ * the page, set from the session's `RISK_COLOURS`, swaps in the NHS set.
+ * The attribute also works on any element inside the page, so a story can
+ * show both sets side by side; the NHS rule comes last, so on `<html>` it
+ * wins over `:root`.
+ */
+:root,
+[data-risk-colours="colour-blind"] {
+  --risk-1-color: var(--risk-colour-blind-1-color);
+  --risk-1-text: var(--risk-colour-blind-1-text);
+  --risk-2-color: var(--risk-colour-blind-2-color);
+  --risk-2-text: var(--risk-colour-blind-2-text);
+  --risk-3-color: var(--risk-colour-blind-3-color);
+  --risk-3-text: var(--risk-colour-blind-3-text);
+  --risk-4-color: var(--risk-colour-blind-4-color);
+  --risk-4-text: var(--risk-colour-blind-4-text);
+  --risk-5-color: var(--risk-colour-blind-5-color);
+  --risk-5-text: var(--risk-colour-blind-5-text);
+}
+
+[data-risk-colours="nhs"] {
+  --risk-1-color: var(--risk-nhs-1-color);
+  --risk-1-text: var(--risk-nhs-1-text);
+  --risk-2-color: var(--risk-nhs-2-color);
+  --risk-2-text: var(--risk-nhs-2-text);
+  --risk-3-color: var(--risk-nhs-3-color);
+  --risk-3-text: var(--risk-nhs-3-text);
+  --risk-4-color: var(--risk-nhs-4-color);
+  --risk-4-text: var(--risk-nhs-4-text);
+  --risk-5-color: var(--risk-nhs-5-color);
+  --risk-5-text: var(--risk-nhs-5-text);
+}

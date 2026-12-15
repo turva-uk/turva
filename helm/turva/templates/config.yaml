@@ -8,6 +8,8 @@ data:
   CSRF_TRUSTED_ORIGINS: {{ printf "https://%s" .Values.host | quote }}
   SITE_BASE_URL: {{ printf "https://%s" .Values.host | quote }}
   FRONTEND_BASE_URL: {{ printf "https://%s" .Values.host | quote }}
+  # Which colours risk badges are drawn in: colour-blind or nhs.
+  RISK_COLOURS: {{ .Values.riskColours | quote }}
   DB_HOST: {{ printf "%s-postgres" .Release.Name | quote }}
   DB_USER: turva
   DB_DATABASE: turva

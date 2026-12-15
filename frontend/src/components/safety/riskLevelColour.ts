@@ -1,41 +1,40 @@
 import type { RiskScore } from "@/lib/safety";
-import { riskColourValues } from "@/theme";
+import { DEFAULT_RISK_COLOUR_SET, riskColourSets, type RiskColourSet } from "@/theme";
 
-/** The NHS name for each risk level's fill, as a person would say it. */
-export const RISK_COLOUR_NAMES: Record<RiskScore, string> = {
-  1: "Mint green",
-  2: "Yellow",
-  3: "Peach",
-  4: "Dusky pink",
-  5: "Dark orange",
+/** Each set's name for each risk level's fill, as a person would say it. */
+export const RISK_COLOUR_NAMES: Record<RiskColourSet, Record<RiskScore, string>> = {
+  "colour-blind": {
+    1: "Sage green",
+    2: "Yellow",
+    3: "Light orange",
+    4: "Orange",
+    5: "Red",
+  },
+  nhs: {
+    1: "Mint green",
+    2: "Yellow",
+    3: "Peach",
+    4: "Dusky pink",
+    5: "Dark orange",
+  },
 };
 
-/** How a risk level's badge is drawn: its fill, its text and whether it has the border. */
+/** How a risk level's badge is drawn: its fill and its text. */
 export type RiskLevelColour = {
-  /** The level's own NHS fill, as a CSS variable */
+  /** The level's fill, as a CSS variable, in whichever set the page draws */
   bg: string;
-  /** The text on the fill: dark, since white fails on all five */
+  /** The text on the fill, as a CSS variable: white or dark, by set and level */
   text: string;
-  /** Whether the level blocks go-live, so its badge carries the go-live border */
-  blocksGoLive: boolean;
-  /** The fill's hex, for a note that names it */
+  /** The fill's hex in the set asked for, for a note that names it */
   hex: string;
 };
 
 /**
- * Whether a derived risk level blocks go-live: 4 or 5, as
- * `requires_elimination()` in `safety_file/risk.py` decides on the server.
- */
-export function blocksGoLive(level: RiskScore): boolean {
-  return level >= 4;
-}
-
-/**
  * The badge colour for a risk level the server derived: each level its own
- * fill, exactly as NHS Digital publishes them (`riskColourValues` in
- * `theme.ts`), with dark text. Levels 4 and 5 also carry a border, in
- * `--risk-blocks-go-live-border`, which sets level 4's dusky pink apart
- * from level 3's peach.
+ * fill and text, from the set of risk colours the deployment chose
+ * (`riskColourSets` in `theme.ts`). The badge draws CSS variables, which
+ * `styles/risk-colours.css` points at the chosen set, so `set` changes only
+ * `hex`, for a note that names the colour. No level carries a border.
  *
  * It maps a level to a colour, and never works a level out (TH-008). It
  * takes only a level on the 1 to 5 scale, so a 0 or a 6 cannot be drawn
@@ -43,11 +42,13 @@ export function blocksGoLive(level: RiskScore): boolean {
  * `RiskScoreBadge` draws with it, and Foundations/Colours shows it, so the
  * story cannot drift from the screen.
  */
-export function riskLevelColour(level: RiskScore): RiskLevelColour {
+export function riskLevelColour(
+  level: RiskScore,
+  set: RiskColourSet = DEFAULT_RISK_COLOUR_SET,
+): RiskLevelColour {
   return {
     bg: `var(--risk-${level}-color)`,
-    text: "var(--status-text-dark)",
-    blocksGoLive: blocksGoLive(level),
-    hex: riskColourValues[level],
+    text: `var(--risk-${level}-text)`,
+    hex: riskColourSets[set].fills[level],
   };
 }

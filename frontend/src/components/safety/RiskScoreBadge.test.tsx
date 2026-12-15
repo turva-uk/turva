@@ -2,18 +2,13 @@
  * RiskScoreBadge Component Tests
  */
 
-import fs from "node:fs";
-import path from "node:path";
-
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
 import type { RiskScore } from "@/lib/safety";
 import { assessment } from "@/test/safetyFile";
 import RiskScoreBadge from "./RiskScoreBadge";
-import classes from "./RiskScoreBadge.module.css";
-import { blocksGoLive, RISK_COLOUR_NAMES, riskLevelColour } from "./riskLevelColour";
+import { RISK_COLOUR_NAMES, riskLevelColour } from "./riskLevelColour";
 
 const LEVELS = [1, 2, 3, 4, 5] as const;
 
@@ -27,7 +22,7 @@ const AT_LEVEL = {
 } as const;
 
 describe("riskLevelColour", () => {
-  it("gives each level its own NHS fill, with dark text", () => {
+  it("draws each level's own fill and text variables, whichever set the page chose", () => {
     expect(LEVELS.map((level) => riskLevelColour(level).bg)).toEqual([
       "var(--risk-1-color)",
       "var(--risk-2-color)",
@@ -36,30 +31,35 @@ describe("riskLevelColour", () => {
       "var(--risk-5-color)",
     ]);
     for (const level of LEVELS) {
-      expect(riskLevelColour(level).text).toBe("var(--status-text-dark)");
+      expect(riskLevelColour(level).text).toBe(`var(--risk-${level}-text)`);
+      expect(riskLevelColour(level, "nhs").bg).toBe(riskLevelColour(level).bg);
     }
   });
 
-  it("names each level's colour and its hex, as NHS Digital publishes them", () => {
+  it("names each level's colour and its hex in the colour-blind friendly set, the default", () => {
     expect(
-      LEVELS.map((level) => [RISK_COLOUR_NAMES[level], riskLevelColour(level).hex]),
+      LEVELS.map((level) => [
+        RISK_COLOUR_NAMES["colour-blind"][level],
+        riskLevelColour(level).hex,
+      ]),
+    ).toEqual([
+      ["Sage green", "#64966f"],
+      ["Yellow", "#fefe08"],
+      ["Light orange", "#febc7c"],
+      ["Orange", "#fd700a"],
+      ["Red", "#bd0000"],
+    ]);
+  });
+
+  it("names each level's colour and its hex in the NHS set, as NHS Digital publishes them", () => {
+    expect(
+      LEVELS.map((level) => [RISK_COLOUR_NAMES.nhs[level], riskLevelColour(level, "nhs").hex]),
     ).toEqual([
       ["Mint green", "#9efeb5"],
       ["Yellow", "#ffff66"],
       ["Peach", "#fabf8f"],
       ["Dusky pink", "#d99594"],
       ["Dark orange", "#e36c0a"],
-    ]);
-  });
-
-  it("gives the go-live border to levels 4 and 5 only", () => {
-    expect(LEVELS.map(blocksGoLive)).toEqual([false, false, false, true, true]);
-    expect(LEVELS.map((level) => riskLevelColour(level).blocksGoLive)).toEqual([
-      false,
-      false,
-      false,
-      true,
-      true,
     ]);
   });
 
@@ -71,51 +71,28 @@ describe("riskLevelColour", () => {
 });
 
 describe("RiskScoreBadge", () => {
-  it.each(LEVELS)("draws level %i in its own fill and dark text", (level) => {
+  it.each(LEVELS)("draws level %i in its own fill and text", (level) => {
     renderWithMantine(<RiskScoreBadge assessment={AT_LEVEL[level]} />);
 
     const badge = document.querySelector<HTMLElement>(".mantine-Badge-root");
     expect(badge?.style.getPropertyValue("--badge-bg")).toBe(`var(--risk-${level}-color)`);
+    expect(badge?.style.color).toBe(`var(--risk-${level}-text)`);
     expect(badge).toHaveTextContent(String(level));
     expect(
       screen.getByRole("img", { name: new RegExp(`^Risk level ${level},`) }),
     ).toBeVisible();
   });
 
-  it.each([
-    ["full", false],
-    ["compact", true],
-  ] as const)("puts the go-live border on levels 4 and 5 only, %s", (_form, compact) => {
-    // The class is a real name, so a missing module cannot make every
-    // badge pass as border-free.
-    const borderClass = classes.blocksGoLive ?? "";
-    expect(borderClass).toMatch(/\S/);
-
-    const borders = LEVELS.map((level) => {
-      const { unmount } = renderWithMantine(
-        <RiskScoreBadge assessment={AT_LEVEL[level]} compact={compact} />,
-      );
+  it("draws no border on any level", () => {
+    // The go-live border on levels 4 and 5 was removed on 15 December 2026.
+    for (const level of LEVELS) {
+      const { unmount } = renderWithMantine(<RiskScoreBadge assessment={AT_LEVEL[level]} />);
       const badge = document.querySelector<HTMLElement>(".mantine-Badge-root");
-      const has = badge?.classList.contains(borderClass) ?? null;
+
+      expect(badge?.className).not.toMatch(/blocksGoLive/);
+      expect(badge?.style.boxShadow ?? "").toBe("");
       unmount();
-
-      return has;
-    });
-
-    expect(borders).toEqual([false, false, false, true, true]);
-  });
-
-  it("draws the border as an inset shadow, so a bordered badge is no bigger", () => {
-    const css = fs.readFileSync(
-      path.join(import.meta.dirname, "RiskScoreBadge.module.css"),
-      "utf8",
-    );
-    const rule = /\.blocksGoLive\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-
-    expect(rule).toMatch(
-      /box-shadow:\s*inset 0 0 0 0\.125rem var\(--risk-blocks-go-live-border\)/,
-    );
-    expect(rule).not.toMatch(/(^|[^-])border\s*:/);
+    }
   });
 
   it("says an unassessed residual is not yet assessed, as text and not a badge", () => {
@@ -172,34 +149,5 @@ describe("RiskScoreBadge", () => {
     expect(
       screen.getByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
     ).toHaveTextContent(/^S4 L3\s*4\s*Mandatory elimination$/);
-  });
-
-  describe("compact, for a table", () => {
-    it("shows the level's number alone", () => {
-      renderWithMantine(<RiskScoreBadge assessment={assessment(4, 1)} compact />);
-
-      expect(screen.getByText("2")).toBeInTheDocument();
-      expect(screen.queryByText(/Acceptable if cost of reduction/)).not.toBeInTheDocument();
-    });
-
-    it("still names the level and both scores for a screen reader", () => {
-      renderWithMantine(<RiskScoreBadge assessment={assessment(4, 1)} compact />);
-
-      expect(
-        screen.getByLabelText(
-          "Risk level 2, Acceptable if cost of reduction exceeds benefit: " +
-            "severity 4, likelihood 1",
-        ),
-      ).toBeInTheDocument();
-    });
-
-    it("shows the level's words on hover", async () => {
-      const user = userEvent.setup();
-      renderWithMantine(<RiskScoreBadge assessment={assessment(4, 3)} compact />);
-
-      await user.hover(screen.getByText("4"));
-
-      expect(await screen.findByText(/Mandatory elimination: severity 4/)).toBeInTheDocument();
-    });
   });
 });

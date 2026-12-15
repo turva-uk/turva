@@ -25,14 +25,90 @@ import {
   navIconCurrentColourValues,
   noticeColourValues,
   primaryScale,
-  riskBorderColourValues,
-  riskColourValues,
+  DEFAULT_RISK_COLOUR_SET,
+  RISK_COLOUR_SETS,
+  riskColourSets,
   secondaryScale,
   statusColourValues,
   statusTextColourValues,
   theme,
   typographyTokens,
 } from "./theme";
+
+const RISK_LEVELS = [1, 2, 3, 4, 5] as const;
+
+type Matrix = readonly [
+  readonly [number, number, number],
+  readonly [number, number, number],
+  readonly [number, number, number],
+];
+
+/**
+ * How each kind of colour vision sees a colour: Machado, Oliveira and
+ * Fernandes (2009), at full severity, applied to linear RGB.
+ */
+const COLOUR_VISION: Record<"normal" | "deuteranopia" | "protanopia" | "tritanopia", Matrix> = {
+  normal: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  deuteranopia: [
+    [0.367322, 0.860646, -0.227968],
+    [0.280085, 0.672501, 0.047413],
+    [-0.01182, 0.04294, 0.968881],
+  ],
+  protanopia: [
+    [0.152286, 1.052583, -0.204868],
+    [0.114503, 0.786281, 0.099216],
+    [-0.003882, -0.048116, 1.051998],
+  ],
+  tritanopia: [
+    [1.255528, -0.076749, -0.178779],
+    [-0.078411, 0.930809, 0.147602],
+    [0.004733, 0.691367, 0.3039],
+  ],
+};
+
+/** A `#rrggbb` colour in linear RGB, 0 to 1. */
+function linearRgb(colour: string): [number, number, number] {
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) => {
+    const channel = parseInt(colour.slice(start, start + 2), 16) / 255;
+
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+
+  return [red, green, blue];
+}
+
+/** A colour as seen with one kind of colour vision, in CIELAB (D65). */
+function seenInLab(colour: string, vision: Matrix): [number, number, number] {
+  const rgb = linearRgb(colour);
+  const [red, green, blue] = vision.map((row) =>
+    Math.min(1, Math.max(0, row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2])),
+  ) as [number, number, number];
+  const x = (0.4124 * red + 0.3576 * green + 0.1805 * blue) / 0.95047;
+  const y = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const z = (0.0193 * red + 0.1192 * green + 0.9505 * blue) / 1.08883;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+}
+
+/** The CIELAB distance between the two closest colours, as one kind of vision sees them. */
+function closestPair(colours: string[], vision: Matrix): number {
+  let closest = Infinity;
+
+  for (const [index, first] of colours.entries()) {
+    for (const second of colours.slice(index + 1)) {
+      const [l1, a1, b1] = seenInLab(first, vision);
+      const [l2, a2, b2] = seenInLab(second, vision);
+      closest = Math.min(closest, Math.hypot(l1 - l2, a1 - a2, b1 - b2));
+    }
+  }
+
+  return closest;
+}
 
 /** WCAG 2.2 relative luminance of a `#rrggbb` colour. */
 function luminance(colour: string): number {
@@ -95,10 +171,10 @@ describe("shared component tokens", () => {
     expect(contrast("#1a1a1a", statusColourValues.update)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("keeps the risk level fills exactly as NHS Digital publishes them", () => {
+  it("keeps the NHS risk level fills exactly as NHS Digital publishes them", () => {
     // Table 9, DCB0160 implementation guidance v4.2, PDF page 35. Never a
     // Mantine colour standing in for one (GitHub #65, roadmap R15).
-    expect(riskColourValues).toEqual({
+    expect(riskColourSets.nhs.fills).toEqual({
       1: "#9efeb5",
       2: "#ffff66",
       3: "#fabf8f",
@@ -107,41 +183,96 @@ describe("shared component tokens", () => {
     });
   });
 
-  it("gives the dark text at least 4.5:1 on every risk level fill", () => {
-    for (const fill of Object.values(riskColourValues)) {
-      expect(contrast("#1a1a1a", fill)).toBeGreaterThanOrEqual(4.5);
+  it("keeps the colour-blind friendly fills exactly as chosen", () => {
+    // A traffic light that stays apart under colour blindness, chosen on
+    // 15 December 2026. Level 5 is the red chosen by eye.
+    expect(riskColourSets["colour-blind"].fills).toEqual({
+      1: "#64966f",
+      2: "#fefe08",
+      3: "#febc7c",
+      4: "#fd700a",
+      5: "#bd0000",
+    });
+  });
+
+  it("draws the colour-blind friendly set by default", () => {
+    expect(RISK_COLOUR_SETS).toEqual(["colour-blind", "nhs"]);
+    expect(DEFAULT_RISK_COLOUR_SET).toBe("colour-blind");
+  });
+
+  it.each(RISK_COLOUR_SETS)("gives each level's text at least 4.5:1 on its fill, %s", (set) => {
+    for (const level of RISK_LEVELS) {
+      const { fills, text } = riskColourSets[set];
+
+      expect(contrast(text[level], fills[level])).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it("exposes each risk level fill as a CSS variable, the same in both schemes", () => {
-    const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
+  it.each(Object.keys(COLOUR_VISION) as (keyof typeof COLOUR_VISION)[])(
+    "keeps every pair of colour-blind friendly levels apart, %s",
+    (vision) => {
+      // Under about 20 two fills look the same. The margin catches a later
+      // change to one colour that brings two levels together.
+      const fills = Object.values(riskColourSets["colour-blind"].fills);
 
-    for (const [level, fill] of Object.entries(riskColourValues)) {
-      expect(resolved.variables[`--risk-${level}-color`]).toBe(fill);
-    }
-    expect(resolved.variables["--status-text-dark"]).toBe("#1a1a1a");
-  });
-
-  it.each([
-    ["light", "#ffffff", "#ffffff"],
-    ["dark", DARK_SURFACES.body, DARK_SURFACES.card],
-  ] as const)(
-    "gives the go-live border at least 3:1 on the %s page and its cards",
-    (scheme, page, card) => {
-      const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
-      const border = riskBorderColourValues[scheme];
-
-      expect(resolved[scheme]["--risk-blocks-go-live-border"]).toBe(border);
-      expect(contrast(border, page)).toBeGreaterThanOrEqual(3);
-      expect(contrast(border, card)).toBeGreaterThanOrEqual(3);
+      expect(closestPair(fills, COLOUR_VISION[vision])).toBeGreaterThanOrEqual(25);
     },
   );
 
-  it("draws the go-live border red in light mode and white in dark", () => {
-    expect(riskBorderColourValues).toEqual({
-      light: statusColourValues.alert,
-      dark: "#ffffff",
-    });
+  it("records why the colour-blind friendly set is the default: NHS levels 1 and 3 look alike", () => {
+    const { fills } = riskColourSets.nhs;
+
+    expect(closestPair([fills[1], fills[3]], COLOUR_VISION.deuteranopia)).toBeLessThan(20);
+  });
+
+  it("exposes every set's fills and text as CSS variables, the same in both schemes", () => {
+    const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
+
+    for (const set of RISK_COLOUR_SETS) {
+      for (const level of RISK_LEVELS) {
+        expect(resolved.variables[`--risk-${set}-${level}-color`]).toBe(
+          riskColourSets[set].fills[level],
+        );
+        expect(resolved.variables[`--risk-${set}-${level}-text`]).toBe(
+          riskColourSets[set].text[level],
+        );
+      }
+    }
+  });
+
+  it("draws no go-live border in either set", () => {
+    // Removed from levels 4 and 5 on 15 December 2026.
+    const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "styles/risk-colours.css"),
+      "utf8",
+    );
+    const names = [resolved.variables, resolved.light, resolved.dark].flatMap(Object.keys);
+
+    expect(names.filter((name) => name.includes("go-live"))).toEqual([]);
+    expect(css).not.toMatch(/go-live|box-shadow|border/);
+  });
+
+  it("points the badge's variables at the colour-blind set by default, and the NHS set on request", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "styles/risk-colours.css"),
+      "utf8",
+    );
+    const block = (selector: RegExp): string => selector.exec(css)?.[1] ?? "";
+    const byDefault = block(/:root,\s*\[data-risk-colours="colour-blind"\]\s*\{([^}]*)\}/);
+    const nhs = block(/\n\[data-risk-colours="nhs"\]\s*\{([^}]*)\}/);
+
+    for (const [rule, set] of [
+      [byDefault, "colour-blind"],
+      [nhs, "nhs"],
+    ] as const) {
+      for (const level of RISK_LEVELS) {
+        expect(rule).toContain(`--risk-${level}-color: var(--risk-${set}-${level}-color);`);
+        expect(rule).toContain(`--risk-${level}-text: var(--risk-${set}-${level}-text);`);
+      }
+    }
+    // Last, so on <html> it wins over :root, which matches as strongly.
+    expect(css.indexOf('[data-risk-colours="nhs"]')).toBeGreaterThan(css.indexOf(":root"));
   });
 
   it("gives the foundation text at least 4.5:1 on the notice wash, in each colour scheme", () => {

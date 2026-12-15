@@ -36,6 +36,9 @@ export interface User {
 export interface Session {
   authenticated: boolean;
   user: User | null;
+  /** How the deployment draws the page, from `GET auth/session/` only.
+   *  Read with `riskColourSetFrom`, which checks it. */
+  display?: { risk_colours?: unknown };
 }
 
 export interface RegistrationInput {

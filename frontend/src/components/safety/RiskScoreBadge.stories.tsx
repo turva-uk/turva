@@ -2,9 +2,11 @@
  * RiskScoreBadge Storybook Stories
  */
 
+import { Group, Stack } from "@mantine/core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, within } from "storybook/test";
 import RiskScoreBadge from "./RiskScoreBadge";
+import { Subheading } from "@/components/typography";
 import { StoryNote, VariantRow, VariantStack } from "@/stories/variants";
 import { assessment } from "@/test/safetyFile";
 
@@ -32,63 +34,82 @@ export const Default: Story = {
   args: { assessment: assessment(4, 3) },
 };
 
+/** The five levels, one fictional assessment each, with what each means. */
+const LEVELS = [
+  { label: "1: acceptable", severity: 1, likelihood: 1 },
+  { label: "2: acceptable if cost of reduction exceeds benefit", severity: 3, likelihood: 1 },
+  { label: "3: undesirable", severity: 3, likelihood: 3 },
+  { label: "4: reduce before go-live", severity: 4, likelihood: 3 },
+  { label: "5: reduce before go-live", severity: 5, likelihood: 5 },
+] as const;
+
+/** Each set of risk colours, by its `data-risk-colours` value, as a reviewer names it. */
+const SETS = [
+  { set: "colour-blind", title: "Colour-blind friendly set, the default" },
+  { set: "nhs", title: "NHS set, with RISK_COLOURS=nhs" },
+] as const;
+
 /**
- * Every level in its own NHS colour. Levels 4 and 5 carry the go-live
- * border, which sets level 4 apart from level 3.
+ * Every level in both sets of risk colours, side by side. Each column draws
+ * its own set, whatever the toolbar chooses. No level carries a border.
  */
 export const AllLevels: Story = {
   render: () => (
-    <VariantStack>
-      <VariantRow label="1: acceptable">
-        <RiskScoreBadge assessment={assessment(1, 1)} />
-      </VariantRow>
-      <VariantRow label="2: acceptable if cost of reduction exceeds benefit">
-        <RiskScoreBadge assessment={assessment(3, 1)} />
-      </VariantRow>
-      <VariantRow label="3: undesirable">
-        <RiskScoreBadge assessment={assessment(3, 3)} />
-      </VariantRow>
-      <VariantRow label="4: reduce before go-live, with the border">
-        <RiskScoreBadge assessment={assessment(4, 3)} />
-      </VariantRow>
-      <VariantRow label="5: reduce before go-live, with the border">
-        <RiskScoreBadge assessment={assessment(5, 5)} />
-      </VariantRow>
-    </VariantStack>
-  ),
-};
-
-/** The number alone, as the hazard log shows it; hover for the words. */
-export const Compact: Story = {
-  render: () => (
-    <VariantStack>
-      <VariantRow label="Compact: 1 to 5, all the same size">
-        <RiskScoreBadge assessment={assessment(1, 1)} compact />
-        <RiskScoreBadge assessment={assessment(3, 1)} compact />
-        <RiskScoreBadge assessment={assessment(3, 3)} compact />
-        <RiskScoreBadge assessment={assessment(4, 3)} compact />
-        <RiskScoreBadge assessment={assessment(5, 5)} compact />
-      </VariantRow>
-    </VariantStack>
+    <Group align="flex-start" gap="xl">
+      {SETS.map(({ set, title }) => (
+        <Stack key={set} gap="xl" data-risk-colours={set}>
+          <Subheading>{title}</Subheading>
+          {LEVELS.map(({ label, severity, likelihood }) => (
+            <VariantRow key={label} label={label}>
+              <RiskScoreBadge assessment={assessment(severity, likelihood)} />
+            </VariantRow>
+          ))}
+        </Stack>
+      ))}
+    </Group>
   ),
   play: async ({ canvasElement }) => {
-    // In a real browser: the border is an inset shadow, so a level 4 or 5
-    // badge is exactly the size of the others and a table never jumps.
-    const badges = [1, 2, 3, 4, 5].map((level) =>
-      within(canvasElement).getByRole("img", { name: new RegExp(`^Risk level ${level},`) }),
-    );
-    // The digits differ in width, so compare each badge's height, and its
-    // width less its number's: that is its padding and any border.
-    const sizes = badges.map((badge) => {
-      const box = badge.getBoundingClientRect();
-      const label = badge.querySelector(".mantine-Badge-label")?.getBoundingClientRect();
+    // In a real browser, for each set: every badge is the same size, so a
+    // column of them never jumps, and none draws a border.
+    const badgesIn = (set: string): HTMLElement[] => {
+      const column = canvasElement.querySelector<HTMLElement>(`[data-risk-colours="${set}"]`);
+      if (!column) throw new Error(`No ${set} column`);
 
-      return `${box.width - (label?.width ?? 0)}x${box.height}`;
+      return [1, 2, 3, 4, 5].map((level) => {
+        const pair = within(column).getByRole("img", {
+          name: new RegExp(`^Risk level ${level},`),
+        });
+        const badge = pair.querySelector<HTMLElement>(".mantine-Badge-root");
+        if (!badge) throw new Error(`No level ${level} badge in the ${set} column`);
+
+        return badge;
+      });
+    };
+
+    for (const { set } of SETS) {
+      const badges = badgesIn(set);
+      // The digits differ in width, so compare each badge's height, and its
+      // width less its number's: that is its padding.
+      const sizes = badges.map((badge) => {
+        const box = badge.getBoundingClientRect();
+        const label = badge.querySelector(".mantine-Badge-label")?.getBoundingClientRect();
+
+        return `${box.width - (label?.width ?? 0)}x${box.height}`;
+      });
+      const shadows = badges.map((badge) => getComputedStyle(badge).boxShadow !== "none");
+
+      await expect(new Set(sizes).size).toBe(1);
+      await expect(shadows).toEqual([false, false, false, false, false]);
+    }
+
+    // The two sets really differ: level 1 is sage green in one and mint
+    // green in the other, so a set that failed to apply would show here.
+    const fills = SETS.map(({ set }) => {
+      const [levelOne] = badgesIn(set);
+
+      return levelOne ? getComputedStyle(levelOne).backgroundColor : "";
     });
-    const shadows = badges.map((badge) => getComputedStyle(badge).boxShadow !== "none");
-
-    await expect(new Set(sizes).size).toBe(1);
-    await expect(shadows).toEqual([false, false, false, true, true]);
+    await expect(fills).toEqual(["rgb(100, 150, 111)", "rgb(158, 254, 181)"]);
   },
 };
 
@@ -105,24 +126,6 @@ export const WithScores: Story = {
 export const DarkMode: Story = {
   ...AllLevels,
   globals: { colorScheme: "dark" },
-};
-
-export const CompactDarkMode: Story = {
-  ...Compact,
-  globals: { colorScheme: "dark" },
-};
-
-export const CompactKeyboardLabel: Story = {
-  args: { assessment: assessment(4, 1), compact: true },
-  play: async ({ canvasElement }) => {
-    await userEvent.tab();
-    await expect(
-      within(canvasElement).getByRole("img", { name: /^Risk level 2/ }),
-    ).toHaveFocus();
-    await expect(
-      await within(canvasElement.ownerDocument.body).findByRole("tooltip"),
-    ).toHaveTextContent("Acceptable if cost of reduction exceeds benefit");
-  },
 };
 
 export const UnsupportedAssessment: Story = {

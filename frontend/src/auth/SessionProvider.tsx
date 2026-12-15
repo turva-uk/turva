@@ -11,12 +11,17 @@
  * readable by any script on the origin, so a cached clinical safety identity
  * sits there for anything that gets injected. Asking the server costs one
  * request at startup.
+ *
+ * The same answer says which set of risk colours the deployment draws in,
+ * which the provider puts on the page (`lib/riskColourSet.ts`). A failed
+ * read leaves the set the page already has.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ApiError, api } from "../api/client";
+import { applyRiskColourSet, riskColourSetFrom } from "../lib/riskColourSet";
 import type { RegistrationInput, Session, User } from "../api/types";
 import { SessionContext } from "./sessionContext";
 import type { SessionValue } from "./sessionContext";
@@ -102,6 +107,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             throw new Error("Invalid session response");
           }
           setUser(session.user);
+          applyRiskColourSet(riskColourSetFrom(session.display));
           setStatus("ready");
           setUnavailable(false);
           setFailures(0);
