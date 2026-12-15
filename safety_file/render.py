@@ -8,21 +8,21 @@ site needs it as an ordinary page.
 Derived values - risk level, outstanding-risk counts - are computed here from
 severity and likelihood. None of them is read from disk, because none of them
 is stored.
+
+Plain text fields, such as a hazard's title and cause, are written with
+`plain_markdown()`, so every reader of the log shows them as typed rather
+than reading them as Markdown.
 """
 
 from __future__ import annotations
 
 from .models import Hazard, Mitigation
+from .plain_text import plain_markdown
 from .risk import LIKELIHOOD_LABELS, SEVERITY_LABELS, risk_level_label
 
 GENERATED_BANNER = """<!-- GENERATED FILE - do not edit by hand.
      Produced from the individual hazard files in this directory.
      Edits here will be overwritten the next time a hazard is saved. -->"""
-
-
-def _escape_cell(text: str) -> str:
-    """Make a string safe for a Markdown table cell."""
-    return text.replace("|", "\\|").replace("\n", " ").strip()
 
 
 def _list(identifiers: list[str]) -> str:
@@ -128,8 +128,8 @@ def render_hazard_log(
             residual += " (higher than initial)"
         mitigation_refs = ", ".join(hazard.mitigations) or "-"
         lines.append(
-            f"| {link} | {_escape_cell(hazard.title)} | {hazard.status} | {initial} "
-            f"| {residual} | {mitigation_refs} | {_escape_cell(hazard.owner)} |"
+            f"| {link} | {plain_markdown(hazard.title, 'line')} | {hazard.status} | {initial} "
+            f"| {residual} | {mitigation_refs} | {plain_markdown(hazard.owner, 'line')} |"
         )
 
     lines += ["", "## Detail", ""]
@@ -140,10 +140,10 @@ def render_hazard_log(
         lines += [
             f"### {hazard.id}",
             "",
-            f"**{_escape_cell(hazard.title)}**",
+            f"**{plain_markdown(hazard.title, 'line')}**",
             "",
             f"- Status: {hazard.status}",
-            f"- Owner: {hazard.owner}",
+            f"- Owner: {plain_markdown(hazard.owner, 'line')}",
             f"- Last updated: {hazard.updated.isoformat()}",
             "",
         ]
@@ -153,7 +153,7 @@ def render_hazard_log(
             ("Potential harm", hazard.harm),
         ):
             if value:
-                lines += [f"**{label}**", "", value.strip(), ""]
+                lines += [f"**{label}**", "", plain_markdown(value, "block"), ""]
 
         assessed = hazard.residual
         lines += [
@@ -190,11 +190,16 @@ def render_hazard_log(
                 else:
                     lines.append(
                         f"- **{mitigation_id}** ({mitigation.control_type}, "
-                        f"{mitigation.status}) - {_escape_cell(mitigation.title)}"
+                        f"{mitigation.status}) - {plain_markdown(mitigation.title, 'line')}"
                     )
             lines.append("")
 
         if hazard.justification:
-            lines += ["**Justification of residual risk**", "", hazard.justification.strip(), ""]
+            lines += [
+                "**Justification of residual risk**",
+                "",
+                plain_markdown(hazard.justification, "block"),
+                "",
+            ]
 
     return "\n".join(lines)
