@@ -54,6 +54,34 @@ describe("StateMessage Component", () => {
     });
   });
 
+  describe("Role", () => {
+    it("has no live role when given none", () => {
+      renderWithMantine(
+        <StateMessage icon={<IconClock />} title="Nothing yet" description="No records" />,
+      );
+
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByTestId("state-message")).not.toHaveAttribute("aria-label");
+    });
+
+    it("is an alert named by its title when given that role", () => {
+      renderWithMantine(
+        <StateMessage
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Safety posts unavailable"
+          description="Turva could not read the safety posts."
+          role="alert"
+        />,
+      );
+
+      expect(screen.getByRole("alert", { name: "Safety posts unavailable" })).toHaveTextContent(
+        "Turva could not read the safety posts.",
+      );
+    });
+  });
+
   describe("Colour prop", () => {
     it("defaults to info colour when no colour provided", () => {
       const { container } = renderWithMantine(

@@ -29,6 +29,42 @@ function styleOf(testId: string): string {
 }
 
 describe("GuidanceNote", () => {
+  it("has no live role when given none, so standing guidance does not interrupt", () => {
+    renderNote("warning");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByTestId("guidance-note")).not.toHaveAttribute("aria-label");
+  });
+
+  it("is an alert named by its title when given that role", () => {
+    renderWithMantine(
+      <GuidanceNote
+        icon={<IconAlertTriangle />}
+        colour="warning"
+        title="Read-only draft"
+        description="Editing is no longer available."
+        role="alert"
+      />,
+    );
+
+    expect(screen.getByRole("alert", { name: "Read-only draft" })).toHaveTextContent(
+      "Editing is no longer available.",
+    );
+  });
+
+  it("is a status named by its title when given that role", () => {
+    renderWithMantine(
+      <GuidanceNote
+        icon={<IconAlertTriangle />}
+        title="Saved in the background"
+        role="status"
+      />,
+    );
+
+    expect(screen.getByRole("status", { name: "Saved in the background" })).toBeInTheDocument();
+  });
+
   it("shows its title and description", () => {
     renderNote("warning");
 
