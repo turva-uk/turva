@@ -21,6 +21,7 @@ from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import NotASafetyFileError, SchemaVersionError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
 from safety_file.render import (
+    WORD_WRITINGS,
     WordWriting,
     draws_callouts,
     is_current_hazard_log,
@@ -656,6 +657,7 @@ class TestTheHazardLogShowsTheWordsTyped:
     NAME = 'BP "Home" *beta*'
     TITLE = "Dose *must* be checked"
     OWNER = "j_okafor@riverbank.example.nhs.uk"
+    CAUSE = "Readings sent *before* the batch\n1. are held\n2. (c) $x$ and $y$"
 
     @pytest.fixture
     def typed(
@@ -677,7 +679,9 @@ class TestTheHazardLogShowsTheWordsTyped:
         )
         repository.save_mitigation(replace(mitigation, title="Check | then *recheck*"), author)
         hazard.mitigations = ["MIT-001"]
-        repository.save_hazard(replace(hazard, title=self.TITLE, owner=self.OWNER), author)
+        repository.save_hazard(
+            replace(hazard, title=self.TITLE, owner=self.OWNER, cause=self.CAUSE), author
+        )
 
         return repository
 
@@ -717,12 +721,28 @@ class TestTheHazardLogShowsTheWordsTyped:
         assert "- Owner: j\\_okafor@riverbank.example.nhs.uk" in log
         assert "- Check \\| then \\*recheck\\*" in log
 
-    def test_a_log_written_either_way_is_current(self, typed: SafetyFileRepository) -> None:
+    def test_a_save_writes_each_line_of_longer_text_as_a_paragraph_of_words(
+        self, typed: SafetyFileRepository
+    ) -> None:
+        # Issue #279: emphasis, a numbered list and the marks only an older
+        # site reads all show as typed, one paragraph for each line.
+        assert (
+            "**Cause**\n\n"
+            "Readings sent \\*before\\* the batch\n\n"
+            "1\\. are held\n\n"
+            "2\\. &#40;c) &#36;x&#36; and &#36;y&#36;\n"
+        ) in self._log(typed)
+
+    def test_a_log_written_any_way_is_current(self, typed: SafetyFileRepository) -> None:
+        lines = self._rendered(typed, "lines")
         legacy = self._rendered(typed, "legacy")
 
-        assert legacy != self._log(typed)
+        assert len({self._log(typed), lines, legacy}) == 3
+        assert "**Dose \\*must\\* be checked**" in lines
+        assert f"**Cause**\n\n{self.CAUSE}\n" in lines
         assert "**Dose *must* be checked**" in legacy
         assert self._current(typed, self._log(typed))
+        assert self._current(typed, lines)
         assert self._current(typed, legacy)
 
     def test_a_log_written_for_another_site_is_not_current(
@@ -745,8 +765,8 @@ class TestTheHazardLogShowsTheWordsTyped:
             callouts=False,
         )
 
-    @pytest.mark.parametrize("words", ["words", "legacy"])
-    def test_a_stale_risk_level_is_not_current_either_way(
+    @pytest.mark.parametrize("words", WORD_WRITINGS)
+    def test_a_stale_risk_level_is_not_current_any_way(
         self, typed: SafetyFileRepository, words: WordWriting
     ) -> None:
         log = self._rendered(typed, words)
@@ -768,6 +788,19 @@ class TestTheHazardLogShowsTheWordsTyped:
         typed.save_hazard(replace(saved, cause="Readings are reviewed once a week."), author)
 
         assert "**Dose \\*must\\* be checked**" in self._log(typed)
+
+    def test_the_next_save_rewrites_a_lines_log_as_words(
+        self, typed: SafetyFileRepository, author: Author
+    ) -> None:
+        lines = self._rendered(typed, "lines")
+        (typed.root / "docs" / "hazards" / "index.md").write_text(lines, encoding="utf-8")
+        git.commit_all(typed.root, "test: a log written before longer text was escaped", author)
+
+        saved = typed.hazards()[0]
+        typed.save_hazard(replace(saved, effect="A *raised* reading waits."), author)
+
+        assert "A \\*raised\\* reading waits." in self._log(typed)
+        assert "Readings sent \\*before\\* the batch" in self._log(typed)
 
     def test_a_line_break_in_a_title_stays_on_its_row(
         self, repo: SafetyFileRepository, hazard: Hazard, author: Author

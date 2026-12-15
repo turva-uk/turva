@@ -41,9 +41,9 @@ class TestDemoBuilds:
     def test_the_hazard_log_reads_the_same_written_as_words(
         self, demo: SafetyFileRepository
     ) -> None:
-        # Its name, titles and owners hold no character that words escape, so
-        # escaping them changed nothing in the demo, or in its copies in the
-        # editor's corpus.
+        # Nothing it holds is a character the log escapes, so escaping its
+        # name, titles, owners and longer text changed nothing in the demo,
+        # or in its copies in the editor's corpus.
         written = [
             render_hazard_log(
                 hazards=demo.hazards(),
@@ -54,7 +54,7 @@ class TestDemoBuilds:
             for words in WORD_WRITINGS
         ]
 
-        assert written[0] == written[1]
+        assert len(set(written)) == 1
 
     def test_has_the_expected_content(self, demo: SafetyFileRepository) -> None:
         assert len(demo.hazards()) == 6
