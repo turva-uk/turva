@@ -9,9 +9,20 @@
 
 import { describe, it, expect } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
+import { SORT_CHEVRON_MARKER } from "@/lib/accessibility/axeConfig";
 import SortChevron from "./SortChevron";
 
 describe("SortChevron", () => {
+  // Its faint direction is left out of the icon contrast rule by this marker.
+  it("carries the marker the icon contrast rule leaves out", () => {
+    const { container } = renderWithMantine(<SortChevron direction="up" />);
+
+    const marked = container.querySelector(`[${SORT_CHEVRON_MARKER}]`);
+
+    expect(marked).toHaveAttribute("aria-hidden", "true");
+    expect(marked?.querySelectorAll("svg")).toHaveLength(2);
+  });
+
   it("renders with aria-hidden", () => {
     const { container } = renderWithMantine(<SortChevron direction="neutral" />);
     const wrapper = container.querySelector("[aria-hidden='true']");
