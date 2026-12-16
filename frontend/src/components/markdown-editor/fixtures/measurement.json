@@ -1,12 +1,12 @@
 {
   "documents": {
     "templates/clinical-risk-management-plan": {
-      "blocks": 33,
-      "editable": 33,
+      "blocks": 37,
+      "editable": 37,
       "locked": 0,
       "kinds": {
         "heading": {
-          "editable": 12,
+          "editable": 13,
           "locked": 0
         },
         "list": {
@@ -14,11 +14,11 @@
           "locked": 0
         },
         "paragraph": {
-          "editable": 14,
+          "editable": 16,
           "locked": 0
         },
         "table": {
-          "editable": 4,
+          "editable": 5,
           "locked": 0
         }
       },
@@ -80,12 +80,12 @@
       "lockedBlocks": []
     },
     "demo/clinical-risk-management-plan": {
-      "blocks": 33,
-      "editable": 33,
+      "blocks": 37,
+      "editable": 37,
       "locked": 0,
       "kinds": {
         "heading": {
-          "editable": 12,
+          "editable": 13,
           "locked": 0
         },
         "list": {
@@ -93,11 +93,11 @@
           "locked": 0
         },
         "paragraph": {
-          "editable": 14,
+          "editable": 16,
           "locked": 0
         },
         "table": {
-          "editable": 4,
+          "editable": 5,
           "locked": 0
         }
       },
@@ -215,7 +215,7 @@
   },
   "totals": {
     "documents": {
-      "editable": 120,
+      "editable": 128,
       "locked": 0
     },
     "narratives": {

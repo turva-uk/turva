@@ -8,5 +8,7 @@ evidenceSize: 20Gi
 # The malware scanner's signatures (ADR 0013): about 400 MB, with room for an update.
 signatureSize: 2Gi
 databaseSize: 10Gi
+# Which colours risk badges are drawn in: colour-blind, or nhs for NHS Digital's exact set.
+riskColours: colour-blind
 serving: false
 migrate: false

@@ -14,6 +14,7 @@ Turva manages clinical safety evidence for healthcare IT systems. These guides e
 ## Understand the software
 
 - [Technical overview](technical-overview.md): architecture, storage and the application stack.
+- [Accessibility](accessibility.md): the standards Turva meets, and how the risk colours were chosen to stay apart under colour blindness.
 - [Storage-layer code reference](code/safety-file/index.md): the framework-independent evidence layer.
 - [The funded build scope](https://github.com/turva-uk/turva/blob/main/specifications/phase-one-scope.md): what is being built and what remains planned.
 

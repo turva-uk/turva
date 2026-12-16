@@ -17,7 +17,8 @@ import { expect, within } from "storybook/test";
 import { ScoreBadge } from "@/components/safety/ExtractionItem";
 import { NotScoredBadge } from "@/components/safety/HazardScores";
 import RiskScoreBadge from "@/components/safety/RiskScoreBadge";
-import { riskLevelColour } from "@/components/safety/riskLevelColour";
+import { RISK_COLOUR_NAMES, riskLevelColour } from "@/components/safety/riskLevelColour";
+import { isRiskColourSet } from "@/lib/riskColourSet";
 import { BodyText, Heading } from "@/components/typography";
 import type { RiskScore } from "@/lib/safety";
 import { StoryNote } from "@/stories/variants";
@@ -28,7 +29,12 @@ import {
   textColours,
   type StatusColourName,
 } from "@/styles/semanticColours";
-import { primaryScale, secondaryScale, statusColourValues } from "@/theme";
+import {
+  DEFAULT_RISK_COLOUR_SET,
+  primaryScale,
+  type RiskColourSet,
+  secondaryScale,
+} from "@/theme";
 
 const meta: Meta = {
   title: "Foundations/Colours",
@@ -101,9 +107,6 @@ export const Status: Story = {
   ),
 };
 
-/** The name a person would give each risk level colour. */
-const RISK_COLOUR_NAMES = { success: "Teal", warning: "Cyan", alert: "Red" } as const;
-
 /**
  * One sample assessment for each risk level, from the shared sample
  * matrix, with what the level means for go-live.
@@ -122,11 +125,27 @@ const RISK_LEVELS: {
 ];
 
 /** The colour's name and hex for a risk level, as its badge draws it. */
-function riskColourNote(level: RiskScore): string {
-  const colour = riskLevelColour(level);
-
-  return `${RISK_COLOUR_NAMES[colour]}, ${statusColourValues[colour]}`;
+function riskColourNote(level: RiskScore, set: RiskColourSet): string {
+  return `${RISK_COLOUR_NAMES[set][level]}, ${riskLevelColour(level, set).hex}`;
 }
+
+/** The set of risk colours Storybook's "Risk colours" toolbar has chosen. */
+function storySet(globals: Record<string, unknown>): RiskColourSet {
+  const chosen = globals["riskColours"];
+
+  return isRiskColourSet(chosen) ? chosen : DEFAULT_RISK_COLOUR_SET;
+}
+
+/** What each set is, and where its colours come from. */
+const RISK_SET_NOTES: Record<RiskColourSet, string> = {
+  "colour-blind":
+    "The colour-blind friendly set, the default: a traffic light from sage green to red, " +
+    "whose five levels stay apart under every common kind of colour blindness.",
+  nhs:
+    "NHS Digital's set, from Table 9 of its DCB0129 and DCB0160 guidance, chosen with " +
+    "RISK_COLOURS=nhs. Levels 1 and 3 look alike under red-green colour blindness, and levels " +
+    "3 and 4 look alike to everyone.",
+};
 
 /**
  * The badge colours that carry a meaning: the score purple and the five
@@ -134,7 +153,7 @@ function riskColourNote(level: RiskScore): string {
  * number, or it can be read as a level.
  */
 export const Badges: Story = {
-  render: () => (
+  render: (_args, { globals }) => (
     <Stack gap="xl">
       <Stack gap="xs">
         <Heading>Scores</Heading>
@@ -154,19 +173,20 @@ export const Badges: Story = {
           <Stack key={level} gap={0}>
             <RiskScoreBadge assessment={assessment(severity, likelihood)} />
             <StoryNote mt={0}>
-              {riskColourNote(level)}: level {level} {meaning}.
+              {riskColourNote(level, storySet(globals))}: level {level} {meaning}.
             </StoryNote>
           </Stack>
         ))}
         <StoryNote>
-          Teal, cyan and red are shared with status badges, such as a hazard&apos;s Open and
-          Closed. A risk level always shows its number and words, never its colour alone, so a
-          new badge never puts a number on these three colours.
+          {RISK_SET_NOTES[storySet(globals)]} The whole deployment draws one set, chosen with
+          Django&apos;s RISK_COLOURS setting; the Risk colours toolbar switches it here. Only
+          risk levels use these colours. A risk level always shows its number and words, never
+          its colour alone, so a new badge never puts a number on these colours.
         </StoryNote>
       </Stack>
     </Stack>
   ),
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, globals }) => {
     const canvas = within(canvasElement);
 
     for (const { level } of RISK_LEVELS) {
@@ -174,7 +194,7 @@ export const Badges: Story = {
         canvas.getByRole("img", { name: new RegExp(`^Risk level ${level},`) }),
       ).toBeInTheDocument();
       await expect(canvas.getByText(new RegExp(`: level ${level} `))).toHaveTextContent(
-        riskColourNote(level),
+        riskColourNote(level, storySet(globals)),
       );
     }
 

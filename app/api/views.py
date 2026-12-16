@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 
+from django.conf import settings
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
 from django.contrib.auth.forms import PasswordResetForm
@@ -120,17 +121,24 @@ class SessionView(APIView):
     lets the client make its first unsafe request. Without this the login POST
     would have no token to send, and the chicken-and-egg would show up as an
     unexplained 403 on the very first interaction.
+
+    Both answers carry `display`, which set of risk colours the deployment
+    draws in (`RISK_COLOURS`), so the sign-in page and every page after it
+    match. It says only how badges look, so an anonymous caller may see it.
     """
 
     permission_classes = [AllowAny]
 
     def get(self, request: Request) -> Response:
         get_token(request)
+        display = {"risk_colours": settings.RISK_COLOURS}
 
         if not request.user.is_authenticated:
-            return Response({"authenticated": False, "user": None})
+            return Response({"authenticated": False, "user": None, "display": display})
 
-        return Response({"authenticated": True, "user": UserSerializer(request.user).data})
+        return Response(
+            {"authenticated": True, "user": UserSerializer(request.user).data, "display": display}
+        )
 
 
 #: CSRF protection for endpoints that accept unauthenticated POSTs.

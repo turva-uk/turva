@@ -261,6 +261,43 @@ describe("session reads", () => {
   });
 });
 
+describe("risk colours", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset["riskColours"];
+  });
+
+  it.each([
+    ["nhs", { ...signedIn, display: { risk_colours: "nhs" } }],
+    ["colour-blind", { ...signedIn, display: { risk_colours: "colour-blind" } }],
+    ["colour-blind", { ...signedOut, display: { risk_colours: "nhs-exact" } }],
+    ["colour-blind", signedIn],
+  ] as const)("marks the page %s from the session", async (expected, answer) => {
+    vi.spyOn(api, "get").mockResolvedValue(answer);
+    await start();
+
+    expect(document.documentElement).toHaveAttribute("data-risk-colours", expected);
+  });
+
+  it("draws the signed-out page in the deployment's set too", async () => {
+    vi.spyOn(api, "get").mockResolvedValue({ ...signedOut, display: { risk_colours: "nhs" } });
+    await start();
+
+    expect(document.documentElement).toHaveAttribute("data-risk-colours", "nhs");
+  });
+
+  it("keeps the set it has when a later read fails", async () => {
+    const get = vi
+      .spyOn(api, "get")
+      .mockResolvedValueOnce({ ...signedIn, display: { risk_colours: "nhs" } });
+    await start();
+    get.mockRejectedValue(new ApiError(500, "Fictional failure"));
+    await act(() => session.refresh());
+
+    expect(session.unavailable).toBe(true);
+    expect(document.documentElement).toHaveAttribute("data-risk-colours", "nhs");
+  });
+});
+
 describe("session reads racing with deliberate account actions", () => {
   it.each(["sign in", "register", "sign out"])(
     "ignores an older read after %s succeeds",
