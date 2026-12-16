@@ -516,7 +516,8 @@ it("carries the person's narrative parts over onto theirs, and will not save unt
   await deletePart(SAMPLE_HTML_PART);
   await actor.click(screen.getByRole("button", { name: "Save hazard" }));
   await screen.findByText("A newer version was saved while you were editing");
-  expect(await screen.findByText("You both changed this: decide before saving")).toBeVisible();
+  // The narrative's clash asks as a field's does, with its own choices.
+  expect(await screen.findByRole("radiogroup", { name: "Choose which to keep" })).toBeVisible();
 
   await actor.click(screen.getByRole("button", { name: "Save hazard" }));
   expect(

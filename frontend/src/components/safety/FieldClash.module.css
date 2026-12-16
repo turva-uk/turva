@@ -1,9 +1,7 @@
 /*
  * FieldClash styles
  *
- * A thin stripe in the info colour down the card's left edge, as
- * `GuidanceNote` draws, inside the card so `BaseCard`'s own border cannot
- * cover it. Each value in a box of its own, so the exact words that would be kept
+ * Each value in a box of its own, so the exact words that would be kept
  * stand apart from the option's label and the explanation above it.
  */
 .value {
@@ -16,21 +14,6 @@
 
 [data-mantine-color-scheme="dark"] .value {
   background-color: var(--mantine-color-gray-8);
-}
-
-.card {
-  position: relative;
-}
-
-.card::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: 0.25rem;
-  border-start-start-radius: var(--mantine-radius-md);
-  border-end-start-radius: var(--mantine-radius-md);
-  background-color: var(--field-clash-stripe);
 }
 
 /*

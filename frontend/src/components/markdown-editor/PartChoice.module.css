@@ -1,0 +1,69 @@
+/*
+ * PartChoice styles
+ *
+ * Drawn as `FieldClash` is: each version in a grey box of its own under
+ * its choice, so the document's words stand apart from Turva's, and the
+ * part to edit lined up with those boxes.
+ */
+
+.card {
+  margin: 0.75rem 0;
+}
+
+/* Turva's question and choices are never part of the text, nor selected with it. */
+.turva {
+  user-select: none;
+}
+
+/*
+ * "Choose which to keep" is the card's heading, so it is bold, as
+ * "Changed by ..." is on somebody else's change and as a form's field
+ * clash is. Only the group's own label: each option keeps its weight.
+ */
+.card :global(.mantine-RadioGroup-label) {
+  font-weight: 700;
+}
+
+/*
+ * Inside the editor, the text being edited counts as a target too, round
+ * every choice, so each radio is the full 24px WCAG 2.2 AA asks for rather
+ * than relying on space round a smaller one. Mantine sets the size on the
+ * radio's own element, which only an important rule overrides.
+ */
+.turva :global(.mantine-Radio-root) {
+  --radio-size: var(--radio-size-md) !important;
+}
+
+.value {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 0.0625rem solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-gray-1);
+  overflow-wrap: anywhere;
+}
+
+[data-mantine-color-scheme="dark"] .value {
+  background-color: var(--mantine-color-gray-8);
+}
+
+/* The part being edited: a box the size of the version boxes, with a
+   border and no fill, as a field to type in has. */
+.editing {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 0.0625rem solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The part to edit, under the choices, lined up with the version boxes
+ * above it: the option's own padding, the radio and the gap after it, as
+ * `RadioField`'s detail is placed.
+ */
+.editor {
+  margin-top: var(--mantine-spacing-xs);
+  padding-inline: calc(
+      var(--mantine-spacing-sm) + var(--radio-size-md, 1.25rem) + var(--mantine-spacing-sm)
+    )
+    var(--mantine-spacing-sm);
+}

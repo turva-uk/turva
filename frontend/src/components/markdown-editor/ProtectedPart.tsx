@@ -2,11 +2,16 @@
  * ProtectedPart Component
  *
  * A part of a document, or a whole narrative, that the editor keeps
- * exactly as stored because it cannot edit its formatting safely. Turva's
- * warning note sits above it, with "Unlock to edit" and, for a part of a
- * document, "Delete this part". Below, the part is drawn as a reader would
- * show it, never as Markdown. The note and the part share one card, so
- * the note plainly belongs to the part.
+ * exactly as stored because it cannot edit its formatting safely. One card
+ * holds Turva's note, "This part is locked" with a warning icon and why,
+ * the buttons "Unlock to edit" and, for a part of a document, "Delete this
+ * part", then the part in a grey box, drawn as a reader would show it,
+ * never as Markdown.
+ *
+ * It is drawn as `FieldClash` is, which also shows something to deal
+ * with and how: the info stripe down the card's left edge, a bold
+ * heading, the explanation, and the text itself in a box of its own, so
+ * Turva's words and the document's never run together.
  *
  * @example
  * ```tsx
@@ -14,15 +19,18 @@
  * ```
  */
 
-import { Box, Stack } from "@mantine/core";
+import { Box, Group, Stack } from "@mantine/core";
 import { useMemo, useState } from "react";
 
 import { BaseCard } from "@/components/base-card";
+import { SecondaryButton } from "@/components/button";
 import { ConfirmModal } from "@/components/confirm-modal";
+import Icon from "@/components/icons";
 import { IconAlertTriangle, IconTrash } from "@/components/icons/appIcons";
-import { GuidanceNote, type GuidanceNoteAction } from "@/components/message-cards";
-import { BodyText, MarkdownView } from "@/components/typography";
+import { BodyText, BodyTextBold, MarkdownView } from "@/components/typography";
+import { statusColours } from "@/styles/semanticColours";
 import { lostWords } from "./blocks";
+import classes from "./LockedPart.module.css";
 import type { StructureNode } from "./structure";
 import { UnlockConfirm } from "./UnlockedBlock";
 
@@ -50,29 +58,34 @@ export default function ProtectedPart({
   const [deleting, setDeleting] = useState(false);
   // Worked out only once asked for: it reads the part into an editor.
   const lost = useMemo(() => (asking ? lostWords(text, reading) : []), [asking, text, reading]);
-  const actions: GuidanceNoteAction[] = readOnly
-    ? []
-    : [
-        { label: "Unlock to edit", onClick: () => setAsking(true) },
-        ...(onDelete ? [{ label: "Delete this part", onClick: () => setDeleting(true) }] : []),
-      ];
 
   return (
     <Box data-testid="protected-part">
-      <BaseCard>
-        <Stack gap="sm">
-          <GuidanceNote
-            icon={<IconAlertTriangle />}
-            colour="warning"
-            title="This part is locked"
-            description={
-              readOnly
-                ? "Turva cannot edit its formatting safely, so it is kept exactly as it is."
-                : "Turva cannot edit its formatting safely, so it is kept exactly as it is. You can unlock it to edit it."
-            }
-            action={actions}
-          />
-          <Box>
+      <BaseCard stripe="info">
+        <Stack gap="xs">
+          <Group gap="sm" wrap="nowrap" align="flex-start">
+            {/* The heading says what the icon means. */}
+            <Box className={classes.icon} c={statusColours.warning.fg} aria-hidden>
+              <Icon icon={<IconAlertTriangle />} size="md" />
+            </Box>
+            <BodyTextBold>This part is locked</BodyTextBold>
+          </Group>
+          <BodyText>
+            {readOnly
+              ? "Turva cannot edit its formatting safely, so it is kept exactly as it is."
+              : "Turva cannot edit its formatting safely, so it is kept exactly as it is. You can unlock it to edit it."}
+          </BodyText>
+          {!readOnly && (
+            <Group gap="xs">
+              <SecondaryButton onClick={() => setAsking(true)}>Unlock to edit</SecondaryButton>
+              {onDelete && (
+                <SecondaryButton onClick={() => setDeleting(true)}>
+                  Delete this part
+                </SecondaryButton>
+              )}
+            </Group>
+          )}
+          <Box className={classes.text} data-testid="locked-text">
             <MarkdownView source={text} />
           </Box>
         </Stack>

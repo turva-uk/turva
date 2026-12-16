@@ -2,7 +2,7 @@
  * CarriedChangePart Component Stories
  *
  * One of the person's own changes, carried over onto a newer version, in
- * each state of its decision.
+ * each state of its decision, drawn as the clash card is.
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -25,27 +25,30 @@ const meta: Meta<typeof CarriedChangePart> = {
     onKeep: fn(),
     onDrop: fn(),
     onEdit: fn(),
-    onChangeDecision: fn(),
   },
 };
 export default meta;
 
 type Story = StoryObj<typeof CarriedChangePart>;
 
-/** Still to decide: Keep, Drop or Edit. */
+/** Still to decide: three choices, each version in a grey box, and no buttons. */
 export const Undecided: Story = {
   play: async ({ canvasElement, args }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Keep" }));
+    const canvas = within(canvasElement);
+
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await userEvent.click(canvas.getByRole("radio", { name: "Keep your change" }));
     await expect(args.onKeep).toHaveBeenCalledOnce();
   },
 };
 
+/** Kept: the person's change is chosen. */
 export const Kept: Story = { args: { decision: "kept" } };
 
-/** Dropped: the newer version's text is shown, and kept. */
+/** Undone: the text the person opened is chosen. */
 export const Dropped: Story = { args: { decision: "dropped" } };
 
-/** Being edited: the text it replaces above, read-only, and the editor's copy below. */
+/** Being edited: the editor's copy of the change, under the choices. */
 export const Editing: Story = {
   args: {
     decision: "edited",
@@ -53,7 +56,7 @@ export const Editing: Story = {
   },
 };
 
-/** A deletion: what was deleted is shown, and there is nothing to edit. */
+/** A deletion: keep it or undo it, with the text it deletes shown; there is nothing to edit. */
 export const Deletion: Story = {
   args: {
     texts: [],
@@ -61,6 +64,9 @@ export const Deletion: Story = {
     canEdit: false,
   },
 };
+
+/** A new part of the person's: the newer version has nothing here. */
+export const Addition: Story = { args: { replaced: [] } };
 
 /** Read-only, after editing rights were taken away: nothing is offered. */
 export const ReadOnly: Story = { args: { readOnly: true } };
@@ -70,3 +76,4 @@ export const DarkModeKept: Story = { ...Kept, globals: { colorScheme: "dark" } }
 export const DarkModeDropped: Story = { ...Dropped, globals: { colorScheme: "dark" } };
 export const DarkModeEditing: Story = { ...Editing, globals: { colorScheme: "dark" } };
 export const DarkModeDeletion: Story = { ...Deletion, globals: { colorScheme: "dark" } };
+export const DarkModeReadOnly: Story = { ...ReadOnly, globals: { colorScheme: "dark" } };

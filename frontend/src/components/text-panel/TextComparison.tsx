@@ -4,6 +4,8 @@
  * The original of a part above the copy being edited, then the tick box a
  * person must tick before the part is saved, and a button that puts the
  * original back, all in one card, so they read as belonging together.
+ * The card has the info stripe down its left edge, as `FieldClash` and the
+ * locked part's card do, since each shows something to deal with and how.
  * It is used where a part was unlocked to be edited, so
  * Turva cannot be sure the editor kept its layout: the person checks the
  * two copies against each other, and says so.
@@ -69,7 +71,7 @@ export default function TextComparison({
   // Inside an editor, only the edited copy can be typed in: everything
   // round it is marked as not editable, which changes nothing elsewhere.
   return (
-    <BaseCard>
+    <BaseCard stripe="info">
       <Stack gap="md">
         <Box contentEditable={false}>
           <OriginalTextPanel>{original}</OriginalTextPanel>

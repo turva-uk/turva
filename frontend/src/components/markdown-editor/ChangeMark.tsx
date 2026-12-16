@@ -2,25 +2,23 @@
  * ChangeMark Component
  *
  * A stretch of a document marked as changed, after a save met a newer
- * version. It has two zones, so nobody takes Turva's words for the
- * document's own:
+ * version. It is one card, drawn as `FieldClash` is for a form's field,
+ * with a stripe down its left edge in the colour of whose change it is.
+ * It has two zones, so nobody takes Turva's words for the document's own:
  *
- * - **A tinted strip** across the top, the same for every kind of change,
- *   holding everything that is Turva's: a bold label saying whose change
- *   it is, any detail such as who saved it or what was decided, the
- *   decision buttons, and a switch between views.
- * - **The document's text** beneath, on the page's own background.
- *
- * A bar down the left edge, in the colour of whose change it is, runs the
- * height of both.
+ * - **Turva's part** at the top: a bold label saying whose change it is,
+ *   any detail such as who saved it or what was decided, the decision
+ *   buttons, and a switch between views.
+ * - **The document's text** beneath, in a grey box, as each version in
+ *   a decision card is.
  *
  * The label says it in words, so the colour is never the only sign
  * (WCAG 2.2, use of colour). The strip is never part of the text: the
  * editor never writes it, and it cannot be typed into.
  *
  * The atom the conflict parts are built on: `CarriedChangePart` for the
- * person's own change, `TheirChangePart` for somebody else's, and
- * `ClashPart` for a part both changed.
+ * person's own change and `TheirChangePart` for somebody else's. A part
+ * both changed is `ClashPart`, drawn as a form's field clash is instead.
  *
  * @example
  * ```tsx
@@ -37,11 +35,12 @@
 import { Box, Group, Stack } from "@mantine/core";
 import { useId, type ReactNode } from "react";
 
+import { BaseCard } from "@/components/base-card";
 import { BodyTextBold } from "@/components/typography";
 import classes from "./ChangeMark.module.css";
+import { TONE_STRIPES, type ChangeTone } from "./changeTone";
 
-/** Whose change it is, which sets the bar's colour. */
-export type ChangeTone = "mine" | "theirs" | "clash" | "decided";
+export type { ChangeTone } from "./changeTone";
 
 export interface ChangeMarkProps {
   /** Whose change it is: the person's own, somebody else's, both, or one already decided */
@@ -69,7 +68,13 @@ export default function ChangeMark({
   const labelId = useId();
 
   return (
-    <Box className={classes.mark} data-tone={tone} role="group" aria-labelledby={labelId}>
+    <BaseCard
+      stripe={TONE_STRIPES[tone]}
+      className={classes.mark}
+      data-tone={tone}
+      role="group"
+      aria-labelledby={labelId}
+    >
       <Stack gap="xs" className={classes.strip} contentEditable={false} data-change-strip="">
         <Box className={classes.top}>
           <Stack gap={4} className={classes.words}>
@@ -91,6 +96,6 @@ export default function ChangeMark({
           {children}
         </Stack>
       )}
-    </Box>
+    </BaseCard>
   );
 }

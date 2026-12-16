@@ -9,6 +9,17 @@
  * A line ending inside a paragraph's source, with the spaces round it.
  * Collapsed white space is drawn as one space, as every reader shows it.
  */
+/*
+ * The sticky bar stays above the document as it scrolls under it.
+ * Mantine gives the bar 1, and every div in the document 2 for its
+ * floating menus, which Turva does not use. That 2 takes effect on any
+ * positioned box, such as a card with a stripe, so the cards in a
+ * conflict scrolled over the bar. 3 keeps the bar on top.
+ */
+.toolbar {
+  z-index: 3;
+}
+
 .sourceLineEnding {
   white-space: normal;
 }

@@ -9,20 +9,23 @@
 
 import type { SafetyDocumentChanges, SavedChange } from "@/api/types";
 import type { OpenedBlock, SaveEntry } from "./blocks";
-import type { ClashSide } from "./clashChanges";
+import type { ClashSide } from "./conflictEditing";
 import { compareVersions } from "./conflict";
 import type { DocumentConflict } from "./conflictEditing";
 import { structureOf } from "./structure";
 
-/** A version's blocks, numbered by position, each hashed by its text. */
-function version(texts: readonly string[]): OpenedBlock[] {
+/**
+ * A version's blocks, numbered by position, each hashed by its text. The
+ * positions in `locked` are locked parts, which Turva cannot edit safely.
+ */
+function version(texts: readonly string[], locked: readonly number[] = []): OpenedBlock[] {
   return texts.map((text, id) => ({
     id,
-    kind: text.startsWith("#") ? "heading" : "paragraph",
+    kind: locked.includes(id) ? "html" : text.startsWith("#") ? "heading" : "paragraph",
     text,
     sha256: `fictional hash of ${text}`,
     structure: structureOf(text),
-    editable: true,
+    editable: !locked.includes(id),
   }));
 }
 
@@ -167,7 +170,99 @@ export const SAMPLE_CLASH_CONFLICT: DocumentConflict = {
   changes: CHANGES,
 };
 
-/** A part of a clash, as the "Changes" view needs it. */
+/**
+ * Every kind of part a conflict shows, in one document, each apart from
+ * the others by an unchanged heading, since changes that touch are one
+ * clash. The person changed the introduction, deleted the contact, and changed the hazard summary and the locked
+ * sign-off, which Joseph Okafor and Dr Anita Patel changed too. Dr Patel
+ * also changed the review date, and Mr Okafor deleted the related
+ * documents.
+ */
+const EVERY_SIGN_OFF =
+  '<div class="sign-off">Signed for the fictional Riverbank deployment.</div>';
+
+const EVERY_OPENED = version(
+  [
+    "## Introduction",
+    "This report covers BP@Home, a fictional blood pressure service.",
+    "## Scope",
+    "The service is used by patients at home and read by their practice.",
+    "## Hazard summary",
+    "Three hazards remain open.",
+    "## Sign-off",
+    EVERY_SIGN_OFF,
+    "## Review",
+    "Reviewed at the fictional safety board in March.",
+    "## Contacts",
+    "Questions go to the clinical safety officer.",
+    "## Related documents",
+    "See the hazard log.",
+  ],
+  [7],
+);
+
+const EVERY_LATEST = version(
+  [
+    "## Introduction",
+    "This report covers BP@Home, a fictional blood pressure service.",
+    "## Scope",
+    "The service is used by patients at home and read by their practice.",
+    "## Hazard summary",
+    "Two hazards remain open, and one is closed.",
+    "## Sign-off",
+    '<div class="sign-off">Signed for the fictional Riverbank and Hillside deployments.</div>',
+    "## Review",
+    "Reviewed at the fictional safety board in March and June.",
+    "## Contacts",
+    "Questions go to the clinical safety officer.",
+    "## Related documents",
+  ],
+  [7],
+);
+
+const EVERY_CHANGES: SafetyDocumentChanges = {
+  commits: [OKAFOR, PATEL],
+  blocks: [null, null, null, null, null, 0, null, 1, null, 1, null, null, null],
+  deleted: [
+    { id: 5, commit: 0 },
+    { id: 7, commit: 1 },
+    { id: 9, commit: 1 },
+    { id: 13, commit: 0 },
+  ],
+  unavailable: null,
+};
+
+/** The newer version's blocks for `SAMPLE_EVERY_PART`. */
+export const SAMPLE_EVERY_PART_BLOCKS = EVERY_LATEST;
+
+/** Every kind of part a conflict shows, in one fictional document. */
+export const SAMPLE_EVERY_PART: DocumentConflict = {
+  stretches: compareVersions(
+    EVERY_OPENED,
+    [
+      keep(EVERY_OPENED[0]),
+      write(
+        "This report covers BP@Home, a fictional service for home blood pressure readings.",
+      ),
+      keep(EVERY_OPENED[2]),
+      keep(EVERY_OPENED[3]),
+      keep(EVERY_OPENED[4]),
+      write("Three hazards remain open, and each has a named owner."),
+      keep(EVERY_OPENED[6]),
+      {
+        text: '<div class="sign-off">Signed by the fictional clinical safety officer for Riverbank.</div>',
+        markdown: true,
+      },
+      ...EVERY_OPENED.slice(8, 11).map(keep),
+      ...EVERY_OPENED.slice(12).map(keep),
+    ],
+    EVERY_LATEST,
+    EVERY_CHANGES.blocks,
+  ),
+  changes: EVERY_CHANGES,
+};
+
+/** A part of either version of a clash. */
 function side(text: string, locked = false): ClashSide {
   return { text, structure: structureOf(text), locked };
 }
@@ -177,18 +272,6 @@ export const SAMPLE_CLASHES = {
   paragraph: {
     newer: [side("Two hazards remain open, and one is closed.")],
     mine: [side("Three hazards remain open, and each has a named owner.")],
-  },
-  rewritten: {
-    newer: [
-      side(
-        "Readings are sent to the practice each evening. A nurse checks any reading above the agreed limit the next working day, and calls the patient if it is still high.",
-      ),
-    ],
-    mine: [
-      side(
-        "The service flags a high reading at once. The duty clinician reviews flagged readings within two hours during opening times, and the patient is told who will call.",
-      ),
-    ],
   },
   table: {
     newer: [

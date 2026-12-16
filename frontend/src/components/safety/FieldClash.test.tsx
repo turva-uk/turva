@@ -16,7 +16,11 @@ import { renderWithMantine } from "@/test/test-utils";
 import { statusColours } from "@/styles/semanticColours";
 import FieldClash from "./FieldClash";
 
-const css = fs.readFileSync(path.join(import.meta.dirname, "FieldClash.module.css"), "utf-8");
+// The stripe is `BaseCard`'s, shared with every card that has one.
+const css = fs.readFileSync(
+  path.join(import.meta.dirname, "..", "base-card", "BaseCard.module.css"),
+  "utf-8",
+);
 
 const commit: SavedChange = {
   short_sha: "0123abcd",
@@ -47,10 +51,10 @@ describe("FieldClash", () => {
 
       const style = screen.getByTestId("field-clash").getAttribute("style") ?? "";
 
-      expect(style).toContain(`--field-clash-stripe: ${statusColours.info.fg}`);
-      expect(css).toMatch(/\.card::before\s*{[^}]*inset-inline-start:\s*0;/);
+      expect(style).toContain(`--base-card-stripe: ${statusColours.info.fg}`);
+      expect(css).toMatch(/\.card\[data-stripe\]::before\s*{[^}]*inset-inline-start:\s*0;/);
       expect(css).toMatch(
-        /\.card::before\s*{[^}]*background-color:\s*var\(--field-clash-stripe\);/,
+        /\.card\[data-stripe\]::before\s*{[^}]*background-color:\s*var\(--base-card-stripe\);/,
       );
     },
   );

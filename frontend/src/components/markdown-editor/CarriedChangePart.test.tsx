@@ -1,7 +1,13 @@
+/**
+ * Tests for CarriedChangePart: one of the person's own changes, carried
+ * over onto a newer version, decided on its own, as a clash is.
+ */
+
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { statusColours } from "@/styles/semanticColours";
 import { renderWithMantine } from "@/test/test-utils";
 import CarriedChangePart, { type CarriedChangePartProps } from "./CarriedChangePart";
 
@@ -10,7 +16,6 @@ function draw(props: Partial<CarriedChangePartProps> = {}) {
     onKeep: vi.fn(),
     onDrop: vi.fn(),
     onEdit: vi.fn(),
-    onChangeDecision: vi.fn(),
   };
 
   renderWithMantine(
@@ -27,75 +32,110 @@ function draw(props: Partial<CarriedChangePartProps> = {}) {
   return actions;
 }
 
+function versions(): string[] {
+  return screen.getAllByTestId("part-version").map((each) => (each.textContent ?? "").trim());
+}
+
 describe("CarriedChangePart", () => {
-  it("offers Keep, Drop and Edit while undecided, each for this part alone", async () => {
+  it("asks to check the change still fits, with three choices and no buttons", () => {
+    draw();
+
+    expect(
+      screen.getByRole("radiogroup", { name: "Choose which to keep" }),
+    ).toHaveAccessibleDescription(
+      "Somebody saved a newer version of this document after you opened it. Nobody else changed this part, but check your change still fits the document around it.",
+    );
+    expect(screen.getAllByRole("radio").map((each) => each.getAttribute("value"))).toEqual([
+      "mine",
+      "theirs",
+      "edit",
+    ]);
+    expect(screen.getByRole("radio", { name: "Keep your change" })).not.toBeChecked();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows each version whole, in a box under its choice", () => {
+    draw();
+
+    expect(versions()).toEqual([
+      "My fictional paragraph.",
+      "The fictional paragraph I changed.",
+    ]);
+  });
+
+  it("has the clash card's info stripe", () => {
+    draw();
+
+    const card = screen.getByTestId("carried-change-part");
+
+    expect(card).toHaveAttribute("data-stripe", "info");
+    expect(card.getAttribute("style")).toContain(
+      `--base-card-stripe: ${statusColours.info.fg}`,
+    );
+  });
+
+  it("decides this part alone with each choice", async () => {
     const user = userEvent.setup();
     const actions = draw();
 
-    expect(screen.getByText("Your change, carried over")).toBeInTheDocument();
-    expect(screen.getByText("My fictional paragraph.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Keep" }));
-    await user.click(screen.getByRole("button", { name: "Drop" }));
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("radio", { name: "Keep your change" }));
+    await user.click(screen.getByRole("radio", { name: "Undo your change" }));
+    await user.click(screen.getByRole("radio", { name: "Edit your change" }));
     expect(actions.onKeep).toHaveBeenCalledOnce();
     expect(actions.onDrop).toHaveBeenCalledOnce();
     expect(actions.onEdit).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("button", { name: /all/i })).not.toBeInTheDocument();
   });
 
-  it("offers no Edit when the editor cannot show the change formatted", () => {
+  it("shows what was decided as the chosen option, and changes it by choosing another", async () => {
+    const user = userEvent.setup();
+    const actions = draw({ decision: "dropped" });
+
+    expect(screen.getByRole("radio", { name: "Undo your change" })).toBeChecked();
+
+    await user.click(screen.getByRole("radio", { name: "Keep your change" }));
+    expect(actions.onKeep).toHaveBeenCalledOnce();
+  });
+
+  it("offers no editing when the editor cannot show the change formatted", () => {
     draw({ canEdit: false });
 
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Edit your change" })).toBeNull();
   });
 
-  it("says what was decided, with Change decision to undo it", async () => {
-    const user = userEvent.setup();
-    const actions = draw({ decision: "kept" });
+  it("shows the editor's copy under the choices, named by the chosen option", () => {
+    draw({ decision: "edited", children: "The editor." });
 
-    expect(screen.getByText("Your change, carried over: kept")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Keep" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Change decision" }));
-    expect(actions.onChangeDecision).toHaveBeenCalledOnce();
+    expect(screen.getByRole("group", { name: "Edit your change" })).toHaveTextContent(
+      "The editor.",
+    );
+    expect(screen.queryByText("Edited text")).toBeNull();
+    expect(screen.queryByText("Original text")).toBeNull();
   });
 
-  it("shows the newer version's text once dropped", () => {
-    draw({ decision: "dropped" });
+  it("asks to check a deletion, with no editing, since nothing is left to edit", () => {
+    draw({ texts: [] });
 
-    expect(screen.getByText("The fictional paragraph I changed.")).toBeInTheDocument();
-    expect(screen.queryByText("My fictional paragraph.")).not.toBeInTheDocument();
+    expect(screen.getByRole("radiogroup")).toHaveAccessibleDescription(
+      /but check your deletion still fits the document around it\.$/,
+    );
+    expect(screen.getByRole("radio", { name: "Keep your deletion" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Undo your deletion" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^Edit/ })).toBeNull();
+    expect(versions()).toEqual(["Deleted", "The fictional paragraph I changed."]);
   });
 
-  it("shows the text it replaces above the editor's copy while edited", () => {
-    draw({ decision: "edited", children: "The editor's copy" });
+  it("says when the newer version has nothing where the change adds a part", () => {
+    draw({ replaced: [] });
 
-    expect(screen.getByText("Original text")).toBeInTheDocument();
-    expect(screen.getByText("The fictional paragraph I changed.")).toBeInTheDocument();
-    expect(screen.getByText("The editor's copy")).toBeInTheDocument();
+    expect(versions()[1]).toBe("Nothing: your change adds this part");
   });
 
-  it("shows what a deletion deleted", () => {
-    draw({ texts: [], canEdit: false });
-
-    expect(screen.getByText("You deleted this part.")).toBeInTheDocument();
-    expect(screen.getByText("The fictional paragraph I changed.")).toBeInTheDocument();
-  });
-
-  it("offers nothing when read-only", () => {
+  it("shows both versions and offers nothing when read-only", () => {
     draw({ readOnly: true });
 
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
-
-  it("keeps what to do and the buttons in the strip, apart from the person's text", () => {
-    draw();
-
-    const strip = document.querySelector("[data-change-strip]");
-
-    expect(strip).toHaveTextContent(
-      "Keep your change, drop it to keep the newer version's text, or edit it.",
-    );
-    expect(strip).toContainElement(screen.getByRole("button", { name: "Keep" }));
-    expect(strip).not.toHaveTextContent("My fictional paragraph.");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("You changed this part")).toBeInTheDocument();
+    expect(versions()).toHaveLength(2);
   });
 });

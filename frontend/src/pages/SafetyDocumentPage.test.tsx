@@ -946,7 +946,7 @@ async function carriedChange(): Promise<HTMLElement> {
   return waitFor(() => {
     const part = document.querySelector<HTMLElement>('[data-carried-change="0"]');
 
-    if (!part || within(part).queryAllByRole("button").length === 0) {
+    if (!part || within(part).queryAllByRole("radio").length === 0) {
       throw new Error("No carried-over change");
     }
 
@@ -985,7 +985,9 @@ describe("a conflict reopens the editor on the newer version", () => {
 
     const change = await carriedChange();
 
-    expect(within(change).getByText("You deleted this part.")).toBeInTheDocument();
+    expect(within(change).getByRole("radiogroup")).toHaveAccessibleDescription(
+      /check your deletion still fits/,
+    );
     expect(
       screen.getByRole("group", { name: /^Changed by Joseph Okafor, / }),
     ).toHaveTextContent("6. Conclusion");
@@ -1020,7 +1022,9 @@ describe("a conflict reopens the editor on the newer version", () => {
     show();
     await editAndChange();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await userEvent.click(within(await carriedChange()).getByRole("button", { name: "Keep" }));
+    await userEvent.click(
+      within(await carriedChange()).getByRole("radio", { name: "Keep your deletion" }),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
@@ -1045,7 +1049,9 @@ describe("a conflict reopens the editor on the newer version", () => {
     show();
     await editAndChange();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await userEvent.click(within(await carriedChange()).getByRole("button", { name: "Keep" }));
+    await userEvent.click(
+      within(await carriedChange()).getByRole("radio", { name: "Keep your deletion" }),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -1058,7 +1064,9 @@ describe("a conflict reopens the editor on the newer version", () => {
       await screen.findByRole("group", { name: /^Changed by Dr Anita Patel, / }),
     ).toHaveTextContent("6. Conclusion and review");
     expect(
-      within(await carriedChange()).getByText("You deleted this part."),
+      within(await carriedChange()).getByRole("radiogroup", {
+        description: /check your deletion still fits/,
+      }),
     ).toBeInTheDocument();
   });
 

@@ -11,6 +11,7 @@ import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithMantine } from "@/test/test-utils";
 import BaseCard from "./BaseCard";
+import { statusColours } from "@/styles/semanticColours";
 
 describe("BaseCard", () => {
   it("renders children", () => {
@@ -146,5 +147,31 @@ describe("BaseCard", () => {
     expect(card.style.overflow).toBe("hidden");
     expect(card.style.textTransform).toBe("uppercase");
     expect(card.style.color).toBe("rgb(84, 80, 124)");
+  });
+
+  // A note of what to do: GuidanceNote, FieldClash and the editor's part
+  // cards share this one stripe, in the colour's `fg`, never its `bg`.
+  it("draws a stripe in a status colour's fg down its left edge, when asked", () => {
+    renderWithMantine(
+      <BaseCard stripe="warning" data-testid="striped">
+        Content
+      </BaseCard>,
+    );
+
+    const card = screen.getByTestId("striped");
+    const style = card.getAttribute("style") ?? "";
+
+    expect(card).toHaveAttribute("data-stripe", "warning");
+    expect(style).toContain(`--base-card-stripe: ${statusColours.warning.fg}`);
+    expect(style).not.toContain(`--base-card-stripe: ${statusColours.warning.bg}`);
+  });
+
+  it("draws no stripe unless asked", () => {
+    renderWithMantine(<BaseCard data-testid="plain">Content</BaseCard>);
+
+    expect(screen.getByTestId("plain")).not.toHaveAttribute("data-stripe");
+    expect(screen.getByTestId("plain").getAttribute("style") ?? "").not.toContain(
+      "--base-card-stripe",
+    );
   });
 });

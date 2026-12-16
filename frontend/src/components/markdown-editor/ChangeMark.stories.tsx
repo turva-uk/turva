@@ -42,11 +42,6 @@ export const Decided: Story = {
   args: { tone: "decided", label: "Your change, carried over: kept" },
 };
 
-/** A part both people changed, which the person must decide. */
-export const Clash: Story = {
-  args: { tone: "clash", label: "You both changed this: decide before saving" },
-};
-
 /**
  * A full strip: the label, Turva's words under it, and the buttons beside
  * it, all apart from the document's text beneath.
@@ -107,7 +102,6 @@ export const LongLabel: Story = {
 export const DarkModeMine: Story = { ...Mine, globals: { colorScheme: "dark" } };
 export const DarkModeTheirs: Story = { ...Theirs, globals: { colorScheme: "dark" } };
 export const DarkModeDecided: Story = { ...Decided, globals: { colorScheme: "dark" } };
-export const DarkModeClash: Story = { ...Clash, globals: { colorScheme: "dark" } };
 export const DarkModeWithDetailAndButtons: Story = {
   ...WithDetailAndButtons,
   globals: { colorScheme: "dark" },

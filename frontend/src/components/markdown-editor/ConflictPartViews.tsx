@@ -40,9 +40,11 @@ function CarriedView({ id, children }: { id: number; children?: ReactNode }) {
   const { focusVersion, takeFocus } = parts;
 
   // Taken once, so a view drawn again later never pulls focus back. The
-  // button that was pressed has gone, so focus goes to the part's first.
+  // part may have been drawn again, so focus goes back to its chosen option.
   useEffect(() => {
-    if (takeFocus(id)) wrapper.current?.querySelector("button")?.focus();
+    if (takeFocus(id)) {
+      wrapper.current?.querySelector<HTMLElement>('input[type="radio"]:checked')?.focus();
+    }
   }, [focusVersion, takeFocus, id]);
 
   return (
@@ -58,11 +60,11 @@ function CarriedView({ id, children }: { id: number; children?: ReactNode }) {
           newer={change.clash.newer}
           mine={change.clash.mine}
           author={parts.commit(change.clash.author)}
+          canEdit={change.editable}
           readOnly={parts.readOnly}
           onUseNewer={() => parts.drop(id)}
           onUseMine={() => parts.keep(id)}
           onEdit={() => parts.edit(id)}
-          onChangeDecision={() => parts.changeDecision(id)}
         >
           {children}
         </ClashPart>
@@ -77,7 +79,6 @@ function CarriedView({ id, children }: { id: number; children?: ReactNode }) {
           onKeep={() => parts.keep(id)}
           onDrop={() => parts.drop(id)}
           onEdit={() => parts.edit(id)}
-          onChangeDecision={() => parts.changeDecision(id)}
         >
           {children}
         </CarriedChangePart>
@@ -111,7 +112,11 @@ export function TheirDeletionView({ node }: ReactNodeViewProps) {
       data-their-change={changeIdOf(node)}
       contentEditable={false}
     >
-      <TheirChangePart author={parts.commit(change?.author ?? null)} deletion />
+      <TheirChangePart
+        author={parts.commit(change?.author ?? null)}
+        deletion
+        deleted={change?.deleted ?? []}
+      />
     </NodeViewWrapper>
   );
 }
