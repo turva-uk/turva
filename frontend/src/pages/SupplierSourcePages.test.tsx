@@ -9,6 +9,7 @@ import type { ExtractionSummary, SupplierSourceDetail, SupplierSourceList } from
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { PageMessageProvider } from "../components/page-message";
+import { PageHeader } from "../components/typography";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 import {
   SAMPLE_EXTRACTION,
@@ -71,7 +72,7 @@ function show(path: string) {
               <Route path="/safety-files/:slug/sources" element={<SupplierSourcesPage />} />
               <Route
                 path="/safety-files/:slug/sources/:sourceId/read"
-                element={<h1>Reading the hazard table</h1>}
+                element={<PageHeader title="Reading the hazard table" />}
               />
               <Route path="/safety-files/:slug" element={<h1>The safety file</h1>} />
               <Route path="*" element={<p>Opened {"page"}</p>} />
@@ -273,6 +274,13 @@ it("uploads with the version the list opened, then opens the reading", async () 
   expect(
     await screen.findByText("Reading the hazard table", { selector: "h1" }),
   ).toBeInTheDocument();
+  // Saying, directly below the reading's title, that the document is stored.
+  const uploaded = (await screen.findByText("Document uploaded")).closest<HTMLElement>(
+    '[role="status"]',
+  );
+  if (!uploaded) throw new Error("The uploaded message is not a status message");
+  expect(uploaded).toHaveTextContent(`${SAMPLE_SOURCE.id} is stored in the safety file.`);
+  expectDirectlyBelowTitle(uploaded);
 });
 
 it("says a refused file directly below the title, and keeps the entries", async () => {

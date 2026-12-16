@@ -182,6 +182,13 @@ it("records a control and explicit hazard links only on a deliberate whole-form 
   expect(writes).toHaveLength(0);
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
   await screen.findByRole("heading", { name: "MIT-001: A fictional control" });
+  // The mitigation's page says what was saved, directly below its title.
+  const saved = (await screen.findByText("Mitigation saved")).closest<HTMLElement>(
+    '[role="status"]',
+  );
+  if (!saved) throw new Error("The saved message is not a status message");
+  expect(saved).toHaveTextContent("MIT-001 is saved.");
+  expectDirectlyBelowTitle(saved);
   expect(writes).toEqual([
     expect.objectContaining({
       title: "A fictional control",

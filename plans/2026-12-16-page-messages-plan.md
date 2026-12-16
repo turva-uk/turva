@@ -42,11 +42,11 @@ The outcome is one way of reporting what an action did. `MainLayout` mounts the 
 
 ## Phase 5: saved messages for saves that had none
 
-- [ ] **A hazard save carries "Hazard saved"** to the hazard's page, from [`HazardFormPage.tsx` line 241](https://github.com/turva-uk/turva/blob/8e6769dc81b71e3693d3f32f0a79e46d3b04c2eb/frontend/src/pages/HazardFormPage.tsx#L241), with "`<HAZ id>` is saved in the hazard log." Adding a hazard from a supplier's row is a different page, `ExtractionPromotePage`, with its own save, which says "Hazard imported" from Phase 2, so it is not touched here.
-- [ ] **A mitigation save carries "Mitigation saved"** to the mitigation's page, from [`MitigationFormPage.tsx` line 245](https://github.com/turva-uk/turva/blob/8e6769dc81b71e3693d3f32f0a79e46d3b04c2eb/frontend/src/pages/MitigationFormPage.tsx#L245), with "`<MIT id>` is saved."
-- [ ] **A new safety file carries "Safety file created"** to its page, from the `onSuccess` in [`SafetyFileCreatePage.tsx` lines 136 to 138](https://github.com/turva-uk/turva/blob/8e6769dc81b71e3693d3f32f0a79e46d3b04c2eb/frontend/src/pages/SafetyFileCreatePage.tsx#L136-L138), with "`<file name>` is created."
-- [ ] **A supplier upload carries "Document uploaded"** to the reading step, from [`SupplierSourcePages.tsx` line 297](https://github.com/turva-uk/turva/blob/8e6769dc81b71e3693d3f32f0a79e46d3b04c2eb/frontend/src/pages/SupplierSourcePages.tsx#L297), with "`<SRC id>` is stored in the safety file." Starting a reading carries no message, as the open question records.
-- [ ] **Test each** in its page's tests: the message shows under the title of the page the save opens. Run `npx vitest run src/pages/HazardFormPage src/pages/MitigationFormPage src/pages/SafetyFileCreatePage src/pages/SupplierSourcePages` in `frontend/`.
+- [x] **A hazard save carries "Hazard saved"** to the hazard's page, from [`HazardFormPage.tsx` line 241](https://github.com/turva-uk/turva/blob/8e6769dc81b71e3693d3f32f0a79e46d3b04c2eb/frontend/src/pages/HazardFormPage.tsx#L241), with "`<HAZ id>` is saved in the hazard log." Adding a hazard from a supplier's row is a different page, `ExtractionPromotePage`, with its own save, which says "Hazard imported" from Phase 2, so it is not touched here.
+- [x] **A mitigation save carries "Mitigation saved"** to the mitigation's page, from [`MitigationFormPage.tsx` line 245](https://github.com/turva-uk/turva/blob/8e6769dc81b71e3693d3f32f0a79e46d3b04c2eb/frontend/src/pages/MitigationFormPage.tsx#L245), with "`<MIT id>` is saved."
+- [x] **A new safety file carries "Safety file created"** to its page, from the `onSuccess` in [`SafetyFileCreatePage.tsx` lines 136 to 138](https://github.com/turva-uk/turva/blob/8e6769dc81b71e3693d3f32f0a79e46d3b04c2eb/frontend/src/pages/SafetyFileCreatePage.tsx#L136-L138), with "`<file name>` is created."
+- [x] **A supplier upload carries "Document uploaded"** to the reading step, from [`SupplierSourcePages.tsx` line 297](https://github.com/turva-uk/turva/blob/8e6769dc81b71e3693d3f32f0a79e46d3b04c2eb/frontend/src/pages/SupplierSourcePages.tsx#L297), with "`<SRC id>` is stored in the safety file." Starting a reading carries no message, as the open question records.
+- [x] **Test each** in its page's tests: the message shows under the title of the page the save opens. Run `npx vitest run src/pages/HazardFormPage src/pages/MitigationFormPage src/pages/SafetyFileCreatePage src/pages/SupplierSourcePages` in `frontend/`. As built: the hazard and mitigation tests are `hazard-writes.test.tsx` and `mitigation-writes.test.tsx`, and the new file's is in `workflows.test.tsx`. The upload test's stand-in for the reading page is now a `PageHeader`, as the real reading page has, so the message has a title to sit under.
 
 ## Human walk through
 
@@ -54,7 +54,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo seeded (`./s/
 
 1. [ ] Open the demo safety file, then its **File team** page, and click **Save file team**, or **Adopt file into this organisation** if it has no team yet. The file's page opens with "File team saved", or "Adopted into the organisation", directly under its title, and a close button.
 2. [ ] Click the message's close button. It goes. Reload the page. It does not come back.
-3. [ ] Open a hazard, click **Edit hazard**, change its title and save. The hazard's page opens with "Hazard saved" under its title.
+3. [ ] Open a hazard, click **Edit hazard**, change its title and save. The hazard's page opens with "Hazard saved" under its title, saying "`<HAZ id>` is saved in the hazard log."
 4. [ ] Back on the safety file's page, prepare the PDF, then prepare it again. One "PDF prepared" shows under the title, not two, and can be closed.
 5. [ ] Run `docker compose stop web`, then prepare the PDF again. "Could not prepare the PDF" shows under the title, the reason shows in red beside the download, and focus moves to the message. Run `docker compose start web`.
 6. [ ] Open **Settings**, then **Edit your profile**, step to the end and click **Save profile**. Settings opens with "Profile saved" under its title, with its line about the CSO declaration.

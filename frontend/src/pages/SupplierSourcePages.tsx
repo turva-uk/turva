@@ -23,7 +23,7 @@ import ActionCard from "../components/action-card";
 import { ExtraButton, IconTextButton } from "../components/button";
 import ConfirmModal from "../components/confirm-modal/ConfirmModal";
 import { FormStatus } from "../components/form/Form";
-import { useReplaceableMessage } from "../components/page-message";
+import { type PageMessageInput, useReplaceableMessage } from "../components/page-message";
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -295,7 +295,15 @@ function OpenedUpload({ slug }: { slug: string }) {
       const saved = await addSource(slug, input, file, head, confirmClash);
       // Straight on to reading its hazard table. That page saves nothing
       // until the CSO confirms which column is which.
-      void navigate(`${filePath}/sources/${saved.source.id}/read`);
+      void navigate(`${filePath}/sources/${saved.source.id}/read`, {
+        state: {
+          flash: {
+            variant: "success",
+            title: "Document uploaded",
+            description: `${saved.source.id} is stored in the safety file.`,
+          } satisfies PageMessageInput,
+        },
+      });
     } catch (reason) {
       if (!(reason instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was uploaded; try again.");

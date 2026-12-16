@@ -321,7 +321,14 @@ describe("safety file creation", () => {
       "Fictional remote monitoring.",
     );
     await actor.click(screen.getByRole("button", { name: "Create safety file" }));
-    await screen.findByRole("heading", { name: "Demo deployment" });
+    await screen.findByRole("heading", { level: 1, name: "Demo deployment" });
+    // The new file's page says it was created, directly below its title.
+    const created = (await screen.findByText("Safety file created")).closest<HTMLElement>(
+      '[role="status"]',
+    );
+    if (!created) throw new Error("The created message is not a status message");
+    expect(created).toHaveTextContent("Demo deployment is created.");
+    expectDirectlyBelowTitle(created);
     expect(writes).toEqual([
       {
         name: "Demo deployment",

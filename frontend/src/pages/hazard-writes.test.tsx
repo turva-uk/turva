@@ -198,6 +198,13 @@ it("does not assume a low risk and saves only after a deliberate whole-form acti
   expect(writes).toHaveLength(0);
   await actor.click(screen.getByRole("button", { name: "Save hazard" }));
   await screen.findByRole("heading", { name: "HAZ-001: Fictional new hazard" });
+  // The hazard's page says what was saved, directly below its title.
+  const saved = (await screen.findByText("Hazard saved")).closest<HTMLElement>(
+    '[role="status"]',
+  );
+  if (!saved) throw new Error("The saved message is not a status message");
+  expect(saved).toHaveTextContent("HAZ-001 is saved in the hazard log.");
+  expectDirectlyBelowTitle(saved);
   expect(writes).toEqual([
     expect.objectContaining({
       expected_head: head,

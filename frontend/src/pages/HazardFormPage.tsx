@@ -13,6 +13,7 @@ import { StateMessage } from "../components/message-cards";
 import HazardForm from "../components/safety/HazardForm";
 import { usePageSublink } from "../components/navigation";
 import { ExternalTextLink, PageHeader } from "../components/typography";
+import type { PageMessageInput } from "../components/page-message";
 import { apiFailure } from "../lib/forms";
 import {
   addHazard,
@@ -238,7 +239,15 @@ function HazardEditor({
       const saved = source
         ? await updateHazard(file.slug, source.id, input, head)
         : await addHazard(file.slug, input, head);
-      void navigate(`/safety-files/${file.slug}/hazards/${saved.hazard.id}`);
+      void navigate(`/safety-files/${file.slug}/hazards/${saved.hazard.id}`, {
+        state: {
+          flash: {
+            variant: "success",
+            title: "Hazard saved",
+            description: `${saved.hazard.id} is saved in the hazard log.`,
+          } satisfies PageMessageInput,
+        },
+      });
     } catch (error) {
       if (!(error instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was saved; try again.");
