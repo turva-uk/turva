@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Install the test server's chart and deploy script from reviewed main.
+#
+# Usage: install-test-host
+#
+# Runs on an administrator's own computer, with SSH access to the server as
+# root. It copies main's helm/turva and s/deployment to a root-only folder on
+# the server, then runs install-test-files from that copy, which shows the
+# changes and asks before installing anything. Safe to run twice. See
+# docs/docs/test-deployment.md.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+
+HOST='root@test.turva.org'
+STAGING_ROOT='/root/turva-host-files'
+
+# Copy main at `sha` to a fresh root-only folder on the server.
+stage() {
+	local sha="$1"
+	local staging="${STAGING_ROOT}/${sha}"
+
+	echo "Copying main at ${sha:0:8} to ${HOST}:${staging}"
+	# Expanded here on purpose: the paths are fixed, and sha is checked as hex.
+	# shellcheck disable=SC2029
+	git archive --format=tar "${sha}" helm/turva s/deployment |
+		ssh "${HOST}" "umask 077 && rm -rf ${STAGING_ROOT} && mkdir -p ${staging} && tar -x --no-same-owner -C ${staging}"
+}
+
+main() {
+	local sha
+	local staging
+
+	cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+	git fetch --quiet origin main
+	sha=$(git rev-parse --verify 'origin/main^{commit}')
+	if [[ ! "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
+		echo "Could not find main's commit." >&2
+		exit 1
+	fi
+	staging="${STAGING_ROOT}/${sha}"
+
+	stage "${sha}"
+
+	# A terminal, so the server's script can ask before installing.
+	# shellcheck disable=SC2029
+	ssh -t "${HOST}" "bash ${staging}/s/deployment/install-test-files ${staging} ${sha}"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi
