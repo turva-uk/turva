@@ -1,5 +1,6 @@
 import { Box, Stack } from "@mantine/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Controller } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 
@@ -17,7 +18,12 @@ import { CheckboxField, EMAIL_PATTERN, EmailField } from "../components/form";
 import { FormModal } from "../components/form-modal";
 import { Form, FormStatus, SubmitButton, useFormContext } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
-import { IconAlertCircle, IconAlertTriangle, IconMailPlus } from "../components/icons/appIcons";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconCheck,
+  IconMailPlus,
+} from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote, StateMessage } from "../components/message-cards";
 import {
@@ -30,6 +36,7 @@ import type { Column } from "../components/tables/DataTable";
 import { BodyText, ExternalTextLink, Heading, PageHeader } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import { apiFailure } from "../lib/forms";
+import { rolesChanged } from "./rolesChanged";
 
 export function OrganisationPage() {
   const { organisationId } = useParams();
@@ -65,9 +72,40 @@ export function OrganisationPage() {
   return <Organisation key={data.id} initial={data} />;
 }
 
+/** A saved change, said directly below the page's title. */
+interface Saved {
+  /** New for each save, so the message moves focus to itself again */
+  key: number;
+  title: string;
+  description: string;
+}
+
+/**
+ * How a form on the page reports a save to the message below the title.
+ *
+ * The page holds the message, not the form: saving reloads the organisation,
+ * which rebuilds a member's form and would throw away a message held there.
+ */
+interface SaveNotice {
+  /** A save has started. The last message may no longer be the latest news. */
+  cleared: () => void;
+  /** A save has succeeded */
+  saved: (title: string, description: string) => void;
+}
+
 function Organisation({ initial }: { initial: OrganisationDetail }) {
   const [data, setData] = useState(initial);
   const [refreshFailed, setRefreshFailed] = useState(false);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const saves = useRef(0);
+
+  const notice: SaveNotice = {
+    cleared: () => setSaved(null),
+    saved: (title, description) => {
+      saves.current += 1;
+      setSaved({ key: saves.current, title, description });
+    },
+  };
 
   async function reload() {
     try {
@@ -100,6 +138,18 @@ function Organisation({ initial }: { initial: OrganisationDetail }) {
           </Stack>
         )}
 
+        {saved && (
+          <StateMessage
+            key={saved.key}
+            icon={<IconCheck />}
+            colour="success"
+            title={saved.title}
+            description={saved.description}
+            role="status"
+            focusOnShow
+          />
+        )}
+
         <BodyText>
           Administration manages membership and CSO appointments. Only currently appointed CSOs
           named on a file may edit its safety evidence.
@@ -107,7 +157,7 @@ function Organisation({ initial }: { initial: OrganisationDetail }) {
         <Heading>Members and appointments</Heading>
 
         {data.membership.is_administrator ? (
-          <AdministratorView data={data} onSaved={reload} />
+          <AdministratorView data={data} onSaved={reload} notice={notice} />
         ) : (
           <MembersTable members={data.members} />
         )}
@@ -119,9 +169,11 @@ function Organisation({ initial }: { initial: OrganisationDetail }) {
 function AdministratorView({
   data,
   onSaved,
+  notice,
 }: {
   data: OrganisationDetail;
   onSaved: () => Promise<void>;
+  notice: SaveNotice;
 }) {
   const navigate = useNavigate();
 
@@ -140,6 +192,7 @@ function AdministratorView({
           member={member}
           organisationId={data.id}
           onSaved={onSaved}
+          notice={notice}
         />
       ))}
 
@@ -150,6 +203,7 @@ function AdministratorView({
             invitations={data.invitations ?? []}
             organisationId={data.id}
             onSaved={onSaved}
+            notice={notice}
           />
         </Stack>
       </BaseCard>
@@ -389,12 +443,16 @@ function MemberRoles({
   member,
   organisationId,
   onSaved,
+  notice,
 }: {
   member: OrganisationMember;
   organisationId: string;
   onSaved: () => Promise<void>;
+  notice: SaveNotice;
 }) {
   async function save(values: RoleValues): Promise<FormSubmitResult<RoleValues>> {
+    notice.cleared();
+
     try {
       await api.patch(`/organisations/${organisationId}/members/${member.id}/`, {
         ...values,
@@ -402,7 +460,16 @@ function MemberRoles({
       });
       await onSaved();
 
-      return { state: "success", message: { title: `Roles saved for ${member.name}` } };
+      // Said at the top of the page: the reload has rebuilt this form, so a
+      // message inside it would be lost. The form keeps its own copy for
+      // when the reload failed and the form was not rebuilt.
+      const message = {
+        title: `Roles saved for ${member.name}`,
+        description: rolesChanged(member.name, member, values),
+      };
+      notice.saved(message.title, message.description);
+
+      return { state: "success", message };
     } catch (error) {
       return apiFailure<RoleValues>(error, "Could not save membership", ROLE_FIELDS);
     }
@@ -531,10 +598,12 @@ function InvitationsTable({
   invitations,
   organisationId,
   onSaved,
+  notice,
 }: {
   invitations: OrganisationInvitation[];
   organisationId: string;
   onSaved: () => Promise<void>;
+  notice: SaveNotice;
 }) {
   const [openedAt] = useState(() => Date.now());
   const [revoking, setRevoking] = useState<OrganisationInvitation | null>(null);
@@ -544,11 +613,21 @@ function InvitationsTable({
   async function revoke() {
     if (!revoking) return;
 
+    const { email } = revoking;
     setFailure(null);
+    notice.cleared();
+
     try {
       await api.post(`/organisations/${organisationId}/invitations/${revoking.id}/revoke/`);
       await onSaved();
-      setRevoking(null);
+      // Close the dialog before the message appears. Mantine hands focus back
+      // to the Revoke button as a dialog closes, unless something else has
+      // taken it since: the message must be that something else.
+      flushSync(() => setRevoking(null));
+      notice.saved(
+        "Invitation revoked",
+        `The invitation to ${email} can no longer be accepted. It does not remove an existing membership.`,
+      );
     } catch (error) {
       setRevoking(null);
       setFailure(

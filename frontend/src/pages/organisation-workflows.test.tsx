@@ -108,6 +108,7 @@ function start(
   route: string,
   {
     detail = organisation,
+    reloaded,
     teamDetail,
     write,
     orgList = [organisation],
@@ -116,6 +117,8 @@ function start(
     signedOut = false,
   }: {
     detail?: OrganisationDetail;
+    /** What the organisation reads as once something has been written, as the server would send it */
+    reloaded?: OrganisationDetail;
     teamDetail?: Partial<FileTeamDetail>;
     orgList?: OrganisationDetail[];
     write?: (path: string, payload: Record<string, unknown>) => Response;
@@ -150,9 +153,9 @@ function start(
     if (path.endsWith("/organisations/")) return json(orgList);
     if (path.endsWith("/organisations/riverbank/")) {
       organisationReads += 1;
-      return failRefresh && organisationReads > 1
-        ? json({ detail: "View unavailable" }, 503)
-        : json(detail);
+      if (failRefresh && organisationReads > 1)
+        return json({ detail: "View unavailable" }, 503);
+      return json(reloaded && writes.length > 0 ? reloaded : detail);
     }
     if (path.endsWith("/safety-files/demo/team/"))
       return json({
@@ -379,7 +382,12 @@ it("asks before taking a role away and keeps stale membership decisions", async 
       await screen.findByRole("dialog", { name: `Change roles for ${colleague.name}?` }),
     ).getByRole("button", { name: "Save role changes" }),
   );
-  await screen.findByText(/This membership changed after you opened it/);
+  // A refused save is about this member alone, so it stays beside their form,
+  // and nothing at the top of the page claims a save.
+  expect(
+    await within(member).findByText(/This membership changed after you opened it/),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("status", { name: /Roles saved/ })).not.toBeInTheDocument();
   expect(
     within(member).getByRole("checkbox", { name: "Appointed Clinical Safety Officer" }),
   ).not.toBeChecked();
@@ -413,6 +421,108 @@ it("saves a role being added straight away, without asking", async () => {
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(writes[0]!.payload).toMatchObject({ is_administrator: true, is_cso: true });
+});
+
+/** Mantine hands focus back to a dialog's opener 10ms after it closes, if nothing has taken it. */
+async function afterDialogFocusReturn(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+it("says at the top of the page whose roles were saved and what changed, and moves focus there", async () => {
+  // The server bumps the member's revision on a save, which rebuilds their
+  // form: a message held inside it was lost with the old form.
+  const saved = { ...colleague, is_administrator: true, revision: colleague.revision + 1 };
+  const { actor } = start("/organisations/riverbank", {
+    reloaded: { ...organisation, members: [self, saved] },
+  });
+  const member = await screen.findByRole("group", { name: colleague.name });
+
+  await actor.click(
+    within(member).getByRole("checkbox", { name: "Organisation administrator" }),
+  );
+  await actor.click(
+    within(member).getByRole("button", { name: `Save roles for ${colleague.name}` }),
+  );
+
+  const message = await screen.findByRole("status", {
+    name: `Roles saved for ${colleague.name}`,
+  });
+  expect(message).toHaveTextContent(`${colleague.name} is now an organisation administrator.`);
+  expectDirectlyBelowTitle(message);
+  expect(message).toHaveFocus();
+  // The rebuilt form shows the saved roles, and the message outlived it.
+  expect(
+    within(screen.getByRole("group", { name: colleague.name })).getByRole("checkbox", {
+      name: "Organisation administrator",
+    }),
+  ).toBeChecked();
+  await afterDialogFocusReturn();
+  expect(message).toHaveFocus();
+});
+
+it("keeps focus on the message after confirming that a CSO appointment is removed", async () => {
+  const saved = {
+    ...colleague,
+    is_cso: false,
+    eligible_cso: false,
+    revision: colleague.revision + 1,
+  };
+  const { actor } = start("/organisations/riverbank", {
+    reloaded: { ...organisation, members: [self, saved] },
+  });
+  const member = await screen.findByRole("group", { name: colleague.name });
+
+  await actor.click(
+    within(member).getByRole("checkbox", { name: "Appointed Clinical Safety Officer" }),
+  );
+  await actor.click(
+    within(member).getByRole("button", { name: `Save roles for ${colleague.name}` }),
+  );
+  await actor.click(
+    within(
+      await screen.findByRole("dialog", { name: `Change roles for ${colleague.name}?` }),
+    ).getByRole("button", { name: "Save role changes" }),
+  );
+
+  const message = await screen.findByRole("status", {
+    name: `Roles saved for ${colleague.name}`,
+  });
+  expect(message).toHaveTextContent(
+    `${colleague.name} is no longer an appointed Clinical Safety Officer. Their private file access has been removed.`,
+  );
+  expectDirectlyBelowTitle(message);
+  await afterDialogFocusReturn();
+  expect(message).toHaveFocus();
+});
+
+it("says at the top of the page that an invitation was revoked, and keeps focus there", async () => {
+  const invitation = {
+    id: "fictional-invitation",
+    email: "fictional-invitee@example.org",
+    created_at: "2026-11-13T10:00:00Z",
+    expires_at: "2099-11-20T10:00:00Z",
+    accepted_at: null,
+    revoked_at: null,
+  };
+  // The reload still shows the invitation pending, with its Revoke button,
+  // as a stale view would: the button the dialog would hand focus back to.
+  const { actor } = start("/organisations/riverbank", {
+    detail: { ...organisation, invitations: [invitation] },
+  });
+
+  await actor.click(
+    await screen.findByRole("button", { name: `Revoke invitation to ${invitation.email}` }),
+  );
+  await actor.click(await screen.findByRole("button", { name: "Revoke invitation" }));
+
+  const message = await screen.findByRole("status", { name: "Invitation revoked" });
+  expect(message).toHaveTextContent(
+    `The invitation to ${invitation.email} can no longer be accepted.`,
+  );
+  expectDirectlyBelowTitle(message);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await afterDialogFocusReturn();
+  expect(message).toHaveFocus();
 });
 
 it("groups the invitations, the file teams and the history into a card each", async () => {
