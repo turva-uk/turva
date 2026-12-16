@@ -228,7 +228,7 @@ Runs Terraform for Turva's GitHub repository settings in `terraform/github/`, in
 
 ### Test deployment controls
 
-`s/deployment/resolve-test.py` resolves the source for the manual GitHub Actions workflow. `s/deployment/receive-test` and `s/deployment/apply-test` are installed as root-owned server controls, not run locally or taken from a selected branch. See [test deployment](../docs/docs/test-deployment.md) for installation boundaries, credentials, upgrades and recovery. The regression tests in `s/tests/deploy-test.bats` run with command stand-ins and make no real deployment.
+`s/deployment/resolve-test.py` resolves the source for the manual GitHub Actions workflow. `s/deployment/receive-test` and `s/deployment/apply-test` are installed as root-owned server controls, not run locally or taken from a selected branch. `s/deployment/install-test-host` installs the chart and `apply-test` from `main`: it stages a copy on the server and runs `s/deployment/install-test-files` from it, which shows the changes and asks before installing. See [test deployment](../docs/docs/test-deployment.md) for installation boundaries, credentials, upgrades and recovery. The regression tests in `s/tests/deploy-test.bats` and `s/tests/test-host-install.bats` run with command stand-ins and make no real deployment or installation.
 
 ### `./s/seed-demo`
 

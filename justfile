@@ -136,6 +136,12 @@ terraform-apply *args:
     @./s/terraform apply {{args}}
 
 
+alias thi := test-host-install
+# Install the test server's chart and deploy script from main, after showing the changes (an admin)
+test-host-install:
+    @./s/deployment/install-test-host
+
+
 alias rb := remove-branches
 # Remove all local branches that have been merged into main
 remove-branches:

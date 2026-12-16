@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# Install the test host's chart and deploy script from a staged copy of main.
+#
+# Usage: install-test-files <staged copy of main> <its 40-character commit>
+#
+# Runs on the server as root, from the copy s/deployment/install-test-host
+# stages, so the server only runs reviewed code. It shows every difference,
+# asks before changing anything and keeps time-stamped backups. The receiver,
+# SSH settings and AppArmor profile are compared but never installed: a
+# mistake there can lock administrators out, so a person installs them by
+# hand. Safe to run twice: a second run finds nothing to change.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+umask 022
+
+USAGE='Usage: install-test-files <staged copy of main> <its 40-character commit>'
+
+# The files a person installs by hand, as staged name and installed path.
+MANUAL_FILES=(
+	"receive-test:/usr/local/sbin/turva-test-receive"
+	"sshd-test.conf:/etc/ssh/sshd_config.d/90-turva-test.conf"
+	"containerd-apparmor-profile:/etc/apparmor.d/cri-containerd.apparmor.d"
+)
+
+# Print a file without its comment lines, "# ..." or a lone "#", so a changed
+# comment alone does not count. AppArmor's "#include" has no space after the
+# hash, so it still counts.
+significant_lines() {
+	local file="$1"
+
+	grep -v -E '^#( |$)' -- "${file}" || true
+}
+
+# Fail, showing the difference, if any hand-installed file differs from main.
+check_manual_files() {
+	local staging="$1"
+	local prefix="$2"
+	local entry
+	local staged
+	local installed
+	local stale=0
+
+	for entry in "${MANUAL_FILES[@]}"; do
+		staged="${staging}/s/deployment/${entry%%:*}"
+		installed="${prefix}${entry#*:}"
+		if ! diff -q <(significant_lines "${staged}") <(significant_lines "${installed}") >/dev/null; then
+			echo "${installed} differs from main:" >&2
+			diff -u -- "${installed}" "${staged}" >&2 || true
+			stale=1
+		fi
+	done
+
+	if [ "${stale}" -eq 1 ]; then
+		echo 'Install these by hand first, as docs/docs/test-deployment.md says. Nothing was changed.' >&2
+		return 1
+	fi
+}
+
+# Show the differences between what is installed and main. Succeeds only when
+# something differs.
+show_changes() {
+	local staging="$1"
+	local chart="$2"
+	local deploy="$3"
+	local changed=1
+
+	echo "Changes to the chart, ${chart}:"
+	if diff -ru -- "${chart}" "${staging}/helm/turva"; then
+		echo 'None.'
+	else
+		changed=0
+	fi
+
+	echo "Changes to the deploy script, ${deploy}:"
+	if diff -u -- "${deploy}" "${staging}/s/deployment/apply-test"; then
+		echo 'None.'
+	else
+		changed=0
+	fi
+
+	return "${changed}"
+}
+
+# Swap in the staged chart and deploy script, each whole, keeping the old ones.
+install_files() {
+	local staging="$1"
+	local chart="$2"
+	local deploy="$3"
+	local backups="$4"
+	local stamp
+
+	stamp=$(date -u +%Y%m%dT%H%M%SZ)
+
+	rm -rf -- "${chart}.new" "${deploy}.new"
+	cp -r -- "${staging}/helm/turva" "${chart}.new"
+	chown -R root:root -- "${chart}.new"
+	chmod -R go-w -- "${chart}.new"
+	install -m 0755 -- "${staging}/s/deployment/apply-test" "${deploy}.new"
+	chown root:root -- "${deploy}.new"
+
+	if [ -e "${chart}" ]; then
+		mv -- "${chart}" "${backups}/chart-backup-${stamp}"
+	fi
+	mv -- "${chart}.new" "${chart}"
+
+	if [ -e "${deploy}" ]; then
+		cp -a -- "${deploy}" "${backups}/deploy-backup-${stamp}"
+	fi
+	mv -- "${deploy}.new" "${deploy}"
+
+	echo "Backups: ${backups}/chart-backup-${stamp} and ${backups}/deploy-backup-${stamp}."
+}
+
+# Fail, naming them, if the runtime Secret lacks any key the chart reads.
+check_secret_keys() {
+	local chart="$1"
+	local secret
+	local present
+	local wanted
+	local keys
+	local missing=()
+
+	# A chart that names no keys this way has changed shape: fail, rather
+	# than find nothing missing and pass.
+	keys=$(grep -rhoE '^ *key: [A-Z][A-Z0-9_]*$' "${chart}/templates" | sed 's/^ *key: //' | sort -u || true)
+	if [ -z "${keys}" ]; then
+		echo "Found no Secret keys in the chart, so could not check the Secret. Check it by hand." >&2
+		return 1
+	fi
+
+	secret=$(sed -n 's/^existingSecret: *//p' "${chart}/values.yaml")
+	# The go-template is for kubectl, so its $k and $v stay unexpanded.
+	# shellcheck disable=SC2016
+	if ! present=$(k3s kubectl -n turva-test get secret "${secret}" -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'); then
+		echo "Could not read the key names of the ${secret} Secret." >&2
+		return 1
+	fi
+
+	while read -r wanted; do
+		if ! grep -qxF -- "${wanted}" <<<"${present}"; then
+			missing+=("${wanted}")
+		fi
+	done <<<"${keys}"
+
+	if [ "${#missing[@]}" -gt 0 ]; then
+		echo "The ${secret} Secret lacks ${missing[*]}. The next deployment stops until an administrator adds it, as docs/docs/test-deployment.md says." >&2
+		return 1
+	fi
+
+	echo "The ${secret} Secret has every key the chart reads."
+}
+
+# Install the staged chart and deploy script. `prefix` is for tests only: it
+# puts every server path under a scratch folder.
+install_test_files() {
+	local staging="$1"
+	local sha="$2"
+	local prefix="${3:-}"
+	local chart="${prefix}/opt/turva-test/chart"
+	local deploy="${prefix}/opt/turva-test/deploy"
+	local backups="${prefix}/root"
+	local lock="${prefix}/run/lock/turva-test-deploy.lock"
+	local answer=''
+
+	if [[ ! "${sha}" =~ ^[0-9a-f]{40}$ ]] || [ ! -f "${staging}/helm/turva/Chart.yaml" ] || [ ! -f "${staging}/s/deployment/apply-test" ]; then
+		echo "${USAGE}" >&2
+		return 2
+	fi
+
+	# The receiver holds this lock for a whole deployment. Never change the
+	# chart under a running one, or let one start halfway through.
+	exec 9>"${lock}"
+	if ! flock -n 9; then
+		echo 'A test deployment is running. Try again when it has finished. Nothing was changed.' >&2
+		return 1
+	fi
+
+	check_manual_files "${staging}" "${prefix}"
+
+	if ! show_changes "${staging}" "${chart}" "${deploy}"; then
+		echo "The chart and deploy script already match main at ${sha:0:8}."
+		check_secret_keys "${chart}"
+		return
+	fi
+
+	read -r -p "Install the chart and deploy script from main at ${sha:0:8}? [y/N] " answer || true
+	if [ "${answer}" != y ] && [ "${answer}" != Y ]; then
+		echo 'Nothing was changed.'
+		return
+	fi
+
+	install_files "${staging}" "${chart}" "${deploy}" "${backups}"
+	echo "Installed from main at ${sha:0:8}."
+
+	check_secret_keys "${chart}"
+}
+
+main() {
+	local staging="${1:-}"
+	local sha="${2:-}"
+
+	if [ "$#" -ne 2 ]; then
+		echo "${USAGE}" >&2
+		exit 2
+	fi
+	if [ "${EUID}" -ne 0 ]; then
+		echo 'Run as root on the test server.' >&2
+		exit 2
+	fi
+
+	install_test_files "${staging}" "${sha}"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi
