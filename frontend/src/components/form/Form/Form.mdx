@@ -62,6 +62,15 @@ Use the existing API client: it supplies session credentials and CSRF and throws
 
 For controlled Mantine fields, use RHF's `Controller`, or `watch` and `setValue` with `shouldDirty` and `shouldValidate`. Give each resource its own keyed form instance so changing files cannot reuse another file's draft.
 
+## When a field is checked
+
+- A field is first checked when somebody leaves it, never while they are still typing it for the first time. An error before they have finished reads as a mistake they made, and GOV.UK and NHS guidance both advise against it.
+- Once a field has been left, it is checked on every change, so an error clears as soon as the entry is fixed.
+- Pressing the save button checks every field, and shows each error at once.
+- `SubmitButton` follows the form's validity from the first key press, even while no error shows. It stays unavailable until every field is valid, and leaving a field is what shows why.
+
+Every form takes this from `Form`, so no page sets its own validation mode.
+
 ## Save and departure contract
 
 - Submission is single-flight, including validation and confirmation. Disabling a button alone is not the duplicate guard.

@@ -6,6 +6,8 @@ import { Stack } from "@mantine/core";
 import { Form, FormStatus, SubmitButton, useFormContext } from "./index";
 import type { FormSubmitResult } from "./Form";
 import TextField from "../TextField";
+import EmailField from "../EmailField";
+import { EMAIL_PATTERN } from "../emailPattern";
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -591,7 +593,8 @@ describe("Form with confirm prop", () => {
 
     renderWithMantine(<ValidatedConfirmForm />);
 
-    // With mode: "onChange", the button is disabled when required field is empty
+    // The button follows the form's validity from the start, so it is
+    // unavailable while the required field is empty, before it is left.
     expect(screen.getByTestId("submit-button")).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByText("Are you sure?")).not.toBeInTheDocument();
   });
@@ -737,5 +740,101 @@ describe("FormStatus focus and the kept draft", () => {
     expect(screen.getByRole("status")).not.toHaveTextContent(
       "Your entries have not been cleared.",
     );
+  });
+});
+
+describe("When a field is checked", () => {
+  const MESSAGE = "Enter a valid email address";
+
+  function EmailForm() {
+    return (
+      <Form<{ email: string }>
+        defaultValues={{ email: "" }}
+        onSubmit={async () => ({ state: "success", message: { title: "Signed in" } })}
+      >
+        <Stack gap="md">
+          <EmailFieldUnderTest />
+          <SubmitButton />
+        </Stack>
+      </Form>
+    );
+  }
+
+  function EmailFieldUnderTest() {
+    const { methods } = useFormContext<{ email: string }>();
+
+    return (
+      <EmailField
+        label="Email address"
+        {...methods.register("email", {
+          required: MESSAGE,
+          pattern: { value: EMAIL_PATTERN.value, message: MESSAGE },
+        })}
+        error={methods.formState.errors.email?.message}
+      />
+    );
+  }
+
+  async function typePartOfAnAddress(): Promise<ReturnType<typeof userEvent.setup>> {
+    const user = userEvent.setup();
+    renderWithMantine(<EmailForm />);
+
+    await user.type(screen.getByLabelText("Email address"), "outsider@");
+
+    return user;
+  }
+
+  it("shows no error while somebody is still typing a field for the first time", async () => {
+    await typePartOfAnAddress();
+
+    await delay(50);
+    expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("keeps the save button unavailable while the entry is not yet valid", async () => {
+    await typePartOfAnAddress();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("submit-button")).toHaveAttribute("aria-disabled", "true"),
+    );
+  });
+
+  it("shows the error once somebody leaves the field", async () => {
+    const user = await typePartOfAnAddress();
+
+    await user.tab();
+
+    expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("clears the error as soon as the entry is fixed, without leaving the field again", async () => {
+    const user = await typePartOfAnAddress();
+    const field = screen.getByLabelText("Email address");
+
+    await user.tab();
+    await screen.findByText(MESSAGE);
+    await user.type(field, "example.org");
+
+    await waitFor(() => expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument());
+    expect(field).toHaveFocus();
+    expect(screen.getByTestId("submit-button")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("checks a field on every change once it has been left", async () => {
+    const user = userEvent.setup();
+    renderWithMantine(<EmailForm />);
+    const field = screen.getByLabelText("Email address");
+
+    await user.type(field, "outsider@example.org");
+    await user.tab();
+    expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
+
+    await user.click(field);
+    await user.type(field, "{Backspace>12/}");
+
+    expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
+    expect(field).toHaveFocus();
   });
 });
