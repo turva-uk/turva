@@ -75,6 +75,7 @@ import {
 import { DataTable } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
+import { NEWER_EDITS_NOT_SAVED, useDirtyFormNavigation } from "../components/warnings";
 import {
   blankHazard,
   hazardFromSupplierRow,
@@ -815,7 +816,14 @@ function OpenedPromotion({
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
+  // Where the hazard was added, when the save answered once more was typed:
+  // the page stays, and the draft can no longer be saved from here.
+  const [addedBehind, setAddedBehind] = useState<{ hazard: string; leave: () => void } | null>(
+    null,
+  );
   const busy = useRef(false);
+  const leaving = useDirtyFormNavigation({ unsaved, saving });
   const runPath = `/safety-files/${slug}/sources/${sourceId}/extractions/${extractionId}`;
   const itemPath = `${runPath}/${itemId}`;
   const request = documentRequest(data);
@@ -883,6 +891,7 @@ function OpenedPromotion({
   async function promote(input: HazardInput) {
     if (busy.current) return;
     busy.current = true;
+    leaving.startSave();
     setSaving(true);
     setFailure(null);
     try {
@@ -893,13 +902,22 @@ function OpenedPromotion({
         { item: itemId, decision: "promoted", new_hazard: input },
         head,
       );
-      void navigate(runPath, {
-        state: decidedState({
-          item: itemId,
-          decision: "promoted",
-          hazards: saved.hazard ? [saved.hazard.id] : [],
-        }),
-      });
+      const back = () =>
+        void navigate(runPath, {
+          state: decidedState({
+            item: itemId,
+            decision: "promoted",
+            hazards: saved.hazard ? [saved.hazard.id] : [],
+          }),
+        });
+
+      // Moves on only when nothing was typed after Save was pressed.
+      if (!leaving.afterSave(back)) {
+        setAddedBehind({
+          hazard: saved.hazard ? `/safety-files/${slug}/hazards/${saved.hazard.id}` : runPath,
+          leave: back,
+        });
+      }
     } catch (reason) {
       setFailure(
         isConflict(reason)
@@ -916,6 +934,14 @@ function OpenedPromotion({
     <Box>
       <Stack gap="lg">
         <PageHeader title={ADD_TITLE} subtitle={`${item.id}: ${itemName(item)}`} />
+        {addedBehind && (
+          <FormStatus
+            variant="partial_success"
+            title={NEWER_EDITS_NOT_SAVED}
+            description={`Turva added the hazard to the hazard log as it was when you pressed Save, and recorded the decision on ${item.id}. What you typed after that is still here, but it is not saved. To keep it, open the new hazard and add it there.`}
+            action={{ label: "Open the new hazard", href: addedBehind.hazard }}
+          />
+        )}
         {failure && (
           <FormStatus
             variant="error"
@@ -946,9 +972,25 @@ function OpenedPromotion({
           initial={draft}
           options={options}
           onSubmit={(input) => void promote(input)}
-          onCancel={() => void navigate(itemPath)}
+          onDraftChange={(changed) => {
+            leaving.noteEdit();
+            setUnsaved(changed);
+          }}
+          onCancel={() =>
+            addedBehind
+              ? leaving.confirmDiscard(
+                  addedBehind.leave,
+                  "What you typed after pressing Save will be thrown away. The hazard was added as it was when you pressed Save.",
+                )
+              : leaving.confirmDiscard(
+                  () => void navigate(itemPath),
+                  "Your changes to this hazard will be thrown away. Nothing has been added to the hazard log.",
+                )
+          }
           cancelLabel="Discard draft"
           saving={saving}
+          readOnly={addedBehind !== null}
+          readOnlyExplained
           reference={head}
           comparison={
             read && (
@@ -960,6 +1002,7 @@ function OpenedPromotion({
             )
           }
         />
+        {leaving.guard}
       </Stack>
     </Box>
   );

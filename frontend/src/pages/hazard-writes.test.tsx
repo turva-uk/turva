@@ -1,12 +1,13 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { App } from "../App";
 import type { Hazard, HazardDetail, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
@@ -86,7 +87,7 @@ function start({
 }: {
   editing?: boolean;
   canEdit?: boolean;
-  write?: (body: Record<string, unknown>) => Response;
+  write?: (body: Record<string, unknown>) => Response | Promise<Response>;
   /** Open this page instead of the hazard form */
   route?: string;
   /** How many changes the hazard's history holds */
@@ -148,23 +149,38 @@ function start({
     throw new Error(`Unexpected request: ${url}`);
   });
   vi.stubGlobal("fetch", fetcher);
+  // A data router, as `main.tsx` mounts the app: the hazard form's leave
+  // guard blocks links only in one. The file's page comes first, so the
+  // back button has somewhere to go.
+  const router = createMemoryRouter(
+    [
+      {
+        path: "*",
+        element: (
+          <SessionProvider>
+            <App />
+          </SessionProvider>
+        ),
+      },
+    ],
+    {
+      initialEntries: [
+        "/safety-files/demo",
+        route ??
+          (editing
+            ? "/safety-files/demo/hazards/HAZ-001/edit"
+            : "/safety-files/demo/hazards/new"),
+      ],
+      initialIndex: 1,
+    },
+  );
+
   render(
     <MantineProvider env="test">
-      <MemoryRouter
-        initialEntries={[
-          route ??
-            (editing
-              ? "/safety-files/demo/hazards/HAZ-001/edit"
-              : "/safety-files/demo/hazards/new"),
-        ]}
-      >
-        <SessionProvider>
-          <App />
-        </SessionProvider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
-  return { actor: userEvent.setup(), writes, fetcher };
+  return { actor: userEvent.setup(), writes, fetcher, router };
 }
 
 // A long interaction: four selects and five fields. Under the full parallel
@@ -405,4 +421,184 @@ it("keeps the hazard marked in the side bar while it is edited", async () => {
 
   expect(hazardLink).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("link", { name: /^Back to/ })).not.toBeInTheDocument();
+});
+
+/* ------------------------------------------------------------------ */
+/*  Leaving with unsaved work (TH-013)                                 */
+/* ------------------------------------------------------------------ */
+
+/** The side bar's link to the open safety file, to leave the form by. */
+async function fileLink(): Promise<HTMLElement> {
+  const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+
+  return within(navigation).findByRole("link", { name: file.name });
+}
+
+/** A write that answers only when the test says, as a slow network would. */
+function heldWrite(): {
+  write: () => Promise<Response>;
+  answer: () => void;
+} {
+  let answer = () => {};
+
+  return {
+    write: () =>
+      new Promise<Response>((resolve) => {
+        answer = () =>
+          resolve(
+            json({ hazard: { ...hazard, title: "Saved title" }, head_sha: "b".repeat(40) }),
+          );
+      }),
+    answer: () => answer(),
+  };
+}
+
+it("asks before a side bar link leaves a changed hazard, and Stay keeps the edit", async () => {
+  const { actor } = start({ editing: true });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+
+  await actor.type(title, " changed");
+  await actor.click(await fileLink());
+
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+
+  await actor.click(within(dialog).getByRole("button", { name: "Stay" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(title).toHaveValue(`${hazard.title} changed`);
+});
+
+it("asks before the back button leaves a changed hazard, and Leave page leaves", async () => {
+  const { actor, router } = start({ editing: true });
+
+  await actor.type(await screen.findByRole("textbox", { name: "Hazard title" }), " changed");
+  await act(() => router.navigate(-1));
+
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+
+  expect(router.state.location.pathname).toBe("/safety-files/demo/hazards/HAZ-001/edit");
+  await actor.click(within(dialog).getByRole("button", { name: "Leave page" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
+});
+
+it("leaves at once when an edit was typed and then deleted again", async () => {
+  const { actor, router } = start({ editing: true });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+
+  await actor.type(title, "x");
+  await actor.type(title, "{Backspace}");
+  await actor.click(await fileLink());
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("leaves Record a hazard at once when nothing was typed", async () => {
+  const { actor, router } = start();
+
+  await screen.findByRole("textbox", { name: "Hazard title" });
+  await actor.click(await fileLink());
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("asks before Discard draft throws a change away, and only then", async () => {
+  const { actor, router } = start({ editing: true });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+
+  await actor.type(title, " changed");
+  await actor.click(screen.getByRole("button", { name: "Discard draft" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Discard your changes?" });
+
+  await actor.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(title).toHaveValue(`${hazard.title} changed`);
+
+  await actor.click(screen.getByRole("button", { name: "Discard draft" }));
+  await actor.click(
+    within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole(
+      "button",
+      { name: "Discard changes" },
+    ),
+  );
+
+  // One question, not a second "Leave this page?" as it goes.
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/safety-files/demo/hazards/HAZ-001"),
+  );
+  expect(screen.queryByRole("dialog", { name: "Leave this page?" })).not.toBeInTheDocument();
+});
+
+it("asks the browser to warn on a reload only once the hazard has changed", async () => {
+  const { actor } = start({ editing: true });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  const unload = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+
+    window.dispatchEvent(event);
+
+    return event.defaultPrevented;
+  };
+
+  expect(unload()).toBe(false);
+  await actor.type(title, " changed");
+  expect(unload()).toBe(true);
+});
+
+it("says a save is still in progress when a link is followed during it", async () => {
+  const held = heldWrite();
+  const { actor } = start({ editing: true, write: held.write });
+
+  await actor.type(await screen.findByRole("textbox", { name: "Hazard title" }), " changed");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await actor.click(await fileLink());
+
+  expect(await screen.findByText(SAVE_IN_PROGRESS_MESSAGE)).toBeInTheDocument();
+});
+
+it("stays after a save that answers once more was typed, and keeps the newer words", async () => {
+  const held = heldWrite();
+  const { actor, router, writes } = start({ editing: true, write: held.write });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+
+  await actor.type(title, " changed");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  // Typed while the save is sent: the fields stay editable.
+  await actor.type(title, " again");
+  await act(async () => held.answer());
+
+  const message = await screen.findByText(NEWER_EDITS_NOT_SAVED);
+
+  expectDirectlyBelowTitle(
+    message.closest<HTMLElement>("[data-testid=form-status]") ?? message,
+  );
+  expect(router.state.location.pathname).toBe("/safety-files/demo/hazards/HAZ-001/edit");
+  expect(title).toHaveValue(`${hazard.title} changed again`);
+  expect(screen.getByRole("link", { name: /Open the saved hazard/ })).toHaveAttribute(
+    "href",
+    "/safety-files/demo/hazards/HAZ-001",
+  );
+  // The draft belongs to the version before the save: never saved again.
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  expect(writes).toHaveLength(1);
+
+  // Leaving still asks, since the newer words are not saved.
+  await actor.click(await fileLink());
+  expect(await screen.findByRole("dialog", { name: "Leave this page?" })).toBeInTheDocument();
+});
+
+it("moves to the saved hazard, without asking, when nothing was typed during the save", async () => {
+  const held = heldWrite();
+  const { actor, router } = start({ editing: true, write: held.write });
+
+  await actor.type(await screen.findByRole("textbox", { name: "Hazard title" }), " changed");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await act(async () => held.answer());
+
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/safety-files/demo/hazards/HAZ-001"),
+  );
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

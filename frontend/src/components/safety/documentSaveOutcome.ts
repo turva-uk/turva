@@ -17,6 +17,7 @@ import {
   UncheckedPartsError,
 } from "@/components/markdown-editor/blocks";
 import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
+import { NEWER_EDITS_NOT_SAVED } from "@/components/warnings";
 
 /** How the last save went, and so what the person is told. */
 export type Outcome =
@@ -53,7 +54,7 @@ export const FROZEN: ReadonlySet<Outcome["kind"]> = new Set(["conflict", "revoke
 
 /** Said directly below the title when a save answers after more was typed. */
 export const BEHIND = {
-  title: "Saved, but your newest edits are not",
+  title: NEWER_EDITS_NOT_SAVED,
   description: (title: string) =>
     `Turva saved the ${title} as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved version and add it there.`,
 };
