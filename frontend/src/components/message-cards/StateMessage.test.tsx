@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
 import { renderWithMantine } from "@/test/test-utils";
 import StateMessage from "./StateMessage";
 import {
   IconAlertCircle,
+  IconCheck,
   IconClock,
   IconShieldCheck,
   IconUserOff,
@@ -79,6 +80,110 @@ describe("StateMessage Component", () => {
       expect(screen.getByRole("alert", { name: "Safety posts unavailable" })).toHaveTextContent(
         "Turva could not read the safety posts.",
       );
+    });
+  });
+
+  describe("Focus on show", () => {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      if (original) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", original);
+      else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    });
+
+    /** jsdom has no scrolling, so the call is what can be checked. */
+    function watchScrolling() {
+      const scroll = vi.fn();
+      Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+        configurable: true,
+        writable: true,
+        value: scroll,
+      });
+
+      return scroll;
+    }
+
+    it("takes focus as it appears, named by its title", () => {
+      watchScrolling();
+      renderWithMantine(
+        <StateMessage
+          icon={<IconCheck />}
+          colour="success"
+          title="Roles saved for Alex Example"
+          description="Alex Example is now an organisation administrator."
+          role="status"
+          focusOnShow
+        />,
+      );
+
+      const message = screen.getByRole("status", { name: "Roles saved for Alex Example" });
+      expect(message).toHaveFocus();
+      expect(message).toHaveAttribute("tabindex", "-1");
+    });
+
+    it("scrolls itself to the top of the view", async () => {
+      const scroll = watchScrolling();
+      renderWithMantine(
+        <StateMessage
+          icon={<IconCheck />}
+          colour="success"
+          title="Invitation revoked"
+          description="The invitation can no longer be accepted."
+          role="status"
+          focusOnShow
+        />,
+      );
+
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      expect(scroll.mock.contexts[0]).toBe(screen.getByRole("status"));
+      expect(scroll.mock.calls[0]?.[0]).toMatchObject({ block: "start" });
+    });
+
+    it("scrolls at once, without smoothing, under reduced motion", async () => {
+      vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => true,
+      }));
+      const scroll = watchScrolling();
+      renderWithMantine(
+        <StateMessage
+          icon={<IconCheck />}
+          colour="success"
+          title="Roles saved for Alex Example"
+          description="Alex Example is now an organisation administrator."
+          role="status"
+          focusOnShow
+        />,
+      );
+
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      expect(scroll.mock.calls[0]?.[0]).toMatchObject({ behavior: "instant" });
+    });
+
+    it("takes no focus and no tab stop without it", async () => {
+      const scroll = watchScrolling();
+      renderWithMantine(
+        <StateMessage
+          icon={<IconCheck />}
+          colour="success"
+          title="PDF prepared"
+          description="Check your browser downloads."
+          role="status"
+        />,
+      );
+
+      const message = screen.getByRole("status", { name: "PDF prepared" });
+      expect(message).not.toHaveFocus();
+      expect(message).not.toHaveAttribute("tabindex");
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(scroll).not.toHaveBeenCalled();
     });
   });
 

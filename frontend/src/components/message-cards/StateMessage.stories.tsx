@@ -8,7 +8,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { StoryNote } from "@/stories/variants";
 import { Stack } from "@mantine/core";
 import StateMessage from "./StateMessage";
-import { IconClock } from "@/components/icons/appIcons";
+import { IconCheck, IconClock } from "@/components/icons/appIcons";
 import { statusColours, type StatusColourName } from "@/styles/semanticColours";
 
 const meta: Meta<typeof StateMessage> = {
@@ -58,7 +58,35 @@ export const Default: Story = {
   ),
 };
 
+/**
+ * A save confirmed at the top of a long page. The card takes focus and
+ * scrolls itself into view as it appears.
+ */
+export const TakesFocus: Story = {
+  render: () => (
+    <Stack gap="md">
+      <StateMessage
+        icon={<IconCheck />}
+        colour="success"
+        title="Roles saved for Alex Example"
+        description="Alex Example is now an appointed Clinical Safety Officer."
+        role="status"
+        focusOnShow
+      />
+      <StoryNote>
+        With focusOnShow and a role, the card takes focus as it appears, so a keyboard or screen
+        reader user lands on it
+      </StoryNote>
+    </Stack>
+  ),
+};
+
 export const DarkMode: Story = {
   ...Default,
+  globals: { colorScheme: "dark" },
+};
+
+export const TakesFocusDarkMode: Story = {
+  ...TakesFocus,
   globals: { colorScheme: "dark" },
 };

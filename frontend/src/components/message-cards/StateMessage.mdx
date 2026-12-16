@@ -1,0 +1,37 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Message cards/State message/Guide" />
+
+# State message
+
+`StateMessage` is a coloured card with an icon, a title and a description. It shows how something stands: an empty list, a list that could not be read, or a change that was saved. Never put a link in it: a link's colour cannot be read on the coloured background.
+
+## A live role
+
+Give it `role="alert"` for a failure, so a screen reader breaks in to read it, or `role="status"` for news that can wait until the reader is quiet. With a role, the card is named by its title. A message already there when the page opens takes no role, so it does not interrupt every visit.
+
+## Taking focus as it appears
+
+`focusOnShow` moves focus to the card and scrolls it to the top of the view as it appears. It needs a role, so the focused card has a name to read.
+
+Use it for news a person caused that shows far from where they acted. Saving a member's roles on an organisation's page is the example: the page reloads, the member's form is rebuilt and the "Roles saved" message is at the top of a long page. Without moving focus, a keyboard or screen reader user would be left halfway down the page with no sign of what happened.
+
+```tsx
+{
+  saved && (
+    <StateMessage
+      key={saved.key}
+      icon={<IconCheck />}
+      colour="success"
+      title={saved.title}
+      description={saved.description}
+      role="status"
+      focusOnShow
+    />
+  );
+}
+```
+
+It happens once, as the card mounts. Give each new message a new `key`, so a second save moves focus to the card again.
+
+Do not use it for news that arrives on its own, such as a newer version saved by somebody else. Moving focus there would take a person away from their work.
