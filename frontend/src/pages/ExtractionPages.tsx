@@ -658,8 +658,13 @@ function OpenedItem({
   const hazards = useHazardChoices(slug, data?.can_edit ?? false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
+  // True once a decision was recorded after more was changed: the page
+  // stays with the newer draft, which is never sent.
+  const [recordedBehind, setRecordedBehind] = useState(false);
   // One decision at a time, however quickly it is sent.
   const busy = useRef(false);
+  const leaving = useDirtyFormNavigation({ unsaved, saving });
   const runPath = `/safety-files/${slug}/sources/${sourceId}/extractions/${extractionId}`;
   const itemPath = `${runPath}/${itemId}`;
   // The version a decision was saved at. Until the reading comes back at a
@@ -686,21 +691,31 @@ function OpenedItem({
   async function decide(input: DecisionInput) {
     if (busy.current || held) return;
     busy.current = true;
+    leaving.startSave();
     setSaving(true);
     setFailure(null);
     try {
       await recordDecision(slug, sourceId, extractionId, input, head);
       setSavedAt(head);
-      if (input.decision === "revoked") {
+
+      // Moves on only when nothing was changed after the decision was sent.
+      if (leaving.editedSinceSave()) {
+        setRecordedBehind(true);
+      } else if (input.decision === "revoked") {
+        // The row opens again for a fresh decision, with no draft.
+        setUnsaved(false);
         readAgain();
       } else {
-        void navigate(runPath, {
-          state: decidedState({
-            item: input.item,
-            decision: input.decision,
-            hazards: input.decision === "linked" ? input.hazards : [],
-          }),
-        });
+        leaving.afterSave(
+          () =>
+            void navigate(runPath, {
+              state: decidedState({
+                item: input.item,
+                decision: input.decision,
+                hazards: input.decision === "linked" ? input.hazards : [],
+              }),
+            }),
+        );
       }
     } catch (reason) {
       // The draft stays in the form, for the CSO to compare and send again.
@@ -728,6 +743,14 @@ function OpenedItem({
             title="Decision not recorded"
             description={failure}
             retainsDraft
+          />
+        )}
+        {recordedBehind && (
+          <FormStatus
+            variant="partial_success"
+            title={NEWER_EDITS_NOT_SAVED}
+            description={`Turva recorded the decision on ${item.id} as it was when you pressed the button. What you changed after that is still here, but it is not saved. To change the decision, open the row again.`}
+            action={{ label: "Open the row as it is now", href: itemPath }}
           />
         )}
         <BodyText>
@@ -762,9 +785,22 @@ function OpenedItem({
           latest={data.review.extraction === extraction.id}
           hazards={hazards}
           onDecide={(input) => void decide(input)}
-          onPromote={() => void navigate(`${itemPath}/add`)}
-          saving={held}
+          // Choosing to add the row is acted on at once, so the choice is not
+          // left behind. Adding another from a decided row is guarded as any
+          // link, since a reason to revoke may be typed.
+          onPromote={() =>
+            data.decisions.standing[item.id]
+              ? void navigate(`${itemPath}/add`)
+              : leaving.leaveWithoutAsking(() => void navigate(`${itemPath}/add`))
+          }
+          onDraftChange={(changed) => {
+            leaving.noteEdit();
+            setUnsaved(changed);
+          }}
+          saving={saving}
+          readOnly={savedAt === head}
         />
+        {leaving.guard}
       </Stack>
     </Box>
   );

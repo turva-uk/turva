@@ -1102,3 +1102,158 @@ async function completeTheForm(): Promise<void> {
     );
   }
 }
+
+describe("leaving a row's decision with unsaved work (TH-013)", () => {
+  const ROW = `${RUN}/C-002`;
+  const EXCLUDED = { decision: SAMPLE_EXCLUSION, hazard: null, head_sha: "e".repeat(40) };
+
+  /** The side bar's link to the document, to leave the row by. */
+  function documentLink(): HTMLElement {
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+
+    return within(navigation).getByRole("link", { name: "SRC-001" });
+  }
+
+  async function leaveOut(reason: string): Promise<void> {
+    await userEvent.click(await screen.findByLabelText("Leave it out, with a reason"));
+    await userEvent.type(
+      screen.getByLabelText("Why it does not apply to this deployment"),
+      reason,
+    );
+  }
+
+  it("leaves at once with no decision begun", async () => {
+    answerTheTeam();
+    const router = show(ROW);
+
+    await screen.findByLabelText("Leave it out, with a reason");
+    await userEvent.click(documentLink());
+
+    await waitFor(() => expect(router.state.location.pathname).not.toBe(ROW));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks before a link leaves a decision begun, and Stay keeps it", async () => {
+    answerTheTeam();
+    show(ROW);
+
+    await leaveOut("Not a hazard.");
+    await userEvent.click(documentLink());
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Leave this page?" })).getByRole(
+        "button",
+        { name: "Stay" },
+      ),
+    );
+
+    expect(screen.getByLabelText("Why it does not apply to this deployment")).toHaveValue(
+      "Not a hazard.",
+    );
+  });
+
+  it("asks before the back button leaves a reason to revoke", async () => {
+    answerTheTeam({
+      ...TEAM_DETAIL,
+      decisions: { ...NO_DECISIONS, standing: { "C-002": SAMPLE_EXCLUSION } },
+    });
+    const router = show(ROW, RUN);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Change this decision" }));
+    await userEvent.type(screen.getByLabelText("Why you are changing this decision"), "x");
+    await act(() => router.navigate(-1));
+
+    expect(await screen.findByRole("dialog", { name: "Leave this page?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe(ROW);
+  });
+
+  it("moves to the add form without asking once adding is chosen", async () => {
+    answerTheTeam();
+    const router = show(ROW);
+
+    await userEvent.click(
+      await screen.findByLabelText("Add it to the hazard log as a new hazard"),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${ROW}/add`));
+    expect(screen.queryByRole("dialog", { name: "Leave this page?" })).toBeNull();
+  });
+
+  it("leaves at once after revoking, with the fresh form untouched", async () => {
+    const get = answerTheTeam({
+      ...TEAM_DETAIL,
+      decisions: { ...NO_DECISIONS, standing: { "C-002": SAMPLE_EXCLUSION } },
+    });
+    vi.spyOn(api, "post").mockImplementation(() => {
+      get.mockImplementation((path: string) =>
+        Promise.resolve(
+          /\/extractions\//.test(path) ? { ...TEAM_DETAIL, head_sha: "e".repeat(40) } : FILE,
+        ),
+      );
+      return Promise.resolve({
+        decision: { ...SAMPLE_EXCLUSION, decision: "revoked", reason: "It is a hazard." },
+        hazard: null,
+        head_sha: "e".repeat(40),
+      });
+    });
+    const router = show(ROW);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Change this decision" }));
+    await userEvent.type(
+      screen.getByLabelText("Why you are changing this decision"),
+      "Hazard.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Revoke this decision" }));
+    await screen.findByLabelText("Leave it out, with a reason");
+    await userEvent.click(documentLink());
+
+    await waitFor(() => expect(router.state.location.pathname).not.toBe(ROW));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says a decision is still being sent when a link is followed during it", async () => {
+    answerTheTeam();
+    vi.spyOn(api, "post").mockReturnValue(new Promise(() => {}));
+    show(ROW);
+
+    await leaveOut("Not a hazard.");
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+    await userEvent.click(documentLink());
+
+    expect(await screen.findByText(SAVE_IN_PROGRESS_MESSAGE)).toBeVisible();
+  });
+
+  it("stays after a decision that answers once more was typed, keeping the newer words", async () => {
+    answerTheTeam();
+    let answer = () => {};
+    const post = vi.spyOn(api, "post").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(EXCLUDED);
+        }),
+    );
+    const router = show(ROW);
+
+    await leaveOut("Not a hazard.");
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+    await waitFor(() => expect(post).toHaveBeenCalledOnce());
+    const reason = screen.getByLabelText("Why it does not apply to this deployment");
+    await userEvent.type(reason, " Checked twice.");
+    await act(async () => answer());
+
+    const message = await screen.findByText(NEWER_EDITS_NOT_SAVED);
+
+    expectDirectlyBelowTitle(
+      message.closest<HTMLElement>("[data-testid=form-status]") ?? message,
+    );
+    expect(router.state.location.pathname).toBe(ROW);
+    expect(reason).toHaveValue("Not a hazard. Checked twice.");
+    expect(screen.getByRole("link", { name: /Open the row as it is now/ })).toHaveAttribute(
+      "href",
+      ROW,
+    );
+    // No second decision from the same draft.
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+    expect(post).toHaveBeenCalledOnce();
+  });
+});

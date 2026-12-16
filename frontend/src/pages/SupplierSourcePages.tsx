@@ -41,6 +41,7 @@ import SupplierSourceForm from "../components/safety/SupplierSourceForm";
 import { DataTable } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, Heading, PageHeader, TextLink } from "../components/typography";
+import { NEWER_EDITS_NOT_SAVED, useDirtyFormNavigation } from "../components/warnings";
 import {
   addSource,
   downloadSource,
@@ -232,9 +233,14 @@ function OpenedUpload({ slug }: { slug: string }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [clashWith, setClashWith] = useState<string[]>([]);
+  const [unsaved, setUnsaved] = useState(false);
+  // The uploaded document, when the upload answered after more was changed:
+  // the page stays, and the newer details are never uploaded from here.
+  const [uploadedBehind, setUploadedBehind] = useState<string | null>(null);
   // One upload at a time, however quickly the form is sent: set before the
   // first await, where the saving state is not yet drawn.
   const pending = useRef(false);
+  const leaving = useDirtyFormNavigation({ unsaved, saving });
   const filePath = `/safety-files/${slug}`;
 
   usePageSublink(
@@ -288,22 +294,27 @@ function OpenedUpload({ slug }: { slug: string }) {
     // The version the page opened goes with the upload, retries included.
     if (pending.current) return;
     pending.current = true;
+    leaving.startSave();
     setSaving(true);
     setFailure(null);
     setFieldErrors({});
     try {
       const saved = await addSource(slug, input, file, head, confirmClash);
-      // Straight on to reading its hazard table. That page saves nothing
-      // until the CSO confirms which column is which.
-      void navigate(`${filePath}/sources/${saved.source.id}/read`, {
-        state: {
-          flash: {
-            variant: "success",
-            title: "Document uploaded",
-            description: `${saved.source.id} is stored in the safety file.`,
-          } satisfies PageMessageInput,
-        },
-      });
+      // Straight on to reading its hazard table, unless more was changed
+      // during the upload. That page saves nothing until the CSO confirms
+      // which column is which.
+      const readPath = `${filePath}/sources/${saved.source.id}/read`;
+      const uploadedMessage = {
+        flash: {
+          variant: "success",
+          title: "Document uploaded",
+          description: `${saved.source.id} is stored in the safety file.`,
+        } satisfies PageMessageInput,
+      };
+
+      if (!leaving.afterSave(() => void navigate(readPath, { state: uploadedMessage }))) {
+        setUploadedBehind(saved.source.id);
+      }
     } catch (reason) {
       if (!(reason instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was uploaded; try again.");
@@ -331,6 +342,17 @@ function OpenedUpload({ slug }: { slug: string }) {
     <Box>
       <Stack gap="lg">
         <PageHeader title={title} />
+        {uploadedBehind && (
+          <FormStatus
+            variant="partial_success"
+            title={NEWER_EDITS_NOT_SAVED}
+            description={`Turva uploaded the document as ${uploadedBehind}, with the details as they were when you pressed Upload. What you changed after that is still here, but it is not saved. To correct the details, upload the document again.`}
+            action={{
+              label: "Open the uploaded document",
+              href: `${filePath}/sources/${uploadedBehind}`,
+            }}
+          />
+        )}
         {failure && (
           <FormStatus
             variant="error"
@@ -351,12 +373,28 @@ function OpenedUpload({ slug }: { slug: string }) {
         </BodyText>
         <SupplierSourceForm
           onSubmit={(input, file, confirmClash) => void upload(input, file, confirmClash)}
-          // Back to the list, or to the file while the list would be empty
-          onCancel={() => void navigate(data.sources.length ? `${filePath}/sources` : filePath)}
+          onCancel={() =>
+            uploadedBehind
+              ? leaving.confirmDiscard(
+                  () => void navigate(`${filePath}/sources/${uploadedBehind}/read`),
+                  "What you changed after pressing Upload will be thrown away. The document was uploaded as it was when you pressed Upload.",
+                )
+              : leaving.confirmDiscard(
+                  // Back to the list, or to the file while the list would be empty
+                  () => void navigate(data.sources.length ? `${filePath}/sources` : filePath),
+                  "The details you entered and the file you chose will be thrown away. Nothing has been uploaded.",
+                )
+          }
+          onDraftChange={(changed) => {
+            leaving.noteEdit();
+            setUnsaved(changed);
+          }}
           saving={saving}
+          readOnly={uploadedBehind !== null}
           fieldErrors={fieldErrors}
           clashWith={clashWith}
         />
+        {leaving.guard}
       </Stack>
     </Box>
   );

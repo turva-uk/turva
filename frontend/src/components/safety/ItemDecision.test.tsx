@@ -266,9 +266,85 @@ describe("ItemDecision", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
-  it("holds every control while a decision is saving", () => {
-    renderDecision({ saving: true });
+  it("holds the button, not the draft, while a decision is saving", async () => {
+    const { onDecide } = renderDecision({ saving: true });
+
+    // The draft stays editable while it is sent, as on every form (TH-013).
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeEnabled();
+    await userEvent.click(screen.getByLabelText("Leave it out, with a reason"));
+    await userEvent.type(screen.getByLabelText(/^Why it does not apply/), "Not used here.");
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it("holds every control once a decision is recorded from the draft", async () => {
+    const { onDecide } = renderDecision({ readOnly: true });
 
     for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it("holds changing a recorded decision once one is recorded from the draft", () => {
+    renderDecision({ standing: SAMPLE_EXCLUSION, readOnly: true });
+
+    expect(screen.getByRole("button", { name: "Change this decision" })).toBeDisabled();
+  });
+});
+
+describe("telling the page when there is a draft", () => {
+  it("says nothing as it opens", () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderDecision({ onDraftChange });
+
+    expect(onDraftChange).not.toHaveBeenCalled();
+  });
+
+  it("counts a choice, and a reason, as a draft", async () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderDecision({ onDraftChange });
+    await userEvent.click(screen.getByLabelText("Leave it out, with a reason"));
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.type(screen.getByLabelText(/^Why it does not apply/), "x");
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it("counts a reason to revoke as a draft, and none once it is kept", async () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderDecision({ standing: SAMPLE_EXCLUSION, onDraftChange });
+    await userEvent.click(screen.getByRole("button", { name: "Change this decision" }));
+    expect(onDraftChange).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText("Why you are changing this decision"), "x");
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.click(screen.getByRole("button", { name: "Keep this decision" }));
+    expect(onDraftChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("says nothing more on a render that changes nothing", async () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+    const props = {
+      item: SAMPLE_CANDIDATE,
+      canDecide: true,
+      latest: true,
+      hazards: HAZARDS,
+      onDecide: vi.fn(),
+      onPromote: vi.fn(),
+      onDraftChange,
+    };
+    const { rerender } = renderWithMantine(<ItemDecision {...props} />);
+
+    await userEvent.click(screen.getByLabelText("Leave it out, with a reason"));
+    const calls = onDraftChange.mock.calls.length;
+    rerender(<ItemDecision {...props} saving />);
+
+    expect(onDraftChange).toHaveBeenCalledTimes(calls);
   });
 });

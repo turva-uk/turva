@@ -22,6 +22,12 @@
  * yet, and no controls. The draft lives here, so a refused save keeps it
  * while the page says why.
  *
+ * The draft stays editable while a decision is sent. `onDraftChange` tells
+ * the page, on every change, whether there is a draft at all: a choice, a
+ * hazard or a reason. The page guards leaving with it, through
+ * `useDirtyFormNavigation`. `readOnly` holds every button once a decision is
+ * recorded, so the same draft is never sent twice.
+ *
  * @example
  * ```tsx
  * <ItemDecision item={item} canDecide hazards={hazards} onDecide={save} onPromote={openForm} />
@@ -29,7 +35,7 @@
  */
 
 import { SimpleGrid, Stack } from "@mantine/core";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ActionCard from "@/components/action-card";
 import BaseCard from "@/components/base-card/BaseCard";
 import { ButtonPair } from "@/components/button";
@@ -67,6 +73,40 @@ export interface ItemDecisionProps {
   onPromote: () => void;
   /** A decision is being saved */
   saving?: boolean;
+  /** A decision was recorded from this draft: nothing more is sent from it */
+  readOnly?: boolean;
+  /**
+   * Called after every change with whether there is a draft: a choice, a
+   * hazard or a reason, for a decision or for revoking one. Not called as it opens.
+   */
+  onDraftChange?: (changed: boolean) => void;
+}
+
+/**
+ * Tells `report` whether `changed` holds, after every change to the draft
+ * but not as it opens. `version` is the draft as a string, so a render that
+ * changes nothing reports nothing. `report` may change on every render.
+ */
+function useReportDraft(
+  changed: boolean,
+  version: string,
+  report?: (changed: boolean) => void,
+) {
+  const latest = useRef(report);
+  const opened = useRef(true);
+
+  useEffect(() => {
+    latest.current = report;
+  });
+
+  useEffect(() => {
+    if (opened.current) {
+      opened.current = false;
+      return;
+    }
+
+    latest.current?.(changed);
+  }, [changed, version]);
 }
 
 type Choice = "promoted" | "linked" | "excluded";
@@ -109,17 +149,29 @@ function Revoke({
   item,
   onDecide,
   saving,
+  readOnly,
+  onDraftChange,
 }: {
   item: string;
   onDecide: ItemDecisionProps["onDecide"];
   saving: boolean;
+  readOnly: boolean;
+  onDraftChange?: ItemDecisionProps["onDraftChange"];
 }) {
   const [opened, setOpened] = useState(false);
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState(false);
 
+  useReportDraft(reason !== "", reason, onDraftChange);
+
   if (!opened) {
-    return <ActionCardButton label="Change this decision" onClick={() => setOpened(true)} />;
+    return (
+      <ActionCardButton
+        label="Change this decision"
+        onClick={() => setOpened(true)}
+        disabled={readOnly}
+      />
+    );
   }
 
   return (
@@ -133,7 +185,7 @@ function Revoke({
           setMissing(false);
         }}
         error={missing ? "Say why you are changing this decision." : undefined}
-        disabled={saving}
+        readOnly={readOnly}
         autoFocus
         autosize
         minRows={2}
@@ -141,8 +193,9 @@ function Revoke({
       <ButtonPair
         acceptLabel="Revoke this decision"
         acceptLoading={saving}
-        acceptDisabled={saving}
+        acceptDisabled={saving || readOnly}
         onAccept={() => {
+          if (saving || readOnly) return;
           if (!reason.trim()) {
             setMissing(true);
             return;
@@ -150,7 +203,7 @@ function Revoke({
           onDecide({ item, decision: "revoked", reason });
         }}
         cancelLabel="Keep this decision"
-        cancelDisabled={saving}
+        cancelDisabled={saving || readOnly}
         onCancel={() => {
           setOpened(false);
           setReason("");
@@ -168,17 +221,27 @@ function Decide({
   onDecide,
   onPromote,
   saving,
-}: Pick<ItemDecisionProps, "hazards" | "onDecide" | "onPromote"> & {
+  readOnly,
+  onDraftChange,
+}: Pick<ItemDecisionProps, "hazards" | "onDecide" | "onPromote" | "onDraftChange"> & {
   item: string;
   unread: boolean;
   saving: boolean;
+  readOnly: boolean;
 }) {
   const [choice, setChoice] = useState<Choice | null>(null);
   const [covering, setCovering] = useState<string[]>([]);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
 
+  useReportDraft(
+    choice !== null || covering.length > 0 || reason !== "",
+    JSON.stringify([choice, covering, reason]),
+    onDraftChange,
+  );
+
   function record() {
+    if (saving || readOnly) return;
     if (choice === "promoted") {
       onPromote();
       return;
@@ -212,7 +275,7 @@ function Decide({
           if (isChoice(value)) setChoice(value);
           setProblem(null);
         }}
-        disabled={saving}
+        disabled={readOnly}
         error={choice === null && problem ? problem : undefined}
       />
       {choice === "linked" && (
@@ -232,7 +295,8 @@ function Decide({
                 : "The hazard log is empty"
           }
           error={hazards === null ? NO_LOG : (problem ?? undefined)}
-          disabled={saving || !hazards?.length}
+          disabled={!hazards?.length}
+          readOnly={readOnly}
           searchable
         />
       )}
@@ -248,7 +312,7 @@ function Decide({
             setProblem(null);
           }}
           error={problem ?? undefined}
-          disabled={saving}
+          readOnly={readOnly}
           autosize
           minRows={3}
         />
@@ -256,7 +320,7 @@ function Decide({
       <ButtonPair
         acceptLabel={choice === "promoted" ? "Save hazard" : "Save this decision"}
         acceptLoading={saving}
-        acceptDisabled={saving}
+        acceptDisabled={saving || readOnly}
         onAccept={record}
       />
     </Stack>
@@ -272,6 +336,8 @@ export default function ItemDecision({
   onDecide,
   onPromote,
   saving = false,
+  readOnly = false,
+  onDraftChange,
 }: ItemDecisionProps) {
   function body() {
     if (standing) return <BodyText>{decisionText(standing)}</BodyText>;
@@ -292,6 +358,8 @@ export default function ItemDecision({
         onDecide={onDecide}
         onPromote={onPromote}
         saving={saving}
+        readOnly={readOnly}
+        onDraftChange={onDraftChange}
       />
     );
   }
@@ -318,7 +386,7 @@ export default function ItemDecision({
                 subtitle={anotherSubtitle}
                 buttonLabel={`Add another hazard from ${item.id}`}
                 onClick={onPromote}
-                disabled={saving}
+                disabled={saving || readOnly}
                 fullWidth
               />
             )}
@@ -326,7 +394,15 @@ export default function ItemDecision({
               icon={<IconPencil />}
               title="Change the decision"
               subtitle={`Send ${item.id} back to be decided again, with your reason. Any hazard it added stays in the log.`}
-              action={<Revoke item={item.id} onDecide={onDecide} saving={saving} />}
+              action={
+                <Revoke
+                  item={item.id}
+                  onDecide={onDecide}
+                  saving={saving}
+                  readOnly={readOnly}
+                  onDraftChange={onDraftChange}
+                />
+              }
               fullWidth
             />
           </SimpleGrid>
