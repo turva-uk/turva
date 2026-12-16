@@ -379,7 +379,11 @@ it("asks before taking a role away and keeps stale membership decisions", async 
       await screen.findByRole("dialog", { name: `Change roles for ${colleague.name}?` }),
     ).getByRole("button", { name: "Save role changes" }),
   );
-  await screen.findByText(/This membership changed after you opened it/);
+  // A refused save stays beside that member's form, and says nothing was saved.
+  expect(
+    await within(member).findByText(/This membership changed after you opened it/),
+  ).toBeVisible();
+  expect(screen.queryByText(`Roles saved for ${colleague.name}`)).toBeNull();
   expect(
     within(member).getByRole("checkbox", { name: "Appointed Clinical Safety Officer" }),
   ).not.toBeChecked();
@@ -399,8 +403,17 @@ it("asks before taking a role away and keeps stale membership decisions", async 
   expect(writes[1]!.payload.expected_revision).toBe(colleague.revision);
 });
 
-it("saves a role being added straight away, without asking", async () => {
-  const { actor, writes } = start("/organisations/riverbank");
+it("saves a role being added straight away, without asking, and says so under the title", async () => {
+  // The server records the change and moves the member's revision on, so the
+  // reload rebuilds the member's form.
+  const detail: OrganisationDetail = { ...organisation, members: [self, colleague] };
+  const { actor, writes } = start("/organisations/riverbank", {
+    detail,
+    write: () => {
+      detail.members = [self, { ...colleague, is_administrator: true, revision: 3 }];
+      return json({});
+    },
+  });
   const member = await screen.findByRole("group", { name: colleague.name });
 
   await actor.click(
@@ -413,6 +426,22 @@ it("saves a role being added straight away, without asking", async () => {
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(writes[0]!.payload).toMatchObject({ is_administrator: true, is_cso: true });
+
+  // One message, under the page's title, that outlives the form's rebuild.
+  const saved = (
+    await screen.findByText(`Roles saved for ${colleague.name}`)
+  ).closest<HTMLElement>('[role="status"]');
+  if (!saved) throw new Error("The roles message is not a status message");
+  expect(saved).toHaveTextContent(`${colleague.name} is now an administrator.`);
+  expectDirectlyBelowTitle(saved);
+  expect(screen.getAllByText(`Roles saved for ${colleague.name}`)).toHaveLength(1);
+  // A success is read out, not focused: only a failure takes focus.
+  expect(saved).not.toContainElement(document.activeElement as HTMLElement | null);
+  expect(
+    within(await screen.findByRole("group", { name: colleague.name })).getByRole("checkbox", {
+      name: "Organisation administrator",
+    }),
+  ).toBeChecked();
 });
 
 it("groups the invitations, the file teams and the history into a card each", async () => {
@@ -969,4 +998,71 @@ it("requires a separate confirmation before revoking an invitation", async () =>
   expect(writes[0]!.path).toBe(
     "/api/v1/organisations/riverbank/invitations/fictional-invitation/revoke/",
   );
+});
+
+it("says under the page's title that an invitation was revoked, without taking focus", async () => {
+  const invitation = {
+    id: "fictional-invitation",
+    email: "fictional-invitee@example.org",
+    created_at: "2026-11-13T10:00:00Z",
+    expires_at: "2099-11-20T10:00:00Z",
+    accepted_at: null,
+    revoked_at: null,
+  };
+  // The reload still shows the invitation pending, with its Revoke button,
+  // as a stale view would: the button the dialog hands focus back to.
+  const { actor } = start("/organisations/riverbank", {
+    detail: { ...organisation, invitations: [invitation] },
+  });
+  const revokeButton = await screen.findByRole("button", {
+    name: `Revoke invitation to ${invitation.email}`,
+  });
+
+  await actor.click(revokeButton);
+  await actor.click(await screen.findByRole("button", { name: "Revoke invitation" }));
+
+  const revoked = (await screen.findByText("Invitation revoked")).closest<HTMLElement>(
+    '[role="status"]',
+  );
+  if (!revoked) throw new Error("The revoke message is not a status message");
+  expect(revoked).toHaveTextContent(
+    `The invitation to ${invitation.email} can no longer be accepted. It does not remove an existing membership.`,
+  );
+  expectDirectlyBelowTitle(revoked);
+  expect(screen.getAllByText("Invitation revoked")).toHaveLength(1);
+  expect(screen.queryByText("Could not revoke invitation")).not.toBeInTheDocument();
+
+  // A success is read out, not focused. Once the confirm dialog has closed,
+  // focus goes back to the Revoke button that opened it, not to the message.
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: `Revoke invitation to ${invitation.email}` }),
+    ).toHaveFocus(),
+  );
+  expect(revoked).not.toContainElement(document.activeElement as HTMLElement | null);
+});
+
+it("keeps a refused revoke's error above the invitations table, with no revoked message", async () => {
+  const invitation = {
+    id: "fictional-invitation",
+    email: "fictional-invitee@example.org",
+    created_at: "2026-11-13T10:00:00Z",
+    expires_at: "2099-11-20T10:00:00Z",
+    accepted_at: null,
+    revoked_at: null,
+  };
+  const { actor } = start("/organisations/riverbank", {
+    detail: { ...organisation, invitations: [invitation] },
+    write: () => json({ detail: "This invitation has already been accepted." }, 409),
+  });
+
+  await actor.click(
+    await screen.findByRole("button", { name: `Revoke invitation to ${invitation.email}` }),
+  );
+  await actor.click(await screen.findByRole("button", { name: "Revoke invitation" }));
+
+  expect(await screen.findByText("Could not revoke invitation")).toBeInTheDocument();
+  expect(screen.getByText("This invitation has already been accepted.")).toBeInTheDocument();
+  expect(screen.queryByText("Invitation revoked")).not.toBeInTheDocument();
 });

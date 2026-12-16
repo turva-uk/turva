@@ -21,7 +21,6 @@ import { FormStatus } from "../components/form/Form";
 import {
   IconAlertCircle,
   IconAlertTriangle,
-  IconCheck,
   IconClock,
   IconSettings,
   IconFileText,
@@ -34,6 +33,7 @@ import {
 import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote, StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
+import { useReplaceableMessage } from "../components/page-message";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import PDFDownload from "../components/safety/PDFDownload";
 import HazardTable from "../components/safety/HazardTable";
@@ -337,7 +337,9 @@ export function goLiveWarning(blocking: string[], unassessed: string[]): string 
 function Overview({ detail }: { detail: SafetyFileDetail }) {
   const navigate = useNavigate();
   const [pdfFailure, setPdfFailure] = useState<string | null>(null);
-  const [pdfPrepared, setPdfPrepared] = useState<string | null>(null);
+  // Said under the title, so it is seen however far down the card is. Each
+  // new try takes the last try's message away.
+  const showPdfPrepared = useReplaceableMessage();
   const file = detail.safety_file;
   const path = `/safety-files/${file.slug}`;
   const hazards = detail.hazards ?? [];
@@ -373,18 +375,6 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
           title="Could not prepare the PDF"
           description={pdfFailure}
         />
-      )}
-
-      {/* Said under the title too, so it is seen however far down the card is. */}
-      {pdfPrepared && (
-        <Box role="status">
-          <StateMessage
-            icon={<IconCheck />}
-            colour="success"
-            title="PDF prepared"
-            description={`PDF prepared for version ${pdfPrepared}. Check your browser downloads. It is a draft, not approval to deploy.`}
-          />
-        </Box>
       )}
 
       {detail.repository_missing ? (
@@ -464,7 +454,17 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
                 slug={file.slug}
                 head={detail.head_sha}
                 onFailure={setPdfFailure}
-                onPrepared={setPdfPrepared}
+                onPrepared={(version) =>
+                  showPdfPrepared(
+                    version === null
+                      ? null
+                      : {
+                          variant: "success",
+                          title: "PDF prepared",
+                          description: `PDF prepared for version ${version}. Check your browser downloads. It is a draft, not approval to deploy.`,
+                        },
+                  )
+                }
               />
             )}
             {/* Last, and saying only what the page is for: the NDA setting

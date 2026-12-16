@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,8 +8,10 @@ import { api, ApiError } from "../api/client";
 import type { SafetyFileDetail } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
+import { PageMessageProvider } from "../components/page-message";
 import { documentPath } from "../lib/safety";
 import { SAMPLE_FILE_DETAIL, SAMPLE_MITIGATIONS, SAMPLE_TEAM } from "../test/safetyFile";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
 import { cssVariablesResolver, theme } from "../theme";
 import {
   SafetyFileAuditTrailPage,
@@ -70,10 +72,11 @@ function show(detail: SafetyFileDetail, path = `/safety-files/${slug}`) {
     ),
   );
 
+  // MainLayout holds the page messages in the app.
   const page = (element: React.ReactNode) => (
     <NavSublinkProvider>
       <SideNav onSignOut={() => undefined} />
-      {element}
+      <PageMessageProvider>{element}</PageMessageProvider>
     </NavSublinkProvider>
   );
   const router = createMemoryRouter(
@@ -301,10 +304,17 @@ describe("the safety file overview", () => {
     const said = await screen.findByText("PDF prepared");
     const message = said.closest<HTMLElement>("[role=status]");
     expect(message).not.toBeNull();
-    expect(message?.previousElementSibling).toContainElement(
-      screen.getByRole("heading", { level: 1, name: SAMPLE_FILE_DETAIL.safety_file.name }),
-    );
+    expectDirectlyBelowTitle(message as HTMLElement);
     expect(screen.getAllByText(/PDF prepared for version/)).toHaveLength(2);
+
+    // A second try takes the first try's message away rather than stacking.
+    await actor.click(screen.getByRole("button", { name: "Download draft safety file (PDF)" }));
+    await waitFor(() => expect(screen.getAllByText("PDF prepared")).toHaveLength(1));
+
+    // A page message: the person closes it when they have read it.
+    await actor.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("PDF prepared")).toBeNull();
+    expect(screen.getAllByText(/PDF prepared for version/)).toHaveLength(1);
   });
 
   it("lists a file's validation problems", async () => {

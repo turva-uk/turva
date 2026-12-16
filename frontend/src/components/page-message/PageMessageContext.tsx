@@ -61,7 +61,8 @@ export type PageMessageInput = Omit<PageMessage, "id">;
 
 interface PageMessageContextValue {
   messages: PageMessage[];
-  showMessage: (msg: PageMessageInput) => void;
+  /** Show a message; returns its id, for `dismiss` to take it away later. */
+  showMessage: (msg: PageMessageInput) => string;
   dismiss: (id: string) => void;
   clearAll: () => void;
   /**
@@ -89,6 +90,24 @@ export function usePageMessage(): PageMessageContextValue {
     throw new Error("usePageMessage must be used within PageMessageProvider");
   }
   return ctx;
+}
+
+/**
+ * One message that each new one replaces, such as the outcome of preparing
+ * a PDF: a second try takes the first try's message away rather than
+ * stacking another under it. Pass null to take it away with nothing new.
+ */
+export function useReplaceableMessage(): (message: PageMessageInput | null) => void {
+  const { showMessage, dismiss } = usePageMessage();
+  const shown = useRef<string | null>(null);
+
+  return useCallback(
+    (message: PageMessageInput | null) => {
+      if (shown.current) dismiss(shown.current);
+      shown.current = message ? showMessage(message) : null;
+    },
+    [showMessage, dismiss],
+  );
 }
 
 /**
@@ -208,6 +227,8 @@ function OutermostPageMessageProvider({ children }: PageMessageProviderProps) {
     (msg: PageMessageInput) => {
       const newMsg: PageMessage = { ...msg, id: nextId() };
       setMessages((prev) => [...prev, newMsg]);
+
+      return newMsg.id;
     },
     [nextId],
   );

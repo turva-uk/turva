@@ -2,9 +2,15 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
+import { useRef } from "react";
 
 import { renderWithMantine } from "@/test/test-utils";
-import { PageMessageProvider, usePageMessage, usePageMessageSlot } from "./PageMessageContext";
+import {
+  PageMessageProvider,
+  usePageMessage,
+  usePageMessageSlot,
+  useReplaceableMessage,
+} from "./PageMessageContext";
 
 const flash = {
   variant: "success",
@@ -158,6 +164,84 @@ describe("page messages", () => {
     expect(messages()).toHaveLength(2);
     expect(new Set(messages().map((message) => message.id)).size).toBe(2);
     expect(router.state.location.hash).toBe("#haz-002");
+  });
+
+  it("returns each shown message's id, so that one message can be taken away later", async () => {
+    function Replacer() {
+      const { messages, showMessage, dismiss } = usePageMessage();
+      const last = useRef<string | null>(null);
+
+      return (
+        <>
+          <output data-testid="titles">{messages.map((m) => m.title).join("|")}</output>
+          <button onClick={() => showMessage({ variant: "success", title: "Kept" })}>
+            Keep
+          </button>
+          <button
+            onClick={() => {
+              if (last.current) dismiss(last.current);
+              last.current = showMessage({ variant: "success", title: "Replaced" });
+            }}
+          >
+            Replace
+          </button>
+        </>
+      );
+    }
+    renderWithMantine(
+      <MemoryRouter>
+        <PageMessageProvider>
+          <Replacer />
+        </PageMessageProvider>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Keep" }));
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+
+    expect(screen.getByTestId("titles")).toHaveTextContent(/^Kept\|Replaced$/);
+  });
+
+  it("replaces a replaceable message, and takes it away when given nothing", async () => {
+    function Outcome() {
+      const { messages, showMessage } = usePageMessage();
+      const show = useReplaceableMessage();
+
+      return (
+        <>
+          <output data-testid="titles">{messages.map((m) => m.title).join("|")}</output>
+          <button onClick={() => showMessage({ variant: "success", title: "Kept" })}>
+            Keep
+          </button>
+          <button onClick={() => show({ variant: "error", title: "Not prepared" })}>
+            Fail
+          </button>
+          <button onClick={() => show({ variant: "success", title: "Prepared" })}>
+            Succeed
+          </button>
+          <button onClick={() => show(null)}>Start again</button>
+        </>
+      );
+    }
+    renderWithMantine(
+      <MemoryRouter>
+        <PageMessageProvider>
+          <Outcome />
+        </PageMessageProvider>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    const titles = () => screen.getByTestId("titles").textContent;
+
+    await user.click(screen.getByRole("button", { name: "Keep" }));
+    await user.click(screen.getByRole("button", { name: "Fail" }));
+    expect(titles()).toBe("Kept|Not prepared");
+    await user.click(screen.getByRole("button", { name: "Succeed" }));
+    expect(titles()).toBe("Kept|Prepared");
+    await user.click(screen.getByRole("button", { name: "Start again" }));
+    expect(titles()).toBe("Kept");
   });
 
   it("clears the old page's messages before ingesting the new page's flash", async () => {

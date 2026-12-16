@@ -19,6 +19,7 @@ import { usePageSublink } from "../components/navigation";
 import DocumentNodes from "../components/safety/DocumentNodes";
 import SafetyDocumentEditor from "../components/safety/SafetyDocumentEditor";
 import { hasVersion, savedAt, versionText } from "../components/safety/documentSaves";
+import { useReplaceableMessage } from "../components/page-message";
 import { BodyText, BodyTextBold, BodyTextInline, PageHeader } from "../components/typography";
 import { documentPath, getDocument, isNotFound, saveDocument } from "../lib/safety";
 
@@ -99,8 +100,9 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   const [editing, setEditing] = useState(false);
   // After a conflict: the comparison the editor reopened with, on the newer version.
   const [conflict, setConflict] = useState<DocumentConflict | null>(null);
-  // What the last save did: made a new version, or found nothing to save.
-  const [saved, setSaved] = useState<"saved" | "unchanged" | null>(null);
+  // What the last save did, made a new version or found nothing to save,
+  // under the page's title. The next save or opening replaces it.
+  const showSaved = useReplaceableMessage();
   const editButton = useRef<HTMLButtonElement>(null);
   // Edit fetches the latest version before the editor opens: held while it
   // does, so a second press cannot open it twice.
@@ -259,7 +261,20 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
     setEditing(false);
     // Turva commits nothing when the document is as it was, and answers
     // with the version that was opened.
-    setSaved(next.head_sha === expectedHead ? "unchanged" : "saved");
+    const saved = next.document;
+    showSaved(
+      next.head_sha === expectedHead
+        ? {
+            variant: "success",
+            title: "Nothing needed saving",
+            description: `The ${saved.title} is as it was, so Turva made no new version.`,
+          }
+        : {
+            variant: "success",
+            title: "Saved",
+            description: `Turva saved ${hasVersion(saved.version) ? `version ${versionText(saved.version)} of ` : ""}the ${saved.title}. It is shown below as the PDF will show it.`,
+          },
+    );
   };
 
   // A save refused because somebody saved first: open the newer version,
@@ -326,7 +341,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
 
     openingNow.current = true;
     setOpening(true);
-    setSaved(null);
+    showSaved(null);
     setOpenFailure(null);
 
     try {
@@ -446,22 +461,6 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
             title="The editor did not open"
             description={openFailure}
             onDismiss={() => setOpenFailure(null)}
-          />
-        )}
-        {saved === "saved" && (
-          <FormStatus
-            variant="success"
-            title="Saved"
-            description={`Turva saved ${hasVersion(doc.version) ? `version ${versionText(doc.version)} of ` : ""}the ${doc.title}. It is shown below as the PDF will show it.`}
-            onDismiss={() => setSaved(null)}
-          />
-        )}
-        {saved === "unchanged" && (
-          <FormStatus
-            variant="success"
-            title="Nothing needed saving"
-            description={`The ${doc.title} is as it was, so Turva made no new version.`}
-            onDismiss={() => setSaved(null)}
           />
         )}
 

@@ -8,6 +8,7 @@ import { api, ApiError } from "../api/client";
 import type { Commit, DocumentNode, SafetyDocumentDetail } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
+import { PageMessageProvider } from "../components/page-message";
 import type { OpenedBlock, SaveEntry } from "../components/markdown-editor/blocks";
 import { structureOf } from "../components/markdown-editor/structure";
 import {
@@ -76,12 +77,15 @@ function show(path = "/safety-files/demo/documents/overview") {
     <MantineProvider>
       <MemoryRouter initialEntries={[path]}>
         <Link to="/safety-files/demo/documents/risk-management-plan/">Go to the plan</Link>
-        <Routes>
-          <Route
-            path="/safety-files/:slug/documents/:documentKey"
-            element={<SafetyDocumentPage />}
-          />
-        </Routes>
+        {/* MainLayout holds the page messages in the app. */}
+        <PageMessageProvider>
+          <Routes>
+            <Route
+              path="/safety-files/:slug/documents/:documentKey"
+              element={<SafetyDocumentPage />}
+            />
+          </Routes>
+        </PageMessageProvider>
       </MemoryRouter>
     </MantineProvider>,
   );
@@ -94,12 +98,14 @@ function showWithSideBar(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <NavSublinkProvider>
           <SideNav onSignOut={() => undefined} />
-          <Routes>
-            <Route
-              path="/safety-files/:slug/documents/:documentKey"
-              element={<SafetyDocumentPage />}
-            />
-          </Routes>
+          <PageMessageProvider>
+            <Routes>
+              <Route
+                path="/safety-files/:slug/documents/:documentKey"
+                element={<SafetyDocumentPage />}
+              />
+            </Routes>
+          </PageMessageProvider>
         </NavSublinkProvider>
       </MemoryRouter>
     </MantineProvider>,
@@ -784,6 +790,11 @@ describe("review: what the page says after a save", () => {
 
     expect(status).toHaveTextContent("Nothing needed saving");
     expect(status).not.toHaveTextContent("Turva saved version");
+    // A page message, directly below the title, until the editor opens again.
+    expectDirectlyBelowTitle(status);
+    expect(within(status).getByRole("button", { name: "Dismiss" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Edit document" }));
+    await waitFor(() => expect(screen.queryByText("Nothing needed saving")).toBeNull());
   });
 
   it("does not name a version that the response does not hold", async () => {
