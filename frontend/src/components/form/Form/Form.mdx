@@ -94,7 +94,19 @@ const navigate = useNavigate();
 </Form>;
 ```
 
-`PageMessageProvider` consumes the flash once. The first `PageHeader` shows it beneath the title; the layout's fallback shows it when there is no header. Messages are dismissed by the person, not a timer.
+`MainLayout` holds the page messages for every page, so the flash needs nothing on the page it opens. `PageMessageProvider` consumes the flash once. The first `PageHeader` shows it beneath the title; the layout's fallback shows it when there is no header. Messages are dismissed by the person, not a timer.
+
+### Saying what happened
+
+Every page says what an action did in the same way:
+
+- **A save that moves to another page** carries its message there as `state.flash`, sent from `onSuccess`, as above.
+- **An action that stays on the page** calls `showMessage` from `usePageMessage()`. The message shows under the page's title, with a close button, and survives the page reloading its data.
+- **An error from an action outside a form**, such as preparing a PDF, calls `showMessage` with `variant: "error"`. It takes focus, as every failure does.
+- **An error from a form** stays in that form's own `FormStatus`, which keeps the draft and takes focus.
+- **A state**, such as a record that could not be loaded, is a `StateMessage`. It is not something the person can dismiss.
+
+A success message does not take focus. It is announced through `role="status"` and scrolled into view, so a keyboard user stays where they were working.
 
 ### Timeouts are uncertain outcomes
 

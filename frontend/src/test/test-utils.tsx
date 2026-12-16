@@ -20,7 +20,6 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { theme, cssVariablesResolver } from "@/theme";
 import { PageMessageProvider } from "@/components/page-message";
-import PageMessageDisplay from "@/components/page-message/PageMessageDisplay";
 
 /**
  * Render options with all providers
@@ -45,15 +44,16 @@ function MantineWrapper({ children }: { children: ReactNode }) {
 
 /**
  * Wrapper with Router and Mantine
+ *
+ * It holds the page messages, so a page tested on its own can show one under
+ * its `PageHeader`. It draws no fallback display: `MainLayout` draws that,
+ * and a test that renders `MainLayout` would otherwise show a message twice.
  */
 function RouterAndMantineWrapper({ children }: { children: ReactNode }) {
   return (
     <BrowserRouter>
       <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} env="test">
-        <PageMessageProvider>
-          <PageMessageDisplay fallback />
-          {children}
-        </PageMessageProvider>
+        <PageMessageProvider>{children}</PageMessageProvider>
       </MantineProvider>
     </BrowserRouter>
   );
@@ -99,12 +99,7 @@ export function renderWithRouter(ui: ReactElement, options?: AllProvidersOptions
       [
         {
           path: routePath,
-          element: (
-            <PageMessageProvider>
-              <PageMessageDisplay fallback />
-              {ui}
-            </PageMessageProvider>
-          ),
+          element: <PageMessageProvider>{ui}</PageMessageProvider>,
         },
       ],
       {

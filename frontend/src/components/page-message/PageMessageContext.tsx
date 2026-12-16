@@ -114,7 +114,22 @@ interface PageMessageProviderProps {
   children: ReactNode;
 }
 
+/**
+ * Holds the page messages for everything inside it.
+ *
+ * `MainLayout` mounts one around every page. A provider inside another
+ * passes through to the outer one, so the test helpers can mount one too
+ * without a flash being read twice and shown twice.
+ */
 export function PageMessageProvider({ children }: PageMessageProviderProps) {
+  const outer = useContext(PageMessageContext);
+
+  if (outer) return <>{children}</>;
+
+  return <OutermostPageMessageProvider>{children}</OutermostPageMessageProvider>;
+}
+
+function OutermostPageMessageProvider({ children }: PageMessageProviderProps) {
   const [messages, setMessages] = useState<PageMessage[]>([]);
   // Every page header mounted, in the order they came. The first shows
   // the messages.

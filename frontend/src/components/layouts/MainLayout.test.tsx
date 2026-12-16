@@ -1,12 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { MantineProvider } from "@mantine/core";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import userEvent from "@testing-library/user-event";
 
-import { renderWithRouter } from "@/test/test-utils";
+import { SecondaryButton } from "@/components/button";
+import { usePageMessage } from "@/components/page-message";
+import { BodyText, PageHeader } from "@/components/typography";
+import { expectDirectlyBelowTitle, renderWithRouter } from "@/test/test-utils";
 import { cssVariablesResolver, theme } from "@/theme";
 import MainLayout from "./MainLayout";
 import classes from "./MainLayout.module.css";
@@ -350,5 +354,131 @@ describe("MainLayout's width", () => {
     expect(widthInCode.test('<Button variant="outline">')).toBe(false);
     expect(widthInCode.test('<Stack gap="md" draw={draw}>')).toBe(false);
     expect(widthInCode.test('{ header: "Rows", width: "6rem" }')).toBe(false);
+  });
+});
+
+describe("MainLayout's page messages", () => {
+  const flash = {
+    variant: "success",
+    title: "File team saved",
+    description: "Dr Example is the accountable CSO.",
+  };
+
+  /** A page that saves and moves on, carrying its message. */
+  function FormPage() {
+    const navigate = useNavigate();
+
+    return (
+      <>
+        <PageHeader title="File team" />
+        <SecondaryButton onClick={() => void navigate("/file", { state: { flash } })}>
+          Save
+        </SecondaryButton>
+      </>
+    );
+  }
+
+  /** A page that stays, and has no title of its own. */
+  function UntitledPage() {
+    const { showMessage } = usePageMessage();
+
+    return (
+      <SecondaryButton
+        onClick={() => showMessage({ variant: "success", title: "PDF prepared" })}
+      >
+        Prepare
+      </SecondaryButton>
+    );
+  }
+
+  /** The app's router, with MainLayout around every page, as `App` has it. */
+  function renderApp(initialEntry: string) {
+    const page = (element: ReactNode) => (
+      <MainLayout signedIn={false} onSignOut={() => undefined}>
+        {element}
+      </MainLayout>
+    );
+    const router = createMemoryRouter(
+      [
+        { path: "/team", element: page(<FormPage />) },
+        {
+          path: "/file",
+          element: page(
+            <>
+              <PageHeader title="BP@Home" subtitle="DCB0160 · Riverbank NHS Trust" />
+              <BodyText>The file&apos;s page.</BodyText>
+            </>,
+          ),
+        },
+        { path: "/untitled", element: page(<UntitledPage />) },
+      ],
+      { initialEntries: [initialEntry] },
+    );
+    render(
+      <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} env="test">
+        <RouterProvider router={router} />
+      </MantineProvider>,
+    );
+
+    return router;
+  }
+
+  it("shows a carried message once, directly below the next page's title and subtitle", async () => {
+    screenIs("wide");
+    renderApp("/team");
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const message = await screen.findByRole("status");
+    expect(message).toHaveTextContent("File team saved");
+    expect(message).toHaveTextContent("Dr Example is the accountable CSO.");
+    expect(screen.getAllByText("File team saved")).toHaveLength(1);
+    expectDirectlyBelowTitle(message);
+  });
+
+  it("closes the message with its close button", async () => {
+    screenIs("wide");
+    renderApp("/team");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("File team saved");
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(screen.queryByText("File team saved")).not.toBeInTheDocument();
+  });
+
+  it("does not say it again after a reload, or on coming back to the page", async () => {
+    screenIs("wide");
+    const router = renderApp("/team");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("File team saved");
+
+    // A reload reads the history entry again, which no longer holds the flash.
+    expect(router.state.location.state).not.toHaveProperty("flash");
+
+    await act(() => router.navigate("/team"));
+    await act(() => router.navigate(-1));
+
+    expect(await screen.findByRole("heading", { name: "BP@Home" })).toBeInTheDocument();
+    expect(screen.queryByText("File team saved")).not.toBeInTheDocument();
+  });
+
+  it("shows a message above the content of a page with no title", async () => {
+    screenIs("wide");
+    renderApp("/untitled");
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Prepare" }));
+
+    const message = await screen.findByRole("status");
+    expect(message).toHaveTextContent("PDF prepared");
+    expect(screen.getByRole("main")).toContainElement(message);
+    expect(
+      message.compareDocumentPosition(screen.getByRole("button", { name: "Prepare" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });

@@ -40,6 +40,12 @@ function Probe() {
   );
 }
 
+/** Reads the messages from outside the inner provider. */
+function OuterProbe() {
+  const { messages } = usePageMessage();
+  return <output data-testid="outer-messages">{JSON.stringify(messages)}</output>;
+}
+
 function messages() {
   return JSON.parse(screen.getByTestId("messages").textContent || "[]") as {
     id: string;
@@ -93,6 +99,29 @@ describe("page messages", () => {
       expect(location.state).not.toHaveProperty("flash");
     },
   );
+
+  it("passes a provider inside another through to the outer one, so a flash is read once", async () => {
+    renderWithMantine(
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <PageMessageProvider>
+          <PageMessageProvider>
+            <Probe />
+          </PageMessageProvider>
+          <OuterProbe />
+        </PageMessageProvider>
+      </MemoryRouter>,
+      { reactStrictMode: true },
+    );
+
+    await waitFor(() => expect(messages()).toHaveLength(1));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Show error" }));
+
+    // Both providers share one list: the inner one holds no messages of its own.
+    expect(messages()).toHaveLength(2);
+    expect(screen.getByTestId("outer-messages")).toHaveTextContent(
+      screen.getByTestId("messages").textContent ?? "",
+    );
+  });
 
   it("preserves a fragment and unrelated navigation state while consuming flash", async () => {
     const router = renderProvider();
