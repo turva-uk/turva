@@ -55,6 +55,13 @@ The chart runs ClamAV's `clamd` beside the application, and a `scanner-watch` Cr
 3. **Check the node has room for `clamd`.** It requests 1.5 GiB of memory and may use up to 3 GiB while new signatures load.
 4. **Allow outbound HTTPS to ClamAV's mirrors**, `database.clamav.net`, so `freshclam` can update the signatures. Uploads are refused once they are 7 days old.
 5. **Read the alerts in the logs until SMTP is set up.** With console mail, an alert reaches no mailbox: it appears only in `k3s kubectl -n turva-test logs -l app=turva-scanner-watch`.
+6. **Check the scanner catches something, once the deployment has finished.** A clean upload passing shows only that the scanner answered, so upload the EICAR test file too: a harmless string every scanner treats as a virus. The repository holds no such file, so make one from a checkout with the local stack running:
+
+   ```bash
+   docker compose exec -T web python -c "import io, sys, zipfile; from app.safetyfiles.scanners import EICAR; out = io.BytesIO(); src = zipfile.ZipFile('safety_file/tests/fixtures/supplier/example-dcb0129.docx'); dst = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED); [dst.writestr(i, src.read(i.filename)) for i in src.infolist()]; dst.writestr('customXml/eicar.txt', EICAR); dst.close(); sys.stdout.buffer.write(out.getvalue())" > ~/eicar-in-dcb0129.docx
+   ```
+
+   It is the fictional example document with the EICAR string added as one more part, so Turva's own checks pass it and only the scanner can refuse it. The command writes it to your home folder, outside the checkout: Git does not ignore it, so a commit made in the checkout would pick it up. Upload it to a disposable safety file adopted into an organisation where you are an appointed CSO. Expect a refusal naming `Eicar-Test-Signature` and no new source number, and `Malware scan of an upload: result=infected` in `k3s kubectl -n turva-test logs deployment/turva-web`.
 
 `./s/checks/helm-chart` checks all three chart phases and rejects serving with migrations enabled. In each phase it also checks that the malware scanner runs restricted and that its watch runs only while serving, with no evidence mounted. It needs Helm but does not contact a cluster. CI installs the reviewed, checksum-verified Helm pin and runs the same command. Generic YAML formatters skip Helm templates because they cannot parse their template syntax.
 
