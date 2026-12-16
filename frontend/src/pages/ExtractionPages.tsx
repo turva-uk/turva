@@ -27,7 +27,7 @@
 
 import { Box, Stack } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type {
@@ -43,10 +43,11 @@ import type {
 import { useSession } from "../auth/useSession";
 import { ButtonPair } from "../components/button";
 import { FormStatus } from "../components/form/Form";
-import { IconAlertCircle, IconAlertTriangle, IconCheck } from "../components/icons/appIcons";
+import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote, StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
+import type { PageMessageInput } from "../components/page-message";
 import ExtractionItem from "../components/safety/ExtractionItem";
 import HazardForm from "../components/safety/HazardForm";
 import ItemDecision, { type HazardChoice } from "../components/safety/ItemDecision";
@@ -475,9 +476,9 @@ function reviewText(extraction: Extraction, review: ReviewStatus): string {
 }
 
 /**
- * What a saved decision did, carried back to the list in the navigation's
- * state, so the list can say so at its top. Revoking is not here: it stays
- * on the row, which is then ready to be decided again.
+ * What a saved decision did, carried back to the list as a page message, so
+ * the list says so under its title. Revoking is not here: it stays on the
+ * row, which is then ready to be decided again.
  */
 interface Decided {
   item: string;
@@ -486,37 +487,12 @@ interface Decided {
   hazards: string[];
 }
 
-const DECIDED_KINDS: readonly string[] = ["promoted", "linked", "excluded"];
-
-/** Whether the navigation's state carries a saved decision, as `decidedState` makes it. */
-function isDecidedState(state: unknown): state is { decided: Decided } {
-  if (typeof state !== "object" || state === null || !("decided" in state)) return false;
-  const decided: unknown = state.decided;
-
-  return (
-    typeof decided === "object" &&
-    decided !== null &&
-    "item" in decided &&
-    typeof decided.item === "string" &&
-    "decision" in decided &&
-    typeof decided.decision === "string" &&
-    DECIDED_KINDS.includes(decided.decision) &&
-    "hazards" in decided &&
-    Array.isArray(decided.hazards) &&
-    decided.hazards.every((id: unknown) => typeof id === "string")
-  );
-}
-
-/** The navigation state for a saved decision, read back by `isDecidedState`. */
-function decidedState(decided: Decided): { decided: Decided } {
-  return { decided };
-}
-
 /**
- * Says at the top of the list what the decision just saved did. The hazard
- * ids are plain text: a link's colour cannot be read on the message's green.
+ * The navigation state for a saved decision: a flash saying what it did. The
+ * hazard ids are plain text: a link's colour cannot be read on the
+ * message's green.
  */
-function DecidedMessage({ decided }: { decided: Decided }) {
+function decidedState(decided: Decided): { flash: PageMessageInput } {
   const { item, decision, hazards } = decided;
   const named = hazardList(hazards);
   const imported = decision === "promoted";
@@ -527,23 +503,13 @@ function DecidedMessage({ decided }: { decided: Decided }) {
       : decision === "linked"
         ? `${item} was imported into pre-existing ${named}, already in the hazard log.`
         : `${item} was not imported. It was left out of the hazard log.`;
+  const title = imported
+    ? hazards.length > 1
+      ? "Hazards imported"
+      : "Hazard imported"
+    : "Decision saved";
 
-  return (
-    <Box role="status">
-      <StateMessage
-        icon={<IconCheck />}
-        colour="success"
-        title={
-          imported
-            ? hazards.length > 1
-              ? "Hazards imported"
-              : "Hazard imported"
-            : "Decision saved"
-        }
-        description={description}
-      />
-    </Box>
-  );
+  return { flash: { variant: "success", title, description } };
 }
 
 const FOUND_TITLE = "Supplier extractions";
@@ -584,17 +550,8 @@ function OpenedExtraction({
   extractionId: string;
 }) {
   const navigate = useNavigate();
-  const location = useLocation();
   const { data, error } = useExtraction(slug, sourceId, extractionId);
   const runPath = `/safety-files/${slug}/sources/${sourceId}/extractions/${extractionId}`;
-  // The decision just saved, read once: the state is then cleared, so a
-  // reload or a return later does not say it again.
-  const [decided] = useState(() =>
-    isDecidedState(location.state) ? location.state.decided : null,
-  );
-  useEffect(() => {
-    if (decided) void navigate(location.pathname, { replace: true, state: null });
-  }, [decided, navigate, location.pathname]);
   const request = documentRequest(data);
   const inPlace = useSupplierDocument(slug, sourceId, request);
 
@@ -612,7 +569,6 @@ function OpenedExtraction({
     <Box>
       <Stack gap="lg">
         <PageHeader title={FOUND_TITLE} subtitle={`${source.id}: ${source.title}`} />
-        {decided && <DecidedMessage decided={decided} />}
         <GuidanceNote
           icon={<IconAlertCircle />}
           title="This list is a proposal, not a decision"

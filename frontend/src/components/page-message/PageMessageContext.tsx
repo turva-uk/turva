@@ -53,9 +53,15 @@ export interface PageMessage {
   description?: ReactNode;
 }
 
+/**
+ * A message as a page sends it, before the provider gives it an id: what
+ * `showMessage` takes, and what a save puts in `state.flash`.
+ */
+export type PageMessageInput = Omit<PageMessage, "id">;
+
 interface PageMessageContextValue {
   messages: PageMessage[];
-  showMessage: (msg: Omit<PageMessage, "id">) => void;
+  showMessage: (msg: PageMessageInput) => void;
   dismiss: (id: string) => void;
   clearAll: () => void;
   /**
@@ -199,7 +205,7 @@ function OutermostPageMessageProvider({ children }: PageMessageProviderProps) {
   ]);
 
   const showMessage = useCallback(
-    (msg: Omit<PageMessage, "id">) => {
+    (msg: PageMessageInput) => {
       const newMsg: PageMessage = { ...msg, id: nextId() };
       setMessages((prev) => [...prev, newMsg]);
     },

@@ -642,6 +642,14 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
   );
   expect(within(saved as HTMLElement).queryByRole("link")).toBeNull();
   expectDirectlyBelowTitle(saved as HTMLElement);
+  // A page message: the person closes it when they have read it.
+  // Found afresh: the file's page draws itself again once its data loads.
+  await actor.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(
+    screen.queryByText(
+      `Fictional deployment is now in ${organisation.name}, with ${self.name} as its accountable CSO.`,
+    ),
+  ).toBeNull();
   expect(writes[0]).toMatchObject({
     method: "PUT",
     payload: {
@@ -671,6 +679,7 @@ it("returns to the file after saving a team change, naming the accountable CSO",
   ).closest("[role=status]");
   expect(saved).toHaveTextContent(/^File team saved/);
   expectDirectlyBelowTitle(saved as HTMLElement);
+  expect(screen.getAllByText("File team saved")).toHaveLength(1);
   expect(writes).toHaveLength(1);
   expect(screen.queryByRole("heading", { name: "Your safety files" })).toBeNull();
 });

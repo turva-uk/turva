@@ -106,7 +106,17 @@ describe("profile editing", () => {
     ).toBeChecked();
     expect(writes).toHaveLength(0);
     await actor.click(screen.getByRole("button", { name: "Save profile" }));
-    await screen.findByRole("status");
+
+    // Back on Settings, as Cancel goes, saying there what was saved.
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    const saved = await screen.findByRole("status");
+    expect(saved).toHaveTextContent("Profile saved");
+    expect(saved).toHaveTextContent(
+      "Your details have been saved. A CSO declaration is self-declared; Turva does not confer the role or check the public register.",
+    );
+    expectDirectlyBelowTitle(saved);
+    expect(screen.getAllByText("Profile saved")).toHaveLength(1);
+    expect(screen.queryByRole("heading", { level: 1, name: "Your profile" })).toBeNull();
 
     expect(writes).toEqual([
       expect.objectContaining({
@@ -148,6 +158,8 @@ describe("profile editing", () => {
     expect(reopened).toHaveValue("new-number");
     await waitFor(() => expect(reopened).toHaveAttribute("aria-invalid", "true"));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    // A refused save stays on the profile, with the draft kept.
+    expect(screen.getByRole("heading", { level: 1, name: "Your profile" })).toBeVisible();
   });
 
   it("goes back to Settings from Cancel on the first step", async () => {
