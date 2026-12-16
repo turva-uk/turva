@@ -1,12 +1,13 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { App } from "../App";
 import type { Commit, Hazard, Mitigation, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
@@ -106,7 +107,7 @@ function start({
 }: {
   editing?: boolean;
   canEdit?: boolean;
-  write?: (body: Record<string, unknown>) => Response;
+  write?: (body: Record<string, unknown>) => Response | Promise<Response>;
   /** Where to open, in place of the form */
   path?: string;
   /** The mitigation's changes, as the server sends them */
@@ -153,23 +154,38 @@ function start({
     throw new Error(`Unexpected request: ${url}`);
   });
   vi.stubGlobal("fetch", fetcher);
+  // A data router, as `main.tsx` mounts the app: the mitigation form's leave
+  // guard blocks links only in one. The file's page comes first, so the
+  // back button has somewhere to go.
+  const router = createMemoryRouter(
+    [
+      {
+        path: "*",
+        element: (
+          <SessionProvider>
+            <App />
+          </SessionProvider>
+        ),
+      },
+    ],
+    {
+      initialEntries: [
+        "/safety-files/demo",
+        path ??
+          (editing
+            ? "/safety-files/demo/mitigations/MIT-001/edit"
+            : "/safety-files/demo/mitigations/new?hazard=HAZ-001"),
+      ],
+      initialIndex: 1,
+    },
+  );
+
   render(
     <MantineProvider env="test">
-      <MemoryRouter
-        initialEntries={[
-          path ??
-            (editing
-              ? "/safety-files/demo/mitigations/MIT-001/edit"
-              : "/safety-files/demo/mitigations/new?hazard=HAZ-001"),
-        ]}
-      >
-        <SessionProvider>
-          <App />
-        </SessionProvider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
-  return { actor: userEvent.setup(), writes, fetcher };
+  return { actor: userEvent.setup(), writes, fetcher, router };
 }
 
 it("records a control and explicit hazard links only on a deliberate whole-form save", async () => {
@@ -386,4 +402,178 @@ it.each([
   expect(within(navigation).getByRole("link", { name: "Mitigations" })).toBeInTheDocument();
   expect(marked).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("link", { name: /^Back to/ })).not.toBeInTheDocument();
+});
+
+/* ------------------------------------------------------------------ */
+/*  Leaving with unsaved work (TH-013)                                 */
+/* ------------------------------------------------------------------ */
+
+const EDIT = "/safety-files/demo/mitigations/MIT-001/edit";
+
+/** The side bar's link to the open safety file, to leave the form by. */
+async function fileLink(): Promise<HTMLElement> {
+  const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+
+  return within(navigation).findByRole("link", { name: file.name });
+}
+
+/** A write that answers only when the test says, as a slow network would. */
+function heldWrite(): { write: () => Promise<Response>; answer: () => void } {
+  let answer = () => {};
+
+  return {
+    write: () =>
+      new Promise<Response>((resolve) => {
+        answer = () => resolve(json({ mitigation, head_sha: "b".repeat(40) }));
+      }),
+    answer: () => answer(),
+  };
+}
+
+it("asks before a side bar link leaves a changed mitigation, and Stay keeps the edit", async () => {
+  const { actor } = start({ editing: true });
+  const title = await screen.findByRole("textbox", { name: "Mitigation title" });
+
+  await actor.type(title, " changed");
+  await actor.click(await fileLink());
+  await actor.click(
+    within(await screen.findByRole("dialog", { name: "Leave this page?" })).getByRole(
+      "button",
+      {
+        name: "Stay",
+      },
+    ),
+  );
+
+  expect(title).toHaveValue(`${mitigation.title} changed`);
+});
+
+it("asks before the back button leaves a changed mitigation, and Leave page leaves", async () => {
+  const { actor, router } = start({ editing: true });
+
+  await actor.type(
+    await screen.findByRole("textbox", { name: "Mitigation title" }),
+    " changed",
+  );
+  await act(() => router.navigate(-1));
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+
+  expect(router.state.location.pathname).toBe(EDIT);
+  await actor.click(within(dialog).getByRole("button", { name: "Leave page" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
+});
+
+it("leaves Record a mitigation at once when nothing was typed", async () => {
+  const { actor, router } = start();
+
+  await screen.findByRole("textbox", { name: "Mitigation title" });
+  await actor.click(await fileLink());
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("leaves at once when an edit was typed and then deleted again", async () => {
+  const { actor, router } = start({ editing: true });
+  const title = await screen.findByRole("textbox", { name: "Mitigation title" });
+
+  await actor.type(title, "x");
+  await actor.type(title, "{Backspace}");
+  await actor.click(await fileLink());
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
+});
+
+it("asks before Discard draft throws a change away, and asks once", async () => {
+  const { actor, router } = start({ editing: true });
+
+  await actor.type(
+    await screen.findByRole("textbox", { name: "Mitigation title" }),
+    " changed",
+  );
+  await actor.click(screen.getByRole("button", { name: "Discard draft" }));
+  await actor.click(
+    within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole(
+      "button",
+      { name: "Discard changes" },
+    ),
+  );
+
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/safety-files/demo/mitigations/MIT-001"),
+  );
+  expect(screen.queryByRole("dialog", { name: "Leave this page?" })).not.toBeInTheDocument();
+});
+
+it("asks the browser to warn on a reload only once the mitigation has changed", async () => {
+  const { actor } = start({ editing: true });
+  const title = await screen.findByRole("textbox", { name: "Mitigation title" });
+  const unload = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+
+    window.dispatchEvent(event);
+
+    return event.defaultPrevented;
+  };
+
+  expect(unload()).toBe(false);
+  await actor.type(title, " changed");
+  expect(unload()).toBe(true);
+});
+
+it("says a save is still in progress when a link is followed during it", async () => {
+  const held = heldWrite();
+  const { actor } = start({ editing: true, write: held.write });
+
+  await actor.type(
+    await screen.findByRole("textbox", { name: "Mitigation title" }),
+    " changed",
+  );
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  await actor.click(await fileLink());
+
+  expect(await screen.findByText(SAVE_IN_PROGRESS_MESSAGE)).toBeInTheDocument();
+});
+
+it("stays after a save that answers once more was typed, and keeps the newer words", async () => {
+  const held = heldWrite();
+  const { actor, router, writes } = start({ editing: true, write: held.write });
+  const title = await screen.findByRole("textbox", { name: "Mitigation title" });
+
+  await actor.type(title, " changed");
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  await actor.type(title, " again");
+  await act(async () => held.answer());
+
+  const message = await screen.findByText(NEWER_EDITS_NOT_SAVED);
+
+  expectDirectlyBelowTitle(
+    message.closest<HTMLElement>("[data-testid=form-status]") ?? message,
+  );
+  expect(router.state.location.pathname).toBe(EDIT);
+  expect(title).toHaveValue(`${mitigation.title} changed again`);
+  expect(screen.getByRole("link", { name: /Open the saved mitigation/ })).toHaveAttribute(
+    "href",
+    "/safety-files/demo/mitigations/MIT-001",
+  );
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  expect(writes).toHaveLength(1);
+});
+
+it("moves to the saved mitigation, without asking, when nothing was typed during the save", async () => {
+  const held = heldWrite();
+  const { actor, router } = start({ editing: true, write: held.write });
+
+  await actor.type(
+    await screen.findByRole("textbox", { name: "Mitigation title" }),
+    " changed",
+  );
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  await act(async () => held.answer());
+
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/safety-files/demo/mitigations/MIT-001"),
+  );
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

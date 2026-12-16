@@ -344,3 +344,36 @@ describe("MitigationForm", () => {
     );
   });
 });
+
+describe("telling the page when the draft changes", () => {
+  it("says nothing as the form opens", () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderForm({ initial: FLAGGING_MITIGATION, onDraftChange });
+
+    expect(onDraftChange).not.toHaveBeenCalled();
+  });
+
+  it("says changed on an edit, and unchanged once it is undone", async () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderForm({ initial: FLAGGING_MITIGATION, onDraftChange });
+    const title = screen.getByRole("textbox", { name: "Mitigation title" });
+
+    await userEvent.type(title, "x");
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.type(title, "{Backspace}");
+    expect(onDraftChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("leaves out its own read-only note when the page explains it, and holds Save", () => {
+    renderForm({ initial: FLAGGING_MITIGATION, readOnly: true, readOnlyExplained: true });
+
+    expect(screen.queryByText("Read-only draft")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save mitigation" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+});
