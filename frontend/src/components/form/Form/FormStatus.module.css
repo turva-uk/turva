@@ -10,3 +10,17 @@
 .action:focus-visible {
   outline-color: var(--mantine-color-white);
 }
+
+/* A label too long for a narrow phone wraps onto a second line, and the
+   button grows to hold it, rather than running off the side of the card. */
+.action {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--button-height);
+}
+
+.actionLabel {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: var(--mantine-spacing-xs);
+}

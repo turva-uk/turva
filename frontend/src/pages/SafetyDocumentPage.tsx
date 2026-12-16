@@ -132,6 +132,9 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   }, []);
   // Set as the editor closes, so focus goes back to Edit, where it was.
   const returning = useRef(false);
+  // The last save's answer, kept until the editor says to show it: at
+  // once, or only when the person throws away what they typed after it.
+  const lastSave = useRef<{ next: SafetyDocumentDetail; expectedHead: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -249,13 +252,25 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   const blocks = editableBlocks(data);
   const here = `/safety-files/${file.slug}/documents/${doc.key}`;
 
-  // Answers with the document read afresh, so the page shows what Git now
-  // holds. A failure throws, and the editor keeps the draft: the page
-  // never fetches the document again into it.
+  // Answers with the document read afresh, kept until `closeSaved` shows
+  // it. A failure throws, and the editor keeps the draft: the page never
+  // fetches the document again into it.
   const save = async (entries: SaveEntry[], expectedHead: string) => {
-    const next = await saveDocument(file.slug, doc.key, entries, expectedHead);
+    lastSave.current = {
+      next: await saveDocument(file.slug, doc.key, entries, expectedHead),
+      expectedHead,
+    };
+  };
 
-    setData(next);
+  // Shows what Git now holds, and closes the editor. The editor calls it
+  // only when nothing typed after Save would be lost by it.
+  const closeSaved = () => {
+    const done = lastSave.current;
+
+    if (!done) return;
+
+    lastSave.current = null;
+    setData(done.next);
     setConflict(null);
     setChangedOnOpen(null);
     setNewer(null);
@@ -263,9 +278,9 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
     setEditing(false);
     // Turva commits nothing when the document is as it was, and answers
     // with the version that was opened.
-    const saved = next.document;
+    const saved = done.next.document;
     showOutcome(
-      next.head_sha === expectedHead
+      done.next.head_sha === done.expectedHead
         ? {
             variant: "success",
             title: "Nothing needed saving",
@@ -420,6 +435,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
             headSha={data.head_sha}
             latestHref={here}
             onSave={save}
+            onSaved={closeSaved}
             conflict={conflict ?? undefined}
             onConflict={reopen}
             notice={notice}

@@ -23,6 +23,12 @@ export type Outcome =
   | { kind: "none" }
   | { kind: "saved" }
   /**
+   * Saved, but more was typed before the answer came: the saved version
+   * holds the text as it was when Save was pressed. The draft stays,
+   * read-only, since it belongs to the version before the save.
+   */
+  | { kind: "behind" }
+  /**
    * The file changed after it was opened, and Turva could not reopen the
    * editor on the newer version: nothing saved, the editor frozen. `reason`
    * says why it could not, when it tried.
@@ -43,7 +49,14 @@ export type Outcome =
   | { kind: "rejected"; detail: string };
 
 /** After these, the draft cannot be saved from here: it stays on screen, read-only. */
-export const FROZEN: ReadonlySet<Outcome["kind"]> = new Set(["conflict", "revoked"]);
+export const FROZEN: ReadonlySet<Outcome["kind"]> = new Set(["conflict", "revoked", "behind"]);
+
+/** Said directly below the title when a save answers after more was typed. */
+export const BEHIND = {
+  title: "Saved, but your newest edits are not",
+  description: (title: string) =>
+    `Turva saved the ${title} as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved version and add it there.`,
+};
 
 export const CONFLICT =
   "Somebody saved a newer version after you opened this one, so nothing was saved. Your draft is still here, and Turva has not put the newer text into it. Open the latest version to see what changed.";

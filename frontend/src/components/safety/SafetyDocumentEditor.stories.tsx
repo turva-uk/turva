@@ -32,6 +32,7 @@ const meta: Meta<typeof SafetyDocumentEditor> = {
     headSha: "a".repeat(40),
     latestHref: "/safety-files/riverbank/documents/safety-case-report",
     onSave: fn(() => Promise.resolve()),
+    onSaved: fn(),
     onCancel: fn(),
   },
 };
@@ -289,11 +290,43 @@ export const Saving: Story = {
   },
 };
 
+/**
+ * More typed while the save was sent: the save went through, the newer text
+ * stays on screen, read-only, and Save is not offered again from it.
+ */
+export const SavedButNewestEditsAreNot: Story = {
+  args: {
+    onSave: fn(() => new Promise<void>((resolve) => setTimeout(resolve, 1500))),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const editor = await typeAndSave(canvasElement);
+
+    // Back into the document, where the cursor was, while Save is sent.
+    editor.focus();
+    await userEvent.keyboard(" Typed while it saved.");
+    await expect(
+      await canvas.findByText("Saved, but your newest edits are not", {}, { timeout: 4000 }),
+    ).toBeVisible();
+    await expect(editor).toHaveTextContent("Typed while it saved.");
+    await expect(canvas.getByRole("button", { name: "Save" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expect(args.onSaved).not.toHaveBeenCalled();
+  },
+};
+
 export const DefaultDarkMode: Story = { ...Default, globals: { colorScheme: "dark" } };
 
 export const EditingDarkMode: Story = { ...Editing, globals: { colorScheme: "dark" } };
 
 export const SavedDarkMode: Story = { ...Saved, globals: { colorScheme: "dark" } };
+
+export const SavedButNewestEditsAreNotDarkMode: Story = {
+  ...SavedButNewestEditsAreNot,
+  globals: { colorScheme: "dark" },
+};
 
 export const ConflictDarkMode: Story = { ...Conflict, globals: { colorScheme: "dark" } };
 

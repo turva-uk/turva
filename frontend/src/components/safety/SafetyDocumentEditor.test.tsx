@@ -8,6 +8,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { Editor } from "@tiptap/core";
 import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
@@ -19,7 +20,13 @@ import {
 } from "@/components/markdown-editor/sampleDocument";
 import { renderWithMantine } from "@/test/test-utils";
 
-import { CONFLICT, NEWER_BESIDE_SAVE, outcomeOf, refusalOf } from "./documentSaveOutcome";
+import {
+  BEHIND,
+  CONFLICT,
+  NEWER_BESIDE_SAVE,
+  outcomeOf,
+  refusalOf,
+} from "./documentSaveOutcome";
 import SafetyDocumentEditor from "./SafetyDocumentEditor";
 
 const HEAD = "a".repeat(40);
@@ -31,6 +38,7 @@ function editor(
   onSave: Save = vi.fn<Save>().mockResolvedValue(undefined),
   onCancel = vi.fn(),
   timeoutMs?: number,
+  onSaved = vi.fn(),
 ) {
   const view = renderWithMantine(
     <SafetyDocumentEditor
@@ -40,11 +48,35 @@ function editor(
       headSha={HEAD}
       latestHref="/safety-files/riverbank/documents/safety-case-report"
       onSave={onSave}
+      onSaved={onSaved}
       onCancel={onCancel}
     />,
   );
 
-  return { onSave, onCancel, unmount: view.unmount };
+  return { onSave, onSaved, onCancel, unmount: view.unmount };
+}
+
+/** A save that answers only when the test says, as a slow network would. */
+function heldSave(): { onSave: Save; answer: () => void } {
+  let answer = () => {};
+  const onSave = vi.fn<Save>(
+    () =>
+      new Promise<void>((resolve) => {
+        answer = resolve;
+      }),
+  );
+
+  return { onSave, answer: () => answer() };
+}
+
+/** Type a line at the top of the document, as a person would. */
+function typeALine(text: string): void {
+  act(() => {
+    theEditor().commands.insertContentAt(0, {
+      type: "paragraph",
+      content: [{ type: "text", text }],
+    });
+  });
 }
 
 /**
@@ -212,6 +244,7 @@ describe("news from the page about the version being edited", () => {
         headSha={HEAD}
         latestHref="/safety-files/riverbank/documents/safety-case-report"
         onSave={onSave}
+        onSaved={vi.fn()}
         onCancel={vi.fn()}
         notice={<p>A fictional notice from the page.</p>}
         newerVersionSaved
@@ -362,6 +395,7 @@ describe("after a conflict", () => {
         headSha={HEAD}
         latestHref="/safety-files/riverbank/documents/safety-case-report"
         onSave={onSave}
+        onSaved={vi.fn()}
         onCancel={vi.fn()}
         onConflict={onConflict}
       />,
@@ -413,6 +447,7 @@ describe("after a conflict", () => {
         headSha={HEAD}
         latestHref="/safety-files/riverbank/documents/safety-case-report"
         onSave={failing(409, "Changed.")}
+        onSaved={vi.fn()}
         onCancel={vi.fn()}
         onConflict={vi.fn<Reopen>(() => new Promise<void>(() => undefined))}
         timeoutMs={50}
@@ -493,6 +528,75 @@ describe("cancelling", () => {
   });
 });
 
+describe("leaving the page", () => {
+  function inARouter() {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/document",
+          element: (
+            <>
+              <Link to="/elsewhere">Elsewhere</Link>
+              <SafetyDocumentEditor
+                title={TITLE}
+                blocks={SAMPLE_DOCUMENT_BLOCKS}
+                headSha={HEAD}
+                latestHref="/document"
+                onSave={vi.fn<Save>().mockResolvedValue(undefined)}
+                onSaved={vi.fn()}
+                onCancel={vi.fn()}
+              />
+            </>
+          ),
+        },
+        { path: "/elsewhere", element: <p>Another page</p> },
+      ],
+      { initialEntries: ["/elsewhere", "/document"], initialIndex: 1 },
+    );
+
+    renderWithMantine(<RouterProvider router={router} />);
+
+    return router;
+  }
+
+  it("asks before a link leaves changes unsaved, and Stay keeps them", async () => {
+    inARouter();
+    await deleteThePart();
+
+    await userEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Leave this page?" })).getByRole(
+        "button",
+        { name: "Stay" },
+      ),
+    );
+
+    expect(screen.queryByText("Another page")).toBeNull();
+    expect(
+      document.querySelector(`[data-locked-part="${String(SAMPLE_HTML_PART)}"]`),
+    ).toBeNull();
+  });
+
+  it("asks before the back button leaves changes unsaved", async () => {
+    const router = inARouter();
+
+    await deleteThePart();
+    await act(() => router.navigate(-1));
+
+    expect(await screen.findByRole("dialog", { name: "Leave this page?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/document");
+  });
+
+  it("lets a link go at once when nothing has changed", async () => {
+    inARouter();
+    await lockedPart(SAMPLE_HTML_PART);
+
+    await userEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+
+    expect(await screen.findByText("Another page")).toBeInTheDocument();
+  });
+});
+
 describe("read-only", () => {
   it("offers no Save or Cancel, and nothing can be typed, for somebody who may only read", async () => {
     renderWithMantine(
@@ -502,6 +606,7 @@ describe("read-only", () => {
         headSha={HEAD}
         latestHref="/latest"
         onSave={vi.fn()}
+        onSaved={vi.fn()}
         onCancel={vi.fn()}
         readOnly
       />,
@@ -516,15 +621,76 @@ describe("read-only", () => {
 });
 
 describe("review: a save's answer, and the draft while it is sent", () => {
-  it("lets nothing be typed while a save is sent, so no edit is lost when it lands", async () => {
-    editor(vi.fn<Save>(() => new Promise<void>(() => undefined)));
+  // Text was read-only while a save was sent, until 16 December 2026: the
+  // fields stay editable now, as Turva's forms do, and a save that answers
+  // after more was typed never closes the editor over it.
+  it("lets text be typed while a save is sent", async () => {
+    editor(heldSave().onSave);
     await deleteThePart();
     await save();
 
     expect(screen.getByRole("textbox", { name: TITLE })).toHaveAttribute(
       "contenteditable",
+      "true",
+    );
+  });
+
+  it("closes the editor through onSaved when nothing was typed after Save", async () => {
+    const held = heldSave();
+    const { onSaved } = editor(held.onSave);
+
+    await deleteThePart();
+    await save();
+    await act(async () => held.answer());
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  });
+
+  it("stays open after a save that answers once more was typed, and says so", async () => {
+    const held = heldSave();
+    const { onSaved, onCancel } = editor(held.onSave);
+
+    await deleteThePart();
+    await save();
+    typeALine("Typed while the save was sent.");
+    await act(async () => held.answer());
+
+    expect(await screen.findByText(BEHIND.title)).toBeVisible();
+    expect(screen.getByText("Typed while the save was sent.")).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+    // The draft belongs to the version before the save: never saved again.
+    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("textbox", { name: TITLE })).toHaveAttribute(
+      "contenteditable",
       "false",
     );
+
+    // Throwing the newer text away shows the saved version, not the one opened.
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("dialog", { name: "Discard your changes?" });
+
+    expect(dialog).toHaveTextContent("What you typed after pressing Save will be thrown away.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Discard changes" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it("still warns before the tab is closed while the newer text is unsaved", async () => {
+    const held = heldSave();
+
+    editor(held.onSave);
+    await deleteThePart();
+    await save();
+    typeALine("Typed while the save was sent.");
+    await act(async () => held.answer());
+    await screen.findByText(BEHIND.title);
+
+    const leaving = new Event("beforeunload", { cancelable: true });
+
+    window.dispatchEvent(leaving);
+
+    expect(leaving.defaultPrevented).toBe(true);
   });
 
   it("says the save may not have happened when no answer comes, and holds Save", async () => {
