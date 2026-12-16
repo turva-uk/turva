@@ -12,11 +12,19 @@
  * runs off the side of a phone. Set `wrapLongWords={false}` to turn that
  * off for one card.
  *
+ * Pass `stripe` to draw a thin stripe in a status colour down the card's
+ * left edge, as `GuidanceNote`, `FieldClash` and the editor's part cards
+ * do: a note of what to do, not an error. It takes the colour's `fg`,
+ * never its `bg`, since every fill is below the 3:1 a line needs on the
+ * dark card. It is drawn inside the card, so the card's border cannot
+ * cover it.
+ *
  * All other Mantine Card props are forwarded.
  */
 
 import { Card, type CardProps } from "@mantine/core";
 import { forwardRef, type ReactNode, type Ref } from "react";
+import { statusColours, type StatusColourName } from "@/styles/semanticColours";
 import classes from "./BaseCard.module.css";
 
 /**
@@ -43,6 +51,8 @@ export type BaseCardProps = Omit<
      * running out of the card.
      */
     wrapLongWords?: boolean;
+    /** A thin stripe down the left edge, in this status colour's `fg` */
+    stripe?: StatusColourName;
   };
 
 /**
@@ -53,7 +63,17 @@ export type BaseCardProps = Omit<
 const COLOURED_CARD_SHADOW = "0 1px 3px rgba(0,0,0,0.25), 0 4px 12px rgba(0,0,0,0.22)";
 
 const BaseCard = forwardRef(function BaseCard(
-  { children, bg, c, style, className, wrapLongWords = true, ...rest }: BaseCardProps,
+  {
+    children,
+    bg,
+    c,
+    style,
+    className,
+    wrapLongWords = true,
+    stripe,
+    __vars,
+    ...rest
+  }: BaseCardProps,
   ref: Ref<HTMLDivElement>,
 ) {
   const hasBg = !!bg;
@@ -67,6 +87,8 @@ const BaseCard = forwardRef(function BaseCard(
       withBorder={!hasBg}
       className={className ? `${classes.card} ${className}` : classes.card}
       data-wrap-long-words={wrapLongWords || undefined}
+      data-stripe={stripe}
+      __vars={stripe ? { "--base-card-stripe": statusColours[stripe].fg, ...__vars } : __vars}
       bg={bg}
       // White is the right default for a saturated fill, but only a
       // default: a pale background needs dark text, and forcing white

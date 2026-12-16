@@ -54,11 +54,7 @@ import BaseCard from "@/components/base-card/BaseCard";
 import RadioField, { type RadioOption } from "@/components/form/RadioField";
 import { savedAt } from "@/components/markdown-editor/conflictEditing";
 import { BodyText, BodyTextBold } from "@/components/typography";
-import { statusColours } from "@/styles/semanticColours";
 import classes from "./FieldClash.module.css";
-
-/** The stripe down the card's left edge, in the info colour's `fg`, as `GuidanceNote`'s. */
-const stripe = { "--field-clash-stripe": statusColours.info.fg };
 
 /** Which value the person keeps, or "edit" to change their own in the field. */
 export type ClashChoice = "mine" | "theirs" | "edit";
@@ -172,7 +168,7 @@ export default function FieldClash({
   // below a readable contrast.
   if (readOnly) {
     return framed(
-      <BaseCard className={classes.card} __vars={stripe} data-testid="field-clash">
+      <BaseCard stripe="info" data-testid="field-clash">
         <Stack gap="xs">
           <BodyTextBold>{words.readOnlyHeading}</BodyTextBold>
           <BodyText>{words.readOnly}</BodyText>
@@ -192,7 +188,7 @@ export default function FieldClash({
   if (editor) options.push({ value: "edit", label: words.edit });
 
   return framed(
-    <BaseCard className={classes.card} __vars={stripe} data-testid="field-clash">
+    <BaseCard stripe="info" className={classes.card} data-testid="field-clash">
       <RadioField
         label={
           <>

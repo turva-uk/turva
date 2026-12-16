@@ -23,13 +23,11 @@ export interface ConflictParts {
   commit: (index: number | null) => SavedChange | null;
   /** Changes each time focus is asked for on a change's first button */
   focusVersion: number;
-  /** Whether focus was asked for on this change's first button: true once per request */
+  /** Whether focus was asked for on this change's chosen option: true once per request */
   takeFocus: (id: number) => boolean;
   keep: (id: number) => void;
   drop: (id: number) => void;
   edit: (id: number) => void;
-  /** Undo the one decision made for this change */
-  changeDecision: (id: number) => void;
 }
 
 export const ConflictPartsContext = createContext<ConflictParts | null>(null);

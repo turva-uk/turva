@@ -77,6 +77,23 @@ describe("MarkdownEditor", () => {
     expect(toolbar?.getAttribute("style")).toContain(LAYOUT_STICKY_TOP);
   });
 
+  // Mantine lifts every div in the document to 2, which takes effect on a
+  // positioned box such as a striped card, so the bar must sit above that.
+  it("keeps its toolbar above the document's cards as they scroll under it", async () => {
+    renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
+
+    const toolbar = (await screen.findByLabelText("Bold")).closest(
+      ".mantine-RichTextEditor-toolbar",
+    );
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "MarkdownEditor.module.css"),
+      "utf-8",
+    );
+
+    expect(toolbar?.getAttribute("class")).toMatch(/toolbar/);
+    expect(css).toMatch(/\.toolbar\s*{[^}]*z-index:\s*3;/);
+  });
+
   it("keeps a document's writing area its own height unless asked for the taller one", async () => {
     const { rerender } = renderWithMantine(
       <MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />,

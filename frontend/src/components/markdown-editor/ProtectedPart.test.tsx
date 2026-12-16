@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
 import ProtectedPart from "./ProtectedPart";
 import { structureOf } from "./structure";
+import { statusColours } from "@/styles/semanticColours";
 
 const HTML = "<div>Kept as it is.</div>";
 
@@ -26,27 +27,33 @@ function renderPart(props: { readOnly?: boolean; withDelete?: boolean } = {}) {
 }
 
 describe("ProtectedPart", () => {
-  it("shows Turva's note above the part, drawn as a reader shows it", () => {
+  it("shows Turva's note above the part, and the part in a box of its own", () => {
     renderPart();
 
     const part = screen.getByTestId("protected-part");
-    const note = within(part).getByTestId("guidance-note");
+    const text = within(part).getByTestId("locked-text");
 
-    expect(note).toHaveTextContent("This part is locked");
-    expect(note).toHaveTextContent("You can unlock it to edit it.");
-    expect(part).toHaveTextContent(/Kept as it is\./);
+    expect(part).toHaveTextContent("This part is locked");
+    expect(part).toHaveTextContent("You can unlock it to edit it.");
+    expect(text).toHaveTextContent(/Kept as it is\./);
+    // Turva's words never run into the document's.
+    expect(text).not.toHaveTextContent("This part is locked");
   });
 
-  it("holds the note and the part it is about in one card", () => {
+  // Drawn as FieldClash is, since both show something to deal with and how.
+  it("holds the note and the part in one card, with FieldClash's info stripe", () => {
     renderPart();
 
     const part = screen.getByTestId("protected-part");
-    const card = within(part)
-      .getByText(/Kept as it is\./)
-      .closest(".mantine-Card-root");
+    const card = within(part).getByTestId("locked-text").closest(".mantine-Card-root");
 
     expect(card).not.toBeNull();
-    expect(card).toContainElement(within(part).getByTestId("guidance-note"));
+    expect(card).toHaveTextContent("This part is locked");
+    expect(card).toHaveAttribute("data-stripe", "info");
+    expect(card?.getAttribute("style")).toContain(
+      `--base-card-stripe: ${statusColours.info.fg}`,
+    );
+    expect(within(part).queryByTestId("guidance-note")).toBeNull();
   });
 
   it("unlocks only after the pop-up is accepted", async () => {
@@ -101,7 +108,7 @@ describe("ProtectedPart", () => {
     renderPart({ readOnly: true });
 
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByTestId("guidance-note")).not.toHaveTextContent("unlock");
+    expect(screen.getByTestId("protected-part")).not.toHaveTextContent("unlock");
   });
 
   it("offers no way to edit its Markdown: only unlocking and deleting", () => {

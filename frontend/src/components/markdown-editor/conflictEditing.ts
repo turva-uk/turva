@@ -14,9 +14,9 @@
  * newer version's parts. Only "Edit" puts the change back into the editor.
  *
  * A clash, a part both people changed differently, is decided the same
- * way, as a carried-over change with `clash` set: "Use mine" keeps the
- * person's version, "Use newer" the newer one, and "Edit" opens the newer
- * version's text to edit, with the person's version above it.
+ * way, as a carried-over change with `clash` set, by choosing one of
+ * three: keep the person's version, keep the newer one, or edit the
+ * person's version, which opens it in the editor as "Edit" does.
  *
  * No editor or React import: it is tested on its own.
  */
@@ -25,7 +25,7 @@ import type { JSONContent } from "@tiptap/core";
 
 import type { Commit, SafetyDocumentChanges, SavedChange } from "@/api/types";
 import { DocumentIntegrityError, type ClassifiedBlock, type SaveEntry } from "./blocks";
-import type { ClashSide } from "./clashChanges";
+import type { StructureNode } from "./structure";
 import type { Stretch } from "./conflict";
 
 /** What the editor needs to open a conflict: the comparison, and who changed what. */
@@ -37,6 +37,16 @@ export interface DocumentConflict {
 }
 
 /** What the person decided for one carried-over change. */
+/** One block of either side of a clash, as the clash card shows it. */
+export interface ClashSide {
+  /** The block's Markdown, for drawing it as the reader does */
+  text: string;
+  /** What a reader sees, or null when only the server can say */
+  structure: readonly StructureNode[] | null;
+  /** True for a locked part */
+  locked: boolean;
+}
+
 export type Decision = "undecided" | "kept" | "dropped" | "edited";
 
 /** One of the person's own changes, carried over onto the newer version. */
@@ -74,8 +84,13 @@ export interface TheirChange {
   id: number;
   /** The index in `changes.commits` of the save that last changed it, or null */
   author: number | null;
-  /** True when the change only deleted parts, so there is no text to show */
+  /** True when the change only deleted parts, so nothing of it is left */
   deletion: boolean;
+  /**
+   * For a deletion, the parts deleted, as Markdown from the version the
+   * person opened, so they can see what went; empty for a change
+   */
+  deleted: string[];
 }
 
 /** The newer version, opened with the person's changes carried over. */
@@ -161,6 +176,7 @@ export function conflictOpening(
       id: theirs.length,
       author: deletion ? deletedBy(stretch, changes) : lastAuthor(stretch.authors),
       deletion,
+      deleted: deletion ? stretch.opened.map((block) => block.text) : [],
     };
 
     theirs.push(change);
@@ -323,7 +339,10 @@ function clashChange(
     id,
     entries,
     covers: [...covers],
-    editable: true,
+    // Editing opens the person's own version. A locked part of theirs the
+    // newer version no longer holds cannot be opened as a locked part, so
+    // a clash holding one is decided by keeping a version.
+    editable: entries.every((entry) => !("markdown" in entry)),
     clash: {
       author: covers.length > 0 ? lastAuthor(stretch.authors) : deletedBy(stretch, changes),
       newer: covers.map(({ block, editable }) => ({
@@ -334,16 +353,6 @@ function clashChange(
       mine,
     },
   };
-}
-
-/**
- * The parts "Edit" puts in the editor for a clash: the newer version's,
- * each by its id, so a part left as it is stays kept.
- */
-export function clashEditContent(change: CarriedChange): JSONContent[] {
-  const content = change.covers.map(nodeOf);
-
-  return content.length > 0 ? content : [{ type: "paragraph" }];
 }
 
 /** The editor's node for a block of the newer version, carrying its id. */
@@ -384,30 +393,6 @@ export function whoSaved(commits: readonly SavedChange[]): string {
     ? `${who} saved a newer version while you were editing.`
     : `${who} saved newer versions while you were editing.`;
 }
-
-/** The label above the change, for each decision. */
-export const CARRIED_LABELS: Readonly<Record<Decision, string>> = {
-  undecided: "Your change, carried over",
-  kept: "Your change, carried over: kept",
-  dropped: "Your change, carried over: dropped",
-  edited: "Your change, carried over: you are editing it",
-};
-
-/** The label above a clash, for each decision. */
-export const CLASH_LABELS: Readonly<Record<Decision, string>> = {
-  undecided: "You both changed this: decide before saving",
-  kept: "You both changed this: your version is used",
-  dropped: "You both changed this: the newer version is used",
-  edited: "You both changed this: you are editing it",
-};
-
-/** The same labels, where the newer save was the person's own, such as from another tab. */
-export const OWN_CLASH_LABELS: Readonly<Record<Decision, string>> = {
-  undecided: "You changed this in two places: decide before saving",
-  kept: "You changed this in two places: this version is used",
-  dropped: "You changed this in two places: the version you saved is used",
-  edited: "You changed this in two places: you are editing it",
-};
 
 /** When a save was made, as "7 Dec 2026, 14:20". */
 export function savedAt(commit: Commit): string {

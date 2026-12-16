@@ -73,7 +73,6 @@ import {
 } from "./blocks";
 import {
   conflictOpening,
-  clashEditContent,
   editableContent,
   UndecidedChangesError,
   type ConflictOpening,
@@ -406,14 +405,17 @@ function OpenedDocumentEditor({
         }
 
         // The newer version's locked parts an edited change replaced were
-        // deleted by the person's draft, on purpose.
-        // A clash being edited holds the newer version's parts themselves.
+        // deleted by the person's draft, on purpose. One the person's own
+        // version kept, as a clash's may, is in the editor still.
         const replaced = opening.carried
-          .filter(
-            (change) =>
-              change.clash === null && decisionsRef.current.get(change.id) === "edited",
-          )
-          .flatMap((change) => change.covers.filter((each) => !each.editable))
+          .filter((change) => decisionsRef.current.get(change.id) === "edited")
+          .flatMap((change) => {
+            const kept = new Set(
+              change.entries.flatMap((entry) => ("kept" in entry ? [entry.kept] : [])),
+            );
+
+            return change.covers.filter((each) => !each.editable && !kept.has(each.block.id));
+          })
           .map((each) => each.block.id);
 
         try {
@@ -533,6 +535,19 @@ function OpenedDocumentEditor({
     [report],
   );
 
+  /** Back to a change as it was carried over, if it was being edited: the edits go. */
+  const leaveEdit = useCallback(
+    (id: number) => {
+      if (!editor.editor || decisionsRef.current.get(id) !== "edited") return;
+
+      replaceCarriedChange(editor.editor, id, {
+        type: "carriedChange",
+        attrs: { changeId: id },
+      });
+    },
+    [editor.editor],
+  );
+
   const askFocus = useCallback((id: number) => {
     pendingFocus.current.add(id);
     setFocusVersion((version) => version + 1);
@@ -549,12 +564,14 @@ function OpenedDocumentEditor({
       takeFocus: (id) => pendingFocus.current.delete(id),
       keep: (id) => {
         if (readOnly) return;
+        leaveEdit(id);
         decide(id, "kept");
-        // The button pressed has gone: on to "Change decision".
+        // The part may be drawn again: focus back to the choice made.
         askFocus(id);
       },
       drop: (id) => {
         if (readOnly) return;
+        leaveEdit(id);
         decide(id, "dropped");
         askFocus(id);
       },
@@ -562,35 +579,31 @@ function OpenedDocumentEditor({
         const change = opening.carried[id];
 
         if (readOnly || !editor.editor || !change?.editable) return;
+        if (decisionsRef.current.get(id) === "edited") return;
 
         const at = replaceCarriedChange(editor.editor, id, {
           type: "carriedEdit",
           attrs: { changeId: id },
-          // A clash opens the newer version's parts; a change of the
-          // person's own, what they wrote.
-          content: change.clash
-            ? clashEditContent(change)
-            : editableContent(change, unlockedContent),
+          // What the person wrote, for a clash as for a change of their own.
+          content: editableContent(change, unlockedContent),
         });
 
         decide(id, "edited");
-        // Into the change's first part: the button pressed has gone.
+        // Into the change's first part, to edit it.
         if (at !== null) editor.editor.commands.focus(at + 2, { scrollIntoView: false });
       },
-      changeDecision: (id) => {
-        if (readOnly || !editor.editor) return;
-        if (decisionsRef.current.get(id) === "edited") {
-          // Back to the change as it was carried over: the edits go.
-          replaceCarriedChange(editor.editor, id, {
-            type: "carriedChange",
-            attrs: { changeId: id },
-          });
-        }
-        decide(id, "undecided");
-        askFocus(id);
-      },
     }),
-    [readOnly, opening, decisions, commits, focusVersion, decide, askFocus, editor.editor],
+    [
+      readOnly,
+      opening,
+      decisions,
+      commits,
+      focusVersion,
+      decide,
+      askFocus,
+      leaveEdit,
+      editor.editor,
+    ],
   );
 
   const summary =
@@ -678,7 +691,8 @@ function focusNextUndecided(editor: Editor, after: number | null): number | null
     waiting.find((each) => after === null || Number(each.dataset["carriedChange"]) > after) ??
     waiting[0];
 
-  next?.querySelector("button")?.focus();
+  // The part's first choice.
+  next?.querySelector<HTMLElement>('input[type="radio"]')?.focus();
 
   return next ? Number(next.dataset["carriedChange"]) : null;
 }
@@ -941,7 +955,11 @@ function EditorFrame({
           // changed, far below the top without scrolling back up. It
           // sticks to the very top of the page's scrolling area, which is
           // below the ribbon, and goes with the editor once scrolled past.
-          <RichTextEditor.Toolbar sticky stickyOffset={LAYOUT_STICKY_TOP}>
+          <RichTextEditor.Toolbar
+            sticky
+            stickyOffset={LAYOUT_STICKY_TOP}
+            className={classes.toolbar}
+          >
             {summary && <Box w="100%">{summary}</Box>}
             <RichTextEditor.ControlsGroup>
               <RichTextEditor.Bold />

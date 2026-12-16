@@ -29,8 +29,24 @@ export const ChangedBy: Story = {};
 /** Turva could not say who: it says so, and never guesses. */
 export const AuthorUnknown: Story = { args: { author: null } };
 
-/** Somebody deleted a part here. */
-export const Deleted: Story = { args: { deletion: true, children: undefined } };
+/** Somebody deleted a part here: what went is struck through, and said to be gone. */
+export const Deleted: Story = {
+  args: { deletion: true, deleted: ["See the hazard log."], children: undefined },
+};
+
+/** Two parts deleted together, by somebody Turva cannot name. */
+export const DeletedAuthorUnknown: Story = {
+  args: {
+    author: null,
+    deletion: true,
+    deleted: ["## Related documents", "See the hazard log."],
+    children: undefined,
+  },
+};
 
 export const DarkModeChangedBy: Story = { ...ChangedBy, globals: { colorScheme: "dark" } };
 export const DarkModeDeleted: Story = { ...Deleted, globals: { colorScheme: "dark" } };
+export const DarkModeDeletedAuthorUnknown: Story = {
+  ...DeletedAuthorUnknown,
+  globals: { colorScheme: "dark" },
+};

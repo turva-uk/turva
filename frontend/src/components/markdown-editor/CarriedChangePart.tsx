@@ -2,17 +2,24 @@
  * CarriedChangePart Component
  *
  * One of the person's own changes, carried over onto a newer version that
- * somebody else saved first. The person decides it before saving, with
- * "Keep", "Drop" or "Edit": one decision for this part alone, never a bulk
- * one. Once decided, it says what was decided, with "Change decision" to
- * undo that one decision.
+ * somebody else saved first. Nobody else changed this part, but the
+ * document round it may have moved on, so the person checks their change
+ * still fits and decides it before saving: one decision for this part
+ * alone, never a bulk one. It is drawn as `ClashPart` is, on `PartChoice`,
+ * so every decision in a document looks the same, and as `FieldClash` is
+ * for a form's field: "Choose which to keep", with three choices.
  *
- * - **Keep** saves the change exactly as the person sent it.
- * - **Drop** keeps the newer version's text instead.
- * - **Edit** opens the change, with the text it replaces above it,
- *   read-only. Offered only when the editor can show the change formatted.
+ * - **Keep your change** saves the change exactly as the person sent it.
+ * - **Undo your change** keeps the newer version's text instead, which is
+ *   the text the person opened, since nobody else changed it.
+ * - **Edit your change** opens the change under the choices. Offered only
+ *   when the editor can show the change formatted, and never for a
+ *   deletion, which leaves nothing to edit. A deletion's choices say
+ *   "deletion".
  *
- * Built on `ChangeMark`. Drawn inside the document editor by its view.
+ * Each version is shown whole, in a grey box under its choice, and
+ * choosing another option changes the decision. Drawn inside the document
+ * editor by its view.
  *
  * @example
  * ```tsx
@@ -24,18 +31,25 @@
  *   onKeep={keep}
  *   onDrop={drop}
  *   onEdit={edit}
- *   onChangeDecision={undo}
  * />
  * ```
  */
 
-import { Box, Button, Stack } from "@mantine/core";
 import type { ReactNode } from "react";
 
-import { EditedTextPanel, OriginalTextPanel } from "@/components/text-panel";
-import { BodyText, MarkdownView } from "@/components/typography";
-import ChangeMark from "./ChangeMark";
-import { CARRIED_LABELS, type Decision } from "./conflictEditing";
+import type { Decision } from "./conflictEditing";
+import PartChoice, {
+  type PartChoiceOption,
+  type PartChoiceValue,
+  PartVersion,
+} from "./PartChoice";
+
+const CHOICES: Readonly<Record<Decision, PartChoiceValue | null>> = {
+  undecided: null,
+  kept: "mine",
+  dropped: "theirs",
+  edited: "edit",
+};
 
 export interface CarriedChangePartProps {
   /** What the person has decided for this change so far */
@@ -44,14 +58,13 @@ export interface CarriedChangePartProps {
   texts: readonly string[];
   /** The newer version's parts the change replaces, as Markdown */
   replaced: readonly string[];
-  /** Whether "Edit" is offered */
+  /** Whether editing is offered */
   canEdit: boolean;
   /** Read-only: the change is shown, and nothing is offered */
   readOnly?: boolean;
   onKeep: () => void;
   onDrop: () => void;
   onEdit: () => void;
-  onChangeDecision: () => void;
   /** The editor's copy of the change, while the person edits it */
   children?: ReactNode;
 }
@@ -65,106 +78,47 @@ export default function CarriedChangePart({
   onKeep,
   onDrop,
   onEdit,
-  onChangeDecision,
   children,
 }: CarriedChangePartProps) {
   const deleted = texts.length === 0;
+  const mineBox = <PartVersion texts={texts} />;
+  const newerBox = <PartVersion texts={replaced} empty="Nothing: your change adds this part" />;
+  const what = deleted ? "deletion" : "change";
+  const options: PartChoiceOption[] = [
+    { value: "mine", label: `Keep your ${what}`, detail: mineBox },
+    // Nobody else changed the part, so undoing gives back the text opened.
+    { value: "theirs", label: `Undo your ${what}`, detail: newerBox },
+  ];
+  // A deletion has nothing left to edit.
+  if (canEdit && !deleted) options.push({ value: "edit", label: "Edit your change" });
+
+  const choose: Record<PartChoiceValue, () => void> = {
+    mine: onKeep,
+    theirs: onDrop,
+    edit: onEdit,
+  };
 
   return (
-    <ChangeMark
-      tone={decision === "kept" || decision === "dropped" ? "decided" : "mine"}
-      label={CARRIED_LABELS[decision]}
-      detail={<Detail decision={decision} deleted={deleted} replaced={replaced} />}
-      actions={
-        readOnly ? undefined : decision === "undecided" ? (
-          <>
-            <Button variant="outline" size="sm" onClick={onKeep}>
-              Keep
-            </Button>
-            <Button variant="outline" size="sm" onClick={onDrop}>
-              Drop
-            </Button>
-            {canEdit && (
-              <Button variant="outline" size="sm" onClick={onEdit}>
-                Edit
-              </Button>
-            )}
-          </>
-        ) : (
-          <Button variant="outline" size="sm" onClick={onChangeDecision}>
-            Change decision
-          </Button>
-        )
+    <PartChoice
+      description={`Somebody saved a newer version of this document after you opened it. Nobody else changed this part, but check your ${what} still fits the document around it.`}
+      options={options}
+      choice={CHOICES[decision]}
+      onChoose={(value) => choose[value]()}
+      readOnly={
+        readOnly
+          ? {
+              heading: deleted ? "You deleted this part" : "You changed this part",
+              text: "Somebody else saved a newer version after you opened it. Editing is no longer available, so no choice can be made.",
+              versions: [
+                { label: deleted ? "Your deletion" : "Your change", content: mineBox },
+                { label: "Before your change", content: newerBox },
+              ],
+            }
+          : undefined
       }
+      data-testid="carried-change-part"
     >
-      <Box contentEditable={false}>
-        <Stack gap="xs">
-          {(decision === "undecided" || decision === "kept") &&
-            (deleted ? (
-              <OriginalTextPanel>
-                <Texts texts={replaced} />
-              </OriginalTextPanel>
-            ) : (
-              <Texts texts={texts} />
-            ))}
-          {decision === "dropped" && <Texts texts={replaced} />}
-          {decision === "edited" && (
-            <OriginalTextPanel>
-              {replaced.length > 0 ? (
-                <Texts texts={replaced} />
-              ) : (
-                <BodyText>Nothing: your change adds this part.</BodyText>
-              )}
-            </OriginalTextPanel>
-          )}
-        </Stack>
-      </Box>
-      {decision === "edited" && <EditedTextPanel>{children}</EditedTextPanel>}
-    </ChangeMark>
-  );
-}
-
-/** Turva's words in the strip: what to do, or what was decided. */
-function Detail({
-  decision,
-  deleted,
-  replaced,
-}: {
-  decision: Decision;
-  deleted: boolean;
-  replaced: readonly string[];
-}) {
-  if (decision === "undecided") {
-    return (
-      <>
-        {deleted && <BodyText>You deleted this part.</BodyText>}
-        <BodyText>
-          Keep your change, drop it to keep the newer version&apos;s text, or edit it.
-        </BodyText>
-      </>
-    );
-  }
-  if (decision === "kept" && deleted) return <BodyText>You deleted this part.</BodyText>;
-  if (decision === "dropped") {
-    return (
-      <>
-        <BodyText>The newer version&apos;s text is kept.</BodyText>
-        {replaced.length === 0 && <BodyText>The newer version has nothing here.</BodyText>}
-      </>
-    );
-  }
-
-  return null;
-}
-
-/** Parts of a document, as a reader sees them. */
-function Texts({ texts }: { texts: readonly string[] }) {
-  return (
-    <Stack gap="xs">
-      {texts.map((text, index) => (
-        // Parts in a fixed order, never moved: the index is their name.
-        <MarkdownView key={index} source={text} tables />
-      ))}
-    </Stack>
+      {children}
+    </PartChoice>
   );
 }

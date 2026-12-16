@@ -110,8 +110,7 @@ export default function GuidanceNote({
 
   return (
     <BaseCard
-      className={classes.note}
-      __vars={{ "--guidance-note-stripe": stripe }}
+      stripe={colour}
       data-testid="guidance-note"
       role={role}
       aria-label={role === undefined ? undefined : title}

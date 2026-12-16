@@ -1,0 +1,10 @@
+/*
+ * What somebody deleted, struck through. The line is a line, so it takes
+ * the info colour's text shade, as the card's stripe does, never its fill.
+ */
+.deleted {
+  display: block;
+  text-decoration-line: line-through;
+  text-decoration-color: var(--info-text-color);
+  text-decoration-thickness: 0.125rem;
+}
