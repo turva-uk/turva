@@ -23,6 +23,7 @@ import ActionCard from "../components/action-card";
 import { ExtraButton, IconTextButton } from "../components/button";
 import ConfirmModal from "../components/confirm-modal/ConfirmModal";
 import { FormStatus } from "../components/form/Form";
+import { useReplaceableMessage } from "../components/page-message";
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -406,6 +407,8 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
   const objectUrl = useRef<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // Said under the title too; each new try takes the last one's away.
+  const showFailure = useReplaceableMessage();
   const [askingToReadAgain, setAskingToReadAgain] = useState(false);
   const readPath = `${filePath}/sources/${source.id}/read`;
   // A new reading starts its review afresh and does not show what was
@@ -452,6 +455,7 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
     pending.current = true;
     setDownloading(true);
     setFailure(null);
+    showFailure(null);
 
     try {
       const blob = await downloadSource(slug, source.id, data.head_sha);
@@ -463,9 +467,15 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
       link.download = `${source.id}.${source.original.media_type === "application/pdf" ? "pdf" : "docx"}`;
       link.click();
     } catch (reason) {
-      setFailure(
-        reason instanceof ApiError ? reason.message : "Something went wrong. Try again.",
-      );
+      const why =
+        reason instanceof ApiError ? reason.message : "Something went wrong. Try again.";
+
+      setFailure(why);
+      showFailure({
+        variant: "error",
+        title: "Could not download the original",
+        description: why,
+      });
     } finally {
       pending.current = false;
       setDownloading(false);
@@ -476,18 +486,12 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
     <Box>
       <Stack gap="lg">
         <PageHeader title={`${source.id}: ${source.title}`} />
-        {failure && (
-          <FormStatus
-            variant="error"
-            title="Could not download the original"
-            description={failure}
-          />
-        )}
         <SupplierSourceDetailView
           source={source}
           uploadedBy={data.history.at(-1)}
           onDownload={data.can_edit ? () => void download() : undefined}
           downloading={downloading}
+          downloadFailure={failure}
         />
         <Stack gap="xs">
           <Heading>What Turva extracted</Heading>

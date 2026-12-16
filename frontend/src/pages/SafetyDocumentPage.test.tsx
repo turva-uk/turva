@@ -1131,8 +1131,12 @@ describe("Edit opens the latest version", () => {
       "Turva could not check for a newer version, so the editor did not open: Turva is busy. Try again.",
     );
     expectDirectlyBelowTitle(alert);
+    // A page message: a failure takes focus, and the person closes it.
+    expect(alert).toHaveFocus();
     expect(screen.queryByRole("textbox", { name: "Overview" })).toBeNull();
     expect(screen.getByRole("button", { name: "Edit document" })).toBeInTheDocument();
+    await userEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("The editor did not open")).toBeNull();
   });
 
   it("opens nothing when editing rights went since the page loaded", async () => {

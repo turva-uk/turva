@@ -17,7 +17,6 @@ import { ApiError } from "../api/client";
 import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
 import ActionCard from "../components/action-card";
 import { ExtraButton } from "../components/button";
-import { FormStatus } from "../components/form/Form";
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -336,10 +335,9 @@ export function goLiveWarning(blocking: string[], unassessed: string[]): string 
 
 function Overview({ detail }: { detail: SafetyFileDetail }) {
   const navigate = useNavigate();
-  const [pdfFailure, setPdfFailure] = useState<string | null>(null);
-  // Said under the title, so it is seen however far down the card is. Each
-  // new try takes the last try's message away.
-  const showPdfPrepared = useReplaceableMessage();
+  // How preparing the PDF went, said under the title, so it is seen however
+  // far down the card is. Each new try takes the last try's message away.
+  const showPdfOutcome = useReplaceableMessage();
   const file = detail.safety_file;
   const path = `/safety-files/${file.slug}`;
   const hazards = detail.hazards ?? [];
@@ -368,14 +366,6 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
         action={file.under_nda ? <NdaBadge /> : undefined}
         actionAlign="center"
       />
-
-      {pdfFailure && (
-        <FormStatus
-          variant="error"
-          title="Could not prepare the PDF"
-          description={pdfFailure}
-        />
-      )}
 
       {detail.repository_missing ? (
         <RepositoryMissing detail={detail} />
@@ -453,9 +443,19 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
               <PDFDownload
                 slug={file.slug}
                 head={detail.head_sha}
-                onFailure={setPdfFailure}
+                onFailure={(reason) =>
+                  showPdfOutcome(
+                    reason === null
+                      ? null
+                      : {
+                          variant: "error",
+                          title: "Could not prepare the PDF",
+                          description: reason,
+                        },
+                  )
+                }
                 onPrepared={(version) =>
-                  showPdfPrepared(
+                  showPdfOutcome(
                     version === null
                       ? null
                       : {

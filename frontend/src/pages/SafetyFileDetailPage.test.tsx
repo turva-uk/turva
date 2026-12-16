@@ -249,10 +249,10 @@ describe("the safety file overview", () => {
     expect(failure).toHaveRole("alert");
     expect(failure).toHaveTextContent("Could not prepare the PDF");
     expect(failure).toHaveTextContent("This safety file changed. Reload it first.");
+    // A failure takes focus, as every failure in a page message does.
     expect(failure).toHaveFocus();
-    expect(failure.previousElementSibling).toContainElement(
-      screen.getByRole("heading", { level: 1, name }),
-    );
+    expectDirectlyBelowTitle(failure);
+    expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
     // Repeated under the download card, outside the alert.
     const reasons = screen.getAllByText("This safety file changed. Reload it first.");
     expect(reasons).toHaveLength(2);
