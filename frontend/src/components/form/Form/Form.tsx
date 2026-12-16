@@ -215,7 +215,13 @@ export default function Form<T extends FieldValues>({
   blockNavigation = true,
   children,
 }: FormProps<T>) {
-  const methods = useForm<T>({ defaultValues, mode: "onChange" });
+  // A field is first checked when somebody leaves it, never while they are
+  // still typing it, as GOV.UK and NHS guidance ask: an error before they
+  // have finished reads as a mistake they made. Once left, it is checked on
+  // every change, so a fixed error clears at once. `isValid` is still worked
+  // out on every change, so `SubmitButton` stays unavailable until the form
+  // is valid, and leaving a field is what shows why.
+  const methods = useForm<T>({ defaultValues, mode: "onTouched" });
   const [formState, setFormState] = useState<FormState>("idle");
   const [statusMessage, setStatusMessage] = useState<FormStatusMessage | null>(null);
   // True from the moment a save is sent until its handler settles.
