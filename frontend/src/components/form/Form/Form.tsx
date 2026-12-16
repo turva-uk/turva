@@ -13,7 +13,6 @@ import {
   type ReactElement,
   type ReactNode,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -26,16 +25,14 @@ import {
   type FieldValues,
   type FieldErrors,
   type FieldPath,
-  type Control,
 } from "react-hook-form";
-import { useBlocker, useInRouterContext, UNSAFE_DataRouterContext } from "react-router";
 import FormContext, {
   type FormState,
   type FormStatusMessage,
   type FormContextValue,
 } from "./FormContext";
 import ConfirmModal from "@/components/confirm-modal/ConfirmModal";
-import DirtyFormNavigation from "@/components/warnings";
+import { useDirtyFormNavigation } from "@/components/warnings";
 
 export interface FormSubmitResult<T extends FieldValues = FieldValues> {
   /** Resulting state after submission */
@@ -109,98 +106,6 @@ export interface FormProps<T extends FieldValues> {
 }
 
 /**
- * Internal component that blocks navigation when the form is dirty.
- * Must be rendered inside FormProvider to access form state.
- * Only activates when rendered inside a React Router context.
- * Dirty values and unresolved requests remain protected regardless of the
- * last status message. Only the explicit onSuccess callback may bypass it.
- */
-function FormNavigationBlocker<T extends FieldValues>({
-  control,
-  onProceed,
-  pending,
-  allowNavigation,
-  hasPendingOperation,
-}: {
-  control: Control<T>;
-  onProceed: () => void;
-  pending: boolean;
-  allowNavigation: () => boolean;
-  hasPendingOperation: () => boolean;
-}) {
-  const { isDirty } = useFormState({ control });
-
-  const shouldBlock = isDirty || pending;
-
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      (shouldBlock || hasPendingOperation()) &&
-      !allowNavigation() &&
-      (currentLocation.pathname !== nextLocation.pathname ||
-        currentLocation.search !== nextLocation.search),
-  );
-
-  return (
-    <DirtyFormNavigation
-      blocker={blocker}
-      onProceed={onProceed}
-      message={
-        pending
-          ? "A save is still in progress. Leaving does not cancel it, and any newer unsaved edits will be lost. Check the recorded version before submitting again. Leave this page?"
-          : undefined
-      }
-    />
-  );
-}
-
-/**
- * Conditionally renders FormNavigationBlocker only when inside a data router.
- * useBlocker requires a data router (createBrowserRouter/createMemoryRouter),
- * not just any router context (e.g. MemoryRouter).
- */
-function MaybeFormNavigationBlocker<T extends FieldValues>(props: {
-  control: Control<T>;
-  onProceed: () => void;
-  pending: boolean;
-  allowNavigation: () => boolean;
-  hasPendingOperation: () => boolean;
-}) {
-  const hasRouter = useInRouterContext();
-  const dataRouterContext = useContext(UNSAFE_DataRouterContext);
-  if (hasRouter && !dataRouterContext) {
-    throw new Error(
-      "Form navigation protection requires a data router (createBrowserRouter/createMemoryRouter).",
-    );
-  }
-  if (!hasRouter) return null;
-  return <FormNavigationBlocker {...props} />;
-}
-
-function NativeDepartureWarning<T extends FieldValues>({
-  control,
-  pending,
-  hasPendingOperation,
-  allowNavigation,
-}: {
-  control: Control<T>;
-  pending: boolean;
-  hasPendingOperation: () => boolean;
-  allowNavigation: () => boolean;
-}) {
-  const { isDirty } = useFormState({ control });
-  useEffect(() => {
-    function warn(event: BeforeUnloadEvent) {
-      if (allowNavigation() || (!isDirty && !pending && !hasPendingOperation())) return;
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [isDirty, pending, hasPendingOperation, allowNavigation]);
-  return null;
-}
-
-/**
  * Form wrapper that owns submission state and provides it via context.
  */
 export default function Form<T extends FieldValues>({
@@ -228,23 +133,32 @@ export default function Form<T extends FieldValues>({
   const inFlightRef = useRef(false);
   const busyRef = useRef(false);
   const mountedRef = useRef(false);
-  const revisionRef = useRef(0);
-  const submittedRevisionRef = useRef(0);
-  const navigationRef = useRef(false);
   const [submissionPending, setSubmissionPending] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const pendingDataRef = useRef<T | null>(null);
   const [confirmMessage, setConfirmMessage] = useState<ReactNode>(null);
+  const { isDirty } = useFormState({ control: methods.control });
+  const hasPendingOperation = useCallback(() => busyRef.current, []);
+
+  // Dirty values and unresolved requests stay protected whatever the last
+  // status message says. Only an explicit onSuccess may move on, and never
+  // over newer edits.
+  const leaving = useDirtyFormNavigation({
+    unsaved: isDirty,
+    saving: submissionPending || formState === "validating" || confirmOpen,
+    isBusy: hasPendingOperation,
+    onLeave: () => methods.reset(),
+    enabled: blockNavigation,
+  });
+  const { noteEdit, startSave, editedSinceSave, leaveWithoutAsking } = leaving;
 
   useEffect(
     () =>
       methods.subscribe({
         formState: { values: true },
-        callback: () => {
-          revisionRef.current += 1;
-        },
+        callback: noteEdit,
       }),
-    [methods],
+    [methods, noteEdit],
   );
   useEffect(() => {
     mountedRef.current = true;
@@ -252,8 +166,6 @@ export default function Form<T extends FieldValues>({
       mountedRef.current = false;
     };
   }, []);
-  const allowNavigation = useCallback(() => navigationRef.current, []);
-  const hasPendingOperation = useCallback(() => busyRef.current, []);
 
   const dismissStatus = useCallback(() => {
     setStatusMessage(null);
@@ -296,7 +208,7 @@ export default function Form<T extends FieldValues>({
         clearTimeout(timeoutId);
         // A late answer cannot turn an uncertain outcome into a fresh save.
         if (!mountedRef.current || timedOut) return;
-        const newerEdits = revisionRef.current !== submittedRevisionRef.current;
+        const newerEdits = editedSinceSave();
         setFormState(result.state);
         setStatusMessage(result.message);
 
@@ -314,9 +226,8 @@ export default function Form<T extends FieldValues>({
           methods.reset(currentValues, { keepDefaultValues: true });
         }
         if (result.state === "success" && !newerEdits && onSuccess) {
-          navigationRef.current = true;
           try {
-            onSuccess(data);
+            leaveWithoutAsking(() => onSuccess(data));
           } catch {
             setFormState("partial_success");
             setStatusMessage({
@@ -324,8 +235,6 @@ export default function Form<T extends FieldValues>({
               description:
                 "Your submitted entries were saved. You can navigate manually; do not resubmit them to open the page.",
             });
-          } finally {
-            navigationRef.current = false;
           }
         }
       } catch {
@@ -344,7 +253,7 @@ export default function Form<T extends FieldValues>({
         if (mountedRef.current) setSubmissionPending(false);
       }
     },
-    [onSubmit, onSuccess, timeoutMs, methods],
+    [onSubmit, onSuccess, timeoutMs, methods, editedSinceSave, leaveWithoutAsking],
   );
 
   const handleInvalid = useCallback((errors: FieldErrors<T>) => {
@@ -411,7 +320,7 @@ export default function Form<T extends FieldValues>({
             event.preventDefault();
             if (busyRef.current) return;
             busyRef.current = true;
-            submittedRevisionRef.current = revisionRef.current;
+            startSave();
             setFormState("validating");
             void methods
               .handleSubmit(
@@ -432,23 +341,7 @@ export default function Form<T extends FieldValues>({
         >
           {children}
         </form>
-        {blockNavigation && (
-          <NativeDepartureWarning
-            control={methods.control}
-            pending={submissionPending || formState === "validating" || confirmOpen}
-            hasPendingOperation={hasPendingOperation}
-            allowNavigation={allowNavigation}
-          />
-        )}
-        {blockNavigation && (
-          <MaybeFormNavigationBlocker
-            control={methods.control}
-            onProceed={() => methods.reset()}
-            pending={submissionPending || formState === "validating" || confirmOpen}
-            allowNavigation={allowNavigation}
-            hasPendingOperation={hasPendingOperation}
-          />
-        )}
+        {leaving.guard}
         {confirm && (
           <ConfirmModal
             opened={confirmOpen}

@@ -75,7 +75,7 @@ Every form takes this from `Form`, so no page sets its own validation mode.
 
 - Submission is single-flight, including validation and confirmation. Disabling a button alone is not the duplicate guard.
 - Success acknowledges only the submitted values. Newer edits stay visible and dirty. Error, validation failure and timeout never reset the draft.
-- `blockNavigation` defaults to true. SPA protection requires `createBrowserRouter` or `createMemoryRouter`; a legacy router fails visibly rather than silently dropping the guard. The application uses a data router. Standalone forms also warn on refresh/tab departure while dirty or pending.
+- `blockNavigation` defaults to true. The guard is `useDirtyFormNavigation`, from `components/warnings`, the one leave-page process every page with a draft uses; see its stories under Warnings. It needs `createBrowserRouter` or `createMemoryRouter`: a legacy router fails visibly rather than silently dropping the guard. The application uses a data router. Forms also warn on refresh/tab departure while dirty or pending.
 - A pending write and any unsaved values remain protected regardless of the last status message. Leaving deliberately does not cancel a server operation or undo a commit.
 - Use synchronous `onSuccess` for post-save navigation, not navigation inside `onSubmit`. It runs only after full success with no edits made since submission. Partial success never automatically navigates.
 

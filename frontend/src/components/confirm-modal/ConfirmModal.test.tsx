@@ -87,6 +87,71 @@ describe("ConfirmModal", () => {
     ).toBeInTheDocument();
   });
 
+  describe("first focus", () => {
+    it("opens on its title, not on either button", async () => {
+      renderWithMantine(<ConfirmModal {...defaultProps} title="Remove member" />);
+
+      await waitFor(() =>
+        expect(
+          screen.getByRole("heading", { name: "Remove member" }).parentElement,
+        ).toHaveFocus(),
+      );
+      expect(screen.getByRole("button", { name: "Confirm" })).not.toHaveFocus();
+      expect(screen.getByRole("button", { name: "Cancel" })).not.toHaveFocus();
+    });
+
+    it("opens on its message when the title is hidden, never on something unseen", async () => {
+      renderWithMantine(<ConfirmModal {...defaultProps} aria-label="Leave this page?" />);
+
+      await waitFor(() =>
+        expect(screen.getByText("Are you sure?").parentElement).toHaveFocus(),
+      );
+    });
+
+    it("chooses nothing when Enter or Space is pressed as it opens", async () => {
+      const user = userEvent.setup();
+      renderWithMantine(<ConfirmModal {...defaultProps} title="Remove member" />);
+      await waitFor(() =>
+        expect(
+          screen.getByRole("heading", { name: "Remove member" }).parentElement,
+        ).toHaveFocus(),
+      );
+
+      await user.keyboard("{Enter}");
+      await user.keyboard(" ");
+
+      expect(defaultProps.onAccept).not.toHaveBeenCalled();
+      expect(defaultProps.onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog", { name: "Remove member" })).toBeInTheDocument();
+    });
+
+    it("reaches the buttons with Tab", async () => {
+      const user = userEvent.setup();
+      renderWithMantine(<ConfirmModal {...defaultProps} title="Remove member" />);
+      await waitFor(() =>
+        expect(
+          screen.getByRole("heading", { name: "Remove member" }).parentElement,
+        ).toHaveFocus(),
+      );
+
+      await user.tab();
+
+      expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+    });
+
+    it("leaves the first focus to a field the dialog asks for", async () => {
+      renderWithMantine(
+        <ConfirmModal
+          {...defaultProps}
+          title="Turn off two-factor sign-in"
+          field={<input aria-label="Password" type="password" data-autofocus />}
+        />,
+      );
+
+      await waitFor(() => expect(screen.getByLabelText("Password")).toHaveFocus());
+    });
+  });
+
   it("renders icon when provided", () => {
     renderWithMantine(<ConfirmModal {...defaultProps} icon={<IconAlertTriangle />} />);
     // Icon is wrapped in our Icon component - check for svg

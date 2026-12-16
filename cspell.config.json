@@ -42,6 +42,7 @@
     "asyncpg",
     "autolinks",
     "beautifulsoup",
+    "beforeunload",
     "behaviour",
     "BYOK",
     "Caddy",
