@@ -1,8 +1,8 @@
 import { MantineProvider } from "@mantine/core";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
 import type { ExtractionSummary, SupplierSourceDetail, SupplierSourceList } from "../api/types";
@@ -10,6 +10,7 @@ import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { PageMessageProvider } from "../components/page-message";
 import { PageHeader } from "../components/typography";
+import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 import {
   SAMPLE_EXTRACTION,
@@ -52,36 +53,47 @@ const WORD = new File(["PK"], "EXR CSCR v3.1 FINAL.docx", {
   type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 });
 
-function show(path: string) {
+/**
+ * Open `path` in a data router, as the app does: the upload page's leave
+ * guard blocks links only in one. `from` is a page opened before it, for
+ * the back button to return to.
+ */
+function show(path: string, from?: string) {
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <NavSublinkProvider>
+            <SideNav onSignOut={() => undefined} />
+            {/* MainLayout holds the page messages in the app. */}
+            <PageMessageProvider>
+              <Outlet />
+            </PageMessageProvider>
+          </NavSublinkProvider>
+        ),
+        children: [
+          { path: "/safety-files/:slug/sources/new", element: <SupplierSourceUploadPage /> },
+          { path: "/safety-files/:slug/sources/:sourceId", element: <SupplierSourcePage /> },
+          { path: "/safety-files/:slug/sources", element: <SupplierSourcesPage /> },
+          {
+            path: "/safety-files/:slug/sources/:sourceId/read",
+            element: <PageHeader title="Reading the hazard table" />,
+          },
+          { path: "/safety-files/:slug", element: <h1>The safety file</h1> },
+          { path: "*", element: <p>Opened {"page"}</p> },
+        ],
+      },
+    ],
+    from ? { initialEntries: [from, path], initialIndex: 1 } : { initialEntries: [path] },
+  );
+
   render(
     <MantineProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <NavSublinkProvider>
-          <SideNav onSignOut={() => undefined} />
-          {/* MainLayout holds the page messages in the app. */}
-          <PageMessageProvider>
-            <Routes>
-              <Route
-                path="/safety-files/:slug/sources/new"
-                element={<SupplierSourceUploadPage />}
-              />
-              <Route
-                path="/safety-files/:slug/sources/:sourceId"
-                element={<SupplierSourcePage />}
-              />
-              <Route path="/safety-files/:slug/sources" element={<SupplierSourcesPage />} />
-              <Route
-                path="/safety-files/:slug/sources/:sourceId/read"
-                element={<PageHeader title="Reading the hazard table" />}
-              />
-              <Route path="/safety-files/:slug" element={<h1>The safety file</h1>} />
-              <Route path="*" element={<p>Opened {"page"}</p>} />
-            </Routes>
-          </PageMessageProvider>
-        </NavSublinkProvider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
+
+  return router;
 }
 
 function trail(): [string | null, string | null][] {
@@ -520,4 +532,145 @@ it("says where review of the latest reading stands", async () => {
   expect(
     await screen.findByText("Review of EXT-001: 1 of its items still to decide."),
   ).toBeInTheDocument();
+});
+
+describe("leaving the upload with unsaved work (TH-013)", () => {
+  const NEW = "/safety-files/bp-at-home/sources/new";
+
+  function fileLink(): HTMLElement {
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+
+    return within(navigation).getByRole("link", { name: SAMPLE_FILE.name });
+  }
+
+  /** An upload that answers only when the test says. */
+  function heldUpload() {
+    let answer = () => {};
+    const upload = vi.spyOn(api, "upload").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ source: SAMPLE_SOURCE, head_sha: "b".repeat(40) });
+        }),
+    );
+
+    return { upload, answer: () => answer() };
+  }
+
+  it("leaves at once when nothing was entered", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(LIST);
+    const router = show(NEW);
+
+    await screen.findByText(UPLOAD_HEADING, { selector: "h1" });
+    await userEvent.click(fileLink());
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/safety-files/bp-at-home"),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks before a link leaves entered details, and Stay keeps them", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(LIST);
+    show(NEW);
+    await screen.findByText(UPLOAD_HEADING, { selector: "h1" });
+    const title = screen.getByLabelText(/Document title/);
+
+    await userEvent.type(title, "ExampleRecord safety case");
+    await userEvent.click(fileLink());
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Leave this page?" })).getByRole(
+        "button",
+        { name: "Stay" },
+      ),
+    );
+
+    expect(title).toHaveValue("ExampleRecord safety case");
+  });
+
+  it("asks before the back button leaves a chosen file", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(LIST);
+    const router = show(NEW, "/safety-files/bp-at-home/sources");
+
+    await fillIn();
+    await act(() => router.navigate(-1));
+
+    expect(await screen.findByRole("dialog", { name: "Leave this page?" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(NEW);
+  });
+
+  it("asks before Cancel throws entered details away", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(LIST);
+    const router = show(NEW);
+
+    await fillIn();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole(
+        "button",
+        { name: "Discard changes" },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/safety-files/bp-at-home/sources"),
+    );
+    expect(screen.queryByRole("dialog", { name: "Leave this page?" })).toBeNull();
+  });
+
+  it("asks the browser to warn on a reload once something is entered", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(LIST);
+    show(NEW);
+    await screen.findByText(UPLOAD_HEADING, { selector: "h1" });
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+
+      window.dispatchEvent(event);
+
+      return event.defaultPrevented;
+    };
+
+    expect(unload()).toBe(false);
+    await userEvent.type(screen.getByLabelText(/Document title/), "x");
+    expect(unload()).toBe(true);
+  });
+
+  it("says an upload is still being sent when a link is followed during it", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(LIST);
+    heldUpload();
+    show(NEW);
+
+    await fillIn();
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    await userEvent.click(fileLink());
+
+    expect(await screen.findByText(SAVE_IN_PROGRESS_MESSAGE)).toBeInTheDocument();
+  });
+
+  it("stays after an upload that answers once more was changed, keeping the newer details", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(LIST);
+    const held = heldUpload();
+    const router = show(NEW);
+
+    await fillIn();
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    await waitFor(() => expect(held.upload).toHaveBeenCalledOnce());
+    const version = screen.getByLabelText(/^Version/);
+    await userEvent.type(version, "3.2");
+    await act(async () => held.answer());
+
+    const message = await screen.findByText(NEWER_EDITS_NOT_SAVED);
+
+    expectDirectlyBelowTitle(
+      message.closest<HTMLElement>("[data-testid=form-status]") ?? message,
+    );
+    expect(router.state.location.pathname).toBe(NEW);
+    expect(version).toHaveValue("3.2");
+    expect(screen.getByRole("link", { name: /Open the uploaded document/ })).toHaveAttribute(
+      "href",
+      `/safety-files/bp-at-home/sources/${SAMPLE_SOURCE.id}`,
+    );
+    // Never uploaded twice from the same draft.
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(held.upload).toHaveBeenCalledOnce();
+  });
 });

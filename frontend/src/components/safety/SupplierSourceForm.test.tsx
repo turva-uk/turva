@@ -127,3 +127,64 @@ describe("SupplierSourceForm", () => {
     expect(screen.getByText("Drop another file, or click to choose one")).toBeInTheDocument();
   });
 });
+
+describe("telling the page when the form has changed", () => {
+  function withDraftChange(readOnly = false) {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+    const onSubmit = vi.fn();
+
+    renderWithMantine(
+      <SupplierSourceForm
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+        onDraftChange={onDraftChange}
+        readOnly={readOnly}
+      />,
+    );
+
+    return { onDraftChange, onSubmit };
+  }
+
+  it("says nothing as it opens", () => {
+    const { onDraftChange } = withDraftChange();
+
+    expect(onDraftChange).not.toHaveBeenCalled();
+  });
+
+  it("says changed on a detail, and unchanged once it is deleted", async () => {
+    const { onDraftChange } = withDraftChange();
+    const title = screen.getByLabelText(/Document title/);
+
+    await userEvent.type(title, "x");
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.type(title, "{Backspace}");
+    expect(onDraftChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("counts the tick, and a chosen file, as a change", async () => {
+    const { onDraftChange } = withDraftChange();
+
+    await userEvent.click(screen.getByLabelText("This document holds no patient data"));
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+    await userEvent.click(screen.getByLabelText("This document holds no patient data"));
+    expect(onDraftChange).toHaveBeenLastCalledWith(false);
+
+    const input = document.querySelector('input[type="file"]');
+    if (!(input instanceof HTMLInputElement)) throw new Error("No file input");
+    Object.defineProperty(input, "files", { value: [WORD] });
+    fireEvent.change(input);
+
+    await waitFor(() => expect(onDraftChange).toHaveBeenLastCalledWith(true));
+  });
+
+  it("holds every field and Upload when read only", async () => {
+    const { onSubmit } = withDraftChange(true);
+
+    expect(screen.getByLabelText(/Document title/)).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("This document holds no patient data")).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});

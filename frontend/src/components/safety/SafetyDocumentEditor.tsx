@@ -23,15 +23,20 @@
  * never copied or downloaded from here: a document that is not signed off
  * leaves Turva only through the safety file's own download.
  *
+ * Text stays editable while a save is sent. A save that answers with
+ * nothing typed since closes the editor, through `onSaved`. One that
+ * answers after more was typed leaves it open, read-only, saying the
+ * newest edits are not saved, since the draft now belongs to the version
+ * before the save. Leaving, by any way, warns while anything is unsaved or
+ * a save is under way, through `useDirtyFormNavigation`.
+ *
  * The document page opens it in place of the document, under the title.
  */
 
 import { Group, Stack } from "@mantine/core";
-import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { UNSAFE_DataRouterContext, useBlocker, useInRouterContext } from "react-router";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { ButtonPair } from "@/components/button";
-import { ConfirmModal } from "@/components/confirm-modal";
 import { FormStatus } from "@/components/form/Form";
 import MarkdownEditor, {
   EditorIntegrityAlert,
@@ -44,9 +49,10 @@ import {
 } from "@/components/markdown-editor/conflictEditing";
 import { BodyText, ErrorMessage } from "@/components/typography";
 import { isConflict } from "@/lib/safety";
-import DirtyFormNavigation from "@/components/warnings";
+import { useDirtyFormNavigation } from "@/components/warnings";
 
 import {
+  BEHIND,
   CONFLICT,
   FROZEN,
   NEWER_BESIDE_SAVE,
@@ -71,6 +77,12 @@ export interface SafetyDocumentEditorProps {
    * saved them; rejects with an `ApiError` saying why it did not.
    */
   onSave: (entries: SaveEntry[], expectedHead: string) => Promise<void>;
+  /**
+   * Close the editor on the version just saved. Called once a save
+   * succeeds with nothing typed since it was sent, or when the person
+   * throws away what was typed after one.
+   */
+  onSaved: () => void;
   /** Leave the editor, once any changes have been discarded */
   onCancel: () => void;
   /** Read-only, as for somebody who may read the file but not write it */
@@ -113,6 +125,7 @@ export default function SafetyDocumentEditor({
   headSha,
   latestHref,
   onSave,
+  onSaved,
   onCancel,
   readOnly = false,
   timeoutMs = 30_000,
@@ -125,7 +138,6 @@ export default function SafetyDocumentEditor({
   const [draft, setDraft] = useState<DocumentDraft | null>(null);
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
   const [saving, setSaving] = useState(false);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
   // Set before the save is sent, so a second press cannot send it twice.
   const busy = useRef(false);
   const mounted = useRef(false);
@@ -142,9 +154,19 @@ export default function SafetyDocumentEditor({
 
   const frozen = FROZEN.has(outcome.kind) || outcome.kind === "saved";
   const dirty = (draft?.changed ?? false) && outcome.kind !== "saved";
-  // Nothing is typed while a save is sent: a success would leave edit
-  // mode, and take anything typed meanwhile with it.
-  const locked = readOnly || frozen || saving;
+  // Text stays editable while a save is sent: a save that answers after
+  // more was typed never closes the editor over it.
+  const locked = readOnly || frozen;
+  const leaving = useDirtyFormNavigation({ unsaved: dirty, saving });
+  const { noteEdit, startSave, afterSave } = leaving;
+
+  const draftChanged = useCallback(
+    (next: DocumentDraft) => {
+      noteEdit();
+      setDraft(next);
+    },
+    [noteEdit],
+  );
 
   const save = useCallback(async () => {
     if (busy.current || !draft || readOnly || frozen) return;
@@ -162,6 +184,7 @@ export default function SafetyDocumentEditor({
 
     busy.current = true;
     sent.current = entries;
+    startSave();
     setSaving(true);
     setOutcome({ kind: "none" });
 
@@ -174,7 +197,10 @@ export default function SafetyDocumentEditor({
 
     try {
       await onSave(entries, headSha);
-      if (mounted.current) setOutcome({ kind: "saved" });
+      // Closes the editor only when nothing was typed since Save was
+      // pressed. Otherwise the draft stays, read-only, and says so.
+      if (mounted.current)
+        setOutcome(afterSave(onSaved) ? { kind: "saved" } : { kind: "behind" });
     } catch (error) {
       clearTimeout(waiting);
       if (mounted.current && isConflict(error) && onConflict) {
@@ -212,13 +238,37 @@ export default function SafetyDocumentEditor({
       busy.current = false;
       if (mounted.current) setSaving(false);
     }
-  }, [draft, readOnly, frozen, onSave, onConflict, headSha, timeoutMs]);
+  }, [
+    draft,
+    readOnly,
+    frozen,
+    onSave,
+    onSaved,
+    onConflict,
+    headSha,
+    timeoutMs,
+    startSave,
+    afterSave,
+  ]);
 
-  const cancel = useCallback(() => {
+  const cancel = () => {
     if (saving) return;
-    if (dirty) setConfirmingCancel(true);
-    else onCancel();
-  }, [saving, dirty, onCancel]);
+
+    // After a save that left newer edits behind, leaving the editor shows
+    // the version that was saved, not the one opened.
+    if (outcome.kind === "behind") {
+      leaving.confirmDiscard(
+        onSaved,
+        `What you typed after pressing Save will be thrown away. The ${title} was saved as it was when you pressed Save.`,
+      );
+      return;
+    }
+
+    leaving.confirmDiscard(
+      onCancel,
+      `Your changes to the ${title} will be thrown away. Nothing has been saved.`,
+    );
+  };
 
   return (
     <Stack gap="lg">
@@ -234,7 +284,7 @@ export default function SafetyDocumentEditor({
         hideLabel
         blocks={blocks}
         readOnly={locked}
-        onDraftChange={setDraft}
+        onDraftChange={draftChanged}
         // After a conflict, the message above takes focus, so it is heard.
         autofocus={autofocus && !conflict}
         conflict={conflict}
@@ -261,20 +311,7 @@ export default function SafetyDocumentEditor({
           cancelDisabled={saving}
         />
       )}
-      <ConfirmModal
-        opened={confirmingCancel}
-        onClose={() => setConfirmingCancel(false)}
-        onAccept={() => {
-          setConfirmingCancel(false);
-          onCancel();
-        }}
-        title="Discard your changes?"
-        acceptLabel="Discard changes"
-        cancelLabel="Keep editing"
-      >
-        {`Your changes to the ${title} will be thrown away. Nothing has been saved.`}
-      </ConfirmModal>
-      <LeaveWarning when={dirty || saving} />
+      {leaving.guard}
     </Stack>
   );
 }
@@ -294,6 +331,15 @@ function OutcomeStatus({
   switch (outcome.kind) {
     case "none":
       return null;
+    case "behind":
+      return (
+        <FormStatus
+          variant="partial_success"
+          title={BEHIND.title}
+          description={BEHIND.description(title)}
+          action={{ label: "Open the saved version", href: latestHref }}
+        />
+      );
     case "saved":
       return (
         <FormStatus
@@ -343,42 +389,4 @@ function OutcomeStatus({
         />
       );
   }
-}
-
-/**
- * Warn before the page is left with changes unsaved, or a save under way:
- * the browser's own warning when the tab closes or reloads, and Turva's
- * when somebody follows a link inside it.
- */
-function LeaveWarning({ when }: { when: boolean }) {
-  const inRouter = useInRouterContext();
-  const dataRouter = useContext(UNSAFE_DataRouterContext);
-
-  useEffect(() => {
-    if (!when) return;
-
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-
-    window.addEventListener("beforeunload", warn);
-
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [when]);
-
-  // Blocking a link needs a data router; a story or test without one
-  // still has the browser's warning.
-  return inRouter && dataRouter ? <LinkBlocker when={when} /> : null;
-}
-
-function LinkBlocker({ when }: { when: boolean }) {
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      when &&
-      (currentLocation.pathname !== nextLocation.pathname ||
-        currentLocation.search !== nextLocation.search),
-  );
-
-  return <DirtyFormNavigation blocker={blocker} />;
 }

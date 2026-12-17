@@ -486,3 +486,74 @@ describe("HazardForm", () => {
     expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body: unlockedMarkdown(body) });
   });
 });
+
+describe("telling the page when the draft changes", () => {
+  function withDraftChange() {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderWithMantine(
+      <HazardForm
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={vi.fn<PreviewAssessment>(samplePreview)}
+        onSubmit={vi.fn()}
+        onDraftChange={onDraftChange}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    return onDraftChange;
+  }
+
+  it("says nothing as the form opens", async () => {
+    const onDraftChange = withDraftChange();
+
+    await screen.findByRole("textbox", { name: "Hazard title" });
+
+    expect(onDraftChange).not.toHaveBeenCalled();
+  });
+
+  it("says changed on an edit, and unchanged once it is undone", async () => {
+    const onDraftChange = withDraftChange();
+    const title = await screen.findByRole("textbox", { name: "Hazard title" });
+
+    await userEvent.type(title, "x");
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.type(title, "{Backspace}");
+    expect(onDraftChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("counts a changed score as a change", async () => {
+    const onDraftChange = withDraftChange();
+
+    await userEvent.click(initialLikelihood());
+    await userEvent.click(await screen.findByRole("option", { name: /^1 / }));
+
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("a read-only form the page explains", () => {
+  it("leaves out its own read-only note, and holds Save", async () => {
+    renderWithMantine(
+      <HazardForm
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={vi.fn<PreviewAssessment>(samplePreview)}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        readOnly
+        readOnlyExplained
+      />,
+    );
+
+    await screen.findByRole("textbox", { name: "Hazard title" });
+
+    expect(screen.queryByText("Read-only draft")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save hazard" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+});

@@ -12,6 +12,7 @@ import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import HazardForm from "../components/safety/HazardForm";
 import { usePageSublink } from "../components/navigation";
+import { NEWER_EDITS_NOT_SAVED, useDirtyFormNavigation } from "../components/warnings";
 import { ExternalTextLink, PageHeader } from "../components/typography";
 import type { PageMessageInput } from "../components/page-message";
 import { apiFailure } from "../lib/forms";
@@ -207,6 +208,11 @@ function HazardEditor({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
+  const [unsaved, setUnsaved] = useState(false);
+  // Where the hazard was saved, when the save answered once more was typed:
+  // the page stays, and the draft can no longer be saved from here.
+  const [savedBehind, setSavedBehind] = useState<string | null>(null);
+  const leaving = useDirtyFormNavigation({ unsaved, saving });
   const latest = source
     ? `/safety-files/${file.slug}/hazards/${source.id}`
     : `/safety-files/${file.slug}`;
@@ -232,6 +238,7 @@ function HazardEditor({
   async function save(input: HazardInput) {
     // The version this form opened goes with every save, retries included.
     // A newer version is never fetched to make a stale judgement save.
+    leaving.startSave();
     setSaving(true);
     setFailure(null);
     setFieldErrors({});
@@ -239,15 +246,19 @@ function HazardEditor({
       const saved = source
         ? await updateHazard(file.slug, source.id, input, head)
         : await addHazard(file.slug, input, head);
-      void navigate(`/safety-files/${file.slug}/hazards/${saved.hazard.id}`, {
-        state: {
-          flash: {
-            variant: "success",
-            title: "Hazard saved",
-            description: `${saved.hazard.id} is saved in the hazard log.`,
-          } satisfies PageMessageInput,
-        },
-      });
+      const savedPath = `/safety-files/${file.slug}/hazards/${saved.hazard.id}`;
+      const savedMessage = {
+        flash: {
+          variant: "success",
+          title: "Hazard saved",
+          description: `${saved.hazard.id} is saved in the hazard log.`,
+        } satisfies PageMessageInput,
+      };
+
+      // Moves on only when nothing was typed after Save was pressed.
+      if (!leaving.afterSave(() => void navigate(savedPath, { state: savedMessage }))) {
+        setSavedBehind(savedPath);
+      }
     } catch (error) {
       if (!(error instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was saved; try again.");
@@ -269,6 +280,14 @@ function HazardEditor({
     <Box>
       <Stack gap="lg">
         <PageHeader title={source ? `${source.id}: ${source.title}` : "Record a hazard"} />
+        {savedBehind && (
+          <FormStatus
+            variant="partial_success"
+            title={NEWER_EDITS_NOT_SAVED}
+            description="Turva saved the hazard as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved hazard and add it there."
+            action={{ label: "Open the saved hazard", href: savedBehind }}
+          />
+        )}
         {failure && (
           <Stack gap="xs">
             <FormStatus
@@ -287,14 +306,31 @@ function HazardEditor({
           initial={source ?? blank}
           options={options}
           onSubmit={(input) => void save(input)}
-          onCancel={() => void navigate(latest)}
+          onDraftChange={(changed) => {
+            leaving.noteEdit();
+            setUnsaved(changed);
+          }}
+          onCancel={() =>
+            savedBehind
+              ? leaving.confirmDiscard(
+                  () => void navigate(savedBehind),
+                  "What you typed after pressing Save will be thrown away. The hazard was saved as it was when you pressed Save.",
+                )
+              : leaving.confirmDiscard(
+                  () => void navigate(latest),
+                  "Your changes to this hazard will be thrown away. Nothing has been saved.",
+                )
+          }
           cancelLabel="Discard draft"
           saving={saving}
+          readOnly={savedBehind !== null}
+          readOnlyExplained
           fieldErrors={fieldErrors}
           version={version}
           reference={head}
           linkedMitigations={source?.mitigations}
         />
+        {leaving.guard}
       </Stack>
     </Box>
   );

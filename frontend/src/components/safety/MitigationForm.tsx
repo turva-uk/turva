@@ -34,7 +34,7 @@
  */
 
 import { Box, Fieldset, Group, Stack } from "@mantine/core";
-import { useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import ButtonPair from "@/components/button/ButtonPair";
 import SecondaryButton from "@/components/button/SecondaryButton";
@@ -61,6 +61,17 @@ import {
   type MitigationOptions,
 } from "@/lib/safety";
 
+/** Whether two drafts hold the same words, choices and hazards, field by field. */
+function sameMitigationDraft(a: MitigationDraft, b: MitigationDraft): boolean {
+  const fields = ["title", "status", "owner", "control_type", "evidence", "body"] as const;
+
+  return (
+    fields.every((field) => a[field] === b[field]) &&
+    a.hazards.length === b.hazards.length &&
+    a.hazards.every((id, index) => id === b.hazards[index])
+  );
+}
+
 /** "implemented" as "Implemented", for the selects. */
 function capitalised(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
@@ -73,13 +84,25 @@ export interface MitigationFormProps {
   hazards: Hazard[];
   /** What `mitigation-options/` serves: the statuses and control types */
   options: MitigationOptions;
-  /** Receives a complete write input. The caller owns the opened version, errors and navigation. */
+  /** Receives a complete write input. The caller owns the opened version, errors and navigation. A page guards the draft with `useDirtyFormNavigation`, fed by `onDraftChange`. */
   onSubmit: (mitigation: MitigationInput) => void;
+  /**
+   * Called on every change to the draft, with whether it now differs from
+   * the one opened. Typing words and deleting them again leaves it
+   * unchanged. Not called as the form opens.
+   */
+  onDraftChange?: (changed: boolean) => void;
   onCancel: () => void;
   /** Saving is under way */
   saving?: boolean;
   /** Revokes editing without replacing the draft. The server remains the authority. */
   readOnly?: boolean;
+  /**
+   * The page already says, above the form, why it is read-only, such as
+   * after a save that left newer edits unsaved. The form's own read-only
+   * note is then left out, so the person is not told twice.
+   */
+  readOnlyExplained?: boolean;
   /**
    * The server's messages for particular fields, by the name it gives
    * them: `title`, `owner`, `control_type`, `hazards` and so on. Each
@@ -203,9 +226,11 @@ function EditableMitigationForm({
   hazards,
   options,
   onSubmit,
+  onDraftChange,
   onCancel,
   saving = false,
   readOnly = false,
+  readOnlyExplained = false,
   fieldErrors = {},
   cancelLabel,
   version,
@@ -214,6 +239,21 @@ function EditableMitigationForm({
   const [value, setValue] = useState<MitigationDraft>(initial);
   const [tried, setTried] = useState(false);
   const [narrativeNeedsCheck, setNarrativeNeedsCheck] = useState(false);
+  // The latest callback, so a page passing a new one on every render is not
+  // told again because of it.
+  const draftChanged = useRef(onDraftChange);
+
+  useLayoutEffect(() => {
+    draftChanged.current = onDraftChange;
+  }, [onDraftChange]);
+
+  // Told after every change, never as the form opens: the opened draft is
+  // the same object until the first change replaces it.
+  useEffect(() => {
+    if (value === initial) return;
+
+    draftChanged.current?.(!sameMitigationDraft(value, initial));
+  }, [value, initial]);
 
   const problems = mitigationProblems(value);
   if (narrativeNeedsCheck) problems.push(NARRATIVE_UNCHECKED);
@@ -250,7 +290,7 @@ function EditableMitigationForm({
   return (
     <form onSubmit={submit} onInvalid={() => setTried(true)} noValidate>
       <Stack gap="lg">
-        {readOnly && (
+        {readOnly && !readOnlyExplained && (
           <StateMessage
             icon={<IconAlertTriangle />}
             colour="warning"

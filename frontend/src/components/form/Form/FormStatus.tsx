@@ -223,11 +223,13 @@ function FormStatusCard({
     >
       <BaseCard bg={config.bg}>
         <Group gap="md" wrap="nowrap" align="flex-start" justify="space-between">
-          <Group gap="md" wrap="nowrap" align="flex-start">
+          {/* Free to shrink, so a long button label wraps on a narrow phone
+              rather than pushing the card wider than the page. */}
+          <Group gap="md" wrap="nowrap" align="flex-start" miw={0}>
             <Box style={{ flexShrink: 0, position: "relative", top: "-0.625rem" }}>
               <Icon icon={config.icon} size="lg" />
             </Box>
-            <Stack gap={4}>
+            <Stack gap={4} miw={0}>
               <Heading c="white">{title}</Heading>
               {detail && <BodyTextInline c="white">{detail}</BodyTextInline>}
               {action && (
@@ -240,7 +242,7 @@ function FormStatusCard({
                     variant="white"
                     color={config.bg}
                     size="md"
-                    className={classes.action}
+                    classNames={{ root: classes.action, label: classes.actionLabel }}
                   >
                     {action.label}
                     <VisuallyHidden> (opens in a new tab)</VisuallyHidden>

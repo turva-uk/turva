@@ -144,6 +144,14 @@ export default function ConfirmModal({
 
   const hasTitle = !!title?.trim();
 
+  // The dialog opens on its question, never on a button, so a key pressed
+  // out of habit (Enter, Space) chooses nothing. Tab reaches the buttons
+  // and Escape still cancels. The question is the visible title, or the
+  // message when the title is hidden: focus never lands on something
+  // nobody can see. A dialog with a field leaves the first focus to it.
+  const opensOn = field ? null : hasTitle ? "title" : "message";
+  const firstFocus = { tabIndex: -1, "data-autofocus": true } as const;
+
   return (
     <Modal
       opened={opened}
@@ -171,6 +179,7 @@ export default function ConfirmModal({
           wrapper, not the section with role="dialog".
         */}
         <Modal.Title
+          {...(opensOn === "title" ? firstFocus : {})}
           renderRoot={(props) =>
             hasTitle ? <div {...props} /> : <VisuallyHidden {...props} />
           }
@@ -181,7 +190,9 @@ export default function ConfirmModal({
             ariaLabel.trim() || "Confirm action"
           )}
         </Modal.Title>
-        <BodyText justify="centre">{children}</BodyText>
+        <Box {...(opensOn === "message" ? firstFocus : {})}>
+          <BodyText justify="centre">{children}</BodyText>
+        </Box>
         {field}
         {destructive ? (
           <ButtonPairRed

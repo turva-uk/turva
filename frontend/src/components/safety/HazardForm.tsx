@@ -28,7 +28,14 @@
  */
 
 import { Button, Fieldset, Stack } from "@mantine/core";
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import ButtonPair from "@/components/button/ButtonPair";
@@ -203,8 +210,14 @@ export interface HazardFormProps {
    * in `@/lib/safety`; stories and tests pass a stand-in.
    */
   previewAssessment?: PreviewAssessment;
-  /** Receives a complete write input. The caller owns errors, opened HEAD and navigation guards, and must keep saving=true until its request settles, including after a UI timeout. This component does not reset or navigate. */
+  /** Receives a complete write input. The caller owns errors, opened HEAD and navigation guards, and must keep saving=true until its request settles, including after a UI timeout. This component does not reset or navigate. A page guards the draft with `useDirtyFormNavigation`, fed by `onDraftChange`. */
   onSubmit: (hazard: HazardInput) => void;
+  /**
+   * Called on every change to the draft, with whether it now differs from
+   * the one opened. Typing words and deleting them again leaves it
+   * unchanged. Not called as the form opens.
+   */
+  onDraftChange?: (changed: boolean) => void;
   onCancel: () => void;
   /** Saving is under way */
   saving?: boolean;
@@ -212,6 +225,12 @@ export interface HazardFormProps {
   error?: string | null;
   /** Revokes editing without replacing the mounted draft. The server remains the authority. */
   readOnly?: boolean;
+  /**
+   * The page already says, above the form, why it is read-only, such as
+   * after a save that left newer edits unsaved. The form's own read-only
+   * note is then left out, so the person is not told twice.
+   */
+  readOnlyExplained?: boolean;
   /**
    * The server's messages for particular fields, by the name it gives
    * them: `title`, `owner`, `cause`, `initial.severity` and so on. Each
@@ -232,6 +251,31 @@ export interface HazardFormProps {
    * (ADR 0010). They are never copied into the form's own scores.
    */
   comparison?: ReactNode;
+}
+
+/**
+ * Whether two drafts hold the same words and scores, field by field. The
+ * narrative is compared as the Markdown its editor hands back.
+ */
+function sameHazardDraft(a: HazardDraft, b: HazardDraft): boolean {
+  const words = [
+    "title",
+    "status",
+    "owner",
+    "cause",
+    "effect",
+    "harm",
+    "justification",
+    "body",
+  ] as const;
+
+  return (
+    words.every((field) => a[field] === b[field]) &&
+    (["initial", "residual"] as const).every(
+      (which) =>
+        a[which].severity === b[which].severity && a[which].likelihood === b[which].likelihood,
+    )
+  );
 }
 
 type OpenedHazard =
@@ -356,10 +400,12 @@ function EditableHazardForm({
   options,
   previewAssessment = askTheServer,
   onSubmit,
+  onDraftChange,
   onCancel,
   saving = false,
   error = null,
   readOnly = false,
+  readOnlyExplained = false,
   fieldErrors = {},
   cancelLabel,
   version,
@@ -370,6 +416,21 @@ function EditableHazardForm({
   const [value, setValue] = useState<HazardDraft>(initial);
   const [tried, setTried] = useState(false);
   const [narrativeNeedsCheck, setNarrativeNeedsCheck] = useState(false);
+  // The latest callback, so a page passing a new one on every render is not
+  // told again because of it.
+  const draftChanged = useRef(onDraftChange);
+
+  useLayoutEffect(() => {
+    draftChanged.current = onDraftChange;
+  }, [onDraftChange]);
+
+  // Told after every change, never as the form opens: the opened draft is
+  // the same object until the first change replaces it.
+  useEffect(() => {
+    if (value === initial) return;
+
+    draftChanged.current?.(!sameHazardDraft(value, initial));
+  }, [value, initial]);
 
   const problems = hazardProblems(value);
   // A residual score above its initial one is shown on its box as soon as it is
@@ -428,7 +489,7 @@ function EditableHazardForm({
   return (
     <form onSubmit={submit} onInvalid={() => setTried(true)}>
       <Stack gap="lg">
-        {readOnly && (
+        {readOnly && !readOnlyExplained && (
           // Editing stops part way through, so a screen reader breaks in to say so.
           <GuidanceNote
             icon={<IconAlertTriangle />}

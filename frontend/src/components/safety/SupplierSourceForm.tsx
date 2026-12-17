@@ -16,6 +16,12 @@
  * document already states the same reference and version, the page passes
  * `clashWith`, and the CSO may confirm that both are kept.
  *
+ * The fields stay editable while the upload is sent. `onDraftChange` tells
+ * the page, on every change, whether anything differs from the blank form,
+ * so it can guard leaving with `useDirtyFormNavigation`. `readOnly` holds
+ * the form once an upload has answered after more was changed: that draft
+ * belongs to the upload already made, and is never sent again.
+ *
  * @example
  * ```tsx
  * <SupplierSourceForm
@@ -28,7 +34,7 @@
  */
 
 import { Stack } from "@mantine/core";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import ButtonPair from "@/components/button/ButtonPair";
 import { CheckboxField, DateField, TextField } from "@/components/form";
@@ -48,6 +54,13 @@ export interface SupplierSourceFormProps {
   fieldErrors?: Partial<Record<string, string>>;
   /** Sources that already state this reference and version, which the CSO may confirm keeping beside */
   clashWith?: string[];
+  /**
+   * Called after every change with whether the form differs from the blank
+   * one: a detail entered, a file chosen or the tick set. Not called as it opens.
+   */
+  onDraftChange?: (changed: boolean) => void;
+  /** Holds the form: shown as it is, with nothing to change and no Upload */
+  readOnly?: boolean;
 }
 
 const BLANK: SupplierSourceInput = {
@@ -65,12 +78,37 @@ export default function SupplierSourceForm({
   saving = false,
   fieldErrors = {},
   clashWith = [],
+  onDraftChange,
+  readOnly = false,
 }: SupplierSourceFormProps) {
   const [value, setValue] = useState<SupplierSourceInput>(BLANK);
   const [file, setFile] = useState<File | null>(null);
   const [refusedType, setRefusedType] = useState(false);
   const [confirmClash, setConfirmClash] = useState(false);
   const [tried, setTried] = useState(false);
+  // The latest callback, so the effect below runs on a change to the draft alone.
+  const draftChanged = useRef(onDraftChange);
+  const opened = useRef(true);
+
+  useEffect(() => {
+    draftChanged.current = onDraftChange;
+  });
+
+  useEffect(() => {
+    // The first run is the form opening, which changes nothing.
+    if (opened.current) {
+      opened.current = false;
+      return;
+    }
+
+    const changed =
+      file !== null ||
+      (Object.keys(BLANK) as (keyof SupplierSourceInput)[]).some(
+        (key) => value[key] !== BLANK[key],
+      );
+
+    draftChanged.current?.(changed);
+  }, [value, file]);
 
   const problems = supplierSourceProblems(value, file);
   const shown = (key: keyof typeof problems) =>
@@ -83,7 +121,7 @@ export default function SupplierSourceForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (saving || Object.keys(problems).length > 0 || !file) return;
+    if (saving || readOnly || Object.keys(problems).length > 0 || !file) return;
     if (clashWith.length > 0 && !confirmClash) return;
 
     onSubmit(value, file, confirmClash);
@@ -97,6 +135,7 @@ export default function SupplierSourceForm({
           required
           maxLength={200}
           value={value.title}
+          readOnly={readOnly}
           onChange={(event) => set("title", event.currentTarget.value)}
           error={shown("title")}
         />
@@ -105,6 +144,7 @@ export default function SupplierSourceForm({
           required
           maxLength={200}
           value={value.supplier}
+          readOnly={readOnly}
           onChange={(event) => set("supplier", event.currentTarget.value)}
           error={shown("supplier")}
         />
@@ -113,6 +153,7 @@ export default function SupplierSourceForm({
           description="The supplier's own reference for the document, if it gives one."
           maxLength={100}
           value={value.supplier_reference}
+          readOnly={readOnly}
           onChange={(event) => set("supplier_reference", event.currentTarget.value)}
           error={fieldErrors["supplier_reference"]}
         />
@@ -121,6 +162,7 @@ export default function SupplierSourceForm({
           description="The version the document gives itself, if any."
           maxLength={50}
           value={value.supplier_version}
+          readOnly={readOnly}
           onChange={(event) => set("supplier_version", event.currentTarget.value)}
           error={fieldErrors["supplier_version"]}
         />
@@ -128,6 +170,7 @@ export default function SupplierSourceForm({
           label="Supplier's date"
           description="The date the document gives itself, if any."
           value={value.supplier_date || null}
+          readOnly={readOnly}
           onChange={(next) => set("supplier_date", next ?? "")}
           error={fieldErrors["supplier_date"]}
         />
@@ -145,7 +188,7 @@ export default function SupplierSourceForm({
                 ? "Drop another file, or click to choose one"
                 : "Drop a Word document or PDF, or click to browse"
             }
-            disabled={saving}
+            disabled={saving || readOnly}
             onDrop={(chosen) => {
               setFile(chosen);
               setRefusedType(false);
@@ -167,6 +210,7 @@ export default function SupplierSourceForm({
           label="This document holds no patient data"
           description="A supplier's safety case should never contain patient data. If it does, do not upload it."
           checked={value.no_patient_data}
+          disabled={readOnly}
           onChange={(event) => set("no_patient_data", event.currentTarget.checked)}
           error={shown("no_patient_data")}
         />
@@ -176,6 +220,7 @@ export default function SupplierSourceForm({
             label={`Keep it beside ${clashWith.join(", ")}`}
             description="Another document already states this reference and version, but its contents differ. Confirm both should be kept."
             checked={confirmClash}
+            disabled={readOnly}
             onChange={(event) => setConfirmClash(event.currentTarget.checked)}
             error={
               tried && !confirmClash
@@ -189,6 +234,7 @@ export default function SupplierSourceForm({
           acceptLabel="Upload"
           acceptType="submit"
           acceptLoading={saving}
+          acceptDisabled={readOnly}
           onCancel={onCancel}
           cancelDisabled={saving}
         />

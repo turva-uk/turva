@@ -14,6 +14,7 @@ import { usePageSublink } from "../components/navigation";
 import MitigationForm from "../components/safety/MitigationForm";
 import { BodyText, PageHeader } from "../components/typography";
 import type { PageMessageInput } from "../components/page-message";
+import { NEWER_EDITS_NOT_SAVED, useDirtyFormNavigation } from "../components/warnings";
 import { apiFailure } from "../lib/forms";
 import {
   addMitigation,
@@ -211,6 +212,11 @@ function MitigationEditor({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
+  const [unsaved, setUnsaved] = useState(false);
+  // Where the saved mitigation is, when the save answered once more was
+  // typed: the page stays, and the draft is never saved from here.
+  const [savedBehind, setSavedBehind] = useState<string | null>(null);
+  const leaving = useDirtyFormNavigation({ unsaved, saving });
   const latest = source
     ? `/safety-files/${file.slug}/mitigations/${source.id}`
     : `/safety-files/${file.slug}`;
@@ -236,6 +242,7 @@ function MitigationEditor({
   async function save(input: MitigationInput) {
     // The version this form opened goes with every save, retries included.
     // A newer version is never fetched to make a stale judgement save.
+    leaving.startSave();
     setSaving(true);
     setFailure(null);
     setFieldErrors({});
@@ -243,15 +250,19 @@ function MitigationEditor({
       const saved = source
         ? await updateMitigation(file.slug, source.id, input, head)
         : await addMitigation(file.slug, input, head);
-      void navigate(`/safety-files/${file.slug}/mitigations/${saved.mitigation.id}`, {
-        state: {
-          flash: {
-            variant: "success",
-            title: "Mitigation saved",
-            description: `${saved.mitigation.id} is saved.`,
-          } satisfies PageMessageInput,
-        },
-      });
+      const savedPath = `/safety-files/${file.slug}/mitigations/${saved.mitigation.id}`;
+      const savedMessage = {
+        flash: {
+          variant: "success",
+          title: "Mitigation saved",
+          description: `${saved.mitigation.id} is saved.`,
+        } satisfies PageMessageInput,
+      };
+
+      // Moves on only when nothing was typed after Save was pressed.
+      if (!leaving.afterSave(() => void navigate(savedPath, { state: savedMessage }))) {
+        setSavedBehind(savedPath);
+      }
     } catch (error) {
       if (!(error instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was saved; try again.");
@@ -277,6 +288,14 @@ function MitigationEditor({
     <Box>
       <Stack gap="lg">
         <PageHeader title={source ? `Edit ${source.id}` : "Record a mitigation"} />
+        {savedBehind && (
+          <FormStatus
+            variant="partial_success"
+            title={NEWER_EDITS_NOT_SAVED}
+            description="Turva saved the mitigation as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved mitigation and add it there."
+            action={{ label: "Open the saved mitigation", href: savedBehind }}
+          />
+        )}
         {failure && (
           <FormStatus
             variant="error"
@@ -301,13 +320,30 @@ function MitigationEditor({
           hazards={hazards}
           options={options}
           onSubmit={(input) => void save(input)}
-          onCancel={() => void navigate(latest)}
+          onDraftChange={(changed) => {
+            leaving.noteEdit();
+            setUnsaved(changed);
+          }}
+          onCancel={() =>
+            savedBehind
+              ? leaving.confirmDiscard(
+                  () => void navigate(savedBehind),
+                  "What you typed after pressing Save will be thrown away. The mitigation was saved as it was when you pressed Save.",
+                )
+              : leaving.confirmDiscard(
+                  () => void navigate(latest),
+                  "Your changes to this mitigation will be thrown away. Nothing has been saved.",
+                )
+          }
           cancelLabel="Discard draft"
           saving={saving}
+          readOnly={savedBehind !== null}
+          readOnlyExplained
           fieldErrors={fieldErrors}
           version={version}
           reference={head}
         />
+        {leaving.guard}
       </Stack>
     </Box>
   );

@@ -1,7 +1,9 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { Editor } from "@tiptap/core";
 import userEvent from "@testing-library/user-event";
-import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
@@ -71,44 +73,48 @@ function detail(
   };
 }
 
-/** Open `path`, with a link to the plan outside the page, to leave any document by. */
-function show(path = "/safety-files/demo/documents/overview") {
+/**
+ * Render the document page at `path`, in a data router, as the app does:
+ * the editor's leave guard blocks links only in one.
+ */
+function renderAt(path: string, page: ReactElement) {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/safety-files/:slug/documents/:documentKey",
+        // MainLayout holds the page messages in the app, inside the router.
+        element: <PageMessageProvider>{page}</PageMessageProvider>,
+      },
+    ],
+    { initialEntries: [path] },
+  );
+
   render(
     <MantineProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <Link to="/safety-files/demo/documents/risk-management-plan/">Go to the plan</Link>
-        {/* MainLayout holds the page messages in the app. */}
-        <PageMessageProvider>
-          <Routes>
-            <Route
-              path="/safety-files/:slug/documents/:documentKey"
-              element={<SafetyDocumentPage />}
-            />
-          </Routes>
-        </PageMessageProvider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
+  );
+}
+
+/** Open `path`, with a link to the plan outside the page, to leave any document by. */
+function show(path = "/safety-files/demo/documents/overview") {
+  renderAt(
+    path,
+    <>
+      <Link to="/safety-files/demo/documents/risk-management-plan/">Go to the plan</Link>
+      <SafetyDocumentPage />
+    </>,
   );
 }
 
 /** Open `path` with the side bar beside the page, to check its trail. */
 function showWithSideBar(path: string) {
-  render(
-    <MantineProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <NavSublinkProvider>
-          <SideNav onSignOut={() => undefined} />
-          <PageMessageProvider>
-            <Routes>
-              <Route
-                path="/safety-files/:slug/documents/:documentKey"
-                element={<SafetyDocumentPage />}
-              />
-            </Routes>
-          </PageMessageProvider>
-        </NavSublinkProvider>
-      </MemoryRouter>
-    </MantineProvider>,
+  renderAt(
+    path,
+    <NavSublinkProvider>
+      <SideNav onSignOut={() => undefined} />
+      <SafetyDocumentPage />
+    </NavSublinkProvider>,
   );
 }
 
@@ -717,6 +723,63 @@ it("saves against the version that was opened, then shows what Git now holds", a
   expect(detailBeside("Updated by:")).toHaveTextContent("Fictional Editor");
   expect(screen.queryByRole("textbox", { name: "Overview" })).toBeNull();
   expect(screen.getByRole("button", { name: "Edit document" })).toHaveFocus();
+});
+
+it("stays in the editor when more was typed during the save, then shows what was saved", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(editable());
+
+  let answer: (saved: SafetyDocumentDetail) => void = () => {};
+  vi.spyOn(api, "put").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+
+  show();
+  await editAndChange();
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  // Typed while the save is sent: the text stays editable.
+  act(() => {
+    const dom = document.querySelector(".ProseMirror");
+
+    if (dom === null || !("editor" in dom) || !(dom.editor instanceof Editor)) {
+      throw new Error("No document editor on the page");
+    }
+    dom.editor.commands.insertContentAt(0, {
+      type: "paragraph",
+      content: [{ type: "text", text: "Typed during the save." }],
+    });
+  });
+  await act(async () =>
+    answer(
+      editable({
+        head_sha: "f".repeat(40),
+        document: {
+          ...editable().document,
+          source_commit: "f".repeat(40),
+          version: 4,
+          blocks: [{ type: "element", tag: "p", children: [text("The saved overview.")] }],
+        },
+      }),
+    ),
+  );
+
+  expect(await screen.findByText("Saved, but your newest edits are not")).toBeVisible();
+  expect(screen.getByText("Typed during the save.")).toBeInTheDocument();
+  expect(screen.queryByText("The saved overview.")).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(
+    within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole(
+      "button",
+      { name: "Discard changes" },
+    ),
+  );
+
+  expect(await screen.findByText("The saved overview.")).toBeVisible();
+  expect(detailBeside("Version:")).toHaveTextContent("4");
 });
 
 it.each([

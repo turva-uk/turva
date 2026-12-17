@@ -2,7 +2,7 @@ import { MantineProvider } from "@mantine/core";
 import { cssVariablesResolver, theme } from "../theme";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
@@ -13,6 +13,7 @@ import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { PageMessageProvider } from "../components/page-message";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
+import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import {
   MITIGATED_HAZARD,
   NO_DECISIONS,
@@ -68,40 +69,57 @@ const DETAIL: ExtractionDetail = {
 
 const RUN = "/safety-files/bp-at-home/sources/SRC-001/extractions/EXT-001";
 
-function show(path: string) {
+/**
+ * Open `path` in a data router, as the app does: the add form's leave
+ * guard blocks links only in one. `from` is a page opened before it, for
+ * the back button to return to.
+ */
+function show(path: string, from?: string) {
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <SessionProvider>
+            <NavSublinkProvider>
+              <SideNav onSignOut={() => undefined} />
+              {/* MainLayout holds the page messages in the app. */}
+              <PageMessageProvider>
+                <Outlet />
+              </PageMessageProvider>
+            </NavSublinkProvider>
+          </SessionProvider>
+        ),
+        children: [
+          {
+            path: "/safety-files/:slug/sources/:sourceId/read",
+            element: <ExtractionReadPage />,
+          },
+          {
+            path: "/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId/add",
+            element: <ExtractionPromotePage />,
+          },
+          {
+            path: "/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId",
+            element: <ExtractionItemPage />,
+          },
+          {
+            path: "/safety-files/:slug/sources/:sourceId/extractions/:extractionId",
+            element: <ExtractionPage />,
+          },
+          { path: "*", element: <p>Opened elsewhere</p> },
+        ],
+      },
+    ],
+    from ? { initialEntries: [from, path], initialIndex: 1 } : { initialEntries: [path] },
+  );
+
   render(
     <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} env="test">
-      <MemoryRouter initialEntries={[path]}>
-        <SessionProvider>
-          <NavSublinkProvider>
-            <SideNav onSignOut={() => undefined} />
-            {/* MainLayout holds the page messages in the app. */}
-            <PageMessageProvider>
-              <Routes>
-                <Route
-                  path="/safety-files/:slug/sources/:sourceId/read"
-                  element={<ExtractionReadPage />}
-                />
-                <Route
-                  path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId/add"
-                  element={<ExtractionPromotePage />}
-                />
-                <Route
-                  path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId"
-                  element={<ExtractionItemPage />}
-                />
-                <Route
-                  path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId"
-                  element={<ExtractionPage />}
-                />
-                <Route path="*" element={<p>Opened elsewhere</p>} />
-              </Routes>
-            </PageMessageProvider>
-          </NavSublinkProvider>
-        </SessionProvider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
+
+  return router;
 }
 
 function trail(): [string | null, string | null][] {
@@ -930,5 +948,312 @@ describe("the supplier's document, shown where Turva read it", () => {
         /3 rows: 2 extracted, 1 could not be read\. Select each one below to decide how the hazard is imported\.$/,
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("leaving the add form with unsaved work (TH-013)", () => {
+  const ADD = `${RUN}/C-001/add`;
+  const PROMOTED = {
+    decision: { ...SAMPLE_EXCLUSION, item: "C-001", decision: "promoted", hazard: "HAZ-002" },
+    hazard: { id: "HAZ-002", title: "Wrong centile shown" },
+    head_sha: "e".repeat(40),
+  };
+
+  /** The side bar's link to the row, to leave the form by. */
+  function rowLink(): HTMLElement {
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+
+    return within(navigation).getByRole("link", { name: "C-001" });
+  }
+
+  async function opened(): Promise<HTMLElement> {
+    await screen.findByRole("heading", { level: 1, name: "Add it to the hazard log" });
+
+    return screen.getByLabelText(/^Hazard title/);
+  }
+
+  /** A save that answers only when the test says. */
+  function heldPost() {
+    let answer = () => {};
+    const post = vi.spyOn(api, "post").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(PROMOTED);
+        }),
+    );
+
+    return { post, answer: () => answer() };
+  }
+
+  it("leaves at once when the supplier's words are unchanged", async () => {
+    answerTheTeam();
+    const router = show(ADD);
+
+    await opened();
+    await userEvent.click(rowLink());
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${RUN}/C-001`));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks before a link leaves a changed draft, and Stay keeps it", async () => {
+    answerTheTeam();
+    show(ADD);
+    const title = await opened();
+
+    await userEvent.type(title, " now");
+    await userEvent.click(rowLink());
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Leave this page?" })).getByRole(
+        "button",
+        { name: "Stay" },
+      ),
+    );
+
+    expect(title).toHaveValue("The API returns an incorrect centile now");
+  });
+
+  it("asks before the back button leaves a changed draft", async () => {
+    answerTheTeam();
+    const router = show(ADD, `${RUN}/C-001`);
+
+    await userEvent.type(await opened(), " now");
+    await act(() => router.navigate(-1));
+
+    expect(await screen.findByRole("dialog", { name: "Leave this page?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe(ADD);
+  });
+
+  it("asks before Discard draft throws a changed draft away", async () => {
+    answerTheTeam();
+    const router = show(ADD);
+
+    await userEvent.type(await opened(), " now");
+    await userEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole(
+        "button",
+        { name: "Discard changes" },
+      ),
+    );
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${RUN}/C-001`));
+    expect(screen.queryByRole("dialog", { name: "Leave this page?" })).toBeNull();
+  });
+
+  it("warns, with the save-in-progress words, on a link followed while it saves", async () => {
+    answerTheTeam();
+    heldPost();
+    show(ADD);
+    const title = await opened();
+
+    await completeTheForm();
+    await userEvent.type(title, " now");
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+    await userEvent.click(rowLink());
+
+    expect(await screen.findByText(SAVE_IN_PROGRESS_MESSAGE)).toBeVisible();
+  }, 20_000);
+
+  it("stays after a save that answers once more was typed, and keeps the newer words", async () => {
+    answerTheTeam();
+    const held = heldPost();
+    const router = show(ADD);
+    const title = await opened();
+
+    await completeTheForm();
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+    await waitFor(() => expect(held.post).toHaveBeenCalledOnce());
+    await userEvent.type(title, " typed during the save");
+    await act(async () => held.answer());
+
+    const message = await screen.findByText(NEWER_EDITS_NOT_SAVED);
+
+    expectDirectlyBelowTitle(
+      message.closest<HTMLElement>("[data-testid=form-status]") ?? message,
+    );
+    expect(router.state.location.pathname).toBe(ADD);
+    expect(title).toHaveValue("The API returns an incorrect centile typed during the save");
+    expect(screen.getByRole("link", { name: /Open the new hazard/ })).toHaveAttribute(
+      "href",
+      "/safety-files/bp-at-home/hazards/HAZ-002",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+    expect(held.post).toHaveBeenCalledOnce();
+  }, 20_000);
+});
+
+/** Fill what the supplier's row leaves empty, and choose the four scores, so it saves. */
+async function completeTheForm(): Promise<void> {
+  await userEvent.type(
+    screen.getByLabelText(/^Effect on the care pathway/),
+    "Growth misjudged.",
+  );
+  await userEvent.type(screen.getByLabelText(/^Potential harm/), "Delayed referral.");
+
+  const scores = screen.getAllByRole("combobox", { name: /^(Severity|Likelihood) - / });
+
+  for (const [index, field] of scores.entries()) {
+    await userEvent.click(field);
+    await userEvent.click(
+      await screen.findByRole("option", {
+        name: new RegExp(`^${["3", "2", "3", "1"][index] ?? ""}`),
+      }),
+    );
+  }
+}
+
+describe("leaving a row's decision with unsaved work (TH-013)", () => {
+  const ROW = `${RUN}/C-002`;
+  const EXCLUDED = { decision: SAMPLE_EXCLUSION, hazard: null, head_sha: "e".repeat(40) };
+
+  /** The side bar's link to the document, to leave the row by. */
+  function documentLink(): HTMLElement {
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+
+    return within(navigation).getByRole("link", { name: "SRC-001" });
+  }
+
+  async function leaveOut(reason: string): Promise<void> {
+    await userEvent.click(await screen.findByLabelText("Leave it out, with a reason"));
+    await userEvent.type(
+      screen.getByLabelText("Why it does not apply to this deployment"),
+      reason,
+    );
+  }
+
+  it("leaves at once with no decision begun", async () => {
+    answerTheTeam();
+    const router = show(ROW);
+
+    await screen.findByLabelText("Leave it out, with a reason");
+    await userEvent.click(documentLink());
+
+    await waitFor(() => expect(router.state.location.pathname).not.toBe(ROW));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks before a link leaves a decision begun, and Stay keeps it", async () => {
+    answerTheTeam();
+    show(ROW);
+
+    await leaveOut("Not a hazard.");
+    await userEvent.click(documentLink());
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Leave this page?" })).getByRole(
+        "button",
+        { name: "Stay" },
+      ),
+    );
+
+    expect(screen.getByLabelText("Why it does not apply to this deployment")).toHaveValue(
+      "Not a hazard.",
+    );
+  });
+
+  it("asks before the back button leaves a reason to revoke", async () => {
+    answerTheTeam({
+      ...TEAM_DETAIL,
+      decisions: { ...NO_DECISIONS, standing: { "C-002": SAMPLE_EXCLUSION } },
+    });
+    const router = show(ROW, RUN);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Change this decision" }));
+    await userEvent.type(screen.getByLabelText("Why you are changing this decision"), "x");
+    await act(() => router.navigate(-1));
+
+    expect(await screen.findByRole("dialog", { name: "Leave this page?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe(ROW);
+  });
+
+  it("moves to the add form without asking once adding is chosen", async () => {
+    answerTheTeam();
+    const router = show(ROW);
+
+    await userEvent.click(
+      await screen.findByLabelText("Add it to the hazard log as a new hazard"),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${ROW}/add`));
+    expect(screen.queryByRole("dialog", { name: "Leave this page?" })).toBeNull();
+  });
+
+  it("leaves at once after revoking, with the fresh form untouched", async () => {
+    const get = answerTheTeam({
+      ...TEAM_DETAIL,
+      decisions: { ...NO_DECISIONS, standing: { "C-002": SAMPLE_EXCLUSION } },
+    });
+    vi.spyOn(api, "post").mockImplementation(() => {
+      get.mockImplementation((path: string) =>
+        Promise.resolve(
+          /\/extractions\//.test(path) ? { ...TEAM_DETAIL, head_sha: "e".repeat(40) } : FILE,
+        ),
+      );
+      return Promise.resolve({
+        decision: { ...SAMPLE_EXCLUSION, decision: "revoked", reason: "It is a hazard." },
+        hazard: null,
+        head_sha: "e".repeat(40),
+      });
+    });
+    const router = show(ROW);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Change this decision" }));
+    await userEvent.type(
+      screen.getByLabelText("Why you are changing this decision"),
+      "Hazard.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Revoke this decision" }));
+    await screen.findByLabelText("Leave it out, with a reason");
+    await userEvent.click(documentLink());
+
+    await waitFor(() => expect(router.state.location.pathname).not.toBe(ROW));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says a decision is still being sent when a link is followed during it", async () => {
+    answerTheTeam();
+    vi.spyOn(api, "post").mockReturnValue(new Promise(() => {}));
+    show(ROW);
+
+    await leaveOut("Not a hazard.");
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+    await userEvent.click(documentLink());
+
+    expect(await screen.findByText(SAVE_IN_PROGRESS_MESSAGE)).toBeVisible();
+  });
+
+  it("stays after a decision that answers once more was typed, keeping the newer words", async () => {
+    answerTheTeam();
+    let answer = () => {};
+    const post = vi.spyOn(api, "post").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(EXCLUDED);
+        }),
+    );
+    const router = show(ROW);
+
+    await leaveOut("Not a hazard.");
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+    await waitFor(() => expect(post).toHaveBeenCalledOnce());
+    const reason = screen.getByLabelText("Why it does not apply to this deployment");
+    await userEvent.type(reason, " Checked twice.");
+    await act(async () => answer());
+
+    const message = await screen.findByText(NEWER_EDITS_NOT_SAVED);
+
+    expectDirectlyBelowTitle(
+      message.closest<HTMLElement>("[data-testid=form-status]") ?? message,
+    );
+    expect(router.state.location.pathname).toBe(ROW);
+    expect(reason).toHaveValue("Not a hazard. Checked twice.");
+    expect(screen.getByRole("link", { name: /Open the row as it is now/ })).toHaveAttribute(
+      "href",
+      ROW,
+    );
+    // No second decision from the same draft.
+    await userEvent.click(screen.getByRole("button", { name: "Save this decision" }));
+    expect(post).toHaveBeenCalledOnce();
   });
 });
