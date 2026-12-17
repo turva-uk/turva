@@ -214,7 +214,7 @@ describe("a document opened block by block", () => {
     expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
   });
 
-  it("names, in the pop-up and under the old copy, each word unlocking would lose", async () => {
+  it("names, in the pop-up only, each word unlocking would lose", async () => {
     // An image's description cannot be copied as words; the rest can.
     open(
       DOCUMENT.map((each) =>
@@ -240,11 +240,12 @@ describe("a document opened block by block", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
     await waitFor(() => within(unlockedPart(1)).getByRole("group", { name: "Original text" }));
 
-    const original = within(unlockedPart(1)).getByRole("group", { name: "Original text" });
-
-    expect(within(original).getByTestId("lost-words")).toHaveTextContent("A, chart");
+    // Named in the pop-up only: the edited copy's label says text was removed.
+    expect(within(unlockedPart(1)).queryByTestId("lost-words")).toBeNull();
     expect(
-      within(unlockedPart(1)).getByRole("group", { name: "Edited text" }),
+      within(unlockedPart(1)).getByRole("group", {
+        name: "Edited text (text causing formatting issues removed)",
+      }),
     ).toHaveTextContent("Kept as it is.");
   });
 
@@ -262,7 +263,9 @@ describe("a document opened block by block", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
 
     const edited = await waitFor(() =>
-      within(unlockedPart(1)).getByRole("group", { name: "Edited text" }),
+      within(unlockedPart(1)).getByRole("group", {
+        name: "Edited text (text causing formatting issues removed)",
+      }),
     );
 
     expect(edited).toHaveTextContent("Kept as it is.");
@@ -276,7 +279,9 @@ describe("a document opened block by block", () => {
 
     const part = unlockedPart(3);
     const original = within(part).getByRole("group", { name: "Original text" });
-    const edited = within(part).getByRole("group", { name: "Edited text" });
+    const edited = within(part).getByRole("group", {
+      name: "Edited text (text causing formatting issues removed)",
+    });
 
     expect(
       original.compareDocumentPosition(edited) & Node.DOCUMENT_POSITION_FOLLOWING,

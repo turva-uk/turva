@@ -13,13 +13,17 @@
   border-color: var(--mantine-color-primary-5) !important;
 }
 
+/*
+ * In dark mode an unchosen radio mirrors light mode's: the surface's own
+ * fill inside a grey ring, so only the chosen one is solid. Grey 5 is at
+ * least 3:1 on the dark body and cards, as a control's edge needs;
+ * the shade 9 border it had was 1.5:1 on a card, and the pale grey fill
+ * made an unchosen radio look like a chosen or disabled one. A chosen one
+ * keeps light mode's primary 5 fill and border.
+ */
 [data-mantine-color-scheme="dark"] .radio:not(:checked) {
-  background-color: var(--mantine-color-gray-4) !important;
-  border-color: var(--mantine-color-primary-9) !important;
-}
-
-[data-mantine-color-scheme="dark"] .radio:checked {
-  border-color: var(--mantine-color-primary-9) !important;
+  background-color: transparent !important;
+  border-color: var(--mantine-color-gray-5) !important;
 }
 
 /* Under the option's label, lined up with it, past the radio and its gap. */

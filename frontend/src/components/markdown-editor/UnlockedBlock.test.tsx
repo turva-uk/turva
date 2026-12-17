@@ -46,10 +46,12 @@ describe("UnlockConfirm", () => {
 });
 
 describe("OriginalCopy", () => {
-  it("draws the stored part, and names the words the editor's copy lost", () => {
-    renderWithMantine(<OriginalCopy text="**Reviewed** in March." lost={["Signed"]} />);
+  // The edited copy's label says what unlocking removed, and the pop-up
+  // named the words before unlocking, so the card does not repeat them.
+  it("draws the stored part, and names no lost words", () => {
+    renderWithMantine(<OriginalCopy text="**Reviewed** in March." />);
 
     expect(screen.getByText("Reviewed").tagName).toBe("STRONG");
-    expect(screen.getByTestId("lost-words")).toHaveTextContent("Signed");
+    expect(screen.queryByTestId("lost-words")).toBeNull();
   });
 });

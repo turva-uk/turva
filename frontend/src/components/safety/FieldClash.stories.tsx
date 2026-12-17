@@ -92,7 +92,7 @@ export const EditYourVersion: Story = {
 
     // Lined up with the value boxes, and named by its label, which shows
     // only above the card.
-    const [box] = canvas.getAllByTestId("clash-value");
+    const [box] = canvas.getAllByTestId("quoted-text");
     if (!box) throw new Error("No value box.");
     await expect(
       Math.abs(field.getBoundingClientRect().left - box.getBoundingClientRect().left),
@@ -118,7 +118,7 @@ export const Editing: Story = {
 
 /** A save tried before choosing says so under the choice. */
 export const NotYetChosen: Story = {
-  args: { error: "Choose which cause to keep." },
+  args: { error: "Choose which to keep." },
 };
 
 /** Scores clash as any field does. The risk level is the form's preview, never shown here. */
@@ -170,7 +170,7 @@ export const OnSeveralLines: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    for (const box of canvas.getAllByTestId("clash-value")) {
+    for (const box of canvas.getAllByTestId("quoted-text")) {
       const text = box.querySelector("p");
       if (!text) throw new Error("A value box holds no text.");
 

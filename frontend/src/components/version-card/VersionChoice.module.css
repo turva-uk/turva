@@ -1,0 +1,66 @@
+/*
+ * VersionChoice styles
+ *
+ * Each version in a `QuotedText` under its choice, and the part or field
+ * to edit lined up with those boxes.
+ */
+
+/* Inside a document, Turva's question and choices are never selected with the text. */
+.choice[data-in-document] .turva {
+  user-select: none;
+}
+
+/*
+ * "Choose which to keep" is the card's heading, so it is bold, as the
+ * title of every other version card is. Only the group's own label: each
+ * option keeps its weight.
+ */
+.choice :global(.mantine-RadioGroup-label) {
+  font-weight: 700;
+}
+
+/*
+ * Each radio is the full 24px WCAG 2.2 AA asks for. Inside the editor the
+ * text round every choice counts as a target too, so the radio cannot
+ * rely on space round a smaller one, and a field's card matches. Mantine
+ * sets the size on the radio's own element, which only an important rule
+ * overrides.
+ */
+.choice :global(.mantine-Radio-root) {
+  --radio-size: var(--radio-size-md) !important;
+}
+
+/*
+ * The part or field to edit, under the choices, lined up with the boxes
+ * above it: the option's own padding, the radio and the gap after it, as
+ * `RadioField`'s detail is placed.
+ */
+.editor {
+  margin-top: var(--mantine-spacing-xs);
+  padding-inline: calc(
+      var(--mantine-spacing-sm) + var(--radio-size-md, 1.25rem) + var(--mantine-spacing-sm)
+    )
+    var(--mantine-spacing-sm);
+}
+
+/*
+ * A part of a document being edited: a box the size of the version boxes,
+ * drawn as a text field is, with the input's fill and border, and its
+ * focus colour while typing, so it reads as a place to type in both
+ * schemes and matches a form field's box under the same choice.
+ */
+.editing {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  background-color: var(--mantine-color-default);
+  border: 0.0625rem solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  overflow-wrap: anywhere;
+}
+
+[data-mantine-color-scheme="dark"] .editing {
+  border-color: var(--mantine-color-primary-9);
+}
+
+.editing:focus-within {
+  border-color: var(--mantine-color-primary-4);
+}

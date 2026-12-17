@@ -34,7 +34,7 @@ function draw(props: Partial<ClashPartProps> = {}) {
 }
 
 function values(): string[] {
-  return screen.getAllByTestId("part-version").map((each) => (each.textContent ?? "").trim());
+  return screen.getAllByTestId("quoted-text").map((each) => (each.textContent ?? "").trim());
 }
 
 describe("ClashPart", () => {
@@ -110,7 +110,9 @@ describe("ClashPart", () => {
     expect(screen.getByRole("group", { name: "Edit your version" })).toHaveTextContent(
       "The editor.",
     );
-    expect(screen.queryByText("Edited text")).toBeNull();
+    expect(
+      screen.queryByText("Edited text (text causing formatting issues removed)"),
+    ).toBeNull();
   });
 
   it("shows no part to edit before editing is chosen", () => {
@@ -123,18 +125,26 @@ describe("ClashPart", () => {
     draw({ ...SAMPLE_CLASHES.locked, canEdit: false });
 
     expect(screen.queryByRole("radio", { name: "Edit your version" })).toBeNull();
-    // A locked part shows as the reader shows it: its raw HTML as text.
-    expect(values()[0]).toContain("Readings are checked by the practice each day.");
+    // A locked part shows as the reader shows it, beside the part changed.
+    expect(values()[0]).toContain("Readings are checked by the practice each month.");
+    expect(values()[0]).toContain("A practice nurse reads each one the same day.");
     expect(values()[1]).toContain("Readings are checked by the practice each week.");
   });
 
-  it("names a deletion by somebody else, and says the deleted version is deleted", () => {
+  it("names a deletion by somebody else, and strikes through the text it deleted", () => {
     draw(SAMPLE_CLASHES.theyDeleted);
 
     expect(screen.getByRole("radiogroup")).toHaveAccessibleDescription(
       /^You changed this part, and Joseph Okafor deleted it on /,
     );
-    expect(values()[1]).toBe("Deleted");
+    expect(values()).toEqual([
+      "See the hazard log, and the clinical risk management plan.",
+      "See the hazard log.",
+    ]);
+    expect(screen.getByTestId("deleted-text").tagName).toBe("DEL");
+    expect(screen.getAllByTestId("quoted-text")[1]).toContainElement(
+      screen.getByTestId("deleted-text"),
+    );
   });
 
   it("names the person's own deletion", () => {
@@ -143,7 +153,31 @@ describe("ClashPart", () => {
     expect(screen.getByRole("radiogroup")).toHaveAccessibleDescription(
       /^You deleted this part, and Joseph Okafor saved a change to it on /,
     );
-    expect(values()[0]).toBe("Deleted");
+    expect(values()).toEqual([
+      "See the hazard log.",
+      "See the hazard log, and the practice's own procedures.",
+    ]);
+    expect(screen.getAllByTestId("quoted-text")[0]).toContainElement(
+      screen.getByTestId("deleted-text"),
+    );
+  });
+
+  it("strikes through the deleted text in the read-only view too", () => {
+    draw({ ...SAMPLE_CLASHES.youDeleted, readOnly: true });
+
+    expect(screen.getByTestId("deleted-text")).toHaveTextContent("See the hazard log.");
+    expect(screen.queryByText(/^Deleted$/)).toBeNull();
+  });
+
+  it("refuses a deletion without the text it deleted", () => {
+    // React reports the error it throws; the test expects it, so keeps it quiet.
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() => draw({ ...SAMPLE_CLASHES.youDeleted, deleted: null })).toThrow(
+      "A deletion in a clash needs the text it deleted.",
+    );
+
+    error.mockRestore();
   });
 
   it("says you, not your own name, when the newer save was yours", () => {

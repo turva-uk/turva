@@ -94,7 +94,7 @@ describe("FieldClash", () => {
       />,
     );
 
-    const boxes = screen.getAllByTestId("clash-value");
+    const boxes = screen.getAllByTestId("quoted-text");
 
     expect(boxes.map((box) => box.textContent)).toEqual(["hazard-test-1-5", "hazard-test-1-4"]);
     expect(
@@ -117,7 +117,7 @@ describe("FieldClash", () => {
       />,
     );
 
-    for (const box of screen.getAllByTestId("clash-value")) {
+    for (const box of screen.getAllByTestId("quoted-text")) {
       const text = box.querySelector("p");
 
       expect(text?.textContent).toContain("\n\n");
@@ -166,7 +166,7 @@ describe("FieldClash", () => {
     expect(screen.getByText("You changed this in two places")).toBeVisible();
     expect(screen.getByText(/^You saved a different change to it elsewhere on/)).toBeVisible();
     expect(screen.getByText("The version you saved")).toBeVisible();
-    expect(screen.getAllByTestId("clash-value").map((box) => box.textContent)).toEqual([
+    expect(screen.getAllByTestId("quoted-text").map((box) => box.textContent)).toEqual([
       "hazard-test-1-5",
       "hazard-test-1-4",
     ]);
@@ -218,14 +218,29 @@ describe("FieldClash", () => {
     expect(screen.getByRole("radio", { name: /Keep your version/ })).toBeChecked();
   });
 
-  it("draws its heading bold, as every other card in a clash is", () => {
-    const own = fs.readFileSync(
-      path.join(import.meta.dirname, "FieldClash.module.css"),
+  // Drawn by VersionChoice, as a narrative part's decision is, so the two match.
+  it("draws its heading bold and each radio the full 24px, as a narrative part's choice does", () => {
+    const choice = fs.readFileSync(
+      path.join(import.meta.dirname, "..", "version-card", "VersionChoice.module.css"),
       "utf-8",
     );
+    renderWithMantine(
+      <FieldClash
+        label="Cause"
+        mine="Batch review"
+        theirs="Overnight batch review"
+        by={commit}
+        choice={null}
+        onChoose={vi.fn()}
+      />,
+    );
 
-    expect(own).toMatch(
-      /\.card :global\(\.mantine-RadioGroup-label\)\s*{[^}]*font-weight:\s*700;/,
+    expect(screen.getByRole("radiogroup").closest("[class*='choice']")).not.toBeNull();
+    expect(choice).toMatch(
+      /\.choice :global\(\.mantine-RadioGroup-label\)\s*{[^}]*font-weight:\s*700;/,
+    );
+    expect(choice).toMatch(
+      /\.choice :global\(\.mantine-Radio-root\)\s*{[^}]*--radio-size:\s*var\(--radio-size-md\)\s*!important;/,
     );
   });
 

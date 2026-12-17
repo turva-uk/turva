@@ -1,7 +1,7 @@
 /**
  * EditedTextPanel Component Stories
  *
- * The copy being edited, in an outlined panel labelled "Edited text".
+ * The copy being edited, in an outlined panel labelled "Edited text (text causing formatting issues removed)".
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";

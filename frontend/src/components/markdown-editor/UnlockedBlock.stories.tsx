@@ -28,14 +28,9 @@ export const WordsLost: Story = {
   args: { lost: ["Signed", "for", "the", "fictional", "Riverbank", "deployment"] },
 };
 
-/** The original copy, as shown above the editor's, naming what is lost. */
+/** The original copy, as shown above the editor's. */
 export const Original: StoryObj<typeof OriginalCopy> = {
-  render: () => (
-    <OriginalCopy
-      text="Reviewed at the **fictional** safety board in March."
-      lost={["Signed", "for"]}
-    />
-  ),
+  render: () => <OriginalCopy text="Reviewed at the **fictional** safety board in March." />,
 };
 
 export const WordsLostDarkMode: Story = { ...WordsLost, globals: { colorScheme: "dark" } };

@@ -10,7 +10,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import CarriedChangePart from "./CarriedChangePart";
 import ClashPart from "./ClashPart";
 import classes from "./ConflictPartViews.module.css";
-import { carriedTexts } from "./conflictEditing";
+import { carriedTexts, CHOOSE_WHICH_TO_KEEP } from "./conflictEditing";
 import { useConflictParts } from "./conflictParts";
 import TheirChangePart from "./TheirChangePart";
 
@@ -36,6 +36,8 @@ function CarriedView({ id, children }: { id: number; children?: ReactNode }) {
   const parts = useConflictParts();
   const change = parts.carried(id);
   const decision = parts.decision(id);
+  // Once a save was tried, each change still undecided says so, until chosen.
+  const error = parts.saveTried && decision === "undecided" ? CHOOSE_WHICH_TO_KEEP : undefined;
   const wrapper = useRef<HTMLDivElement>(null);
   const { focusVersion, takeFocus } = parts;
 
@@ -59,12 +61,14 @@ function CarriedView({ id, children }: { id: number; children?: ReactNode }) {
           decision={decision}
           newer={change.clash.newer}
           mine={change.clash.mine}
+          deleted={change.clash.deleted}
           author={parts.commit(change.clash.author)}
           canEdit={change.editable}
           readOnly={parts.readOnly}
           onUseNewer={() => parts.drop(id)}
           onUseMine={() => parts.keep(id)}
           onEdit={() => parts.edit(id)}
+          error={error}
         >
           {children}
         </ClashPart>
@@ -79,6 +83,7 @@ function CarriedView({ id, children }: { id: number; children?: ReactNode }) {
           onKeep={() => parts.keep(id)}
           onDrop={() => parts.drop(id)}
           onEdit={() => parts.edit(id)}
+          error={error}
         >
           {children}
         </CarriedChangePart>
@@ -106,17 +111,19 @@ export function TheirDeletionView({ node }: ReactNodeViewProps) {
   const parts = useConflictParts();
   const change = parts.theirs(changeIdOf(node));
 
+  // The deletion's node and its change are made together as the document
+  // opens, so one without the other is a fault, never a card with no text.
+  if (change?.deletion !== true) {
+    throw new Error(`No deletion ${changeIdOf(node)} to show in the document.`);
+  }
+
   return (
     <NodeViewWrapper
       className={classes.part}
       data-their-change={changeIdOf(node)}
       contentEditable={false}
     >
-      <TheirChangePart
-        author={parts.commit(change?.author ?? null)}
-        deletion
-        deleted={change?.deleted ?? []}
-      />
+      <TheirChangePart author={parts.commit(change.author)} deletion deleted={change.deleted} />
     </NodeViewWrapper>
   );
 }

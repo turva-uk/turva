@@ -33,7 +33,7 @@ function draw(props: Partial<CarriedChangePartProps> = {}) {
 }
 
 function versions(): string[] {
-  return screen.getAllByTestId("part-version").map((each) => (each.textContent ?? "").trim());
+  return screen.getAllByTestId("quoted-text").map((each) => (each.textContent ?? "").trim());
 }
 
 describe("CarriedChangePart", () => {
@@ -108,7 +108,9 @@ describe("CarriedChangePart", () => {
     expect(screen.getByRole("group", { name: "Edit your change" })).toHaveTextContent(
       "The editor.",
     );
-    expect(screen.queryByText("Edited text")).toBeNull();
+    expect(
+      screen.queryByText("Edited text (text causing formatting issues removed)"),
+    ).toBeNull();
     expect(screen.queryByText("Original text")).toBeNull();
   });
 
@@ -121,7 +123,13 @@ describe("CarriedChangePart", () => {
     expect(screen.getByRole("radio", { name: "Keep your deletion" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Undo your deletion" })).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: /^Edit/ })).toBeNull();
-    expect(versions()).toEqual(["Deleted", "The fictional paragraph I changed."]);
+    // Nobody else changed it, so the text deleted is the text it replaces.
+    expect(versions()).toEqual([
+      "The fictional paragraph I changed.",
+      "The fictional paragraph I changed.",
+    ]);
+    expect(screen.getByTestId("deleted-text").tagName).toBe("DEL");
+    expect(screen.queryByText(/^Deleted$/)).toBeNull();
   });
 
   it("says when the newer version has nothing where the change adds a part", () => {

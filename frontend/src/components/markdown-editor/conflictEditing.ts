@@ -76,22 +76,31 @@ export interface Clash {
   newer: ClashSide[];
   /** The person's parts, as they sent them */
   mine: ClashSide[];
+  /**
+   * The parts as the person opened them, when one side deleted them, so
+   * that side shows what it deleted. Null when neither side deleted.
+   */
+  deleted: DeletedParts | null;
 }
 
+/** At least one part's text, so a deletion always shows what went. */
+export type DeletedParts = readonly [string, ...string[]];
+
 /** Somebody else's change, labelled with who made it. */
-export interface TheirChange {
+export type TheirChange = {
   /** Its number, from 0, in document order */
   id: number;
   /** The index in `changes.commits` of the save that last changed it, or null */
   author: number | null;
-  /** True when the change only deleted parts, so nothing of it is left */
-  deletion: boolean;
-  /**
-   * For a deletion, the parts deleted, as Markdown from the version the
-   * person opened, so they can see what went; empty for a change
-   */
-  deleted: string[];
-}
+} & (
+  | { deletion: false }
+  | {
+      /** The change only deleted parts, so nothing of it is left */
+      deletion: true;
+      /** The parts deleted, as Markdown from the version the person opened */
+      deleted: DeletedParts;
+    }
+);
 
 /** The newer version, opened with the person's changes carried over. */
 export interface ConflictOpening {
@@ -113,6 +122,12 @@ export class UndecidedChangesError extends DocumentIntegrityError {
   }
 }
 
+/**
+ * Said on each decision card still undecided once a save was tried, as a
+ * form's field clash says it.
+ */
+export const CHOOSE_WHICH_TO_KEEP = "Choose which to keep.";
+
 /** "1 part still needs your decision", or "3 parts still need your decision". */
 export function undecidedText(count: number): string {
   return count === 1
@@ -127,7 +142,8 @@ export function undecidedText(count: number): string {
  * @param conflict - `compareVersions()`'s stretches, whose `theirs` blocks
  *   are those of `latest`, in order, and who changed what.
  * @throws DocumentIntegrityError - The stretches do not cover `latest`
- *   exactly, or a carried-over change does not fit the newer version.
+ *   exactly, a carried-over change does not fit the newer version, or a
+ *   deletion deleted no part the person opened.
  */
 export function conflictOpening(
   latest: readonly ClassifiedBlock[],
@@ -171,13 +187,15 @@ export function conflictOpening(
       continue;
     }
 
-    const deletion = nodes.length === 0;
-    const change: TheirChange = {
-      id: theirs.length,
-      author: deletion ? deletedBy(stretch, changes) : lastAuthor(stretch.authors),
-      deletion,
-      deleted: deletion ? stretch.opened.map((block) => block.text) : [],
-    };
+    const change: TheirChange =
+      nodes.length === 0
+        ? {
+            id: theirs.length,
+            author: deletedBy(stretch, changes),
+            deletion: true,
+            deleted: deletedParts(stretch),
+          }
+        : { id: theirs.length, author: lastAuthor(stretch.authors), deletion: false };
 
     theirs.push(change);
     content.push(
@@ -224,6 +242,32 @@ export function editableContent(
 
   // An edited change is never empty: the person writes into it.
   return content.length > 0 ? content : [{ type: "paragraph" }];
+}
+
+/**
+ * The text of the opened parts somebody deleted, so the card shows what
+ * went. A deletion with nothing deleted cannot be shown, so it stops the
+ * document opening rather than showing a deletion card with no text.
+ *
+ * @throws DocumentIntegrityError - The stretch deleted no opened part.
+ */
+function deletedParts(stretch: Stretch): DeletedParts {
+  const parts = someParts(stretch.opened.map((block) => block.text));
+
+  if (parts === null) {
+    throw new DocumentIntegrityError(
+      "Turva cannot show the newer version: the comparison does not match it.",
+    );
+  }
+
+  return parts;
+}
+
+/** The parts as `DeletedParts`, or null when there are none. */
+export function someParts(texts: readonly string[]): DeletedParts | null {
+  const [first, ...rest] = texts;
+
+  return first === undefined ? null : [first, ...rest];
 }
 
 /**
@@ -335,6 +379,14 @@ function clashChange(
       : { text: block.text, markdown: true };
   });
 
+  const newer = covers.map(({ block, editable }) => ({
+    text: block.text,
+    structure: block.structure,
+    locked: !editable,
+  }));
+  // A side that deleted the part shows the text it deleted.
+  const deleted = newer.length === 0 || mine.length === 0 ? deletedParts(stretch) : null;
+
   return {
     id,
     entries,
@@ -345,12 +397,9 @@ function clashChange(
     editable: entries.every((entry) => !("markdown" in entry)),
     clash: {
       author: covers.length > 0 ? lastAuthor(stretch.authors) : deletedBy(stretch, changes),
-      newer: covers.map(({ block, editable }) => ({
-        text: block.text,
-        structure: block.structure,
-        locked: !editable,
-      })),
+      newer,
       mine,
+      deleted,
     },
   };
 }

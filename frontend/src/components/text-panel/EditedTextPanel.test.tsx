@@ -1,8 +1,8 @@
 /**
  * EditedTextPanel Component Tests
  *
- * It is always an outlined panel labelled "Edited text", and takes no
- * label or variant of its own.
+ * It is always an outlined panel labelled "Edited text (text causing formatting issues removed)",
+ * and takes no label or variant of its own.
  */
 
 import { screen, within } from "@testing-library/react";
@@ -12,12 +12,14 @@ import { renderWithMantine } from "@/test/test-utils";
 import EditedTextPanel, { type EditedTextPanelProps } from "./EditedTextPanel";
 
 describe("EditedTextPanel", () => {
-  it("is an outlined panel labelled Edited text", () => {
+  it("is an outlined panel labelled Edited text, saying the text causing formatting issues is removed", () => {
     renderWithMantine(<EditedTextPanel>New words.</EditedTextPanel>);
 
-    const group = screen.getByRole("group", { name: "Edited text" });
+    const group = screen.getByRole("group", {
+      name: "Edited text (text causing formatting issues removed)",
+    });
 
-    expect(group).toHaveAttribute("data-variant", "outlined");
+    expect(within(group).getByTestId("text-panel")).toHaveAttribute("data-variant", "outlined");
     expect(within(group).getByText("New words.")).toBeInTheDocument();
   });
 

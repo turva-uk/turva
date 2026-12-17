@@ -8,10 +8,12 @@
 
 import { Box } from "@mantine/core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, within } from "storybook/test";
 
 import { BodyText } from "@/components/typography";
 import ClashPart from "./ClashPart";
+import type { Decision } from "./conflictEditing";
 import { SAMPLE_CLASHES, SAMPLE_OKAFOR } from "./sampleConflict";
 
 const meta: Meta<typeof ClashPart> = {
@@ -27,6 +29,31 @@ const meta: Meta<typeof ClashPart> = {
     onUseMine: fn(),
     onEdit: fn(),
   },
+  // The story keeps the decision, as the editor does, so choosing selects it.
+  render: function Render(args) {
+    const [decision, setDecision] = useState<Decision>(args.decision);
+
+    return (
+      <ClashPart
+        {...args}
+        decision={decision}
+        onUseMine={() => {
+          setDecision("kept");
+          args.onUseMine();
+        }}
+        onUseNewer={() => {
+          setDecision("dropped");
+          args.onUseNewer();
+        }}
+        onEdit={() => {
+          setDecision("edited");
+          args.onEdit();
+        }}
+      >
+        {args.children ?? <BodyText>The editor holds your version&apos;s text here.</BodyText>}
+      </ClashPart>
+    );
+  },
 };
 export default meta;
 
@@ -34,12 +61,8 @@ type Story = StoryObj<typeof ClashPart>;
 
 /** Undecided: three choices, each version in a grey box, and no buttons. */
 export const Paragraph: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-
-    await expect(canvas.queryByRole("button")).toBeNull();
-    await userEvent.click(canvas.getByRole("radio", { name: "Keep your version" }));
-    await expect(args.onUseMine).toHaveBeenCalledOnce();
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button")).toBeNull();
   },
 };
 
@@ -47,16 +70,18 @@ export const Paragraph: Story = {
 export const Table: Story = { args: SAMPLE_CLASHES.table };
 
 /**
- * A locked part: each version shown whole, as the reader shows it. The
- * person's version holds a locked part the newer one no longer has, so
- * it cannot be opened to edit, and only the two versions are offered.
+ * A locked part: somebody changed the content tabs outside Turva while
+ * the person changed the paragraph beside them. Each version is shown
+ * whole, as the reader shows it. The person's version holds the tabs as
+ * they opened them, which the newer version no longer has, so it cannot
+ * be opened to edit, and only the two versions are offered.
  */
 export const LockedPart: Story = { args: { ...SAMPLE_CLASHES.locked, canEdit: false } };
 
-/** The person deleted the part; somebody else changed it. */
+/** The person deleted the part, shown struck through; somebody else changed it. */
 export const YouDeleted: Story = { args: SAMPLE_CLASHES.youDeleted };
 
-/** Somebody else deleted the part; the person changed it. */
+/** Somebody else deleted the part, shown struck through; the person changed it. */
 export const TheyDeleted: Story = { args: SAMPLE_CLASHES.theyDeleted };
 
 /** Decided: the newer version is kept. */
@@ -67,10 +92,7 @@ export const UsedMine: Story = { args: { decision: "kept" } };
 
 /** Being edited: the person's version, in the editor, under the choices. */
 export const Editing: Story = {
-  args: {
-    decision: "edited",
-    children: <BodyText>The editor holds your version&apos;s text here.</BodyText>,
-  },
+  args: { decision: "edited" },
 };
 
 /** The newer save was the person's own, such as from another tab. */
@@ -100,6 +122,7 @@ export const PhoneWidth: Story = {
 export const DarkModeParagraph: Story = { ...Paragraph, globals: { colorScheme: "dark" } };
 export const DarkModeTable: Story = { ...Table, globals: { colorScheme: "dark" } };
 export const DarkModeLockedPart: Story = { ...LockedPart, globals: { colorScheme: "dark" } };
+export const DarkModeYouDeleted: Story = { ...YouDeleted, globals: { colorScheme: "dark" } };
 export const DarkModeUsedMine: Story = { ...UsedMine, globals: { colorScheme: "dark" } };
 export const DarkModeEditing: Story = { ...Editing, globals: { colorScheme: "dark" } };
 export const DarkModeReadOnly: Story = { ...ReadOnly, globals: { colorScheme: "dark" } };

@@ -19,6 +19,8 @@ export interface ConflictParts {
   theirs: (id: number) => TheirChange | undefined;
   /** What the person has decided for a carried-over change */
   decision: (id: number) => Decision;
+  /** Whether a save was refused while a change was undecided, so each still undecided says so */
+  saveTried: boolean;
   /** The save at this index in `changed_since.commits`, or null */
   commit: (index: number | null) => SavedChange | null;
   /** Changes each time focus is asked for on a change's first button */

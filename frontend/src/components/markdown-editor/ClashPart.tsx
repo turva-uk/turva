@@ -17,7 +17,7 @@
  * cannot be opened that way, so only the two versions are offered.
  *
  * Read-only, it shows both versions and allows no choice. Built on
- * `PartChoice`, as `CarriedChangePart` is, so every decision in a document
+ * `VersionChoice`, as `CarriedChangePart` is, so every decision in a document
  * looks the same. Drawn inside the document editor by its view.
  *
  * @example
@@ -38,14 +38,15 @@
 import type { ReactNode } from "react";
 
 import type { SavedChange } from "@/api/types";
-import { type ClashSide, type Decision, savedAt } from "./conflictEditing";
-import PartChoice, {
-  type PartChoiceOption,
-  type PartChoiceValue,
-  PartVersion,
-} from "./PartChoice";
+import {
+  VersionChoice,
+  type VersionChoiceOption,
+  type VersionChoiceValue,
+} from "@/components/version-card";
+import { type ClashSide, type Decision, type DeletedParts, savedAt } from "./conflictEditing";
+import PartVersion from "./PartVersion";
 
-const CHOICES: Readonly<Record<Decision, PartChoiceValue | null>> = {
+const CHOICES: Readonly<Record<Decision, VersionChoiceValue | null>> = {
   undecided: null,
   kept: "mine",
   dropped: "theirs",
@@ -59,6 +60,8 @@ export interface ClashPartProps {
   newer: readonly ClashSide[];
   /** The person's parts. Empty when they deleted the part. */
   mine: readonly ClashSide[];
+  /** The parts as the person opened them, shown struck through on a side that deleted them */
+  deleted: DeletedParts | null;
   /** The save that last changed it, or null when Turva cannot say */
   author: SavedChange | null;
   /** Whether the person's version can be opened to edit */
@@ -68,6 +71,8 @@ export interface ClashPartProps {
   onUseNewer: () => void;
   onUseMine: () => void;
   onEdit: () => void;
+  /** Shown under the choices, such as when a save was tried before choosing */
+  error?: string;
   /** The editor's copy of the person's version, while they edit it */
   children?: ReactNode;
 }
@@ -76,38 +81,42 @@ export default function ClashPart({
   decision,
   newer,
   mine,
+  deleted,
   author,
   canEdit,
   readOnly = false,
   onUseNewer,
   onUseMine,
   onEdit,
+  error,
   children,
 }: ClashPartProps) {
   const words = wording(author, {
     theyDeleted: newer.length === 0,
     youDeleted: mine.length === 0,
   });
-  const mineBox = <PartVersion texts={mine.map((side) => side.text)} />;
-  const newerBox = <PartVersion texts={newer.map((side) => side.text)} />;
-  const options: PartChoiceOption[] = [
+  const mineBox = versionBox(mine, deleted);
+  const newerBox = versionBox(newer, deleted);
+  const options: VersionChoiceOption[] = [
     { value: "mine", label: words.keepMine, detail: mineBox },
     { value: "theirs", label: words.keepTheirs, detail: newerBox },
   ];
   if (canEdit) options.push({ value: "edit", label: words.edit });
 
-  const choose: Record<PartChoiceValue, () => void> = {
+  const choose: Record<VersionChoiceValue, () => void> = {
     mine: onUseMine,
     theirs: onUseNewer,
     edit: onEdit,
   };
 
   return (
-    <PartChoice
+    <VersionChoice
       description={words.ask}
       options={options}
       choice={CHOICES[decision]}
       onChoose={(value) => choose[value]()}
+      error={error}
+      inDocument
       readOnly={
         readOnly
           ? {
@@ -123,8 +132,21 @@ export default function ClashPart({
       data-testid="clash-part"
     >
       {children}
-    </PartChoice>
+    </VersionChoice>
   );
+}
+
+/**
+ * One side's box: its parts, or, where it deleted the part, the text it
+ * deleted struck through.
+ *
+ * @throws Error - The side deleted the part, and the text deleted is missing.
+ */
+function versionBox(sides: readonly ClashSide[], deleted: DeletedParts | null) {
+  if (sides.length > 0) return <PartVersion texts={sides.map((side) => side.text)} />;
+  if (deleted === null) throw new Error("A deletion in a clash needs the text it deleted.");
+
+  return <PartVersion deleted texts={deleted} />;
 }
 
 /** What the clash says, for a save by somebody else or by the person themselves. */

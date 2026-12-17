@@ -284,6 +284,24 @@ describe("MarkdownEditor after a conflict", () => {
     expect(within(change).getByRole("radio", { name: "Keep your change" })).toHaveFocus();
   });
 
+  it("says on an undecided change that a choice is needed once a save is tried, until one is made", async () => {
+    const user = userEvent.setup();
+    const editor = open();
+    const change = await carried(0);
+
+    expect(within(change).queryByText("Choose which to keep.")).toBeNull();
+
+    expect(() => editor.save()).toThrow(UndecidedChangesError);
+
+    await waitFor(() =>
+      expect(within(change).getByText("Choose which to keep.")).toBeInTheDocument(),
+    );
+
+    await user.click(within(change).getByRole("radio", { name: "Keep your change" }));
+
+    await waitFor(() => expect(within(change).queryByText("Choose which to keep.")).toBeNull());
+  });
+
   it("keeps the change exactly as it was sent, and every other part by the newer version's id", async () => {
     const user = userEvent.setup();
     const editor = open();
@@ -325,7 +343,7 @@ describe("MarkdownEditor after a conflict", () => {
 
     const editing = await carried(0);
 
-    expect(within(editing).getAllByTestId("part-version")[1]).toHaveTextContent("First part.");
+    expect(within(editing).getAllByTestId("quoted-text")[1]).toHaveTextContent("First part.");
     expect(within(editing).getByRole("group", { name: "Edit your change" })).toHaveTextContent(
       "First part, mine.",
     );
@@ -348,10 +366,10 @@ describe("MarkdownEditor after a conflict", () => {
     expect(keptIds(editor.save())).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
-  it("moves to the next change still to decide", async () => {
+  it("moves to the first change still to decide on each refused save", async () => {
     const user = userEvent.setup();
     // Two changes: the first part, and a new part before the locked one.
-    open({
+    const editor = open({
       sent: [
         keep(OPENED[0]),
         write("First part, mine."),
@@ -364,10 +382,13 @@ describe("MarkdownEditor after a conflict", () => {
     const first = await carried(0);
     const second = await carried(1);
 
-    await user.click(screen.getByRole("button", { name: "Next decision" }));
+    expect(screen.queryByRole("button", { name: "Next decision" })).toBeNull();
+    expect(() => editor.save()).toThrow("2 parts still need your decision.");
     expect(within(first).getByRole("radio", { name: "Keep your change" })).toHaveFocus();
 
-    await user.click(screen.getByRole("button", { name: "Next decision" }));
+    await user.click(within(first).getByRole("radio", { name: "Keep your change" }));
+
+    expect(() => editor.save()).toThrow("1 part still needs your decision.");
     expect(within(second).getByRole("radio", { name: "Keep your change" })).toHaveFocus();
   });
 
@@ -408,7 +429,7 @@ describe("MarkdownEditor after a conflict", () => {
 
     // What went, from the version the person opened, so they can see it.
     expect(within(deletion).getByTestId("deleted-text")).toHaveTextContent("First part.");
-    expect(deletion).toHaveTextContent("This text is no longer in the document.");
+    expect(deletion).not.toHaveTextContent("no longer in the document");
   });
 });
 
@@ -605,7 +626,7 @@ describe("MarkdownEditor with a clash", () => {
     const editor = open({ sent, latest, changes });
 
     const clash = await carried(0);
-    const boxes = within(clash).getAllByTestId("part-version");
+    const boxes = within(clash).getAllByTestId("quoted-text");
 
     expect(boxes[0]).toHaveTextContent("Mine.");
     expect(boxes[1]).toHaveTextContent("Theirs.");
@@ -658,7 +679,10 @@ describe("MarkdownEditor with a clash", () => {
 
     const clash = await carried(0);
 
-    expect(within(clash).getAllByTestId("part-version")[0]).toHaveTextContent("Deleted");
+    // The person's side shows what they deleted, struck through.
+    const [mine] = within(clash).getAllByTestId("quoted-text");
+    expect(mine).toContainElement(within(clash).getByTestId("deleted-text"));
+    expect(within(clash).getByTestId("deleted-text")).toHaveTextContent(/^First part\.$/);
 
     await user.click(within(clash).getByRole("radio", { name: "Keep your version" }));
     expect(keptIds(editor.save())).toEqual([0, 2, 3, 4]);
@@ -678,6 +702,10 @@ describe("MarkdownEditor with a clash", () => {
     expect(within(clash).getByRole("radiogroup")).toHaveAccessibleDescription(
       /Joseph Okafor deleted it on /,
     );
+    // Their side shows what they deleted, as the person opened it, struck through.
+    const [, theirs] = within(clash).getAllByTestId("quoted-text");
+    expect(theirs).toContainElement(within(clash).getByTestId("deleted-text"));
+    expect(within(clash).getByTestId("deleted-text")).toHaveTextContent(/^First part\.$/);
 
     await user.click(within(clash).getByRole("radio", { name: "Keep your version" }));
     expect(keptIds(editor.save())).toEqual([0, "First part, mine.", 1, 2, 3]);
@@ -735,10 +763,9 @@ describe("MarkdownEditor with a clash", () => {
     views.mockRestore();
   });
 
-  it("reaches clashes and carried-over changes with Next decision", async () => {
+  it("moves to clashes and carried-over changes still to decide on a refused save", async () => {
     const user = userEvent.setup();
-
-    open({
+    const editor = open({
       latest: CLASHED,
       changes: CLASH_CHANGES,
       sent: [
@@ -753,10 +780,12 @@ describe("MarkdownEditor with a clash", () => {
     const clash = await carried(0);
     const change = await carried(1);
 
-    await user.click(screen.getByRole("button", { name: "Next decision" }));
+    expect(() => editor.save()).toThrow(UndecidedChangesError);
     expect(within(clash).getByRole("radio", { name: "Keep your version" })).toHaveFocus();
 
-    await user.click(screen.getByRole("button", { name: "Next decision" }));
+    await user.click(within(clash).getByRole("radio", { name: "Keep your version" }));
+
+    expect(() => editor.save()).toThrow(UndecidedChangesError);
     expect(within(change).getByRole("radio", { name: "Keep your change" })).toHaveFocus();
   });
 });

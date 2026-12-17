@@ -25,8 +25,10 @@
  * and the card asks "Choose which to keep". A screen reader hears the
  * field's name with the question, as the group is named by both.
  *
- * The card has `GuidanceNote`'s thin info stripe down its left edge, so
- * it reads the same way: a gentle note of what to do, not an error.
+ * The card is a `VersionChoice`, as every decision after a newer save is,
+ * so a field's clash and a document part's look the same, with
+ * `GuidanceNote`'s thin info stripe: a gentle note of what to do, not an
+ * error.
  *
  * It holds no value of its own: the form passes both values as text to
  * show, and the field to edit, and sets its field from the choice.
@@ -46,18 +48,22 @@
  * />
  */
 
-import { Box, Input, Stack, VisuallyHidden } from "@mantine/core";
+import { Box, Input, VisuallyHidden } from "@mantine/core";
 import { useId, type ReactNode } from "react";
 
 import type { SavedChange } from "@/api/types";
-import BaseCard from "@/components/base-card/BaseCard";
-import RadioField, { type RadioOption } from "@/components/form/RadioField";
 import { savedAt } from "@/components/markdown-editor/conflictEditing";
-import { BodyText, BodyTextBold } from "@/components/typography";
+import { QuotedText } from "@/components/text-panel";
+import { BodyText } from "@/components/typography";
+import {
+  VersionChoice,
+  type VersionChoiceOption,
+  type VersionChoiceValue,
+} from "@/components/version-card";
 import classes from "./FieldClash.module.css";
 
 /** Which value the person keeps, or "edit" to change their own in the field. */
-export type ClashChoice = "mine" | "theirs" | "edit";
+export type ClashChoice = VersionChoiceValue;
 
 export interface FieldClashProps {
   /** The field's label on the form, such as "Cause" */
@@ -79,25 +85,21 @@ export interface FieldClashProps {
   readOnly?: boolean;
 }
 
-function isClashChoice(value: string): value is ClashChoice {
-  return value === "mine" || value === "theirs" || value === "edit";
-}
-
 /** A value as the choice shows it: an empty one says so, rather than showing nothing. */
 function shown(value: string): string {
   return value.trim() ? value : "Left blank";
 }
 
 /**
- * One value, in its own box, so it reads as the text kept and not as part
- * of a sentence. Its lines are kept, as the field and the record's page
- * keep them, so two lines never show as one.
+ * One value, quoted in its own box, so it reads as the text kept and not
+ * as part of a sentence. Its lines are kept, as the field and the record's
+ * page keep them, so two lines never show as one.
  */
 function Value({ value }: { value: string }) {
   return (
-    <Box className={classes.value} data-testid="clash-value">
+    <QuotedText>
       <BodyText preserveLines>{shown(value)}</BodyText>
-    </Box>
+    </QuotedText>
   );
 }
 
@@ -164,48 +166,41 @@ export default function FieldClash({
     );
   }
 
-  // Read-only: both values as text, since a disabled choice dims them
-  // below a readable contrast.
-  if (readOnly) {
-    return framed(
-      <BaseCard stripe="info" data-testid="field-clash">
-        <Stack gap="xs">
-          <BodyTextBold>{words.readOnlyHeading}</BodyTextBold>
-          <BodyText>{words.readOnly}</BodyText>
-          <BodyTextBold>{words.mineLabel}</BodyTextBold>
-          <Value value={mine} />
-          <BodyTextBold>{words.theirsLabel}</BodyTextBold>
-          <Value value={theirs} />
-        </Stack>
-      </BaseCard>,
-    );
-  }
-
-  const options: RadioOption[] = [
+  const options: VersionChoiceOption[] = [
     { value: "mine", label: words.keepMine, detail: <Value value={mine} /> },
     { value: "theirs", label: words.keepTheirs, detail: <Value value={theirs} /> },
   ];
   if (editor) options.push({ value: "edit", label: words.edit });
 
   return framed(
-    <BaseCard stripe="info" className={classes.card} data-testid="field-clash">
-      <RadioField
-        label={
-          <>
-            <VisuallyHidden>{label}:</VisuallyHidden> Choose which to keep
-          </>
-        }
-        description={words.ask}
-        value={choice}
-        options={options}
-        onChange={(next) => {
-          if (isClashChoice(next)) onChoose(next);
-        }}
-        error={error}
-      />
-      {/* The field comes after the choices, never inside one, so a screen
-          reader hears it as the field it is, with its own label. */}
-      {editor && choice === "edit" && <Box className={classes.editor}>{editor}</Box>}
-    </BaseCard>,
+    <VersionChoice
+      label={
+        <>
+          <VisuallyHidden>{label}:</VisuallyHidden> Choose which to keep
+        </>
+      }
+      description={words.ask}
+      options={options}
+      choice={choice}
+      onChoose={onChoose}
+      error={error}
+      readOnly={
+        readOnly
+          ? {
+              heading: words.readOnlyHeading,
+              text: words.readOnly,
+              versions: [
+                { label: words.mineLabel, content: <Value value={mine} /> },
+                { label: words.theirsLabel, content: <Value value={theirs} /> },
+              ],
+            }
+          : undefined
+      }
+      data-testid="field-clash"
+    >
+      {/* The field itself, with its own label hidden: the same label is
+          above the card. */}
+      <Box className={classes.field}>{editor}</Box>
+    </VersionChoice>,
   );
 }
