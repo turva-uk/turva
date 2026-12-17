@@ -1,0 +1,17 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Tables/Data table with results/Guide" />
+
+# Data table with results
+
+`DataTableWithResults` is a table whose rows can each carry a full-width line beneath them, such as the reason an operation failed.
+
+## To fix when a page uses it
+
+No page uses this table yet, so it was left out when the other tables gained a card for an empty list (issue #329). When a page starts to use it, give it what `DataTable` and `DataTableControlled` already have:
+
+- an `emptyAction` prop, drawing an `ActionCard` in place of the table when the list has nothing in it, for someone who may add the first item;
+- its `emptyMessage` kept for everyone else;
+- once it has search or filters, "Nothing matches your search or filter." when they leave no rows.
+
+Until then, an empty list here shows only its message, with no way to add the first item.
