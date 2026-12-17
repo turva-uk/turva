@@ -5,6 +5,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { Stack } from "@mantine/core";
+import ActionCard from "@/components/action-card";
+import { IconShieldPlus } from "@/components/icons/appIcons";
 import { StoryNote } from "@/stories/variants";
 import HazardDetail from "./HazardDetail";
 import {
@@ -88,6 +90,32 @@ export const WithoutOptions: Story = {
 export const DarkMode: Story = {
   ...Mitigated,
   globals: { colorScheme: "dark" },
+};
+
+/** No mitigation recorded, shown to someone who may record one. */
+export const NoMitigationsYet: Story = {
+  args: {
+    hazard: RAISED_HAZARD,
+    mitigations: SAMPLE_MITIGATIONS,
+    options: SAMPLE_HAZARD_OPTIONS,
+    mitigationEmptyAction: (
+      <ActionCard
+        icon={<IconShieldPlus />}
+        title="No mitigations linked yet"
+        subtitle="Record a mitigation that controls this hazard."
+        buttonLabel="Record a mitigation for this hazard"
+        onClick={fn()}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      canvas.getByRole("button", { name: "Record a mitigation for this hazard" }),
+    ).toBeVisible();
+    await expect(canvas.queryByText("No linked mitigations recorded.")).toBeNull();
+  },
 };
 
 export const MissingLinkedEvidence: Story = {

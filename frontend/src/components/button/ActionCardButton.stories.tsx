@@ -5,6 +5,7 @@
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, within } from "storybook/test";
 import ActionCardButton from "./ActionCardButton";
 import { StateRow, StoryNote } from "@/stories/variants";
 import { Group } from "@mantine/core";
@@ -98,6 +99,34 @@ export const States: Story = {
       <StoryNote>{CONTAINER_NOTE}</StoryNote>
     </>
   ),
+};
+
+/**
+ * A long label in a card as narrow as a phone's: the words wrap onto a
+ * second line, and the button grows to hold them, rather than cutting them
+ * off.
+ */
+export const LongLabelNarrow: Story = {
+  args: {
+    label: "Record a mitigation for this hazard",
+    onClick: fn(),
+  },
+  decorators: [
+    (Story) => (
+      <div>
+        <div style={{ width: "13rem" }}>
+          <Story />
+        </div>
+        <StoryNote>Constrained to 13rem, about the width a card has on a phone.</StoryNote>
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const label = within(canvasElement).getByText("Record a mitigation for this hazard");
+
+    await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    await expect(label.getBoundingClientRect().height).toBeGreaterThan(30);
+  },
 };
 
 export const DarkMode: Story = {
