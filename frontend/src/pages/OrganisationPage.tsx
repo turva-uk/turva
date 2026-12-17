@@ -30,6 +30,8 @@ import type { Column } from "../components/tables/DataTable";
 import { BodyText, ExternalTextLink, Heading, PageHeader } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import { apiFailure } from "../lib/forms";
+import { usePageMessage, useReplaceableMessage } from "../components/page-message";
+import { type RoleValues, whatChanged } from "./roleChanges";
 
 export function OrganisationPage() {
   const { organisationId } = useParams();
@@ -300,8 +302,6 @@ function MembersTable({ members }: { members: OrganisationMember[] }) {
   );
 }
 
-type RoleValues = { active: boolean; is_administrator: boolean; is_cso: boolean };
-
 const ROLE_FIELDS = ["active", "is_administrator", "is_cso"] as const;
 
 /** What the member's roles say now, before any change. */
@@ -394,6 +394,8 @@ function MemberRoles({
   organisationId: string;
   onSaved: () => Promise<void>;
 }) {
+  const { showMessage } = usePageMessage();
+
   async function save(values: RoleValues): Promise<FormSubmitResult<RoleValues>> {
     try {
       await api.patch(`/organisations/${organisationId}/members/${member.id}/`, {
@@ -402,7 +404,15 @@ function MemberRoles({
       });
       await onSaved();
 
-      return { state: "success", message: { title: `Roles saved for ${member.name}` } };
+      // Said under the page's title: the reload above rebuilt this form,
+      // and would have thrown its own message away with it.
+      const saved = {
+        title: `Roles saved for ${member.name}`,
+        description: whatChanged(member, values),
+      };
+      showMessage({ variant: "success", ...saved });
+
+      return { state: "success", message: saved };
     } catch (error) {
       return apiFailure<RoleValues>(error, "Could not save membership", ROLE_FIELDS);
     }
@@ -540,15 +550,26 @@ function InvitationsTable({
   const [revoking, setRevoking] = useState<OrganisationInvitation | null>(null);
   const [inviting, setInviting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const showRevoked = useReplaceableMessage();
 
   async function revoke() {
     if (!revoking) return;
 
+    const { email } = revoking;
     setFailure(null);
+    showRevoked(null);
+
     try {
       await api.post(`/organisations/${organisationId}/invitations/${revoking.id}/revoke/`);
       await onSaved();
       setRevoking(null);
+      // Said under the page's title once the reload has finished, so the
+      // table already shows the change. A refused revoke never reaches here.
+      showRevoked({
+        variant: "success",
+        title: "Invitation revoked",
+        description: `The invitation to ${email} can no longer be accepted. It does not remove an existing membership.`,
+      });
     } catch (error) {
       setRevoking(null);
       setFailure(

@@ -12,6 +12,10 @@
  * The page goes in `main`, with the id `main-content`, which the app's
  * skip link targets.
  *
+ * Every page has page messages from here: a message carried to the page as
+ * `state.flash`, or shown with `showMessage`, appears under the page's
+ * title, and above its content on a page with no `PageHeader`.
+ *
  * @example
  * ```tsx
  * <MainLayout signedIn onSignOut={signOut} signingOut={false}>
@@ -29,6 +33,7 @@ import NavigationDrawer from "@/components/drawers/NavigationDrawer";
 import Footer from "@/components/footer/Footer";
 import InboxButton from "@/components/inbox/InboxButton";
 import NavSublinkProvider from "@/components/navigation/NavSublinkProvider";
+import { PageMessageDisplay, PageMessageProvider } from "@/components/page-message";
 import SideNav from "@/components/navigation/SideNav";
 import TopRibbon from "@/components/ribbon/TopRibbon";
 import {
@@ -142,7 +147,10 @@ export default function MainLayout({
 
         <AppShell.Main id="main-content" tabIndex={-1}>
           <Container fluid maw={LAYOUT_CONTENT_MAX_WIDTH} px={0}>
-            {children}
+            <PageMessageProvider>
+              <PageMessageDisplay fallback />
+              {children}
+            </PageMessageProvider>
           </Container>
         </AppShell.Main>
 

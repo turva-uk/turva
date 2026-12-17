@@ -78,26 +78,69 @@ function flattenErrors(value: unknown, path = "", errors: FieldErrors = {}): Fie
   return errors;
 }
 
+/**
+ * What to tell a person when a failure carries no reason of its own.
+ *
+ * Turva's own errors are JSON with a reason in them, a `detail` or a field
+ * error. Its refusals are too: an expired session or a stale CSRF token gets
+ * a 403 with a `detail`, which is shown as it is and never reaches here. A
+ * reply with no reason came from somewhere else: Caddy when it cannot reach
+ * the server (502, 503, 504), an error page when the server failed before it
+ * could answer (500), or a proxy in front of Turva refusing the request (401,
+ * 403), which a reload and a fresh sign-in usually put right. A blank reason
+ * counts as none. The bare status line, such as "502 Bad Gateway", means
+ * nothing to someone preparing a PDF, so the words say what happened and what
+ * to do. The status line goes to the console for whoever has to find out why.
+ *
+ * @param status - The HTTP status of the failed response.
+ * @returns A sentence for the person, with what to do next.
+ */
+export function plainFailure(status: number): string {
+  if (status === 502 || status === 503 || status === 504) {
+    return "Turva is not responding at the moment. Try again in a minute.";
+  }
+
+  if (status === 500) {
+    return "Something went wrong in Turva. Try again in a minute.";
+  }
+
+  if (status === 401 || status === 403) {
+    return "Turva refused this. Reload the page, sign in again if asked, and try again.";
+  }
+
+  return "Turva could not finish this. Try again in a minute.";
+}
+
 async function describeFailure(response: Response): Promise<ApiError> {
-  let detail = `${response.status} ${response.statusText}`;
+  let detail: string | null = null;
   let fieldErrors: FieldErrors = {};
 
   try {
     const body = await response.json();
     if (typeof body?.detail === "string") {
-      detail = body.detail;
+      // A blank detail is no reason at all, so the plain words stand in.
+      detail = body.detail.trim() ? body.detail : null;
     } else if (body && typeof body === "object") {
       // Never cast nested objects to string arrays: the save handler would
       // throw while trying to join them and lose the useful validation error.
       fieldErrors = flattenErrors(body);
-      const first = Object.values(fieldErrors).flat()[0];
-      if (typeof first === "string") {
+      const first = Object.values(fieldErrors)
+        .flat()
+        .find((message) => message.trim());
+      if (first !== undefined) {
         detail = first;
       }
     }
   } catch {
-    // A non-JSON body. The status line is all we have, and it is better than
-    // reporting nothing.
+    // A non-JSON body, such as a proxy's error page. It has no reason to
+    // show, so the plain words below stand in for one.
+  }
+
+  if (detail === null) {
+    console.warn(
+      `Turva API failure with no reason given: ${response.status} ${response.statusText}`,
+    );
+    detail = plainFailure(response.status);
   }
 
   return new ApiError(response.status, detail, fieldErrors);

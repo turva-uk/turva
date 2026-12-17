@@ -11,6 +11,7 @@ import type { RiskScore } from "../lib/safety";
 import { SessionProvider } from "../auth/SessionProvider";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
+import { PageMessageProvider } from "../components/page-message";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 import {
   MITIGATED_HAZARD,
@@ -74,25 +75,28 @@ function show(path: string) {
         <SessionProvider>
           <NavSublinkProvider>
             <SideNav onSignOut={() => undefined} />
-            <Routes>
-              <Route
-                path="/safety-files/:slug/sources/:sourceId/read"
-                element={<ExtractionReadPage />}
-              />
-              <Route
-                path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId/add"
-                element={<ExtractionPromotePage />}
-              />
-              <Route
-                path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId"
-                element={<ExtractionItemPage />}
-              />
-              <Route
-                path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId"
-                element={<ExtractionPage />}
-              />
-              <Route path="*" element={<p>Opened elsewhere</p>} />
-            </Routes>
+            {/* MainLayout holds the page messages in the app. */}
+            <PageMessageProvider>
+              <Routes>
+                <Route
+                  path="/safety-files/:slug/sources/:sourceId/read"
+                  element={<ExtractionReadPage />}
+                />
+                <Route
+                  path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId/add"
+                  element={<ExtractionPromotePage />}
+                />
+                <Route
+                  path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId/:itemId"
+                  element={<ExtractionItemPage />}
+                />
+                <Route
+                  path="/safety-files/:slug/sources/:sourceId/extractions/:extractionId"
+                  element={<ExtractionPage />}
+                />
+                <Route path="*" element={<p>Opened elsewhere</p>} />
+              </Routes>
+            </PageMessageProvider>
           </NavSublinkProvider>
         </SessionProvider>
       </MemoryRouter>
@@ -495,6 +499,9 @@ it("records a decision at the version the row opened, then says so back on the l
   expect(saved).toHaveTextContent("C-002 was not imported. It was left out of the hazard log.");
   expect(screen.getByRole("heading", { level: 1, name: "Supplier extractions" })).toBeVisible();
   expectDirectlyBelowTitle(saved);
+  // A page message: closed by the person, not by leaving the page.
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText("Decision saved")).toBeNull();
 });
 
 it("says a row linked to a hazard already in the log was imported into it", async () => {

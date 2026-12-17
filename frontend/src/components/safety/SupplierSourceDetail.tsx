@@ -10,7 +10,8 @@
  * team may download it, through `onDownload`; the page passes it only to
  * someone who may. A missing or damaged original is said plainly, and its
  * download is not offered, so nobody compares against bytes Turva cannot
- * vouch for.
+ * vouch for. Why a download failed, `downloadFailure`, is said in red
+ * beside the button, as well as by the page under its title.
  *
  * @example
  * ```tsx
@@ -28,7 +29,7 @@ import IconTextButton from "@/components/button/IconTextButton";
 import FormattedDate from "@/components/data/Date";
 import { IconAlertCircle, IconAlertTriangle } from "@/components/icons/appIcons";
 import { StateMessage } from "@/components/message-cards";
-import { BodyText, BodyTextBold, Heading } from "@/components/typography";
+import { BodyText, BodyTextBold, ErrorMessage, Heading } from "@/components/typography";
 import type { Commit, SupplierSource } from "@/lib/safety";
 
 import { savedAt } from "./documentSaves";
@@ -42,6 +43,8 @@ export interface SupplierSourceDetailProps {
   onDownload?: () => void;
   /** True while a download is being prepared */
   downloading?: boolean;
+  /** Why the last download failed, said beside the button */
+  downloadFailure?: string | null;
 }
 
 const STATUS_TEXT: Record<SupplierSource["status"], string> = {
@@ -64,6 +67,7 @@ export default function SupplierSourceDetail({
   uploadedBy,
   onDownload,
   downloading = false,
+  downloadFailure = null,
 }: SupplierSourceDetailProps) {
   const missing = source.original_available === false;
 
@@ -147,6 +151,9 @@ export default function SupplierSourceDetail({
             disabled={downloading}
           />
         </Group>
+      )}
+      {onDownload && !missing && downloadFailure && (
+        <ErrorMessage>{downloadFailure}</ErrorMessage>
       )}
     </Stack>
   );

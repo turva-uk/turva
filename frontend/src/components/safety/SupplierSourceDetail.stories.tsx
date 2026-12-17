@@ -48,6 +48,13 @@ export const Downloading: Story = {
   args: { downloading: true },
 };
 
+/** A download that failed: the reason in red beside the button. */
+export const DownloadFailed: Story = {
+  args: {
+    downloadFailure: "Turva could not find this supplier's original whole in the safety file.",
+  },
+};
+
 export const DarkMode: Story = {
   globals: { colorScheme: "dark" },
 };

@@ -41,6 +41,27 @@ describe("SupplierSourceDetail", () => {
     expect(onDownload).toHaveBeenCalledOnce();
   });
 
+  it("says why a download failed beside the button, in red", () => {
+    const why = "Turva could not find this supplier's original whole in the safety file.";
+    const { unmount } = renderWithMantine(
+      <SupplierSourceDetail
+        source={SAMPLE_SOURCE}
+        onDownload={vi.fn()}
+        downloadFailure={why}
+      />,
+    );
+
+    const reason = screen.getByText(why);
+    expect(reason).toBeVisible();
+    // Said beside the button, not as a second alert: the page has the alert.
+    expect(reason.closest('[role="alert"]')).toBeNull();
+    unmount();
+
+    // Nobody who may not download is told about a download.
+    renderWithMantine(<SupplierSourceDetail source={SAMPLE_SOURCE} downloadFailure={why} />);
+    expect(screen.queryByText(why)).toBeNull();
+  });
+
   it("says a missing original plainly, and never offers its download", () => {
     renderWithMantine(<SupplierSourceDetail source={WITHDRAWN_SOURCE} onDownload={vi.fn()} />);
 

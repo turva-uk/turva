@@ -53,9 +53,16 @@ export interface PageMessage {
   description?: ReactNode;
 }
 
+/**
+ * A message as a page sends it, before the provider gives it an id: what
+ * `showMessage` takes, and what a save puts in `state.flash`.
+ */
+export type PageMessageInput = Omit<PageMessage, "id">;
+
 interface PageMessageContextValue {
   messages: PageMessage[];
-  showMessage: (msg: Omit<PageMessage, "id">) => void;
+  /** Show a message; returns its id, for `dismiss` to take it away later. */
+  showMessage: (msg: PageMessageInput) => string;
   dismiss: (id: string) => void;
   clearAll: () => void;
   /**
@@ -83,6 +90,24 @@ export function usePageMessage(): PageMessageContextValue {
     throw new Error("usePageMessage must be used within PageMessageProvider");
   }
   return ctx;
+}
+
+/**
+ * One message that each new one replaces, such as the outcome of preparing
+ * a PDF: a second try takes the first try's message away rather than
+ * stacking another under it. Pass null to take it away with nothing new.
+ */
+export function useReplaceableMessage(): (message: PageMessageInput | null) => void {
+  const { showMessage, dismiss } = usePageMessage();
+  const shown = useRef<string | null>(null);
+
+  return useCallback(
+    (message: PageMessageInput | null) => {
+      if (shown.current) dismiss(shown.current);
+      shown.current = message ? showMessage(message) : null;
+    },
+    [showMessage, dismiss],
+  );
 }
 
 /**
@@ -114,7 +139,22 @@ interface PageMessageProviderProps {
   children: ReactNode;
 }
 
+/**
+ * Holds the page messages for everything inside it.
+ *
+ * `MainLayout` mounts one around every page. A provider inside another
+ * passes through to the outer one, so the test helpers can mount one too
+ * without a flash being read twice and shown twice.
+ */
 export function PageMessageProvider({ children }: PageMessageProviderProps) {
+  const outer = useContext(PageMessageContext);
+
+  if (outer) return <>{children}</>;
+
+  return <OutermostPageMessageProvider>{children}</OutermostPageMessageProvider>;
+}
+
+function OutermostPageMessageProvider({ children }: PageMessageProviderProps) {
   const [messages, setMessages] = useState<PageMessage[]>([]);
   // Every page header mounted, in the order they came. The first shows
   // the messages.
@@ -184,9 +224,11 @@ export function PageMessageProvider({ children }: PageMessageProviderProps) {
   ]);
 
   const showMessage = useCallback(
-    (msg: Omit<PageMessage, "id">) => {
+    (msg: PageMessageInput) => {
       const newMsg: PageMessage = { ...msg, id: nextId() };
       setMessages((prev) => [...prev, newMsg]);
+
+      return newMsg.id;
     },
     [nextId],
   );

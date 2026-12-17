@@ -22,10 +22,39 @@ import {
   PageHeader,
 } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
+import type { PageMessageInput } from "../components/page-message";
 import { apiFailure } from "../lib/forms";
-import { teamSavedState } from "./teamSaved";
 
 type Recorded = NonNullable<FileTeamDetail["team"]>;
+
+/** A saved file team, as the file's page reports it. */
+interface TeamSaved {
+  /** Whether this save adopted the file into an organisation */
+  adopted: boolean;
+  /** The safety file's name */
+  fileName: string;
+  /** The organisation the file is now in */
+  organisation: string;
+  /** The accountable CSO's name */
+  accountable: string;
+}
+
+/** The page message the file's page shows once a team is saved. */
+function teamSavedMessage(saved: TeamSaved): PageMessageInput {
+  if (saved.adopted) {
+    return {
+      variant: "success",
+      title: "Adopted into the organisation",
+      description: `${saved.fileName} is now in ${saved.organisation}, with ${saved.accountable} as its accountable CSO.`,
+    };
+  }
+
+  return {
+    variant: "success",
+    title: "File team saved",
+    description: `${saved.accountable} is the accountable CSO for ${saved.fileName}, in ${saved.organisation}.`,
+  };
+}
 type Person = Recorded["accountable"];
 
 type TeamValues = {
@@ -242,19 +271,22 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
     [recorded.accountable, ...recorded.collaborators].some((person) => !current(person));
   const path = `/safety-files/${detail.slug}`;
 
-  // Back on the file's page, which says what was saved below its title.
+  // Back on the file's page, which says what was saved below its title, in
+  // plain text: a link's colour cannot be read on the message's green.
   function saved(values: TeamValues) {
     const organisation = detail.choices.find((choice) => choice.id === values.organisation_id);
     const accountable = organisation?.csos.find(
       (member) => member.id === values.accountable_id,
     );
 
-    return teamSavedState({
-      adopted: recorded === null,
-      fileName: detail.file_name,
-      organisation: organisation?.name ?? "the organisation",
-      accountable: accountable?.name ?? "the chosen CSO",
-    });
+    return {
+      flash: teamSavedMessage({
+        adopted: recorded === null,
+        fileName: detail.file_name,
+        organisation: organisation?.name ?? "the organisation",
+        accountable: accountable?.name ?? "the chosen CSO",
+      }),
+    };
   }
 
   async function save(values: TeamValues): Promise<FormSubmitResult<TeamValues>> {

@@ -14,6 +14,7 @@ import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import { MultiStepForm } from "../components/multi-step-form";
+import type { PageMessageInput } from "../components/page-message";
 import type { StepConfig } from "../components/multi-step-form";
 import { BodyText, BodyTextInline, PageHeader } from "../components/typography";
 import { apiFailure } from "../lib/forms";
@@ -245,22 +246,24 @@ function ProfileSteps({ user, options }: { user: User; options: ProfileOptions }
   );
 }
 
+/** What Settings says once the profile is saved. */
+const PROFILE_SAVED: PageMessageInput = {
+  variant: "success",
+  title: "Profile saved",
+  description:
+    "Your details have been saved. A CSO declaration is self-declared; Turva does not confer the role or check the public register.",
+};
+
 function ProfileForm({ user, options }: { user: User; options: ProfileOptions }) {
   const { refresh } = useSession();
+  const navigate = useNavigate();
 
   async function save(values: ProfileValues): Promise<FormSubmitResult<ProfileValues>> {
     try {
       await api.patch<User>("/profile/", values);
       await refresh();
 
-      return {
-        state: "success",
-        message: {
-          title: "Profile saved",
-          description:
-            "Your details have been saved. A CSO declaration is self-declared; Turva does not confer the role or check the public register.",
-        },
-      };
+      return { state: "success", message: PROFILE_SAVED };
     } catch (error) {
       return apiFailure<ProfileValues>(error, "Profile not saved", FIELDS);
     }
@@ -283,6 +286,8 @@ function ProfileForm({ user, options }: { user: User; options: ProfileOptions })
             confirm_cso_criteria: user.is_cso,
           }}
           onSubmit={save}
+          // Back to Settings, as Cancel goes, saying there what was saved.
+          onSuccess={() => void navigate("/settings", { state: { flash: PROFILE_SAVED } })}
           submitLabel="Save profile"
           submittingLabel="Saving…"
         >

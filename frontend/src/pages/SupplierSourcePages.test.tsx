@@ -8,6 +8,8 @@ import { api, ApiError } from "../api/client";
 import type { ExtractionSummary, SupplierSourceDetail, SupplierSourceList } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
+import { PageMessageProvider } from "../components/page-message";
+import { PageHeader } from "../components/typography";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 import {
   SAMPLE_EXTRACTION,
@@ -56,23 +58,26 @@ function show(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <NavSublinkProvider>
           <SideNav onSignOut={() => undefined} />
-          <Routes>
-            <Route
-              path="/safety-files/:slug/sources/new"
-              element={<SupplierSourceUploadPage />}
-            />
-            <Route
-              path="/safety-files/:slug/sources/:sourceId"
-              element={<SupplierSourcePage />}
-            />
-            <Route path="/safety-files/:slug/sources" element={<SupplierSourcesPage />} />
-            <Route
-              path="/safety-files/:slug/sources/:sourceId/read"
-              element={<h1>Reading the hazard table</h1>}
-            />
-            <Route path="/safety-files/:slug" element={<h1>The safety file</h1>} />
-            <Route path="*" element={<p>Opened {"page"}</p>} />
-          </Routes>
+          {/* MainLayout holds the page messages in the app. */}
+          <PageMessageProvider>
+            <Routes>
+              <Route
+                path="/safety-files/:slug/sources/new"
+                element={<SupplierSourceUploadPage />}
+              />
+              <Route
+                path="/safety-files/:slug/sources/:sourceId"
+                element={<SupplierSourcePage />}
+              />
+              <Route path="/safety-files/:slug/sources" element={<SupplierSourcesPage />} />
+              <Route
+                path="/safety-files/:slug/sources/:sourceId/read"
+                element={<PageHeader title="Reading the hazard table" />}
+              />
+              <Route path="/safety-files/:slug" element={<h1>The safety file</h1>} />
+              <Route path="*" element={<p>Opened {"page"}</p>} />
+            </Routes>
+          </PageMessageProvider>
         </NavSublinkProvider>
       </MemoryRouter>
     </MantineProvider>,
@@ -218,6 +223,20 @@ it("says a failed download directly below the title", async () => {
 
   const status = await screen.findByText("Could not download the original");
   expectDirectlyBelowTitle(status);
+  // A failure takes focus, and its reason is said again in red by the button.
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveFocus();
+  expect(
+    screen.getAllByText(
+      "Turva could not find this supplier's original whole in the safety file.",
+    ),
+  ).toHaveLength(2);
+
+  // Another try takes the last try's failure away, rather than stacking a second.
+  await userEvent.click(screen.getByRole("button", { name: "Download the original" }));
+  await waitFor(() =>
+    expect(screen.getAllByText("Could not download the original")).toHaveLength(1),
+  );
 });
 
 async function fillIn() {
@@ -255,6 +274,13 @@ it("uploads with the version the list opened, then opens the reading", async () 
   expect(
     await screen.findByText("Reading the hazard table", { selector: "h1" }),
   ).toBeInTheDocument();
+  // Saying, directly below the reading's title, that the document is stored.
+  const uploaded = (await screen.findByText("Document uploaded")).closest<HTMLElement>(
+    '[role="status"]',
+  );
+  if (!uploaded) throw new Error("The uploaded message is not a status message");
+  expect(uploaded).toHaveTextContent(`${SAMPLE_SOURCE.id} is stored in the safety file.`);
+  expectDirectlyBelowTitle(uploaded);
 });
 
 it("says a refused file directly below the title, and keeps the entries", async () => {

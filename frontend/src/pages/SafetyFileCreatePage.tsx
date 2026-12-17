@@ -12,6 +12,7 @@ import { GuidanceNote } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import { BodyText, PageHeader } from "../components/typography";
 import { apiFailure } from "../lib/forms";
+import type { PageMessageInput } from "../components/page-message";
 import { createFile } from "../lib/safety";
 import type { SafetyFileInput } from "../lib/safety";
 
@@ -133,8 +134,15 @@ export function SafetyFileCreatePage() {
             intended_use: "",
           }}
           onSubmit={create}
-          onSuccess={() => {
-            if (created.current) void navigate(`/safety-files/${created.current}`);
+          onSuccess={(values) => {
+            if (!created.current) return;
+
+            const flash: PageMessageInput = {
+              variant: "success",
+              title: "Safety file created",
+              description: `${values.name} is created.`,
+            };
+            void navigate(`/safety-files/${created.current}`, { state: { flash } });
           }}
           submitLabel="Create safety file"
           submittingLabel="Creating…"

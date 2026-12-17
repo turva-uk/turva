@@ -11,17 +11,15 @@
 
 import { Box, SimpleGrid, Stack } from "@mantine/core";
 import { useEffect, useState, type ReactNode } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
 import ActionCard from "../components/action-card";
 import { ExtraButton } from "../components/button";
-import { FormStatus } from "../components/form/Form";
 import {
   IconAlertCircle,
   IconAlertTriangle,
-  IconCheck,
   IconClock,
   IconSettings,
   IconFileText,
@@ -34,6 +32,7 @@ import {
 import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote, StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
+import { useReplaceableMessage } from "../components/page-message";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import PDFDownload from "../components/safety/PDFDownload";
 import HazardTable from "../components/safety/HazardTable";
@@ -49,7 +48,6 @@ import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
 import NdaBadge from "../components/safety/NdaBadge";
 import { documentPath, getFile, isNotFound } from "../lib/safety";
-import { isTeamSavedState, teamSavedMessage, type TeamSaved } from "./teamSaved";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
 
@@ -286,27 +284,12 @@ function ValidationProblems({ detail }: { detail: SafetyFileDetail }) {
 }
 
 export function SafetyFileDetailPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  // The team just saved, read once: the state is then cleared, so a reload
-  // or a return later does not say it again.
-  const [teamSaved] = useState(() =>
-    isTeamSavedState(location.state) ? location.state.teamSaved : null,
-  );
-  useEffect(() => {
-    if (teamSaved) void navigate(location.pathname, { replace: true, state: null });
-  }, [teamSaved, navigate, location.pathname]);
-
   return (
     <SafetyFileLoader>
       {/* A new file or version starts afresh, so one's failed download never
           shows on another. */}
       {(detail) => (
-        <Overview
-          key={`${detail.safety_file.slug} ${detail.head_sha}`}
-          detail={detail}
-          teamSaved={teamSaved}
-        />
+        <Overview key={`${detail.safety_file.slug} ${detail.head_sha}`} detail={detail} />
       )}
     </SafetyFileLoader>
   );
@@ -350,16 +333,11 @@ export function goLiveWarning(blocking: string[], unassessed: string[]): string 
   return parts.join(" ");
 }
 
-function Overview({
-  detail,
-  teamSaved,
-}: {
-  detail: SafetyFileDetail;
-  teamSaved: TeamSaved | null;
-}) {
+function Overview({ detail }: { detail: SafetyFileDetail }) {
   const navigate = useNavigate();
-  const [pdfFailure, setPdfFailure] = useState<string | null>(null);
-  const [pdfPrepared, setPdfPrepared] = useState<string | null>(null);
+  // How preparing the PDF went, said under the title, so it is seen however
+  // far down the card is. Each new try takes the last try's message away.
+  const showPdfOutcome = useReplaceableMessage();
   const file = detail.safety_file;
   const path = `/safety-files/${file.slug}`;
   const hazards = detail.hazards ?? [];
@@ -388,37 +366,6 @@ function Overview({
         action={file.under_nda ? <NdaBadge /> : undefined}
         actionAlign="center"
       />
-
-      {/* After the file team page saves, what was saved, in plain text. */}
-      {teamSaved && (
-        <Box role="status">
-          <StateMessage
-            icon={<IconCheck />}
-            colour="success"
-            {...teamSavedMessage(teamSaved)}
-          />
-        </Box>
-      )}
-
-      {pdfFailure && (
-        <FormStatus
-          variant="error"
-          title="Could not prepare the PDF"
-          description={pdfFailure}
-        />
-      )}
-
-      {/* Said under the title too, so it is seen however far down the card is. */}
-      {pdfPrepared && (
-        <Box role="status">
-          <StateMessage
-            icon={<IconCheck />}
-            colour="success"
-            title="PDF prepared"
-            description={`PDF prepared for version ${pdfPrepared}. Check your browser downloads. It is a draft, not approval to deploy.`}
-          />
-        </Box>
-      )}
 
       {detail.repository_missing ? (
         <RepositoryMissing detail={detail} />
@@ -496,8 +443,28 @@ function Overview({
               <PDFDownload
                 slug={file.slug}
                 head={detail.head_sha}
-                onFailure={setPdfFailure}
-                onPrepared={setPdfPrepared}
+                onFailure={(reason) =>
+                  showPdfOutcome(
+                    reason === null
+                      ? null
+                      : {
+                          variant: "error",
+                          title: "Could not prepare the PDF",
+                          description: reason,
+                        },
+                  )
+                }
+                onPrepared={(version) =>
+                  showPdfOutcome(
+                    version === null
+                      ? null
+                      : {
+                          variant: "success",
+                          title: "PDF prepared",
+                          description: `PDF prepared for version ${version}. Check your browser downloads. It is a draft, not approval to deploy.`,
+                        },
+                  )
+                }
               />
             )}
             {/* Last, and saying only what the page is for: the NDA setting

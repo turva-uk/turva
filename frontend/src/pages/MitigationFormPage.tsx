@@ -13,6 +13,7 @@ import { StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import MitigationForm from "../components/safety/MitigationForm";
 import { BodyText, PageHeader } from "../components/typography";
+import type { PageMessageInput } from "../components/page-message";
 import { apiFailure } from "../lib/forms";
 import {
   addMitigation,
@@ -242,7 +243,15 @@ function MitigationEditor({
       const saved = source
         ? await updateMitigation(file.slug, source.id, input, head)
         : await addMitigation(file.slug, input, head);
-      void navigate(`/safety-files/${file.slug}/mitigations/${saved.mitigation.id}`);
+      void navigate(`/safety-files/${file.slug}/mitigations/${saved.mitigation.id}`, {
+        state: {
+          flash: {
+            variant: "success",
+            title: "Mitigation saved",
+            description: `${saved.mitigation.id} is saved.`,
+          } satisfies PageMessageInput,
+        },
+      });
     } catch (error) {
       if (!(error instanceof ApiError)) {
         setFailure("Something went wrong. Nothing was saved; try again.");

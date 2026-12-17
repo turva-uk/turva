@@ -19,6 +19,7 @@ import { usePageSublink } from "../components/navigation";
 import DocumentNodes from "../components/safety/DocumentNodes";
 import SafetyDocumentEditor from "../components/safety/SafetyDocumentEditor";
 import { hasVersion, savedAt, versionText } from "../components/safety/documentSaves";
+import { useReplaceableMessage } from "../components/page-message";
 import { BodyText, BodyTextBold, BodyTextInline, PageHeader } from "../components/typography";
 import { documentPath, getDocument, isNotFound, saveDocument } from "../lib/safety";
 
@@ -99,14 +100,17 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   const [editing, setEditing] = useState(false);
   // After a conflict: the comparison the editor reopened with, on the newer version.
   const [conflict, setConflict] = useState<DocumentConflict | null>(null);
-  // What the last save did: made a new version, or found nothing to save.
-  const [saved, setSaved] = useState<"saved" | "unchanged" | null>(null);
+  // What the last save did, made a new version or found nothing to save, or
+  // why the editor did not open, under the page's title. The next save or
+  // opening replaces it.
+  const showOutcome = useReplaceableMessage();
   const editButton = useRef<HTMLButtonElement>(null);
   // Edit fetches the latest version before the editor opens: held while it
   // does, so a second press cannot open it twice.
   const [opening, setOpening] = useState(false);
   const openingNow = useRef(false);
-  const [openFailure, setOpenFailure] = useState<string | null>(null);
+  const openFailed = (why: string) =>
+    showOutcome({ variant: "error", title: "The editor did not open", description: why });
   // The save to this document found as Edit was pressed, newer than the
   // page had shown: the editor opened on it, and says so.
   const [changedOnOpen, setChangedOnOpen] = useState<Commit | null>(null);
@@ -259,7 +263,20 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
     setEditing(false);
     // Turva commits nothing when the document is as it was, and answers
     // with the version that was opened.
-    setSaved(next.head_sha === expectedHead ? "unchanged" : "saved");
+    const saved = next.document;
+    showOutcome(
+      next.head_sha === expectedHead
+        ? {
+            variant: "success",
+            title: "Nothing needed saving",
+            description: `The ${saved.title} is as it was, so Turva made no new version.`,
+          }
+        : {
+            variant: "success",
+            title: "Saved",
+            description: `Turva saved ${hasVersion(saved.version) ? `version ${versionText(saved.version)} of ` : ""}the ${saved.title}. It is shown below as the PDF will show it.`,
+          },
+    );
   };
 
   // A save refused because somebody saved first: open the newer version,
@@ -326,8 +343,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
 
     openingNow.current = true;
     setOpening(true);
-    setSaved(null);
-    setOpenFailure(null);
+    showOutcome(null);
 
     try {
       const latest = await getDocument(file.slug, doc.key);
@@ -338,7 +354,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
 
       setData(latest);
       if (!editableBlocks(latest)) {
-        setOpenFailure(
+        openFailed(
           latest.can_edit
             ? (latest.editing_unavailable ??
                 "Turva cannot open the latest version for editing.")
@@ -352,7 +368,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
       setEditing(true);
     } catch (reason) {
       if (!mounted.current) return;
-      setOpenFailure(
+      openFailed(
         `Turva could not check for a newer version, so the editor did not open${reason instanceof ApiError ? `: ${reason.message}` : "."} Try again.`,
       );
     } finally {
@@ -439,31 +455,6 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
             ) : undefined
           }
         />
-
-        {openFailure && (
-          <FormStatus
-            variant="error"
-            title="The editor did not open"
-            description={openFailure}
-            onDismiss={() => setOpenFailure(null)}
-          />
-        )}
-        {saved === "saved" && (
-          <FormStatus
-            variant="success"
-            title="Saved"
-            description={`Turva saved ${hasVersion(doc.version) ? `version ${versionText(doc.version)} of ` : ""}the ${doc.title}. It is shown below as the PDF will show it.`}
-            onDismiss={() => setSaved(null)}
-          />
-        )}
-        {saved === "unchanged" && (
-          <FormStatus
-            variant="success"
-            title="Nothing needed saving"
-            description={`The ${doc.title} is as it was, so Turva made no new version.`}
-            onDismiss={() => setSaved(null)}
-          />
-        )}
 
         {!sourceAvailable && (
           <Box role="alert">

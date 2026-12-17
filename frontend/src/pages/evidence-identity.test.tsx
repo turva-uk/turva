@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
+import { PageMessageProvider } from "../components/page-message";
 import {
   SAMPLE_FILE_DETAIL,
   SAMPLE_HAZARD_OPTIONS,
@@ -43,9 +44,11 @@ function response(body: unknown, status = 200) {
 }
 
 function show(element: ReactNode, pattern: string, initial: string) {
-  const router = createMemoryRouter([{ path: pattern, element }], {
-    initialEntries: [initial],
-  });
+  // MainLayout holds the page messages in the app.
+  const router = createMemoryRouter(
+    [{ path: pattern, element: <PageMessageProvider>{element}</PageMessageProvider> }],
+    { initialEntries: [initial] },
+  );
   render(
     <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} env="test">
       <NavSublinkProvider>
