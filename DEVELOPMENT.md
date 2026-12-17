@@ -15,7 +15,7 @@
    `./s/manage migrate`
 5. Start the dockerised development environment:
    `./s/up`
-6. Create an account by going to http://localhost:5173/register
+6. Create an account by going to <http://localhost:5173/register>
 7. Verify your account by clicking on the link shown in the terminal
 
 ### Subsequent starts of the development environment
