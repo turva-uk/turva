@@ -2,7 +2,7 @@
  * EditedTextPanel Component
  *
  * The copy of a text a person is editing, in an outlined `TextPanel`
- * labelled "Edited text". It takes no label or variant of its own, so every
+ * labelled "Edited text (text causing formatting issues removed)". It takes no label or variant of its own, so every
  * screen that compares two copies shows the edited one the same way.
  *
  * The Markdown editor puts it round a part a person chose to edit, holding
@@ -27,7 +27,9 @@ export interface EditedTextPanelProps {
 
 export default function EditedTextPanel({ children }: EditedTextPanelProps) {
   return (
-    <TextPanel label="Edited text" variant="outlined">
+    // The label says what unlocking did to the copy: the text Turva could
+    // not edit safely, such as HTML tags, is not in it.
+    <TextPanel label="Edited text (text causing formatting issues removed)" variant="outlined">
       {children}
     </TextPanel>
   );

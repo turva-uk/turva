@@ -4,9 +4,11 @@
  * A part of a document, or a whole narrative, that the editor keeps
  * exactly as stored because it cannot edit its formatting safely. One card
  * holds Turva's note, "This part is locked" with a warning icon and why,
- * the buttons "Unlock to edit" and, for a part of a document, "Delete this
- * part", then the part in a grey box, drawn as a reader would show it,
- * never as Markdown.
+ * then the part in a grey box, drawn as a reader would show it, never as
+ * Markdown. Below the box, on the right, "Optional" leads the buttons
+ * "Unlock to edit" and, for a part of a document, "Delete this part": a
+ * person may leave the part as it is, and the buttons must not read as a
+ * choice they have to make.
  *
  * It is drawn as `FieldClash` is, which also shows something to deal
  * with and how: the info stripe down the card's left edge, a bold
@@ -62,21 +64,41 @@ export default function ProtectedPart({
   return (
     <Box data-testid="protected-part">
       <BaseCard stripe="info">
-        <Stack gap="xs">
-          <Group gap="sm" wrap="nowrap" align="flex-start">
-            {/* The heading says what the icon means. */}
-            <Box className={classes.icon} c={statusColours.warning.fg} aria-hidden>
-              <Icon icon={<IconAlertTriangle />} size="md" />
+        {/* The buttons sit the gap below the text that "Put back the original"
+            sits below an unlocked part's edited copy. */}
+        <Stack gap="md">
+          <Stack gap="xs">
+            <Group gap="sm" wrap="nowrap" align="flex-start" className={classes.words}>
+              {/* The heading says what the icon means. */}
+              <Box className={classes.icon} c={statusColours.warning.fg} aria-hidden>
+                <Icon icon={<IconAlertTriangle />} size="md" />
+              </Box>
+              <BodyTextBold>This part is locked</BodyTextBold>
+            </Group>
+            {/* The note sits over the box as a field's label sits over its field. */}
+            <Box className={classes.labelled}>
+              <Box className={classes.words} data-testid="locked-part-note">
+                <BodyText>
+                  {readOnly
+                    ? "Turva cannot edit the formatting of the text below safely."
+                    : "Turva cannot edit the formatting of the text below safely. You can leave the text as it is."}
+                </BodyText>
+              </Box>
+              <Box className={classes.text} data-testid="locked-text">
+                <MarkdownView source={text} />
+              </Box>
             </Box>
-            <BodyTextBold>This part is locked</BodyTextBold>
-          </Group>
-          <BodyText>
-            {readOnly
-              ? "Turva cannot edit its formatting safely, so it is kept exactly as it is."
-              : "Turva cannot edit its formatting safely, so it is kept exactly as it is. You can unlock it to edit it."}
-          </BodyText>
+          </Stack>
           {!readOnly && (
-            <Group gap="xs">
+            // Last and to the right, after "Optional", so leaving the part
+            // as it is reads as a choice too.
+            <Group
+              gap="xs"
+              justify="flex-end"
+              className={classes.actions}
+              data-testid="locked-part-actions"
+            >
+              <BodyText>Optional</BodyText>
               <SecondaryButton onClick={() => setAsking(true)}>Unlock to edit</SecondaryButton>
               {onDelete && (
                 <SecondaryButton onClick={() => setDeleting(true)}>
@@ -85,9 +107,6 @@ export default function ProtectedPart({
               )}
             </Group>
           )}
-          <Box className={classes.text} data-testid="locked-text">
-            <MarkdownView source={text} />
-          </Box>
         </Stack>
       </BaseCard>
       <UnlockConfirm

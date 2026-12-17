@@ -222,8 +222,8 @@ export interface DocumentDraft {
   /**
    * The entries a save sends. Throws `UncheckedPartsError`, after showing
    * an error beside each unticked box and moving to the first;
-   * `UndecidedChangesError`, after moving to the first carried-over change
-   * still to decide; or `DocumentIntegrityError` when the save cannot be
+   * `UndecidedChangesError`, after showing an error on each carried-over
+   * change still to decide and moving to the first; or `DocumentIntegrityError` when the save cannot be
    * proven right.
    */
   prepareSave: () => SaveEntry[];
@@ -352,10 +352,10 @@ function OpenedDocumentEditor({
   const [decisions, setDecisions] = useState<ReadonlyMap<number, Decision>>(new Map());
   const decisionsRef = useRef(decisions);
   const pendingFocus = useRef(new Set<number>());
-  // The carried-over change "Next decision" last moved to: pressing it
-  // takes focus to the button, so where focus is cannot say.
-  const lastVisited = useRef<number | null>(null);
   const [focusVersion, setFocusVersion] = useState(0);
+  // Set once a save is refused for an undecided change, so each card still
+  // undecided says so in red, as a form's field clash does.
+  const [saveTried, setSaveTried] = useState(false);
   const [checked, setCheckedParts] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState<ReadonlySet<number>>(new Set());
   const checkedRef = useRef(checked);
@@ -400,7 +400,8 @@ function OpenedDocumentEditor({
 
         // Every carried-over change is decided, one by one, before a save.
         if (left > 0) {
-          lastVisited.current = focusNextUndecided(editor, null);
+          setSaveTried(true);
+          focusFirstUndecided(editor);
           throw new UndecidedChangesError(left);
         }
 
@@ -559,6 +560,7 @@ function OpenedDocumentEditor({
       carried: (id) => opening.carried[id],
       theirs: (id) => opening.theirs[id],
       decision: (id) => decisions.get(id) ?? "undecided",
+      saveTried,
       commit: (index) => (index === null ? null : (commits?.[index] ?? null)),
       focusVersion,
       takeFocus: (id) => pendingFocus.current.delete(id),
@@ -597,6 +599,7 @@ function OpenedDocumentEditor({
       readOnly,
       opening,
       decisions,
+      saveTried,
       commits,
       focusVersion,
       decide,
@@ -615,14 +618,6 @@ function OpenedDocumentEditor({
             (change) => (decisions.get(change.id) ?? "undecided") === "undecided",
           ).length
         }
-        onNextDecision={() => {
-          if (editor.editor) {
-            lastVisited.current = focusNextUndecided(
-              editor.editor,
-              changeHolding(document.activeElement) ?? lastVisited.current,
-            );
-          }
-        }}
       />
     );
 
@@ -677,31 +672,16 @@ function carriedParts(
 }
 
 /**
- * Move onto the first button of the next carried-over change still to
- * decide after the change `after`, or the first such change. Changes are
- * numbered in document order. Returns the change moved to, or null.
+ * Move onto the first button of the first carried-over change still to
+ * decide, in document order, as a form moves to its first error.
  */
-function focusNextUndecided(editor: Editor, after: number | null): number | null {
-  const waiting = [
-    ...editor.view.dom.querySelectorAll<HTMLElement>(
-      '[data-carried-change][data-decision="undecided"]',
-    ),
-  ];
-  const next =
-    waiting.find((each) => after === null || Number(each.dataset["carriedChange"]) > after) ??
-    waiting[0];
+function focusFirstUndecided(editor: Editor): void {
+  const first = editor.view.dom.querySelector<HTMLElement>(
+    '[data-carried-change][data-decision="undecided"]',
+  );
 
   // The part's first choice.
-  next?.querySelector<HTMLElement>('input[type="radio"]')?.focus();
-
-  return next ? Number(next.dataset["carriedChange"]) : null;
-}
-
-/** The carried-over change an element sits in, or null. */
-function changeHolding(element: Element | null): number | null {
-  const change = element?.closest<HTMLElement>("[data-carried-change]");
-
-  return change ? Number(change.dataset["carriedChange"]) : null;
+  first?.querySelector<HTMLElement>('input[type="radio"]')?.focus();
 }
 
 /** Move to the first unticked box, as a form moves to its first error. */

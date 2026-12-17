@@ -55,6 +55,7 @@ import { IconAlertTriangle } from "@/components/icons/appIcons";
 import type { SavedChange } from "@/api/types";
 import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
 import {
+  CHOOSE_WHICH_TO_KEEP,
   undecidedText,
   type DocumentConflict,
 } from "@/components/markdown-editor/conflictEditing";
@@ -585,7 +586,7 @@ function EditableHazardForm({
         choice={choices[field] ?? null}
         readOnly={readOnly}
         editor={editor}
-        error={tried && !choices[field] ? "Choose which to keep." : undefined}
+        error={tried && !choices[field] ? CHOOSE_WHICH_TO_KEEP : undefined}
         onChoose={(choice) =>
           clashes.choose(field, choice, settlement, value[field], (next) => set(field, next))
         }

@@ -9,7 +9,7 @@
 
 import type { SafetyDocumentChanges, SavedChange } from "@/api/types";
 import type { OpenedBlock, SaveEntry } from "./blocks";
-import type { ClashSide } from "./conflictEditing";
+import type { ClashSide, DeletedParts } from "./conflictEditing";
 import { compareVersions } from "./conflict";
 import type { DocumentConflict } from "./conflictEditing";
 import { structureOf } from "./structure";
@@ -18,10 +18,16 @@ import { structureOf } from "./structure";
  * A version's blocks, numbered by position, each hashed by its text. The
  * positions in `locked` are locked parts, which Turva cannot edit safely.
  */
+/**
+ * A version of a fictional document. The locked parts are content tabs,
+ * which people write in a Zensical site and Turva always locks: nobody
+ * can type a locked part in Turva, so a clash in one comes from somebody
+ * changing the file outside it.
+ */
 function version(texts: readonly string[], locked: readonly number[] = []): OpenedBlock[] {
   return texts.map((text, id) => ({
     id,
-    kind: locked.includes(id) ? "html" : text.startsWith("#") ? "heading" : "paragraph",
+    kind: locked.includes(id) ? "tabs" : text.startsWith("#") ? "heading" : "paragraph",
     text,
     sha256: `fictional hash of ${text}`,
     structure: structureOf(text),
@@ -173,13 +179,13 @@ export const SAMPLE_CLASH_CONFLICT: DocumentConflict = {
 /**
  * Every kind of part a conflict shows, in one document, each apart from
  * the others by an unchanged heading, since changes that touch are one
- * clash. The person changed the introduction, deleted the contact, and changed the hazard summary and the locked
- * sign-off, which Joseph Okafor and Dr Anita Patel changed too. Dr Patel
- * also changed the review date, and Mr Okafor deleted the related
- * documents.
+ * clash. The person changed the introduction, deleted the contact, and
+ * changed the hazard summary, which Joseph Okafor changed too, and the
+ * sign-off's date, beside the sign-off's locked tabs, which Dr Anita
+ * Patel changed outside Turva to add a second deployment. Dr Patel also
+ * changed the review date, and Mr Okafor deleted the related documents.
  */
-const EVERY_SIGN_OFF =
-  '<div class="sign-off">Signed for the fictional Riverbank deployment.</div>';
+const EVERY_SIGN_OFF = '=== "Riverbank"\n\n    Signed for the fictional Riverbank deployment.';
 
 const EVERY_OPENED = version(
   [
@@ -191,6 +197,7 @@ const EVERY_OPENED = version(
     "Three hazards remain open.",
     "## Sign-off",
     EVERY_SIGN_OFF,
+    "Signed on 1 December 2026.",
     "## Review",
     "Reviewed at the fictional safety board in March.",
     "## Contacts",
@@ -210,7 +217,8 @@ const EVERY_LATEST = version(
     "## Hazard summary",
     "Two hazards remain open, and one is closed.",
     "## Sign-off",
-    '<div class="sign-off">Signed for the fictional Riverbank and Hillside deployments.</div>',
+    `${EVERY_SIGN_OFF}\n\n=== "Hillside"\n\n    Signed for the fictional Hillside deployment.`,
+    "Signed on 1 December 2026.",
     "## Review",
     "Reviewed at the fictional safety board in March and June.",
     "## Contacts",
@@ -222,12 +230,12 @@ const EVERY_LATEST = version(
 
 const EVERY_CHANGES: SafetyDocumentChanges = {
   commits: [OKAFOR, PATEL],
-  blocks: [null, null, null, null, null, 0, null, 1, null, 1, null, null, null],
+  blocks: [null, null, null, null, null, 0, null, 1, null, null, 1, null, null, null],
   deleted: [
     { id: 5, commit: 0 },
     { id: 7, commit: 1 },
-    { id: 9, commit: 1 },
-    { id: 13, commit: 0 },
+    { id: 10, commit: 1 },
+    { id: 14, commit: 0 },
   ],
   unavailable: null,
 };
@@ -249,12 +257,10 @@ export const SAMPLE_EVERY_PART: DocumentConflict = {
       keep(EVERY_OPENED[4]),
       write("Three hazards remain open, and each has a named owner."),
       keep(EVERY_OPENED[6]),
-      {
-        text: '<div class="sign-off">Signed by the fictional clinical safety officer for Riverbank.</div>',
-        markdown: true,
-      },
-      ...EVERY_OPENED.slice(8, 11).map(keep),
-      ...EVERY_OPENED.slice(12).map(keep),
+      keep(EVERY_OPENED[7]),
+      write("Signed on 2 December 2026, after the safety board."),
+      ...EVERY_OPENED.slice(9, 12).map(keep),
+      ...EVERY_OPENED.slice(13).map(keep),
     ],
     EVERY_LATEST,
     EVERY_CHANGES.blocks,
@@ -267,11 +273,15 @@ function side(text: string, locked = false): ClashSide {
   return { text, structure: structureOf(text), locked };
 }
 
-/** Fictional clashes, each the newer version's parts and the person's. */
+/**
+ * Fictional clashes, each the newer version's parts and the person's, and,
+ * where one side deleted the part, the text as it was opened.
+ */
 export const SAMPLE_CLASHES = {
   paragraph: {
     newer: [side("Two hazards remain open, and one is closed.")],
     mine: [side("Three hazards remain open, and each has a named owner.")],
+    deleted: null,
   },
   table: {
     newer: [
@@ -284,23 +294,34 @@ export const SAMPLE_CLASHES = {
         "| Hazard | Owner | Status |\n| --- | --- | --- |\n| Wrong reading shown | Joseph Okafor | Open |\n| Reading not sent | Joseph Okafor | Open |",
       ),
     ],
+    deleted: null,
   },
+  // Somebody changed the locked tabs outside Turva while the person changed
+  // the paragraph beside them: the person's version keeps the tabs as opened.
   locked: {
     newer: [
-      side('<div class="note">Readings are checked by the practice each week.</div>', true),
+      side('=== "Clinic"\n\n    Readings are checked by the practice each week.', true),
+      side("A practice nurse reads each one."),
     ],
     mine: [
-      side('<div class="note">Readings are checked by the practice each day.</div>', true),
+      side('=== "Clinic"\n\n    Readings are checked by the practice each month.', true),
+      side("A practice nurse reads each one the same day."),
     ],
+    deleted: null,
   },
   youDeleted: {
     newer: [side("See the hazard log, and the practice's own procedures.")],
     mine: [],
+    deleted: ["See the hazard log."],
   },
   theyDeleted: {
     newer: [],
     mine: [side("See the hazard log, and the clinical risk management plan.")],
+    deleted: ["See the hazard log."],
   },
-} satisfies Record<string, { newer: ClashSide[]; mine: ClashSide[] }>;
+} satisfies Record<
+  string,
+  { newer: ClashSide[]; mine: ClashSide[]; deleted: DeletedParts | null }
+>;
 
 export { OKAFOR as SAMPLE_OKAFOR, PATEL as SAMPLE_PATEL };

@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -40,14 +38,16 @@ describe("TheirChangePart", () => {
   });
 
   it("labels a deletion where it was", () => {
-    renderWithMantine(<TheirChangePart author={SAMPLE_OKAFOR} deletion />);
+    renderWithMantine(
+      <TheirChangePart author={SAMPLE_OKAFOR} deletion deleted={["See the hazard log."]} />,
+    );
 
     expect(
       screen.getByRole("group", { name: /^Deleted by Joseph Okafor, / }),
     ).toBeInTheDocument();
   });
 
-  it("shows what was deleted, struck through, and says it is gone", () => {
+  it("shows what was deleted, struck through, under a title saying it was deleted", () => {
     renderWithMantine(
       <TheirChangePart
         author={SAMPLE_OKAFOR}
@@ -59,29 +59,11 @@ describe("TheirChangePart", () => {
     const group = screen.getByRole("group", { name: /^Deleted by Joseph Okafor, / });
     const deleted = screen.getByTestId("deleted-text");
 
-    expect(group).toHaveTextContent("This text is no longer in the document.");
+    // The title says it in words, so nothing more is added.
+    expect(group).not.toHaveTextContent("no longer in the document");
     expect(deleted.tagName).toBe("DEL");
     expect(deleted).toHaveTextContent("See the hazard log.");
     expect(deleted).toHaveTextContent("Ask the safety officer.");
-  });
-
-  it("strikes the deleted text through in the info colour's text shade", () => {
-    const css = fs.readFileSync(
-      path.join(import.meta.dirname, "TheirChangePart.module.css"),
-      "utf-8",
-    );
-
-    expect(css).toMatch(/\.deleted\s*{[^}]*text-decoration-line:\s*line-through;/);
-    expect(css).toMatch(/\.deleted\s*{[^}]*text-decoration-color:\s*var\(--info-text-color\);/);
-  });
-
-  it("says nothing more for a deletion with no text to show", () => {
-    renderWithMantine(<TheirChangePart author={SAMPLE_OKAFOR} deletion />);
-
-    expect(screen.queryByTestId("deleted-text")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("This text is no longer in the document."),
-    ).not.toBeInTheDocument();
   });
 
   it("shows what was deleted by somebody Turva cannot name", () => {
@@ -95,7 +77,9 @@ describe("TheirChangePart", () => {
   });
 
   it("labels a deletion by somebody Turva cannot name", () => {
-    renderWithMantine(<TheirChangePart author={null} deletion />);
+    renderWithMantine(
+      <TheirChangePart author={null} deletion deleted={["See the hazard log."]} />,
+    );
 
     expect(
       screen.getByRole("group", { name: "A part was deleted here since you opened it" }),

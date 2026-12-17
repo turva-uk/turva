@@ -11,6 +11,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { Stack } from "@mantine/core";
 
 import { StoryNote } from "@/stories/variants";
+import type { OpenedBlock } from "./blocks";
 import MarkdownEditor, { type DocumentEditorProps } from "./MarkdownEditor";
 import {
   SAMPLE_CALLOUT_BLOCKS,
@@ -23,6 +24,16 @@ import {
 function DocumentMarkdownEditor(props: DocumentEditorProps) {
   return <MarkdownEditor {...props} />;
 }
+
+/**
+ * The sample document with the HTML part in the plain part's place too, so
+ * the Unlocked part story shows the same part locked and unlocked.
+ */
+const HTML_PART = SAMPLE_DOCUMENT_BLOCKS.find((block) => block.id === SAMPLE_HTML_PART);
+if (!HTML_PART) throw new Error("The sample document has no HTML part.");
+const HTML_PART_TWICE: readonly OpenedBlock[] = SAMPLE_DOCUMENT_BLOCKS.map((block) =>
+  block.id === SAMPLE_PLAIN_PART ? { ...HTML_PART, id: block.id, sha256: block.sha256 } : block,
+);
 
 const meta: Meta<typeof DocumentMarkdownEditor> = {
   title: "Forms/Markdown editor/Document",
@@ -89,8 +100,50 @@ export const Document: Story = {
     ).toHaveTextContent("acceptable");
     await expect(canvasElement.querySelector("textarea")).toBeNull();
     await expectSetApart(partOf(canvasElement, "locked", SAMPLE_HTML_PART));
+    await expectOptionalCentred(canvasElement);
+    await expectNoteCloseToText(canvasElement);
   },
 };
+
+/**
+ * "Optional" sits on the same centre line as the buttons after it, in every
+ * locked part. The editor's text styles once lifted it by a paragraph's gap.
+ */
+async function expectOptionalCentred(canvasElement: HTMLElement) {
+  const rows = [...canvasElement.querySelectorAll("[data-testid='locked-part-actions']")];
+
+  await expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    const [word, button] = [row.firstElementChild, row.querySelector("button")];
+    if (!word || !button) throw new Error("A locked part's actions are missing.");
+
+    const centre = (box: DOMRect) => box.top + box.height / 2;
+    const gap = Math.abs(
+      centre(word.getBoundingClientRect()) - centre(button.getBoundingClientRect()),
+    );
+    await expect(gap).toBeLessThan(1.5);
+  }
+}
+
+/**
+ * Turva's note sits as close above the grey box as a field's label sits
+ * above its field, 0.25rem, in every locked part. The editor's text styles
+ * once widened it by a paragraph's gap, and a margin of the box's own added
+ * more.
+ */
+async function expectNoteCloseToText(canvasElement: HTMLElement) {
+  const notes = [...canvasElement.querySelectorAll("[data-testid='locked-part-note']")];
+
+  await expect(notes.length).toBeGreaterThan(0);
+  for (const note of notes) {
+    const text = note.parentElement?.querySelector("[data-testid='locked-text']");
+    const labelGap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.25;
+    if (!text) throw new Error("A locked part's text is missing.");
+
+    const gap = text.getBoundingClientRect().top - note.getBoundingClientRect().bottom;
+    await expect(Math.abs(gap - labelGap)).toBeLessThan(1);
+  }
+}
 
 /**
  * "Unlock to edit" on a part with words the editor cannot show, an image's
@@ -115,21 +168,33 @@ export const UnlockPopUp: Story = {
   },
 };
 
-/** An unlocked part: the original above, read-only, and the editor's copy below. */
+/**
+ * The same part of raw HTML twice: locked first, as it opens, then
+ * unlocked, with the original above, read-only, with its tags, and the
+ * editor's copy below, with the tags and the image's description removed,
+ * as its label says.
+ */
 export const UnlockedPart: Story = {
+  args: { blocks: HTML_PART_TWICE },
   play: async ({ canvasElement }) => {
     const dialog = await askToUnlock(canvasElement, SAMPLE_PLAIN_PART);
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
 
-    const part = await waitFor(() => partOf(canvasElement, "unlocked", SAMPLE_PLAIN_PART));
-
-    await expect(
-      await within(part).findByRole("group", { name: "Original text" }),
-    ).toBeVisible();
-    await expect(within(part).getByRole("group", { name: "Edited text" })).toHaveTextContent(
-      "Reviewed at the fictional safety board in March.",
+    await expect(partOf(canvasElement, "locked", SAMPLE_HTML_PART)).toHaveTextContent(
+      '<div class="sign-off">',
     );
+
+    const part = await waitFor(() => partOf(canvasElement, "unlocked", SAMPLE_PLAIN_PART));
+    const original = await within(part).findByRole("group", { name: "Original text" });
+    const edited = within(part).getByRole("group", {
+      name: "Edited text (text causing formatting issues removed)",
+    });
+
+    await expect(original).toHaveTextContent('<div class="sign-off">');
+    await expect(edited).toHaveTextContent("Signed for the fictional Riverbank deployment.");
+    await expect(edited).not.toHaveTextContent("<div");
+    await expect(edited).not.toHaveTextContent("Officer's signature");
     await expect(
       within(part).getByRole("checkbox", { name: "I have checked this part" }),
     ).not.toBeChecked();

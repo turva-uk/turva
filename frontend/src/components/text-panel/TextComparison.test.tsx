@@ -34,7 +34,9 @@ describe("TextComparison", () => {
     renderComparison();
 
     const original = screen.getByRole("group", { name: "Original text" });
-    const edited = screen.getByRole("group", { name: "Edited text" });
+    const edited = screen.getByRole("group", {
+      name: "Edited text (text causing formatting issues removed)",
+    });
 
     expect(original).toHaveTextContent("Stored words.");
     expect(edited).toHaveTextContent("New words.");
@@ -51,7 +53,11 @@ describe("TextComparison", () => {
       .closest(".mantine-Card-root");
 
     expect(card).not.toBeNull();
-    expect(card).toContainElement(screen.getByRole("group", { name: "Edited text" }));
+    expect(card).toContainElement(
+      screen.getByRole("group", {
+        name: "Edited text (text causing formatting issues removed)",
+      }),
+    );
     expect(card).toContainElement(
       screen.getByRole("checkbox", { name: "I have checked this part" }),
     );

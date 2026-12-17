@@ -9,8 +9,11 @@
 }
 
 /* The words wrap rather than being cut off. Only a word too long for the
-   button is ever split. */
+   button is ever split. They take the page's text colour, as every other
+   word does: Mantine's outline style draws them in the brand purple, which
+   the theme keeps for fills and outlines. The outline stays purple. */
 .label {
+  color: var(--mantine-color-text);
   overflow: visible;
   line-height: 1.3;
   text-align: center;

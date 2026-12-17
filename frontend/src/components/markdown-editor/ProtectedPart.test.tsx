@@ -34,7 +34,7 @@ describe("ProtectedPart", () => {
     const text = within(part).getByTestId("locked-text");
 
     expect(part).toHaveTextContent("This part is locked");
-    expect(part).toHaveTextContent("You can unlock it to edit it.");
+    expect(part).toHaveTextContent("You can leave the text as it is.");
     expect(text).toHaveTextContent(/Kept as it is\./);
     // Turva's words never run into the document's.
     expect(text).not.toHaveTextContent("This part is locked");
@@ -54,6 +54,26 @@ describe("ProtectedPart", () => {
       `--base-card-stripe: ${statusColours.info.fg}`,
     );
     expect(within(part).queryByTestId("guidance-note")).toBeNull();
+  });
+
+  // Leaving the part as it is is a choice too, so the buttons come last,
+  // on the right, after "Optional", never between the note and the part.
+  it("puts the buttons after the part, on the right, after the word Optional", () => {
+    renderPart();
+
+    const text = screen.getByTestId("locked-text");
+    const actions = screen.getByTestId("locked-part-actions");
+    const buttons = within(actions).getAllByRole("button");
+
+    expect(
+      text.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(actions.getAttribute("style")).toContain("--group-justify: flex-end");
+    expect(actions.firstElementChild).toHaveTextContent(/^Optional$/);
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Unlock to edit",
+      "Delete this part",
+    ]);
   });
 
   it("unlocks only after the pop-up is accepted", async () => {

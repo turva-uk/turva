@@ -9,7 +9,7 @@ import { Box, Stack } from "@mantine/core";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { StoryNote } from "@/stories/variants";
-import MarkdownEditor, { type DocumentEditorProps } from "./MarkdownEditor";
+import MarkdownEditor, { type DocumentDraft, type DocumentEditorProps } from "./MarkdownEditor";
 import {
   SAMPLE_CLASH_CONFLICT,
   SAMPLE_CONFLICT,
@@ -19,6 +19,9 @@ import {
   SAMPLE_LONG_CONFLICT,
   SAMPLE_LONG_CONFLICT_BLOCKS,
 } from "./sampleConflict";
+
+/** The draft spy of the story that tries a save, so its play can try one. */
+const onEveryPartDraft = fn<(draft: DocumentDraft) => void>();
 
 /** The editor holding a conflict, the form these stories show. */
 function ConflictMarkdownEditor(props: DocumentEditorProps) {
@@ -74,8 +77,13 @@ export const EveryKindOfPart: Story = {
     await expect(
       canvas.getByRole("group", { name: /^Changed by Dr Anita Patel, / }),
     ).toHaveTextContent("March and June");
-    await expect(canvasElement).toHaveTextContent(/Deleted by Joseph Okafor, /);
-    await expect(canvas.getByTestId("deleted-text")).toHaveTextContent("See the hazard log.");
+    // Every deletion shows its text struck through: somebody else's and the person's.
+    const theirDeletion = canvas.getByRole("group", { name: /^Deleted by Joseph Okafor, / });
+    await expect(within(theirDeletion).getByTestId("deleted-text")).toHaveTextContent(
+      "See the hazard log.",
+    );
+    await expect(canvas.getAllByTestId("deleted-text").length).toBeGreaterThan(1);
+    await expect(canvas.queryByText(/^Deleted$/)).toBeNull();
   },
 };
 
@@ -122,7 +130,7 @@ export const Editing: Story = {
   },
 };
 
-/** A long document: the summary stays in view, and "Next decision" finds the change. */
+/** A long document: the summary stays in view as the person scrolls. */
 export const LongDocument: Story = {
   args: { blocks: SAMPLE_LONG_CONFLICT_BLOCKS, conflict: SAMPLE_LONG_CONFLICT },
 };
@@ -158,6 +166,34 @@ export const ClashEditing: Story = {
   },
 };
 
+/**
+ * Every kind of part after Save was pressed with nothing chosen: nothing
+ * is saved, and each card still to decide says "Choose which to keep." in
+ * red, as a form field's clash does, until a choice is made. Somebody
+ * else's change and deletion need no choice, so say nothing.
+ */
+export const EveryKindOfPartNotYetChosen: Story = {
+  args: {
+    blocks: SAMPLE_EVERY_PART_BLOCKS,
+    conflict: SAMPLE_EVERY_PART,
+    onDraftChange: onEveryPartDraft,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await waitFor(() =>
+      expect(canvas.getAllByRole("radiogroup", { name: "Choose which to keep" })).toHaveLength(
+        4,
+      ),
+    );
+    // As pressing Save does.
+    await expect(() => onEveryPartDraft.mock.lastCall?.[0].prepareSave()).toThrow(
+      "Nothing was saved. 4 parts still need your decision.",
+    );
+    await waitFor(() => expect(canvas.getAllByText("Choose which to keep.")).toHaveLength(4));
+  },
+};
+
 /** The clash at phone width: nothing overflows. */
 export const ClashPhoneWidth: Story = {
   ...PhoneWidth,
@@ -167,6 +203,10 @@ export const ClashPhoneWidth: Story = {
 export const DarkModeConflict: Story = { ...Conflict, globals: { colorScheme: "dark" } };
 export const DarkModeEveryKindOfPart: Story = {
   ...EveryKindOfPart,
+  globals: { colorScheme: "dark" },
+};
+export const DarkModeEveryKindOfPartNotYetChosen: Story = {
+  ...EveryKindOfPartNotYetChosen,
   globals: { colorScheme: "dark" },
 };
 export const DarkModeEachDecisionMade: Story = {

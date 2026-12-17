@@ -625,6 +625,19 @@ describe("icons drawn from the theme", () => {
     );
   });
 
+  // A radio sits on the page or a card, never inside an input.
+  it.each([
+    ["body", DARK_SURFACES.body],
+    ["card", DARK_SURFACES.card],
+  ] as const)(
+    "draws a dark radio's ring and fill at least 3:1 on the dark %s",
+    (_name, surface) => {
+      // RadioField.module.css: an unchosen radio's grey 5 ring, a chosen one's primary 5 fill.
+      expect(contrast(greyScale[5], surface)).toBeGreaterThanOrEqual(GRAPHIC_MINIMUM);
+      expect(contrast(primaryScale[5], surface)).toBeGreaterThanOrEqual(GRAPHIC_MINIMUM);
+    },
+  );
+
   it("keeps the radio's secondary 2 dot at least 3:1 on its primary 5 fill", () => {
     expect(contrast(secondaryScale[2], primaryScale[5])).toBeGreaterThanOrEqual(
       GRAPHIC_MINIMUM,

@@ -5,7 +5,7 @@
  * somebody else saved first. Nobody else changed this part, but the
  * document round it may have moved on, so the person checks their change
  * still fits and decides it before saving: one decision for this part
- * alone, never a bulk one. It is drawn as `ClashPart` is, on `PartChoice`,
+ * alone, never a bulk one. It is drawn as `ClashPart` is, on `VersionChoice`,
  * so every decision in a document looks the same, and as `FieldClash` is
  * for a form's field: "Choose which to keep", with three choices.
  *
@@ -37,14 +37,15 @@
 
 import type { ReactNode } from "react";
 
-import type { Decision } from "./conflictEditing";
-import PartChoice, {
-  type PartChoiceOption,
-  type PartChoiceValue,
-  PartVersion,
-} from "./PartChoice";
+import {
+  VersionChoice,
+  type VersionChoiceOption,
+  type VersionChoiceValue,
+} from "@/components/version-card";
+import { type Decision, someParts } from "./conflictEditing";
+import PartVersion from "./PartVersion";
 
-const CHOICES: Readonly<Record<Decision, PartChoiceValue | null>> = {
+const CHOICES: Readonly<Record<Decision, VersionChoiceValue | null>> = {
   undecided: null,
   kept: "mine",
   dropped: "theirs",
@@ -65,6 +66,8 @@ export interface CarriedChangePartProps {
   onKeep: () => void;
   onDrop: () => void;
   onEdit: () => void;
+  /** Shown under the choices, such as when a save was tried before choosing */
+  error?: string;
   /** The editor's copy of the change, while the person edits it */
   children?: ReactNode;
 }
@@ -78,13 +81,14 @@ export default function CarriedChangePart({
   onKeep,
   onDrop,
   onEdit,
+  error,
   children,
 }: CarriedChangePartProps) {
   const deleted = texts.length === 0;
-  const mineBox = <PartVersion texts={texts} />;
+  const mineBox = deleted ? deletionBox(replaced) : <PartVersion texts={texts} />;
   const newerBox = <PartVersion texts={replaced} empty="Nothing: your change adds this part" />;
   const what = deleted ? "deletion" : "change";
-  const options: PartChoiceOption[] = [
+  const options: VersionChoiceOption[] = [
     { value: "mine", label: `Keep your ${what}`, detail: mineBox },
     // Nobody else changed the part, so undoing gives back the text opened.
     { value: "theirs", label: `Undo your ${what}`, detail: newerBox },
@@ -92,18 +96,20 @@ export default function CarriedChangePart({
   // A deletion has nothing left to edit.
   if (canEdit && !deleted) options.push({ value: "edit", label: "Edit your change" });
 
-  const choose: Record<PartChoiceValue, () => void> = {
+  const choose: Record<VersionChoiceValue, () => void> = {
     mine: onKeep,
     theirs: onDrop,
     edit: onEdit,
   };
 
   return (
-    <PartChoice
+    <VersionChoice
       description={`Somebody saved a newer version of this document after you opened it. Nobody else changed this part, but check your ${what} still fits the document around it.`}
       options={options}
       choice={CHOICES[decision]}
       onChoose={(value) => choose[value]()}
+      error={error}
+      inDocument
       readOnly={
         readOnly
           ? {
@@ -119,6 +125,19 @@ export default function CarriedChangePart({
       data-testid="carried-change-part"
     >
       {children}
-    </PartChoice>
+    </VersionChoice>
   );
+}
+
+/**
+ * A deletion's box: the text deleted, struck through. Nobody else changed
+ * the part, so the text it replaces is the text deleted.
+ *
+ * @throws Error - The deletion replaces no part, so there is nothing to show.
+ */
+function deletionBox(replaced: readonly string[]) {
+  const parts = someParts(replaced);
+  if (parts === null) throw new Error("A deletion needs the text it deleted.");
+
+  return <PartVersion deleted texts={parts} />;
 }

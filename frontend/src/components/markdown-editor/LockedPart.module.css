@@ -17,7 +17,6 @@
 /* The locked part in a grey box of its own, as `FieldClash` draws each
    value, so the document's text stands apart from Turva's words. */
 .text {
-  margin-top: var(--mantine-spacing-xs);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
   border: 0.0625rem solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
@@ -26,4 +25,21 @@
 
 [data-mantine-color-scheme="dark"] .text {
   background-color: var(--mantine-color-gray-8);
+}
+
+/* Turva's own words keep the card's even spacing, the stack's gap and no
+   more, wherever the card is drawn. Inside the editor, its text styles put
+   a gap under every paragraph: that opened a wide gap above the grey box,
+   and lifted "Optional" above the buttons' centre line. */
+.words p,
+.actions p {
+  margin: 0;
+}
+
+/* Turva's note over the grey box, the gap a field's label has over its
+   field, as `TextAreaField` sets it. */
+.labelled {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }

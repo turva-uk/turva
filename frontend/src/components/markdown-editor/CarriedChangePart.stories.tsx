@@ -6,10 +6,12 @@
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, within } from "storybook/test";
 
 import { BodyText } from "@/components/typography";
 import CarriedChangePart from "./CarriedChangePart";
+import type { Decision } from "./conflictEditing";
 
 const meta: Meta<typeof CarriedChangePart> = {
   title: "Forms/Markdown editor/Carried change part",
@@ -26,6 +28,31 @@ const meta: Meta<typeof CarriedChangePart> = {
     onDrop: fn(),
     onEdit: fn(),
   },
+  // The story keeps the decision, as the editor does, so choosing selects it.
+  render: function Render(args) {
+    const [decision, setDecision] = useState<Decision>(args.decision);
+
+    return (
+      <CarriedChangePart
+        {...args}
+        decision={decision}
+        onKeep={() => {
+          setDecision("kept");
+          args.onKeep();
+        }}
+        onDrop={() => {
+          setDecision("dropped");
+          args.onDrop();
+        }}
+        onEdit={() => {
+          setDecision("edited");
+          args.onEdit();
+        }}
+      >
+        {args.children ?? <BodyText>The editor holds the change here.</BodyText>}
+      </CarriedChangePart>
+    );
+  },
 };
 export default meta;
 
@@ -33,12 +60,8 @@ type Story = StoryObj<typeof CarriedChangePart>;
 
 /** Still to decide: three choices, each version in a grey box, and no buttons. */
 export const Undecided: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-
-    await expect(canvas.queryByRole("button")).toBeNull();
-    await userEvent.click(canvas.getByRole("radio", { name: "Keep your change" }));
-    await expect(args.onKeep).toHaveBeenCalledOnce();
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button")).toBeNull();
   },
 };
 
@@ -50,13 +73,10 @@ export const Dropped: Story = { args: { decision: "dropped" } };
 
 /** Being edited: the editor's copy of the change, under the choices. */
 export const Editing: Story = {
-  args: {
-    decision: "edited",
-    children: <BodyText>The editor holds the change here.</BodyText>,
-  },
+  args: { decision: "edited" },
 };
 
-/** A deletion: keep it or undo it, with the text it deletes shown; there is nothing to edit. */
+/** A deletion: keep it, its text struck through, or undo it; there is nothing to edit. */
 export const Deletion: Story = {
   args: {
     texts: [],

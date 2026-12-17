@@ -1,0 +1,17 @@
+/*
+ * QuotedText styles
+ *
+ * A pale grey box with a light border, as `TextPanel`'s filled copy is
+ * filled, but smaller, so several sit in a card under its choices.
+ */
+.quoted {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 0.0625rem solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-gray-1);
+  overflow-wrap: anywhere;
+}
+
+[data-mantine-color-scheme="dark"] .quoted {
+  background-color: var(--mantine-color-gray-8);
+}

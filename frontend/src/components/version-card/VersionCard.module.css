@@ -1,0 +1,30 @@
+/*
+ * VersionCard styles
+ *
+ * The card and its stripe are `BaseCard`'s. These place Turva's words and
+ * the card's contents. In a document, the editor's wrapper round each part
+ * gives the space above and below, since the editor's text styles take the
+ * margin off a part's only child.
+ */
+
+/* Turva's words are never part of the text, nor selected with it. */
+.card[data-in-document] .words {
+  user-select: none;
+}
+
+.contents[data-after-words] {
+  margin-top: var(--mantine-spacing-xs);
+}
+
+/*
+ * Lined up with the boxes under a choice's options: past an option's
+ * padding, its radio and the gap after it, and in from the right by the
+ * option's padding, as `RadioField`'s detail is placed.
+ */
+.contents[data-aligned] {
+  margin-top: var(--mantine-spacing-sm);
+  margin-inline: calc(
+      var(--mantine-spacing-sm) + var(--radio-size-md, 1.25rem) + var(--mantine-spacing-sm)
+    )
+    var(--mantine-spacing-sm);
+}
