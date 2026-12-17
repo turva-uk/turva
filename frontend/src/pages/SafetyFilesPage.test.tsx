@@ -39,21 +39,48 @@ describe("SafetyFilesPage", () => {
     expect(fetcher.mock.calls[0]?.[0]).toMatch(/\/safety-files\/$/);
   });
 
-  it("explains what a safety file is when there are none", async () => {
+  it("offers a card to create the first safety file, in place of an empty table", async () => {
     answer([]);
     renderWithRouter(<SafetyFilesPage />);
 
-    expect(await screen.findByText("You have no safety files yet.")).toBeInTheDocument();
-    expect(screen.getByText(/A safety file is a Git repository/)).toBeInTheDocument();
+    // The table's bar, with its icon, shows while the files load, so wait
+    // for the card itself.
+    expect(
+      await screen.findByRole("heading", { name: "You have no safety files yet" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Create safety file" })).toHaveTextContent(
+      "Create safety file",
+    );
+    expect(
+      screen.getByText(
+        "A safety file holds the hazards, risk assessments, mitigations and safety case for one system.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("table", { name: "Safety files" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open search" })).not.toBeInTheDocument();
+    // What a safety file is, not how Turva stores it.
+    expect(screen.queryByText(/Git/)).not.toBeInTheDocument();
   });
 
-  it("offers to create a safety file", async () => {
+  it("goes to the create form from the card", async () => {
     answer([]);
+    renderWithRouter(<SafetyFilesPage />, { initialRoute: "/safety-files" });
+
+    await screen.findByRole("heading", { name: "You have no safety files yet" });
+    await userEvent.click(screen.getByRole("button", { name: "Create safety file" }));
+
+    expect(window.location.pathname).toBe("/safety-files/new");
+  });
+
+  it("shows the table, not the card, once there is a file", async () => {
+    answer([file]);
     renderWithRouter(<SafetyFilesPage />);
 
+    await screen.findByText(file.name);
+
     expect(
-      await screen.findByRole("button", { name: "Create safety file" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", { name: "You have no safety files yet" }),
+    ).not.toBeInTheDocument();
   });
 
   it("puts the create button in the table's bar, not the page heading", async () => {

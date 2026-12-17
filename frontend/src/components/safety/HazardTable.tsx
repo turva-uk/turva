@@ -124,7 +124,7 @@ export default function HazardTable({
   error,
   loading,
   label,
-  emptyMessage = "No hazards in the log. An empty hazard log is not evidence of a safe system.",
+  emptyMessage = "No hazards recorded yet.",
 }: HazardTableProps) {
   return (
     <DataTableControlled
