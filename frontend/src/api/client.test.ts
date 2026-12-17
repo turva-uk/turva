@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, api, request } from "./client";
+import { ApiError, api, plainFailure, request } from "./client";
 
 /**
  * The two properties this client exists to guarantee.
@@ -149,9 +149,11 @@ describe("failures are never silent", () => {
     expect(error.message).toContain("Could not reach Turva");
   });
 
-  it("survives a non-JSON error body", async () => {
-    // An HTML error page from a proxy, for instance. The status is still
-    // worth reporting.
+  it("survives a non-JSON error body, in words a person can act on", async () => {
+    // An HTML error page from a proxy, for instance. The status line,
+    // "502 Bad Gateway", means nothing to the person, so it goes to the
+    // console and the message says what happened instead.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -165,8 +167,67 @@ describe("failures are never silent", () => {
     );
 
     const error = (await api.get("/safety-files/").catch((e: unknown) => e)) as ApiError;
+
     expect(error.status).toBe(502);
-    expect(error.message).toContain("502");
+    expect(error.message).toBe("Turva is not responding at the moment. Try again in a minute.");
+    expect(error.message).not.toContain("Bad Gateway");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("502 Bad Gateway"));
+    warn.mockRestore();
+  });
+
+  it("uses the plain words for a JSON body with no reason in it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mockFetch({ ok: false, status: 500, statusText: "Internal Server Error", jsonBody: {} });
+
+    const error = (await api.get("/safety-files/").catch((e: unknown) => e)) as ApiError;
+
+    expect(error.message).toBe("Something went wrong in Turva. Try again in a minute.");
+    warn.mockRestore();
+  });
+
+  it.each([
+    ["an empty detail", { detail: "" }],
+    ["a detail of spaces", { detail: "   " }],
+    ["an empty field error", { name: [""] }],
+  ])("uses the plain words for %s, never a blank error", async (_, jsonBody) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mockFetch({ ok: false, status: 400, statusText: "Bad Request", jsonBody });
+
+    const error = (await api.get("/safety-files/").catch((e: unknown) => e)) as ApiError;
+
+    expect(error.message).toBe("Turva could not finish this. Try again in a minute.");
+    warn.mockRestore();
+  });
+});
+
+describe("plainFailure", () => {
+  it.each([502, 503, 504])("says Turva is not responding for %i", (status) => {
+    expect(plainFailure(status)).toBe(
+      "Turva is not responding at the moment. Try again in a minute.",
+    );
+  });
+
+  it("says something went wrong in Turva for 500", () => {
+    expect(plainFailure(500)).toBe("Something went wrong in Turva. Try again in a minute.");
+  });
+
+  it.each([401, 403])("says to reload and sign in again for %i", (status) => {
+    // Turva's own refusals come with a `detail` and never reach here. This is
+    // a proxy in front of Turva refusing the request with no reason given.
+    // Trying again does not help; a reload and a fresh sign-in usually do.
+    expect(plainFailure(status)).toBe(
+      "Turva refused this. Reload the page, sign in again if asked, and try again.",
+    );
+  });
+
+  it.each([404, 413, 429])("says Turva could not finish this for %i", (status) => {
+    expect(plainFailure(status)).toBe("Turva could not finish this. Try again in a minute.");
+  });
+
+  it("never shows a status code", () => {
+    for (const status of [400, 404, 500, 502, 503, 504]) {
+      expect(plainFailure(status)).not.toMatch(/\d{3}/);
+    }
   });
 });
 
