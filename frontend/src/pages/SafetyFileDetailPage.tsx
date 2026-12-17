@@ -518,20 +518,31 @@ export function SafetyFileHazardsPage() {
     <SafetyFileLoader part="hazards">
       {(detail) => {
         const slug = detail.safety_file.slug;
+        const recordHazard = () => void navigate(`/safety-files/${slug}/hazards/new`);
 
         return (
           <PartView part="hazards" detail={detail}>
             <HazardTable
               hazards={detail.hazards ?? []}
               label="Hazards recorded in this safety file"
-              emptyMessage="No hazards recorded yet. An empty hazard log is not evidence of a safe system. It means hazard identification has not been done."
+              emptyMessage="No hazards recorded yet."
               onSelect={(hazard) => void navigate(`/safety-files/${slug}/hazards/${hazard.id}`)}
               action={
                 detail.can_edit ? (
                   <ExtraButton
                     aria-label="Record hazard"
                     icon={<IconTrianglePlus2 />}
-                    onClick={() => void navigate(`/safety-files/${slug}/hazards/new`)}
+                    onClick={recordHazard}
+                  />
+                ) : undefined
+              }
+              emptyAction={
+                detail.can_edit ? (
+                  <ActionCard
+                    icon={<IconTrianglePlus2 />}
+                    title="No hazards recorded yet"
+                    buttonLabel="Record a hazard"
+                    onClick={recordHazard}
                   />
                 ) : undefined
               }
@@ -555,6 +566,7 @@ export function SafetyFileMitigationsPage() {
       {(detail) => {
         const slug = detail.safety_file.slug;
         const mitigations = detail.mitigations ?? [];
+        const recordMitigation = () => void navigate(`/safety-files/${slug}/mitigations/new`);
 
         return (
           <PartView part="mitigations" detail={detail}>
@@ -573,7 +585,18 @@ export function SafetyFileMitigationsPage() {
                   <ExtraButton
                     aria-label="Record mitigation"
                     icon={<IconShieldPlus />}
-                    onClick={() => void navigate(`/safety-files/${slug}/mitigations/new`)}
+                    onClick={recordMitigation}
+                  />
+                ) : undefined
+              }
+              emptyAction={
+                detail.can_edit ? (
+                  <ActionCard
+                    icon={<IconShieldPlus />}
+                    title="No mitigations recorded yet"
+                    subtitle="Each mitigation is linked to the hazards it controls."
+                    buttonLabel="Record a mitigation"
+                    onClick={recordMitigation}
                   />
                 ) : undefined
               }

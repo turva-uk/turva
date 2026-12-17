@@ -566,6 +566,71 @@ describe("a safety file's part views", () => {
     expect(screen.queryByRole("button", { name: "Record hazard" })).not.toBeInTheDocument();
   });
 
+  describe("an empty list, for somebody who may edit", () => {
+    const EMPTY: SafetyFileDetail = { ...SAMPLE_FILE_DETAIL, hazards: [], mitigations: [] };
+
+    it("offers a card to record the first hazard", async () => {
+      const { actor, router } = show(EMPTY, `/safety-files/${slug}/hazards`);
+
+      const record = await screen.findByRole("button", { name: "Record a hazard" });
+
+      expect(screen.getByRole("heading", { name: "No hazards recorded yet" })).toBeVisible();
+      expect(
+        screen.queryByRole("table", { name: "Hazards recorded in this safety file" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Record hazard" })).not.toBeInTheDocument();
+
+      await actor.click(record);
+
+      expect(router.state.location.pathname).toBe(`/safety-files/${slug}/hazards/new`);
+    });
+
+    it("offers a card to record the first mitigation", async () => {
+      const { actor, router } = show(EMPTY, `/safety-files/${slug}/mitigations`);
+
+      const record = await screen.findByRole("button", { name: "Record a mitigation" });
+
+      expect(
+        screen.getByRole("heading", { name: "No mitigations recorded yet" }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("table", { name: "Mitigations and their linked hazards" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Record mitigation" }),
+      ).not.toBeInTheDocument();
+
+      await actor.click(record);
+
+      expect(router.state.location.pathname).toBe(`/safety-files/${slug}/mitigations/new`);
+    });
+
+    it.each([
+      ["hazards", "No hazards recorded yet."],
+      ["mitigations", "No mitigations recorded yet."],
+    ])(
+      "shows the empty %s table, with no card, to somebody who may not edit",
+      async (part, message) => {
+        show({ ...EMPTY, can_edit: false }, `/safety-files/${slug}/${part}`);
+
+        expect(await screen.findByText(message)).toBeVisible();
+        expect(screen.queryByRole("button", { name: /^Record a/ })).not.toBeInTheDocument();
+      },
+    );
+  });
+
+  it("says nothing matches a search of the hazard log, never that the log is empty", async () => {
+    const { actor } = show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/hazards`);
+
+    await screen.findByRole("table", { name: "Hazards recorded in this safety file" });
+    await actor.click(screen.getByRole("button", { name: "Open search" }));
+    await actor.type(screen.getByLabelText("Search"), "zzz");
+
+    expect(screen.getByText("Nothing matches your search or filter.")).toBeVisible();
+    expect(screen.queryByText(/No hazards recorded yet/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Record a hazard" })).not.toBeInTheDocument();
+  });
+
   it("shows the audit trail", async () => {
     show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/audit-trail`);
 
