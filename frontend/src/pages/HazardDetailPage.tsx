@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type { HazardDetail as HazardDetailData, HazardOptions } from "../api/types";
+import ActionCard from "../components/action-card";
 import { ExtraButton, IconTextButton } from "../components/button";
 import { IconAlertCircle, IconShieldPlus } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
@@ -99,6 +100,8 @@ function Hazard({
 }) {
   const navigate = useNavigate();
   const { hazard } = data;
+  const recordMitigation = () =>
+    void navigate(`/safety-files/${slug}/mitigations/new?hazard=${hazard.id}`);
 
   return (
     <Box>
@@ -157,11 +160,20 @@ function Hazard({
                 <ExtraButton
                   aria-label="Record a mitigation for this hazard"
                   icon={<IconShieldPlus />}
-                  onClick={() =>
-                    void navigate(`/safety-files/${slug}/mitigations/new?hazard=${hazard.id}`)
-                  }
+                  onClick={recordMitigation}
                 />
               </Group>
+            ) : undefined
+          }
+          mitigationEmptyAction={
+            data.can_edit ? (
+              <ActionCard
+                icon={<IconShieldPlus />}
+                title="No mitigations linked yet"
+                subtitle="Record a mitigation that controls this hazard."
+                buttonLabel="Record a mitigation for this hazard"
+                onClick={recordMitigation}
+              />
             ) : undefined
           }
         />

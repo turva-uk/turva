@@ -181,6 +181,51 @@ it("offers to edit the hazard and record a mitigation only to somebody who may e
   }
 });
 
+it("offers a card to record the first mitigation, in place of the icon and the table", async () => {
+  const base = detail();
+  const spy = vi
+    .spyOn(api, "get")
+    .mockResolvedValue(
+      detail({ can_edit: true, hazard: { ...base.hazard, mitigations: [] }, mitigations: [] }),
+    );
+  try {
+    const router = show();
+
+    expect(
+      await screen.findByRole("heading", { name: "No mitigations linked yet" }),
+    ).toBeVisible();
+    const record = screen.getByRole("button", { name: "Record a mitigation for this hazard" });
+    expect(record).toHaveTextContent("Record a mitigation for this hazard");
+    expect(screen.queryByText("No linked mitigations recorded.")).not.toBeInTheDocument();
+
+    await act(async () => record.click());
+
+    expect(router.state.location.pathname).toBe("/safety-files/demo/mitigations/new");
+    expect(router.state.location.search).toBe("?hazard=HAZ-001");
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("shows no card for the first mitigation to somebody who may not edit", async () => {
+  const base = detail();
+  const spy = vi
+    .spyOn(api, "get")
+    .mockResolvedValue(
+      detail({ can_edit: false, hazard: { ...base.hazard, mitigations: [] }, mitigations: [] }),
+    );
+  try {
+    show();
+
+    expect(await screen.findByText("No linked mitigations recorded.")).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "No mitigations linked yet" }),
+    ).not.toBeInTheDocument();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 it("shows the hazard's version and short reference under the responsible person", async () => {
   const commit = {
     short_sha: "aaaaaaaa",
