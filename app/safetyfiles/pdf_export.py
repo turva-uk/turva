@@ -19,6 +19,7 @@ from pathlib import Path
 from django.conf import settings
 
 import safety_file
+from app.safetyfiles.documents import site_reading_at
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
 from safety_file import SafetyFileRepository
 from safety_file.errors import StaleVersionError
@@ -103,6 +104,17 @@ def run_pdf_worker(job: dict, directory: Path) -> Path:
     return output_path
 
 
+def _site_shows_marks(repository: SafetyFileRepository, head: str) -> bool:
+    """Whether the file's site at *head* shows underline and strikethrough.
+
+    Settings Turva cannot read count as no: the download is then built with
+    `STRICT_EXTENSIONS` alone, as before underline and strikethrough.
+    """
+    site = site_reading_at(repository, head)
+
+    return site is not None and site.marks
+
+
 def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> PDFDownload:
     """Return a PDF of the opened committed version, never a newer guessed state.
 
@@ -153,6 +165,9 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             "author_name": commit.author_name,
             "author_email": commit.author_email,
             "pages": pages,
+            # Whether the file's own site shows underline and strikethrough at
+            # this version, so the download reads its pages as the site does.
+            "marks": _site_shows_marks(repository, head),
             "hazards": [{**h.to_frontmatter(), "body": h.body} for h in hazards],
             "mitigations": [{**m.to_frontmatter(), "body": m.body} for m in mitigations],
             "team": repository.team().to_dict() if repository.team() else None,

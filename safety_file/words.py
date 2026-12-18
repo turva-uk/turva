@@ -123,7 +123,9 @@ _ENTITIES = {"&": "&amp;", "<": "&lt;", ">": "&gt;"}
 
 #: The characters the editor writes with a backslash before them, wherever
 #: they are. `|` is added, so a value reads the same in a table cell as in a
-#: paragraph. A tilde is written as `&#126;` instead, below.
+#: paragraph. A tilde is written as `&#126;` instead, below, and a caret as
+#: `&#94;`, so neither pairs into strikethrough or underline on a site that
+#: shows them, as the editor's `caretsAsReferences` writes a caret there.
 _BACKSLASHED = re.compile(r"([\\`*_\[\]{|])")
 
 #: A hash or an angle bracket, or a dash or plus before a space, a dash or
@@ -151,7 +153,7 @@ def _words(text: str) -> str:
     """One line of words, escaped wherever it sits in the line."""
     written = "".join(_ENTITIES.get(character, character) for character in text)
     written = _BACKSLASHED.sub(r"\\\1", written)
-    written = written.replace("~", "&#126;")
+    written = written.replace("~", "&#126;").replace("^", "&#94;")
 
     # Python-Markdown takes the hashes at the end of a heading for its
     # closing marks and drops them, so "C#" would be a heading "C".

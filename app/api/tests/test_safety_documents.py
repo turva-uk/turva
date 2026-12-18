@@ -659,7 +659,6 @@ def test_supported_numeric_attributes_retain_their_upper_bounds(attribute, value
         '<div class="hidden">Retired control</div>',
         '<p style="display:none">Retired control</p>',
         '<abbr title="Not approved for deployment">Approved</abbr>',
-        "<ins>Newly proposed control</ins>",
         "<ol reversed><li>Control A</li><li>Control B</li></ol>",
         '<ol><li value="5">Control five</li></ol>',
         '<table><tr><td style="text-align: center; text-decoration:line-through">Approved</td></tr></table>',
@@ -689,6 +688,28 @@ def test_unrepresented_formatting_refuses_a_misleading_view_and_keeps_exact_sour
     assert document["blocks"] == []
     assert "No formatted interpretation" in document["message"]
     assert file.repository().head_sha == head and file.repository().is_clean
+
+
+def test_underlined_words_are_drawn_underlined_never_as_ordinary_text():
+    rendered = render_document("<ins>Newly proposed control</ins>", "index.md")
+    nodes = list(walk(rendered["blocks"]))
+
+    assert any(node["type"] == "element" and node["tag"] == "ins" for node in nodes)
+    assert text_of(rendered["blocks"]) == "Newly proposed control"
+    assert rendered["unsupported"] == 0
+
+
+@pytest.mark.parametrize(
+    ("marks", "tags"),
+    [(True, {"ins", "del"}), (False, set())],
+    ids=["where the site shows them", "where it does not"],
+)
+def test_the_page_draws_underline_and_strikethrough_only_where_the_site_does(marks, tags):
+    rendered = render_document("^^Checked^^ and ~~withdrawn~~.", "index.md", marks=marks)
+    drawn = {node["tag"] for node in walk(rendered["blocks"]) if node["type"] == "element"}
+
+    assert drawn - {"p"} == tags
+    assert ("^^" in text_of(rendered["blocks"])) is not marks
 
 
 @pytest.mark.parametrize("tag", ["strike", "s", "del"])

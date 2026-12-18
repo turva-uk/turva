@@ -24,6 +24,7 @@ from app.safetyfiles import blocks, services
 from app.safetyfiles.documents import structure_of
 from app.safetyfiles.models import Visibility
 from app.safetyfiles.normal_form import normalised
+from app.safetyfiles.pdf_contract import STRICT_EXTENSIONS
 from safety_file import git
 from safety_file.errors import DocumentIntegrityError, DocumentReadBackError
 
@@ -86,6 +87,23 @@ def with_older_site(file) -> str:
     settings.pop("markdown_extensions")
 
     return commit_change(file, "mkdocs.yml", yaml.safe_dump(settings, sort_keys=False))
+
+
+def with_strict_site(file) -> str:
+    """Give the file the website settings a safety file made before 18 December 2026 has.
+
+    They name the strict extensions alone, so the site shows no underline or
+    strikethrough, and neither does Turva.
+    """
+    settings = yaml.safe_load(stored(file, "mkdocs.yml"))
+    settings["markdown_extensions"] = list(STRICT_EXTENSIONS)
+
+    return commit_change(file, "mkdocs.yml", yaml.safe_dump(settings, sort_keys=False))
+
+
+def marked(text: str) -> dict:
+    """A changed part an editor showed with underline and strikethrough."""
+    return {"text": text, "structure": normalised(structure_of(text, marks=True))}
 
 
 def assert_refused(response, file, before: str, *, status=422, entries=None, says=None):
@@ -252,6 +270,16 @@ class TestKeptParts:
         assert_refused(save(client, file, entries), file, before, entries=[1])
 
 
+def test_the_page_says_whether_the_site_shows_underline_and_strikethrough(client, owner, file):
+    client.force_login(owner)
+
+    assert opened(client, file)["document"]["marks"] is True
+
+    with_strict_site(file)
+
+    assert opened(client, file)["document"]["marks"] is False
+
+
 class TestChangedParts:
     def test_a_part_that_would_not_read_as_shown_is_refused(self, client, owner, file):
         """Two spaces nest a list for the editor's dialect, never for Turva's readers."""
@@ -408,15 +436,53 @@ class TestChangedParts:
         assert response.status_code == 200, response.content
         assert stored(file) == f"{typed}\n".encode()
 
-    def test_a_tilde_after_a_backslash_is_refused_since_turva_shows_the_backslash(
+    def test_a_tilde_after_a_backslash_is_refused_where_the_site_shows_no_strikethrough(
         self, client, owner, file
     ):
         """Python-Markdown has no escape for `~`, so `\\~` keeps its backslash in Turva."""
+        with_strict_site(file)
         with_document(file, "One.\n")
         client.force_login(owner)
         before = file.repository().head_sha
 
         response = save(client, file, [written("\\~small\\~", shown="~small~")])
+
+        assert_refused(response, file, before, entries=[0], says="would not be shown everywhere")
+
+    def test_a_tilde_after_a_backslash_is_saved_where_the_site_shows_strikethrough(
+        self, client, owner, file
+    ):
+        """There the add-on reads `\\~` as a tilde, in Turva and on the site alike."""
+        with_document(file, "One.\n")
+        client.force_login(owner)
+
+        response = save(client, file, [written("\\~\\~small\\~\\~", shown="~~small~~")])
+
+        assert response.status_code == 200, response.content
+        assert stored(file) == b"\\~\\~small\\~\\~\n"
+
+    @pytest.mark.parametrize("typed", ["^^Checked^^ twice.", "~~Checked~~ twice."])
+    def test_underline_and_strikethrough_are_saved_where_the_site_shows_them(
+        self, client, owner, file, typed
+    ):
+        with_document(file, "One.\n")
+        client.force_login(owner)
+
+        response = save(client, file, [marked(typed)])
+
+        assert response.status_code == 200, response.content
+        assert stored(file) == f"{typed}\n".encode()
+
+    @pytest.mark.parametrize("typed", ["^^Checked^^ twice.", "~~Checked~~ twice."])
+    def test_underline_and_strikethrough_are_refused_where_the_site_shows_them_as_typed(
+        self, client, owner, file, typed
+    ):
+        with_strict_site(file)
+        with_document(file, "One.\n")
+        client.force_login(owner)
+        before = file.repository().head_sha
+
+        response = save(client, file, [marked(typed)])
 
         assert_refused(response, file, before, entries=[0], says="would not be shown everywhere")
 
