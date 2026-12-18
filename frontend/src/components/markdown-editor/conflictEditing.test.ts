@@ -208,6 +208,42 @@ describe("conflictOpening", () => {
       }),
     ).toThrow(DocumentIntegrityError);
   });
+
+  it("gives somebody else's deletion the text of every part deleted", () => {
+    const opened = version(["One.", "Two.", "Three.", "Four."]);
+    const latest = version(["One.", "Four."]);
+    const stretches = compareVersions(
+      opened,
+      opened.map((block) => ({ kept: block.id, hash: block.sha256 })),
+      latest,
+    );
+
+    const { theirs } = conflictOpening(classifyBlocks(latest), { stretches, changes: null });
+
+    expect(theirs).toEqual([
+      { id: 0, author: null, deletion: true, deleted: ["Two.", "Three."] },
+    ]);
+  });
+
+  it("refuses a deletion that deleted no part the person opened", () => {
+    const latest = version(["One."]);
+
+    expect(() =>
+      conflictOpening(classifyBlocks(latest), {
+        stretches: [
+          {
+            kind: "unchanged",
+            opened: [],
+            mine: [],
+            theirs: latest.slice(0, 1),
+            authors: [null],
+          },
+          { kind: "theirs", opened: [], mine: [], theirs: [], authors: [] },
+        ],
+        changes: null,
+      }),
+    ).toThrow(DocumentIntegrityError);
+  });
 });
 
 describe("whoSaved", () => {
@@ -225,5 +261,19 @@ describe("whoSaved", () => {
 
   it("says somebody when no save is named", () => {
     expect(whoSaved([])).toBe("Somebody saved a newer version while you were editing.");
+  });
+
+  it("says you, not your own name, for your own save elsewhere", () => {
+    const yours = { ...SAMPLE_PATEL, by_you: true };
+
+    expect(whoSaved([yours])).toBe(
+      "You saved a newer version elsewhere while you were editing.",
+    );
+    expect(whoSaved([yours, yours])).toBe(
+      "You saved newer versions elsewhere while you were editing.",
+    );
+    expect(whoSaved([yours, SAMPLE_OKAFOR])).toBe(
+      "Joseph Okafor and you saved newer versions while you were editing.",
+    );
   });
 });

@@ -7,7 +7,11 @@ import { expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Commit, Hazard, Mitigation, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { opened, SAMPLE_HTML_PART } from "../components/markdown-editor/sampleDocument";
+import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutcome";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
+import type { NarrativeParts } from "../lib/safety";
+import { deletePart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
@@ -104,6 +108,11 @@ function start({
   path,
   history = [],
   ownerName = null,
+  newer = [],
+  narrative = {
+    blocks: [opened(0, "## Notes", { kind: "heading" }), opened(1, "Fictional only.")],
+    unavailable: null,
+  },
 }: {
   editing?: boolean;
   canEdit?: boolean;
@@ -114,8 +123,21 @@ function start({
   history?: Commit[];
   /** The responsible person's name, when the server gives one */
   ownerName?: string | null;
+  /** The narrative's parts as the server sends them; by default, a heading and a paragraph */
+  narrative?: NarrativeParts;
+  /** The newer versions a `?since=` request answers with, in turn, and who changed which field */
+  newer?: {
+    mitigation: Partial<Mitigation>;
+    head: string;
+    fields: Record<string, number>;
+    /** The saves of this mitigation since the version asked about; by default, one */
+    commits?: Commit[];
+  }[];
 } = {}) {
   let recorded = mitigation;
+  let current = head;
+  let changedSince: unknown = null;
+  const versions = [...newer];
   const writes: Record<string, unknown>[] = [];
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
     if (init.method !== "GET") {
@@ -131,7 +153,20 @@ function start({
         statuses: ["proposed", "implemented", "verified", "withdrawn"],
         control_types: ["elimination", "technical", "warning", "procedural"],
       });
-    if (url.endsWith("/mitigations/MIT-001/"))
+    if (url.includes("/mitigations/MIT-001/?since=")) {
+      const next = versions.shift();
+      if (!next) throw new Error("No newer version to fetch.");
+      recorded = { ...recorded, ...next.mitigation };
+      current = next.head;
+      changedSince = {
+        commits: next.commits ?? [change],
+        blocks: [null, null],
+        deleted: [],
+        unavailable: null,
+        fields: next.fields,
+      };
+    }
+    if (url.includes("/mitigations/MIT-001/"))
       return json({
         safety_file: file,
         can_edit: canEdit,
@@ -140,7 +175,22 @@ function start({
         hazards: [hazard],
         history,
         problems: [],
-        head_sha: head,
+        head_sha: current,
+        changed_since: changedSince,
+        narrative,
+        // The same narrative, as the server's reader reads it for the page.
+        narrative_reading: {
+          available: true,
+          unsupported: 0,
+          blocks: [
+            { type: "element", tag: "h2", children: [{ type: "text", text: "Notes" }] },
+            {
+              type: "element",
+              tag: "p",
+              children: [{ type: "text", text: "Fictional only." }],
+            },
+          ],
+        },
       });
     if (url.endsWith("/safety-files/demo/"))
       return json({
@@ -235,8 +285,9 @@ it("retains a stale mitigation draft, its links and its original opened version"
   await actor.clear(title);
   await actor.type(title, "Unsaved control judgement");
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  // No newer version can be fetched here, so the form cannot reopen on it.
   expect(
-    await screen.findByText(/This safety file changed after you opened it/),
+    await screen.findByText(/Somebody saved a newer version first, and Turva could not reopen/),
   ).toBeInTheDocument();
   expectDirectlyBelowTitle(screen.getByText("Could not save the mitigation"));
   expect(title).toHaveValue("Unsaved control judgement");
@@ -254,13 +305,80 @@ it("retains a stale mitigation draft, its links and its original opened version"
   expect(writes[0]).toMatchObject({
     hazards: mitigation.hazards,
     evidence: mitigation.evidence,
-    body: mitigation.body,
   });
+  // The narrative nobody touched is left out, so Turva keeps it as stored.
+  expect(writes[0]).not.toHaveProperty("body");
+  expect(writes[0]).not.toHaveProperty("narrative");
   expect(
     fetcher.mock.calls.filter(
       ([url, init]) => url.endsWith("/mitigations/MIT-001/") && init.method === "GET",
     ),
   ).toHaveLength(1);
+});
+
+it("reopens on the newer version, taking a field only they changed and asking about one both changed", async () => {
+  const later = "c".repeat(40);
+  let count = 0;
+  const { actor, writes } = start({
+    editing: true,
+    write: (body) => {
+      count += 1;
+      if (count === 1) {
+        return json({ detail: "This safety file changed after you opened it." }, 409);
+      }
+      return json({ mitigation: { ...mitigation, ...body }, head_sha: "f".repeat(40) });
+    },
+    newer: [
+      {
+        mitigation: { status: "implemented", evidence: "Their fictional audit." },
+        head: later,
+        fields: { status: 0, evidence: 0 },
+      },
+    ],
+  });
+  const evidence = await screen.findByRole("textbox", {
+    name: "Implementation and verification evidence",
+  });
+  await actor.clear(evidence);
+  await actor.type(evidence, "My fictional test report.");
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+
+  await screen.findByText("A newer version was saved while you were editing");
+  expect(screen.getByRole("combobox", { name: "Mitigation status" })).toHaveValue(
+    "Implemented",
+  );
+  expect(
+    screen.getByText(/^Mitigation status: changed by Dr Anita Patel on 18 Feb 2026/),
+  ).toBeVisible();
+  const clash = screen.getByRole("radiogroup", {
+    name: /Implementation and verification evidence: choose which to keep/i,
+  });
+  expect(within(clash).getByText("Their fictional audit.")).toBeVisible();
+  // The choice stands in the field's place until the form is saved.
+  const evidenceBox = () =>
+    screen.queryByRole("textbox", { name: "Implementation and verification evidence" });
+  expect(evidenceBox()).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Mitigation status" })).not.toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  expect(
+    await screen.findByText("Implementation and verification evidence: choose which to keep."),
+  ).toBeVisible();
+  expect(writes).toHaveLength(1);
+
+  await actor.click(within(clash).getByRole("radio", { name: /Keep your version/ }));
+  expect(evidenceBox()).toBeNull();
+  await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({
+    expected_head: later,
+    status: "implemented",
+    evidence: "My fictional test report.",
+    hazards: mitigation.hazards,
+  });
 });
 
 it("shows field validation without clearing evidence and asks for evidence on verification", async () => {
@@ -380,8 +498,9 @@ it("lets keyboard users explicitly remove a linked hazard without clearing the e
   expect(writes[0]).toMatchObject({
     hazards: [],
     evidence: mitigation.evidence,
-    body: mitigation.body,
   });
+  expect(writes[0]).not.toHaveProperty("body");
+  expect(writes[0]).not.toHaveProperty("narrative");
 });
 
 it.each([
@@ -471,6 +590,20 @@ it("leaves Record a mitigation at once when nothing was typed", async () => {
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("asks before a side bar link leaves a mitigation whose narrative alone was changed", async () => {
+  const { actor, router } = start({ editing: true, narrative: SAMPLE_NARRATIVE });
+
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  await deletePart(SAMPLE_HTML_PART);
+  await actor.click(await fileLink());
+
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+
+  await actor.click(within(dialog).getByRole("button", { name: "Stay" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(router.state.location.pathname).toMatch(/\/edit$/);
 });
 
 it("leaves at once when an edit was typed and then deleted again", async () => {
@@ -576,4 +709,86 @@ it("moves to the saved mitigation, without asking, when nothing was typed during
     expect(router.state.location.pathname).toBe("/safety-files/demo/mitigations/MIT-001"),
   );
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+/* A check in the background for a newer save of the open mitigation */
+
+it("says beside Save that somebody saved a newer version, and drops it once the form reopens", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const later = "c".repeat(40);
+    const theirs = {
+      mitigation: { status: "implemented" as const },
+      head: later,
+      fields: { status: 0 },
+    };
+    let count = 0;
+    const { fetcher } = start({
+      editing: true,
+      write: () => {
+        count += 1;
+        return count === 1
+          ? json({ detail: "This safety file changed after you opened it." }, 409)
+          : json({ mitigation, head_sha: "f".repeat(40) });
+      },
+      newer: [theirs, theirs],
+    });
+    await screen.findByRole("button", { name: "Save mitigation" });
+    expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    const line = await screen.findByText(NEWER_BESIDE_RECORD_SAVE);
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    expect(
+      fetcher.mock.calls.some(([url]) =>
+        String(url).includes(`/mitigations/MIT-001/?since=${head}`),
+      ),
+    ).toBe(true);
+    expect(
+      screen.getByText("A newer version was saved while you are editing"),
+    ).toBeInTheDocument();
+
+    act(() => {
+      screen.getByRole("button", { name: "Save mitigation" }).click();
+    });
+
+    await screen.findByText("A newer version was saved while you were editing");
+    expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+    // The message below the title goes too, once the form is on the newer version.
+    expect(screen.queryByText("A newer version was saved while you are editing")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("says nothing when the only newer saves were to other records in the file", async () => {
+  const { fetcher } = start({
+    editing: true,
+    newer: [{ mitigation: {}, head: "c".repeat(40), fields: {}, commits: [] }],
+  });
+  await screen.findByRole("button", { name: "Save mitigation" });
+
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  await waitFor(() =>
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("?since="))).toBe(true),
+  );
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+});
+
+it("makes no check while recording a new mitigation", async () => {
+  const { fetcher } = start();
+  await screen.findByRole("button", { name: "Save mitigation" });
+
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes("?since="))).toBe(false);
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
 });

@@ -137,7 +137,7 @@ export const WithButtons: Story = {
   args: {
     title: "This part is locked",
     description:
-      "Turva cannot edit its formatting safely, so it is kept exactly as it is. You can unlock it to edit it.",
+      "Turva cannot edit the formatting of the text below safely. You can leave the text as it is.",
     action: [
       { label: "Unlock to edit", onClick: fn() },
       { label: "Delete this part", onClick: fn() },

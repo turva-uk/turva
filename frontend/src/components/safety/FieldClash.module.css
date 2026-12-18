@@ -1,0 +1,34 @@
+/*
+ * FieldClash styles
+ *
+ * The card is `VersionChoice`'s. These draw the field's label above it,
+ * and hide the field's own label inside it.
+ */
+
+/* The field's label above the card, drawn as every other field's label is. */
+.fieldLabel {
+  font-size: var(--mantine-font-size-md);
+  color: var(--mantine-color-text);
+  margin-bottom: 0.25rem;
+}
+
+.required {
+  color: var(--mantine-color-secondary-5);
+}
+
+/*
+ * The field's own label is above the card already, so it is hidden here
+ * but still read, and the field keeps its name. Only a field's own label,
+ * the first thing in it: the scores' selects keep theirs.
+ */
+.field > div > label:first-child {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  margin: -0.0625rem;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

@@ -41,17 +41,3 @@ export function useLockedParts(): LockedParts {
 
 /** Shown beside a tick box when a save was tried with it unticked. */
 export const UNCHECKED_ERROR = "Tick this box once you have checked this part.";
-
-/**
- * Move to the "I have checked this part" box of the first unlocked
- * narrative inside `container`, as a form moves to its first error.
- */
-export function focusUncheckedNarrative(container: HTMLElement): void {
-  container
-    .querySelector<HTMLInputElement>("[data-unlocked-narrative] input[type='checkbox']")
-    ?.focus();
-}
-
-/** A form's problem while an unlocked narrative's box is unticked. */
-export const NARRATIVE_UNCHECKED =
-  'Tick "I have checked this part" under the narrative you unlocked, then save again.';

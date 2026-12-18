@@ -4,13 +4,18 @@
  * The original of a part above the copy being edited, the tick box a
  * person ticks once they have checked the two, and a button that puts the
  * original back.
+ *
+ * In the app the edited copy is the part's own text, typed into through
+ * the one editor round the whole document, with its one formatting bar at
+ * the document's top. So these stories show the edited copy as text, never
+ * a second editor inside the card. Markdown editor › Document › Unlocked
+ * part shows the card inside a real document, being edited.
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
 
-import MarkdownEditor from "@/components/markdown-editor";
 import { BodyText } from "@/components/typography";
 import TextComparison from "./TextComparison";
 
@@ -26,20 +31,18 @@ interface ComparisonProps {
 /** A comparison that keeps its own state, as the editor's part will. */
 function Comparison({ ticked = false, error }: ComparisonProps) {
   const [checked, setChecked] = useState(ticked);
-  const [draft, setDraft] = useState(EDITED);
-  const [opening, setOpening] = useState(0);
+  const [text, setText] = useState(EDITED);
 
   return (
     <TextComparison
       original={<BodyText>{ORIGINAL}</BodyText>}
-      edited={<MarkdownEditor key={opening} label="Part 3" value={draft} onChange={setDraft} />}
+      edited={<BodyText>{text}</BodyText>}
       checked={checked}
       onCheckedChange={setChecked}
       error={checked ? undefined : error}
       onPutBack={() => {
-        setDraft(ORIGINAL);
+        setText(ORIGINAL);
         setChecked(false);
-        setOpening((count) => count + 1);
       }}
     />
   );
@@ -79,8 +82,8 @@ export const PutBackTheOriginal: Story = {
       canvas.getByRole("checkbox", { name: "I have checked this part" }),
     ).not.toBeChecked();
     await expect(
-      within(canvas.getByRole("group", { name: "Edited text" })).getByRole("textbox", {
-        name: "Part 3",
+      canvas.getByRole("group", {
+        name: "Edited text (text causing formatting issues removed)",
       }),
     ).toHaveTextContent(ORIGINAL);
   },

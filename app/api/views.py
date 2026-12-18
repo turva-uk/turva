@@ -28,7 +28,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from app.accounts.forms import ProfileForm
-from app.accounts.models import AlreadyVerified, Regulator, TokenCooldownActive
+from app.accounts.models import AlreadyVerified, Regulator, TokenCooldownActive, User
 from app.accounts.services import (
     InvalidAccountLink,
     confirm_email_address,
@@ -64,9 +64,8 @@ from app.safetyfiles.access import (
     read_evidence,
     responsible_name,
 )
-from app.safetyfiles.blocks import open_blocks
 from app.safetyfiles.document_changes import DocumentChanges, changes_since
-from app.safetyfiles.document_saves import SITE_READS_WHOLE, SITE_SETTINGS_UNKNOWN, SaveRefused
+from app.safetyfiles.document_saves import SaveRefused
 from app.safetyfiles.documents import (
     BY_KEY,
     DOCUMENTS,
@@ -76,8 +75,11 @@ from app.safetyfiles.documents import (
     site_reading_at,
     summarise_document,
 )
+from app.safetyfiles.editing import editing_parts
+from app.safetyfiles.narratives import editing_narrative, narrative_reading
 from app.safetyfiles.pdf_contract import PDFExportError
 from app.safetyfiles.pdf_export import safety_file_pdf
+from app.safetyfiles.record_changes import record_changes_since
 from app.safetyfiles.services import (
     GENERATED_DOCUMENTS,
     SafetyFileDetails,
@@ -93,14 +95,21 @@ from safety_file.errors import (
     DirtyRepositoryError,
     DocumentIntegrityError,
     DocumentReadBackError,
-    DocumentTooLargeError,
     InvalidRiskScore,
     RepositoryBusyError,
     SafetyFileError,
     StaleVersionError,
     ValidationError,
 )
-from safety_file.models import CONTROL_TYPES, HAZARD_STATUSES, MITIGATION_STATUSES, Assessment
+from safety_file.git import Commit
+from safety_file.models import (
+    CONTROL_TYPES,
+    HAZARD_STATUSES,
+    MITIGATION_STATUSES,
+    Assessment,
+    Hazard,
+    Mitigation,
+)
 from safety_file.risk import LIKELIHOOD_LABELS, SEVERITY_LABELS
 
 logger = logging.getLogger(__name__)
@@ -492,9 +501,15 @@ class RepositoryView(PrivateAPIView):
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
         expected_head = values.pop("expected_head")
+        narrative = values.pop("narrative", None)
         try:
             hazard, head = save_hazard(
-                safety_file, request.user, values, expected_head=expected_head, hazard_id=hazard_id
+                safety_file,
+                request.user,
+                values,
+                expected_head=expected_head,
+                hazard_id=hazard_id,
+                narrative=narrative,
             )
         except (ValidationError, InvalidRiskScore) as exc:
             return Response({"non_field_errors": [str(exc)]}, status=400)
@@ -530,6 +545,7 @@ def _write_mitigation(request, safety_file, mitigation_id=None):
     serializer.is_valid(raise_exception=True)
     values = dict(serializer.validated_data)
     expected_head = values.pop("expected_head")
+    narrative = values.pop("narrative", None)
     try:
         mitigation, head = save_mitigation(
             safety_file,
@@ -537,6 +553,7 @@ def _write_mitigation(request, safety_file, mitigation_id=None):
             values,
             expected_head=expected_head,
             mitigation_id=mitigation_id,
+            narrative=narrative,
         )
     except ValidationError as exc:
         return Response({"non_field_errors": [str(exc)]}, status=400)
@@ -550,7 +567,9 @@ class MitigationDetailView(RepositoryView):
     """Read mitigation evidence, hazard choices and its rename-following history."""
 
     def get(self, request: Request, slug: str, mitigation_id: str) -> Response:
+        """Read the mitigation, and with `?since=`, who changed what after that version."""
         safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        since = opened_version(request)
         with read_evidence(safety_file, request.user) as repository:
             mitigation = next((m for m in repository.mitigations() if m.id == mitigation_id), None)
             if mitigation is None:
@@ -560,12 +579,21 @@ class MitigationDetailView(RepositoryView):
             owner_name = responsible_name(
                 safety_file, mitigation.owner, repository
             ) or name_from_history(mitigation.owner, history)
+            editor = can_edit(safety_file, request.user, repository)
+            changed = record_changed_since(repository, mitigation, since, editor, request.user)
+            if isinstance(changed, Response):
+                return changed
 
             return Response(
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
-                    "can_edit": can_edit(safety_file, request.user, repository),
+                    "can_edit": editor,
                     "mitigation": MitigationSerializer(mitigation).data,
+                    "changed_since": changed,
+                    # The narrative as the page draws it, by the reader its save is proven with.
+                    "narrative_reading": narrative_reading(repository, mitigation),
+                    # A part holds the narrative's source, so only an editor gets them.
+                    "narrative": editing_narrative(repository, mitigation) if editor else None,
                     "owner_name": owner_name,
                     "hazards": HazardSerializer(repository.hazards(), many=True).data,
                     "history": CommitSerializer(history, many=True).data,
@@ -714,17 +742,29 @@ class HazardDetailView(RepositoryView):
     """Read one hazard, its linked evidence and its own attributable history."""
 
     def get(self, request: Request, slug: str, hazard_id: str) -> Response:
+        """Read the hazard, and with `?since=`, who changed what after that version."""
         safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        since = opened_version(request)
         with read_evidence(safety_file, request.user) as repository:
             hazard = next((h for h in repository.hazards() if h.id == hazard_id), None)
             if hazard is None:
                 raise Http404
             linked = [m for m in repository.mitigations() if m.id in hazard.mitigations]
+            editor = can_edit(safety_file, request.user, repository)
+            changed = record_changed_since(repository, hazard, since, editor, request.user)
+            if isinstance(changed, Response):
+                return changed
+
             return Response(
                 {
                     "safety_file": SafetyFileSerializer(safety_file).data,
-                    "can_edit": can_edit(safety_file, request.user, repository),
+                    "can_edit": editor,
                     "hazard": HazardSerializer(hazard).data,
+                    "changed_since": changed,
+                    # The narrative as the page draws it, by the reader its save is proven with.
+                    "narrative_reading": narrative_reading(repository, hazard),
+                    # A part holds the narrative's source, so only an editor gets them.
+                    "narrative": editing_narrative(repository, hazard) if editor else None,
                     "owner_name": responsible_name(safety_file, hazard.owner, repository),
                     "mitigations": MitigationSerializer(linked, many=True).data,
                     "history": CommitSerializer(
@@ -764,15 +804,7 @@ class SafetyDocumentView(RepositoryView):
         if document is None:
             raise Http404
 
-        # A plain mapping, not the query string, so `?since=` with nothing
-        # after it is refused rather than read as no version at all.
-        since = request.query_params.get("since")
-        query = SafetyDocumentSinceSerializer(data={} if since is None else {"since": since})
-        query.is_valid(raise_exception=True)
-
-        return self.document_response(
-            request, safety_file, document, since=query.validated_data.get("since")
-        )
+        return self.document_response(request, safety_file, document, since=opened_version(request))
 
     def put(self, request: Request, slug: str, key: str) -> Response:
         """Save a person's edit, part by part, against the version they opened.
@@ -817,15 +849,7 @@ class SafetyDocumentView(RepositoryView):
             changed = None
             if since is not None and editor:
                 if not repository.is_ancestor(since, repository.head_sha):
-                    return Response(
-                        {
-                            "since": [
-                                "That version is not an earlier version of this safety file, "
-                                "so Turva cannot say what changed after it."
-                            ]
-                        },
-                        status=400,
-                    )
+                    return not_an_earlier_version()
                 changed = changes_since(repository, payload["path"], since, repository.head_sha)
 
             return Response(
@@ -839,25 +863,94 @@ class SafetyDocumentView(RepositoryView):
                     "can_edit": editor,
                     "blocks": blocks,
                     "editing_unavailable": unavailable,
-                    "changed_since": None if changed is None else changed_since_data(changed),
+                    "changed_since": None
+                    if changed is None
+                    else changed_since_data(changed, request.user),
                 }
             )
 
 
-def changed_since_data(changed: DocumentChanges) -> dict:
+def opened_version(request: Request) -> str | None:
+    """The version given as `?since=`, checked, or None when none was given.
+
+    A plain mapping, not the query string, so `?since=` with nothing after
+    it is refused rather than read as no version at all.
+
+    Raises:
+        ValidationError: The version is not a full commit reference.
+    """
+    since = request.query_params.get("since")
+    query = SafetyDocumentSinceSerializer(data={} if since is None else {"since": since})
+    query.is_valid(raise_exception=True)
+
+    return query.validated_data.get("since")
+
+
+def not_an_earlier_version() -> Response:
+    """The refusal of a `?since=` version that is not before the latest."""
+    return Response(
+        {
+            "since": [
+                "That version is not an earlier version of this safety file, "
+                "so Turva cannot say what changed after it."
+            ]
+        },
+        status=400,
+    )
+
+
+def record_changed_since(
+    repository: SafetyFileRepository,
+    record: Hazard | Mitigation,
+    since: str | None,
+    editor: bool,
+    user: User,
+) -> dict | Response | None:
+    """Who changed what in a record after `since`, for an editor, as the API gives it.
+
+    None when no version was given, or for somebody who may not edit: only
+    an editor settles a conflict. A refusal when `since` is not an earlier
+    version of the file. `user` is the person asking, so each save they made
+    themselves, such as in another tab, is marked as theirs.
+    """
+    if since is None or not editor:
+        return None
+    if not repository.is_ancestor(since, repository.head_sha):
+        return not_an_earlier_version()
+
+    changes = record_changes_since(repository, record, since, repository.head_sha)
+
+    return changed_since_data(changes.parts, user) | {"fields": changes.fields}
+
+
+def changed_since_data(changed: DocumentChanges, user: User) -> dict:
     """Who changed what after the version an editor opened, as the API gives it.
 
     Each part names its save by its place in `commits`, so a save made of
-    many parts is sent once.
+    many parts is sent once. Each save carries `by_you`, true when the person
+    asking made it, so the page says "you" rather than their own name.
     """
     return {
-        "commits": CommitSerializer(changed.commits, many=True).data,
+        "commits": [
+            CommitSerializer(commit).data | {"by_you": saved_by(commit, user)}
+            for commit in changed.commits
+        ],
         "blocks": changed.blocks,
         "deleted": None
         if changed.deleted is None
         else [{"id": block, "commit": commit} for block, commit in changed.deleted],
         "unavailable": changed.unavailable,
     }
+
+
+def saved_by(commit: Commit, user: User) -> bool:
+    """Whether `user` made this save, by the email Turva wrote as its author.
+
+    A save is attributed with the person's email when it is made, so one
+    made before they changed their email is not matched, and is named as
+    any other person's would be.
+    """
+    return commit.author_email.casefold() == user.email.casefold()
 
 
 def editing_blocks(
@@ -884,37 +977,7 @@ def editing_blocks(
     source = repository.committed_text(
         payload["source_commit"], payload["path"], max_bytes=MAX_SOURCE_BYTES
     )
-    site = site_reading_at(repository, payload["source_commit"])
-    if site is None:
-        return None, (
-            f"{SITE_SETTINGS_UNKNOWN}, so it cannot be edited here. Ask an administrator to "
-            "look at the safety file."
-        )
 
-    try:
-        opened = open_blocks(source.encode("utf-8"), site=site)
-    except DocumentTooLargeError:
-        return None, (
-            "This file is too large for Turva to open. Ask an administrator to look at the "
-            "safety file."
-        )
-    except DocumentIntegrityError:
-        return None, (
-            "Turva cannot divide this document into parts it can check, so it cannot be "
-            "edited here. Ask an administrator to look at the safety file."
-        )
-
-    if any(block.site_structure is None for block in opened):
-        return None, f"{SITE_READS_WHOLE} So it cannot be edited here."
-
-    return [
-        {
-            "id": block.id,
-            "kind": str(block.kind),
-            "text": block.text,
-            "sha256": block.sha256,
-            "structure": block.structure,
-            "editable": block.editable,
-        }
-        for block in opened
-    ], None
+    return editing_parts(
+        source, site_reading_at(repository, payload["source_commit"]), what="document"
+    )

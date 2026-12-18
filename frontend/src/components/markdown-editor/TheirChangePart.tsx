@@ -5,10 +5,14 @@
  * the newer version's text, labelled with who last changed it and when,
  * such as "Changed by Joseph Okafor, 7 Dec 2026, 14:20". Where Turva
  * cannot say who, it says "Changed since you opened it", and never
- * guesses. A part somebody deleted is labelled where it was.
+ * guesses. A part somebody deleted is labelled where it was, "Deleted
+ * by ...", with what was deleted struck through beneath. The title says
+ * it in words, and names the card, so a screen reader that does not say
+ * the line still hears that it was deleted.
  *
  * Nothing needs deciding: the text is the newer version's, and the person
- * may go on to edit it as usual. Built on `ChangeMark`.
+ * may go on to edit it as usual. A `VersionCard`, with the text in a
+ * `QuotedText` lined up with the boxes of the decisions round it.
  *
  * @example
  * ```tsx
@@ -20,33 +24,51 @@
 
 import type { ReactNode } from "react";
 
-import type { Commit } from "@/api/types";
-import ChangeMark from "./ChangeMark";
-import { savedAt } from "./conflictEditing";
+import type { SavedChange } from "@/api/types";
+import { QuotedText } from "@/components/text-panel";
+import { VersionCard } from "@/components/version-card";
+import { savedAt, type DeletedParts } from "./conflictEditing";
+import PartVersion from "./PartVersion";
 
-export interface TheirChangePartProps {
+export type TheirChangePartProps = {
   /** The save that last changed it, or null when Turva cannot say */
-  author: Commit | null;
-  /** True when the change deleted parts, so there is no text to show */
-  deletion?: boolean;
-  /** The newer version's text, which the person may edit */
-  children?: ReactNode;
-}
+  author: SavedChange | null;
+} & (
+  | {
+      deletion?: false;
+      deleted?: never;
+      /** The newer version's text, which the person may edit */
+      children: ReactNode;
+    }
+  | {
+      /** The change deleted parts, so nothing of it is left */
+      deletion: true;
+      /** The parts deleted, as Markdown, shown struck through: at least one */
+      deleted: DeletedParts;
+      children?: never;
+    }
+);
 
-export default function TheirChangePart({
-  author,
-  deletion = false,
-  children,
-}: TheirChangePartProps) {
+export default function TheirChangePart(props: TheirChangePartProps) {
+  const text = props.deletion ? (
+    <PartVersion deleted texts={props.deleted} />
+  ) : (
+    <QuotedText>{props.children}</QuotedText>
+  );
+
   return (
-    <ChangeMark tone="theirs" label={theirLabel(author, deletion)}>
-      {children}
-    </ChangeMark>
+    <VersionCard
+      title={theirLabel(props.author, props.deletion === true)}
+      inDocument
+      alignWithChoices
+    >
+      {text}
+    </VersionCard>
   );
 }
 
 /** "Changed by Joseph Okafor, 7 Dec 2026, 14:20", or what Turva can say instead. */
-function theirLabel(author: Commit | null, deletion: boolean): ReactNode {
+function theirLabel(author: SavedChange | null, deletion: boolean): ReactNode {
   const verb = deletion ? "Deleted" : "Changed";
 
   if (!author)
@@ -56,7 +78,7 @@ function theirLabel(author: Commit | null, deletion: boolean): ReactNode {
 
   return (
     <>
-      {verb} by {author.author_name},{" "}
+      {verb} by {author.by_you ? "you elsewhere" : author.author_name},{" "}
       <time dateTime={author.committed_at}>{savedAt(author)}</time>
     </>
   );

@@ -13,22 +13,18 @@
  * feature is another way for a file to carry something its Markdown
  * cannot round-trip. The list is in `extensions.ts`.
  *
- * It edits one of two things, and never shows Markdown in either:
- *
- * - **A narrative**, one whole field, given as `value`. It opens as
- *   formatted text only when `classifyField` proves the editor keeps it
- *   exactly. Otherwise it is one locked part, changed only by unlocking it.
- * - **A document**, given as the `blocks` the server sent. Each block
- *   `classifyBlocks` proves safe opens as formatted text, and each other
- *   block is a locked part, kept exactly as stored. `onDraftChange` hands
- *   back what a save sends, built by `buildSave`.
+ * It edits a document, or a hazard's or mitigation's narrative, given as
+ * the `blocks` the server sent, and never shows Markdown. Each block
+ * `classifyBlocks` proves safe opens as formatted text, and each other
+ * block is a locked part, kept exactly as stored. `onDraftChange` hands
+ * back what a save sends, built by `buildSave`.
  *
  * @example
  * ```tsx
  * <MarkdownEditor
  *   label="Additional narrative"
- *   value={text}
- *   onChange={setText}
+ *   blocks={detail.narrative.blocks}
+ *   onDraftChange={setDraft}
  * />
  * ```
  */
@@ -61,19 +57,15 @@ import {
 } from "@/components/icons/appIcons";
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
 import { BodyTextBold } from "@/components/typography";
-import { TextComparison } from "@/components/text-panel";
-import type { Commit } from "@/api/types";
+import type { SavedChange } from "@/api/types";
 import {
   buildSave,
   classifyBlocks,
-  classifyField,
   cleanedForPaste,
   invisibleNotice,
   DocumentIntegrityError,
-  lostWords,
   UncheckedPartsError,
   unlockedContent,
-  unlockedMarkdown,
   type ClassifiedBlock,
   type EditedPart,
   type OpenedBlock,
@@ -81,7 +73,6 @@ import {
 } from "./blocks";
 import {
   conflictOpening,
-  clashEditContent,
   editableContent,
   UndecidedChangesError,
   type ConflictOpening,
@@ -93,6 +84,7 @@ import ConflictSummary from "./ConflictSummary";
 import FieldNotice from "@/components/message-cards/FieldNotice";
 import EditorIntegrityAlert from "./EditorIntegrityAlert";
 import { markdownEditorExtensions } from "./extensions";
+import { EditorMarksContext } from "./editorMarks";
 import { LockedPartsContext, type LockedParts } from "./lockedParts";
 import classes from "./MarkdownEditor.module.css";
 import {
@@ -110,9 +102,6 @@ import {
   TheirDeletionNode,
   UnlockedBlock,
 } from "./protectedBlock";
-import ProtectedPart from "./ProtectedPart";
-import { structureOf } from "./structure";
-import { OriginalCopy } from "./UnlockedBlock";
 import { pastedFromHtml, pasteNotice } from "./wordPaste";
 
 /** One of the table's controls: what it says, shows and does. */
@@ -223,23 +212,13 @@ interface CommonProps {
   label: string;
   /** Read-only, as for somebody who may read the file but not write it */
   readOnly?: boolean;
-}
-
-/** A narrative: one whole field of Markdown, such as a hazard's. */
-export interface NarrativeEditorProps extends CommonProps {
-  /** Initial Markdown for this mounted draft. Key/remount only when intentionally opening another document/version. */
-  value: string;
-  /** Called with the Markdown after every change */
-  onChange: (markdown: string) => void;
   /**
-   * Called with true when the narrative is unlocked and its "I have
-   * checked this part" box is not ticked, and false once it is ticked or
-   * the original is put back. A form must not send the narrative while
-   * the last call said true.
+   * Whether the safety file's own site shows underline and strikethrough,
+   * as the server said when it opened the text. Only then has the toolbar
+   * an Underline and a Strikethrough button, and only then do Ctrl+U,
+   * Ctrl+Shift+S and typed `~~words~~` make either.
    */
-  onNeedsCheckChange?: (needsCheck: boolean) => void;
-  /** Shown beside the tick box, such as when a save was tried with it unticked */
-  checkError?: string;
+  marks?: boolean;
 }
 
 /** What a document editor hands back after each change. */
@@ -251,8 +230,8 @@ export interface DocumentDraft {
   /**
    * The entries a save sends. Throws `UncheckedPartsError`, after showing
    * an error beside each unticked box and moving to the first;
-   * `UndecidedChangesError`, after moving to the first carried-over change
-   * still to decide; or `DocumentIntegrityError` when the save cannot be
+   * `UndecidedChangesError`, after showing an error on each carried-over
+   * change still to decide and moving to the first; or `DocumentIntegrityError` when the save cannot be
    * proven right.
    */
   prepareSave: () => SaveEntry[];
@@ -272,6 +251,12 @@ export interface DocumentEditorProps extends CommonProps {
    */
   hideLabel?: boolean;
   /**
+   * A taller writing area, three times an empty editor's one line, so a
+   * short text such as a hazard's narrative has room and does not read as
+   * a single-line field. Longer text grows past it as before.
+   */
+  tall?: boolean;
+  /**
    * After a save met a newer version: `blocks` are the newer version's,
    * and this compares them with the person's draft. The editor opens the
    * newer version whole, with the person's changes carried over for them
@@ -280,95 +265,10 @@ export interface DocumentEditorProps extends CommonProps {
   conflict?: DocumentConflict;
 }
 
-export type MarkdownEditorProps = NarrativeEditorProps | DocumentEditorProps;
+export type MarkdownEditorProps = DocumentEditorProps;
 
 export default function MarkdownEditor(props: MarkdownEditorProps) {
-  return "blocks" in props ? <DocumentEditor {...props} /> : <NarrativeEditor {...props} />;
-}
-
-/** The narrative as it opened, and whether the editor may show it formatted. */
-function NarrativeEditor(props: NarrativeEditorProps) {
-  const { label, onChange, onNeedsCheckChange, checkError, readOnly = false } = props;
-  // A parent acknowledging onChange must not reopen/reparse the draft on each
-  // keystroke, reset undo history or replace a retained clinical judgement.
-  const [opened] = useState(() => ({
-    source: props.value,
-    editable: classifyField(props.value).editable,
-  }));
-  const [unlocked, setUnlocked] = useState<string | null>(null);
-  const [checked, setChecked] = useState(false);
-  const reading = useMemo(() => structureOf(opened.source), [opened.source]);
-  const lost = useMemo(
-    () => (unlocked === null ? [] : lostWords(opened.source, reading)),
-    [unlocked, opened.source, reading],
-  );
-
-  if (opened.editable) {
-    return (
-      <RichMarkdownEditor
-        label={label}
-        value={opened.source}
-        onChange={onChange}
-        readOnly={readOnly}
-      />
-    );
-  }
-
-  if (unlocked === null) {
-    return (
-      <Stack gap="xs">
-        <BodyTextBold>{label}</BodyTextBold>
-        <ProtectedPart
-          text={opened.source}
-          reading={reading}
-          readOnly={readOnly}
-          onUnlock={() => {
-            // What the editor holds is what is saved: the converted copy,
-            // from the moment it is shown, not the stored text.
-            const written = unlockedMarkdown(opened.source);
-
-            setUnlocked(written);
-            setChecked(false);
-            onChange(written);
-            onNeedsCheckChange?.(true);
-          }}
-        />
-      </Stack>
-    );
-  }
-
-  return (
-    <Stack gap="xs" data-unlocked-narrative="">
-      <BodyTextBold>{label}</BodyTextBold>
-      <TextComparison
-        original={<OriginalCopy text={opened.source} lost={lost} />}
-        edited={
-          <RichMarkdownEditor
-            label={label}
-            value={unlocked}
-            onChange={onChange}
-            readOnly={readOnly}
-            hideLabel
-            autofocus
-          />
-        }
-        checked={checked}
-        readOnly={readOnly}
-        required
-        onCheckedChange={(next) => {
-          setChecked(next);
-          onNeedsCheckChange?.(!next);
-        }}
-        error={checkError}
-        onPutBack={() => {
-          setUnlocked(null);
-          setChecked(false);
-          onChange(opened.source);
-          onNeedsCheckChange?.(false);
-        }}
-      />
-    </Stack>
-  );
+  return <DocumentEditor {...props} />;
 }
 
 /** A document opened block by block. */
@@ -381,9 +281,13 @@ function DocumentEditor({ blocks, ...props }: DocumentEditorProps) {
 /** The document as it opens, or why a conflict cannot be shown. */
 type Opened = { classified: ClassifiedBlock[]; opening: ConflictOpening } | { failure: string };
 
-function openDocument(blocks: readonly OpenedBlock[], conflict?: DocumentConflict): Opened {
+function openDocument(
+  blocks: readonly OpenedBlock[],
+  conflict: DocumentConflict | undefined,
+  marks: boolean,
+): Opened {
   // Proven once, as the document opens. Classifying changes no byte.
-  const classified = classifyBlocks(blocks);
+  const classified = classifyBlocks(blocks, marks);
 
   if (!conflict) {
     return {
@@ -404,7 +308,7 @@ function OpenedDocument({
   conflict,
   ...props
 }: DocumentEditorProps & { blocks: readonly OpenedBlock[] }) {
-  const [opened] = useState(() => openDocument(blocks, conflict));
+  const [opened] = useState(() => openDocument(blocks, conflict, props.marks ?? false));
 
   if ("failure" in opened) {
     return (
@@ -438,7 +342,7 @@ interface OpenedDocumentEditorProps extends Omit<DocumentEditorProps, "blocks" |
   classified: readonly ClassifiedBlock[];
   opening: ConflictOpening;
   /** After a conflict, the saves made since the person opened the document; otherwise null */
-  commits: readonly Commit[] | null;
+  commits: readonly SavedChange[] | null;
 }
 
 function OpenedDocumentEditor({
@@ -450,6 +354,8 @@ function OpenedDocumentEditor({
   readOnly = false,
   autofocus = false,
   hideLabel = false,
+  tall = false,
+  marks = false,
 }: OpenedDocumentEditorProps) {
   const inConflict = commits !== null;
   const byId = useMemo(
@@ -459,10 +365,10 @@ function OpenedDocumentEditor({
   const [decisions, setDecisions] = useState<ReadonlyMap<number, Decision>>(new Map());
   const decisionsRef = useRef(decisions);
   const pendingFocus = useRef(new Set<number>());
-  // The carried-over change "Next decision" last moved to: pressing it
-  // takes focus to the button, so where focus is cannot say.
-  const lastVisited = useRef<number | null>(null);
   const [focusVersion, setFocusVersion] = useState(0);
+  // Set once a save is refused for an undecided change, so each card still
+  // undecided says so in red, as a form's field clash does.
+  const [saveTried, setSaveTried] = useState(false);
   const [checked, setCheckedParts] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState<ReadonlySet<number>>(new Set());
   const checkedRef = useRef(checked);
@@ -507,19 +413,23 @@ function OpenedDocumentEditor({
 
         // Every carried-over change is decided, one by one, before a save.
         if (left > 0) {
-          lastVisited.current = focusNextUndecided(editor, null);
+          setSaveTried(true);
+          focusFirstUndecided(editor);
           throw new UndecidedChangesError(left);
         }
 
         // The newer version's locked parts an edited change replaced were
-        // deleted by the person's draft, on purpose.
-        // A clash being edited holds the newer version's parts themselves.
+        // deleted by the person's draft, on purpose. One the person's own
+        // version kept, as a clash's may, is in the editor still.
         const replaced = opening.carried
-          .filter(
-            (change) =>
-              change.clash === null && decisionsRef.current.get(change.id) === "edited",
-          )
-          .flatMap((change) => change.covers.filter((each) => !each.editable))
+          .filter((change) => decisionsRef.current.get(change.id) === "edited")
+          .flatMap((change) => {
+            const kept = new Set(
+              change.entries.flatMap((entry) => ("kept" in entry ? [entry.kept] : [])),
+            );
+
+            return change.covers.filter((each) => !each.editable && !kept.has(each.block.id));
+          })
           .map((each) => each.block.id);
 
         try {
@@ -528,6 +438,7 @@ function OpenedDocumentEditor({
               carriedParts(opening, changeId, decisionsRef.current),
             ),
             deleted: [...deleted.current, ...replaced],
+            marks,
           });
         } catch (error) {
           if (error instanceof UncheckedPartsError) {
@@ -546,6 +457,7 @@ function OpenedDocumentEditor({
     content: opening.doc,
     contentType: "json",
     extensions: DOCUMENT_EXTENSIONS,
+    marks,
     onUpdate: (current) => {
       textChanged.current = !sameDocument(current.state.doc, openedDoc.current);
       report();
@@ -600,7 +512,7 @@ function OpenedDocumentEditor({
         const at = replaceLockedPart(editor.editor, id, {
           type: "unlockedBlock",
           attrs: { blockId: id },
-          content: unlockedContent(from.block.text),
+          content: unlockedContent(from.block.text, from.block.structure, marks),
         });
 
         // Into the edited copy: the button that was pressed has gone.
@@ -639,6 +551,19 @@ function OpenedDocumentEditor({
     [report],
   );
 
+  /** Back to a change as it was carried over, if it was being edited: the edits go. */
+  const leaveEdit = useCallback(
+    (id: number) => {
+      if (!editor.editor || decisionsRef.current.get(id) !== "edited") return;
+
+      replaceCarriedChange(editor.editor, id, {
+        type: "carriedChange",
+        attrs: { changeId: id },
+      });
+    },
+    [editor.editor],
+  );
+
   const askFocus = useCallback((id: number) => {
     pendingFocus.current.add(id);
     setFocusVersion((version) => version + 1);
@@ -650,17 +575,20 @@ function OpenedDocumentEditor({
       carried: (id) => opening.carried[id],
       theirs: (id) => opening.theirs[id],
       decision: (id) => decisions.get(id) ?? "undecided",
+      saveTried,
       commit: (index) => (index === null ? null : (commits?.[index] ?? null)),
       focusVersion,
       takeFocus: (id) => pendingFocus.current.delete(id),
       keep: (id) => {
         if (readOnly) return;
+        leaveEdit(id);
         decide(id, "kept");
-        // The button pressed has gone: on to "Change decision".
+        // The part may be drawn again: focus back to the choice made.
         askFocus(id);
       },
       drop: (id) => {
         if (readOnly) return;
+        leaveEdit(id);
         decide(id, "dropped");
         askFocus(id);
       },
@@ -668,35 +596,32 @@ function OpenedDocumentEditor({
         const change = opening.carried[id];
 
         if (readOnly || !editor.editor || !change?.editable) return;
+        if (decisionsRef.current.get(id) === "edited") return;
 
         const at = replaceCarriedChange(editor.editor, id, {
           type: "carriedEdit",
           attrs: { changeId: id },
-          // A clash opens the newer version's parts; a change of the
-          // person's own, what they wrote.
-          content: change.clash
-            ? clashEditContent(change)
-            : editableContent(change, unlockedContent),
+          // What the person wrote, for a clash as for a change of their own.
+          content: editableContent(change, unlockedContent),
         });
 
         decide(id, "edited");
-        // Into the change's first part: the button pressed has gone.
+        // Into the change's first part, to edit it.
         if (at !== null) editor.editor.commands.focus(at + 2, { scrollIntoView: false });
       },
-      changeDecision: (id) => {
-        if (readOnly || !editor.editor) return;
-        if (decisionsRef.current.get(id) === "edited") {
-          // Back to the change as it was carried over: the edits go.
-          replaceCarriedChange(editor.editor, id, {
-            type: "carriedChange",
-            attrs: { changeId: id },
-          });
-        }
-        decide(id, "undecided");
-        askFocus(id);
-      },
     }),
-    [readOnly, opening, decisions, commits, focusVersion, decide, askFocus, editor.editor],
+    [
+      readOnly,
+      opening,
+      decisions,
+      saveTried,
+      commits,
+      focusVersion,
+      decide,
+      askFocus,
+      leaveEdit,
+      editor.editor,
+    ],
   );
 
   const summary =
@@ -708,29 +633,25 @@ function OpenedDocumentEditor({
             (change) => (decisions.get(change.id) ?? "undecided") === "undecided",
           ).length
         }
-        onNextDecision={() => {
-          if (editor.editor) {
-            lastVisited.current = focusNextUndecided(
-              editor.editor,
-              changeHolding(document.activeElement) ?? lastVisited.current,
-            );
-          }
-        }}
       />
     );
 
   return (
-    <LockedPartsContext.Provider value={parts}>
-      <ConflictPartsContext.Provider value={conflictParts}>
-        <EditorFrame
-          label={label}
-          readOnly={readOnly}
-          hideLabel={hideLabel}
-          summary={summary}
-          {...editor}
-        />
-      </ConflictPartsContext.Provider>
-    </LockedPartsContext.Provider>
+    <EditorMarksContext.Provider value={marks}>
+      <LockedPartsContext.Provider value={parts}>
+        <ConflictPartsContext.Provider value={conflictParts}>
+          <EditorFrame
+            label={label}
+            readOnly={readOnly}
+            hideLabel={hideLabel}
+            tall={tall}
+            marks={marks}
+            summary={summary}
+            {...editor}
+          />
+        </ConflictPartsContext.Provider>
+      </LockedPartsContext.Provider>
+    </EditorMarksContext.Provider>
   );
 }
 
@@ -769,30 +690,16 @@ function carriedParts(
 }
 
 /**
- * Move onto the first button of the next carried-over change still to
- * decide after the change `after`, or the first such change. Changes are
- * numbered in document order. Returns the change moved to, or null.
+ * Move onto the first button of the first carried-over change still to
+ * decide, in document order, as a form moves to its first error.
  */
-function focusNextUndecided(editor: Editor, after: number | null): number | null {
-  const waiting = [
-    ...editor.view.dom.querySelectorAll<HTMLElement>(
-      '[data-carried-change][data-decision="undecided"]',
-    ),
-  ];
-  const next =
-    waiting.find((each) => after === null || Number(each.dataset["carriedChange"]) > after) ??
-    waiting[0];
+function focusFirstUndecided(editor: Editor): void {
+  const first = editor.view.dom.querySelector<HTMLElement>(
+    '[data-carried-change][data-decision="undecided"]',
+  );
 
-  next?.querySelector("button")?.focus();
-
-  return next ? Number(next.dataset["carriedChange"]) : null;
-}
-
-/** The carried-over change an element sits in, or null. */
-function changeHolding(element: Element | null): number | null {
-  const change = element?.closest<HTMLElement>("[data-carried-change]");
-
-  return change ? Number(change.dataset["carriedChange"]) : null;
+  // The part's first choice.
+  first?.querySelector<HTMLElement>('input[type="radio"]')?.focus();
 }
 
 /** Move to the first unticked box, as a form moves to its first error. */
@@ -844,43 +751,6 @@ function focusFirstUnchecked(editor: Editor, ids: readonly number[]): void {
     ?.focus();
 }
 
-interface RichMarkdownEditorProps {
-  label: string;
-  value: string;
-  onChange: (markdown: string) => void;
-  readOnly?: boolean;
-  /** The label is shown elsewhere, such as above an unlocked narrative */
-  hideLabel?: boolean;
-  /** Take focus as it opens, as an unlocked narrative does: the button pressed has gone */
-  autofocus?: boolean;
-}
-
-function RichMarkdownEditor({
-  label,
-  value,
-  onChange,
-  readOnly = false,
-  hideLabel = false,
-  autofocus = false,
-}: RichMarkdownEditorProps) {
-  const editor = useMarkdownEditor({
-    label,
-    readOnly,
-    content: value,
-    contentType: "markdown",
-    extensions: [],
-    onUpdate: (changed) => onChange(changed.getMarkdown()),
-  });
-  const opened = editor.editor;
-
-  useEffect(() => {
-    // Once, as it opens: the editor is where the person was looking.
-    if (autofocus) opened?.commands.focus("start", { scrollIntoView: false });
-  }, [autofocus, opened]);
-
-  return <EditorFrame label={label} readOnly={readOnly} hideLabel={hideLabel} {...editor} />;
-}
-
 interface MarkdownEditorOptions {
   label: string;
   readOnly: boolean;
@@ -888,6 +758,8 @@ interface MarkdownEditorOptions {
   contentType: "markdown" | "json";
   /** Added to the editor's own, for a document's locked parts */
   extensions: Extensions;
+  /** Underline and strikethrough, where the file's site shows them */
+  marks: boolean;
   onUpdate: (editor: Editor) => void;
 }
 
@@ -898,11 +770,12 @@ function useMarkdownEditor({
   content,
   contentType,
   extensions,
+  marks,
   onUpdate,
 }: MarkdownEditorOptions): { editor: Editor | null; clipboardNotice: ClipboardNotice | null } {
   const [clipboardNotice, setClipboardNotice] = useState<ClipboardNotice | null>(null);
   const editor = useEditor({
-    extensions: [...markdownEditorExtensions(), ...extensions],
+    extensions: [...markdownEditorExtensions({ marks }), ...extensions],
     content,
     contentType,
     editable: !readOnly,
@@ -1050,6 +923,9 @@ interface EditorFrameProps {
   label: string;
   readOnly: boolean;
   hideLabel?: boolean;
+  tall?: boolean;
+  /** Underline and strikethrough buttons, where the file's site shows them */
+  marks: boolean;
   /** Kept in view at the top, with the toolbar, such as a conflict's summary */
   summary?: ReactNode;
   editor: Editor | null;
@@ -1061,6 +937,8 @@ function EditorFrame({
   label,
   readOnly,
   hideLabel = false,
+  tall = false,
+  marks,
   editor,
   clipboardNotice,
   summary,
@@ -1075,17 +953,23 @@ function EditorFrame({
       {clipboardNotice && (
         <FieldNotice title={clipboardNotice.title} description={clipboardNotice.description} />
       )}
-      <RichTextEditor editor={editor}>
+      <RichTextEditor editor={editor} className={classes.editor}>
         {!readOnly && (
           // Sticky, so a long document can be formatted, and its tables
           // changed, far below the top without scrolling back up. It
           // sticks to the very top of the page's scrolling area, which is
           // below the ribbon, and goes with the editor once scrolled past.
-          <RichTextEditor.Toolbar sticky stickyOffset={LAYOUT_STICKY_TOP}>
+          <RichTextEditor.Toolbar
+            sticky
+            stickyOffset={LAYOUT_STICKY_TOP}
+            className={classes.toolbar}
+          >
             {summary && <Box w="100%">{summary}</Box>}
             <RichTextEditor.ControlsGroup>
               <RichTextEditor.Bold />
               <RichTextEditor.Italic />
+              {marks && <RichTextEditor.Underline />}
+              {marks && <RichTextEditor.Strikethrough />}
             </RichTextEditor.ControlsGroup>
             <RichTextEditor.ControlsGroup>
               <RichTextEditor.H2 />
@@ -1103,7 +987,11 @@ function EditorFrame({
             <TableControls editor={editor} />
           </RichTextEditor.Toolbar>
         )}
-        <RichTextEditor.Content className={classes.content} />
+        <RichTextEditor.Content
+          className={classes.content}
+          data-tall={tall || undefined}
+          data-testid="editor-writing-area"
+        />
       </RichTextEditor>
     </Stack>
   );

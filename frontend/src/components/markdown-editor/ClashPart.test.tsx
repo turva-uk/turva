@@ -1,14 +1,13 @@
-import fs from "node:fs";
-import path from "node:path";
-
 /**
- * Tests for ClashPart: a part both people changed, decided on its own.
+ * Tests for ClashPart: a part both people changed, decided on its own,
+ * drawn as the field clash card is.
  */
 
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { statusColours } from "@/styles/semanticColours";
 import { renderWithMantine } from "@/test/test-utils";
 import ClashPart, { type ClashPartProps } from "./ClashPart";
 import { SAMPLE_CLASHES, SAMPLE_OKAFOR } from "./sampleConflict";
@@ -18,7 +17,6 @@ function draw(props: Partial<ClashPartProps> = {}) {
     onUseNewer: vi.fn(),
     onUseMine: vi.fn(),
     onEdit: vi.fn(),
-    onChangeDecision: vi.fn(),
   };
 
   renderWithMantine(
@@ -26,6 +24,7 @@ function draw(props: Partial<ClashPartProps> = {}) {
       decision="undecided"
       {...SAMPLE_CLASHES.paragraph}
       author={SAMPLE_OKAFOR}
+      canEdit
       {...actions}
       {...props}
     />,
@@ -34,146 +33,191 @@ function draw(props: Partial<ClashPartProps> = {}) {
   return actions;
 }
 
+function values(): string[] {
+  return screen.getAllByTestId("quoted-text").map((each) => (each.textContent ?? "").trim());
+}
+
 describe("ClashPart", () => {
-  it("opens on the changes, with no bulk action", () => {
+  it("asks which to keep, with three choices and no buttons", () => {
     draw();
 
-    expect(screen.getByText("You both changed this: decide before saving")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Changes" })).toBeChecked();
-    expect(screen.getByRole("radiogroup", { name: "Show" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /all/i })).not.toBeInTheDocument();
-  });
+    const group = screen.getByRole("radiogroup", { name: "Choose which to keep" });
 
-  it("says each changed word's version in words, not only by its line", () => {
-    draw();
-
-    const deleted = document.querySelectorAll("del");
-    const added = document.querySelectorAll("ins");
-
-    expect(deleted[0]).toHaveTextContent(/^Only in the newer version: /);
-    expect(added[0]).toHaveTextContent(/^Only in your version: /);
-    expect(
-      screen.getByText(
-        "Struck through: only in the newer version. Underlined: only in your version.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("marks a table inside its changed cells", () => {
-    draw(SAMPLE_CLASHES.table);
-
-    const owner = screen.getAllByRole("cell")[1];
-
-    if (!owner) throw new Error("No owner cell");
-    expect(
-      within(owner)
-        .getByText(/Dr Anita Patel/)
-        .closest("del"),
-    ).not.toBeNull();
-    expect(
-      within(owner)
-        .getByText(/Joseph Okafor/)
-        .closest("ins"),
-    ).not.toBeNull();
-    expect(screen.getAllByRole("cell")[0]?.querySelector("del, ins")).toBeNull();
-  });
-
-  it("shows a locked part whole in each version", () => {
-    draw(SAMPLE_CLASHES.locked);
-
-    expect(screen.queryByText(/^Struck through/)).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Newer version" })).toHaveTextContent(
-      "Readings are checked by the practice each week.",
+    expect(group).toHaveAccessibleDescription(
+      /^You changed this part, and Joseph Okafor saved a change to it on .*, after you opened it\.$/,
     );
-    expect(screen.getByRole("group", { name: "Your version" })).toHaveTextContent(
-      "Readings are checked by the practice each day.",
+    expect(screen.getAllByRole("radio").map((each) => each.getAttribute("value"))).toEqual([
+      "mine",
+      "theirs",
+      "edit",
+    ]);
+    expect(screen.getByRole("radio", { name: "Keep your version" })).not.toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: "Keep Joseph Okafor's version" }),
+    ).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Edit your version" })).not.toBeChecked();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows each version whole, in a box under its choice, with no marks", () => {
+    draw();
+
+    expect(values()).toEqual([
+      "Three hazards remain open, and each has a named owner.",
+      "Two hazards remain open, and one is closed.",
+    ]);
+    expect(document.querySelector("del, ins")).toBeNull();
+  });
+
+  it("has the field clash card's info stripe", () => {
+    draw();
+
+    const card = screen.getByTestId("clash-part");
+
+    expect(card).toHaveAttribute("data-stripe", "info");
+    expect(card.getAttribute("style")).toContain(
+      `--base-card-stripe: ${statusColours.info.fg}`,
     );
   });
 
-  it("shows each version whole, one at a time", async () => {
-    const user = userEvent.setup();
-
-    draw();
-    await user.click(screen.getByRole("radio", { name: "Newer version" }));
-    expect(screen.getByText("Two hazards remain open, and one is closed.")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("radio", { name: "Your version" }));
-    expect(
-      screen.getByText("Three hazards remain open, and each has a named owner."),
-    ).toBeInTheDocument();
-  });
-
-  it("offers Use newer, Use mine and Edit, each for this part alone", async () => {
+  it("decides this part alone with each choice", async () => {
     const user = userEvent.setup();
     const actions = draw();
 
-    await user.click(screen.getByRole("button", { name: "Use newer" }));
-    await user.click(screen.getByRole("button", { name: "Use mine" }));
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    expect(actions.onUseNewer).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("radio", { name: "Keep your version" }));
+    await user.click(screen.getByRole("radio", { name: "Keep Joseph Okafor's version" }));
+    await user.click(screen.getByRole("radio", { name: "Edit your version" }));
     expect(actions.onUseMine).toHaveBeenCalledOnce();
+    expect(actions.onUseNewer).toHaveBeenCalledOnce();
     expect(actions.onEdit).toHaveBeenCalledOnce();
   });
 
-  it("says what was decided, with Change decision", async () => {
+  it("shows what was decided as the chosen option, and changes it by choosing another", async () => {
     const user = userEvent.setup();
     const actions = draw({ decision: "dropped" });
 
-    expect(screen.getByText("The newer version is used.")).toBeInTheDocument();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Change decision" }));
-    expect(actions.onChangeDecision).toHaveBeenCalledOnce();
+    expect(screen.getByRole("radio", { name: "Keep Joseph Okafor's version" })).toBeChecked();
+
+    await user.click(screen.getByRole("radio", { name: "Keep your version" }));
+    expect(actions.onUseMine).toHaveBeenCalledOnce();
   });
 
-  it("names a deletion, and who made it", () => {
+  it("shows the part to edit under the choices only once editing is chosen", () => {
+    draw({ decision: "edited", children: "The editor." });
+
+    expect(screen.getByRole("radio", { name: "Edit your version" })).toBeChecked();
+    // The chosen option names the part to edit; it has no label of its own.
+    expect(screen.getByRole("group", { name: "Edit your version" })).toHaveTextContent(
+      "The editor.",
+    );
+    expect(
+      screen.queryByText("Edited text (text causing formatting issues removed)"),
+    ).toBeNull();
+  });
+
+  it("shows no part to edit before editing is chosen", () => {
+    draw({ children: "The editor." });
+
+    expect(screen.queryByText("The editor.")).toBeNull();
+  });
+
+  it("offers only the two versions when the person's cannot be opened to edit", () => {
+    draw({ ...SAMPLE_CLASHES.locked, canEdit: false });
+
+    expect(screen.queryByRole("radio", { name: "Edit your version" })).toBeNull();
+    // A locked part shows as the reader shows it, beside the part changed.
+    expect(values()[0]).toContain("Readings are checked by the practice each month.");
+    expect(values()[0]).toContain("A practice nurse reads each one the same day.");
+    expect(values()[1]).toContain("Readings are checked by the practice each week.");
+  });
+
+  it("names a deletion by somebody else, and strikes through the text it deleted", () => {
     draw(SAMPLE_CLASHES.theyDeleted);
 
-    expect(screen.getByText(/^Deleted by Joseph Okafor,/)).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup")).toHaveAccessibleDescription(
+      /^You changed this part, and Joseph Okafor deleted it on /,
+    );
+    expect(values()).toEqual([
+      "See the hazard log, and the clinical risk management plan.",
+      "See the hazard log.",
+    ]);
+    expect(screen.getByTestId("deleted-text").tagName).toBe("DEL");
+    expect(screen.getAllByTestId("quoted-text")[1]).toContainElement(
+      screen.getByTestId("deleted-text"),
+    );
+  });
+
+  it("names the person's own deletion", () => {
+    draw(SAMPLE_CLASHES.youDeleted);
+
+    expect(screen.getByRole("radiogroup")).toHaveAccessibleDescription(
+      /^You deleted this part, and Joseph Okafor saved a change to it on /,
+    );
+    expect(values()).toEqual([
+      "See the hazard log.",
+      "See the hazard log, and the practice's own procedures.",
+    ]);
+    expect(screen.getAllByTestId("quoted-text")[0]).toContainElement(
+      screen.getByTestId("deleted-text"),
+    );
+  });
+
+  it("strikes through the deleted text in the read-only view too", () => {
+    draw({ ...SAMPLE_CLASHES.youDeleted, readOnly: true });
+
+    expect(screen.getByTestId("deleted-text")).toHaveTextContent("See the hazard log.");
+    expect(screen.queryByText(/^Deleted$/)).toBeNull();
+  });
+
+  it("refuses a deletion without the text it deleted", () => {
+    // React reports the error it throws; the test expects it, so keeps it quiet.
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() => draw({ ...SAMPLE_CLASHES.youDeleted, deleted: null })).toThrow(
+      "A deletion in a clash needs the text it deleted.",
+    );
+
+    error.mockRestore();
+  });
+
+  it("says you, not your own name, when the newer save was yours", () => {
+    draw({ author: { ...SAMPLE_OKAFOR, by_you: true } });
+
+    expect(screen.getByRole("radiogroup")).toHaveAccessibleDescription(
+      /^You changed this part here, and you also saved a different change to it elsewhere on .*, after you opened it\.$/,
+    );
+    expect(screen.getByRole("radio", { name: "Keep this version" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "Keep the version you saved" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Edit this version" })).toBeInTheDocument();
+    expect(screen.queryByText(/Joseph Okafor/)).toBeNull();
   });
 
   it("says plainly when Turva cannot say who changed it", () => {
     draw({ author: null });
 
-    expect(
-      screen.getByText("Changed by somebody else since you opened it."),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup")).toHaveAccessibleDescription(
+      "You changed this part, and somebody else saved a change to it, after you opened it.",
+    );
+    expect(screen.getByRole("radio", { name: "Keep the newer version" })).toBeInTheDocument();
   });
 
-  it("offers nothing when read-only", () => {
+  it("shows both versions and offers nothing when read-only", () => {
     draw({ readOnly: true });
 
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("You both changed this part")).toBeInTheDocument();
+    expect(values()).toHaveLength(2);
   });
 
-  it("keeps Turva's words, the switch and the buttons in the strip, apart from the document's text", () => {
-    draw();
+  it("keeps Turva's question and choices apart from the text being edited", () => {
+    draw({ decision: "edited", children: "The editor." });
 
-    const strip = document.querySelector("[data-change-strip]");
-    const group = screen.getByRole("group", { name: /You both changed this/ });
+    const turva = screen.getByRole("radiogroup").closest("[contenteditable='false']");
 
-    expect(group).toHaveAttribute("data-tone", "clash");
-    expect(strip).toHaveTextContent(/Changed by .*, while you changed it too\./);
-    expect(strip).toHaveTextContent(
-      "Struck through: only in the newer version. Underlined: only in your version.",
-    );
-    expect(strip).toContainElement(screen.getByRole("radiogroup", { name: "Show" }));
-    expect(strip).toContainElement(screen.getByRole("button", { name: "Use mine" }));
-    expect(strip?.querySelector("del, ins")).toBeNull();
-  });
-});
-
-// The fills, `--<name>-color`, are below the 3:1 a line needs on the dark
-// card, so every line here takes a status word colour, `--<name>-text-color`.
-describe("ClashPart.module.css line colours", () => {
-  const css = fs.readFileSync(path.join(import.meta.dirname, "ClashPart.module.css"), "utf-8");
-
-  it("draws the strike through deleted words and the line under inserted words in status word colours", () => {
-    expect(css).toMatch(
-      /\.changes del\s*{[^}]*text-decoration-color:\s*var\(--alert-text-color\);/,
-    );
-    expect(css).toMatch(
-      /\.changes ins\s*{[^}]*text-decoration-color:\s*var\(--success-text-color\);/,
-    );
-    expect(css).not.toMatch(/var\(--(success|warning|outstanding|info|accent|alert)-color\)/);
+    expect(turva).not.toBeNull();
+    expect(turva).not.toHaveTextContent("The editor.");
   });
 });

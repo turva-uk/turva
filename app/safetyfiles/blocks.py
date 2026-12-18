@@ -452,8 +452,6 @@ def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
 
 
 #: Kinds the editor has no formatted form for. A block of one is always locked.
-#: A callout, an admonition or a details block, has one: it is proven like
-#: any other block, by its reading.
 LOCKED_KINDS = frozenset(
     {
         BlockKind.HTML,
@@ -462,17 +460,19 @@ LOCKED_KINDS = frozenset(
     }
 )
 
-#: Node types the editor has a formatted form for. A block whose reading
-#: holds any other type, at any depth, is locked.
+#: Node types a person can make in the editor, with a toolbar button or a
+#: typing shortcut. A block whose reading holds any other type, at any
+#: depth, is locked, so a person only ever edits what they could have made:
+#: a callout, a code sample or a note left as an HTML comment opens locked.
+#: `EDITOR_TYPES` in the browser's `blocks.ts` is the same list, and
+#: `test_editor_corpus.py` fails when the two differ.
 EDITOR_TYPES = frozenset(
     {
         "paragraph",
-        "admonition",
         "heading",
         "list",
         "table",
         "quote",
-        "code",
         "rule",
         "text",
         "emphasis",
@@ -480,9 +480,19 @@ EDITOR_TYPES = frozenset(
         "link",
         "inline_code",
         "break",
-        "comment",
     }
 )
+
+#: Underlined and struck words, as a reading keeps them: an element with no
+#: attribute, named for the type the editor makes.
+MARK_TAGS = {"ins": "underline", "del": "strike"}
+
+#: What the editor also makes for a safety file whose own site shows
+#: underline and strikethrough (`SiteReading.marks`), and only there, so a
+#: person never makes what the site or the PDF would show as typed.
+#: `MARK_TYPES` in the browser's `blocks.ts` is the same list, and
+#: `test_editor_corpus.py` fails when the two differ.
+MARK_TYPES = frozenset(MARK_TAGS.values())
 
 #: The most blocks a document may hold and still open for editing. Each block
 #: is read on its own, twice, so the time to open grows with the count: this
@@ -543,7 +553,8 @@ def open_blocks(data: bytes, *, site: SiteReading = DEFAULT_SITE) -> tuple[OpenB
     - it reads the same alone as inside the document, heading identifiers
       aside, because an editor only ever sees it alone;
     - the file's own site reads it exactly as Turva's reader does;
-    - every part of its reading is of a type the editor can write;
+    - every part of its reading is of a type the editor can write, with
+      underline and strikethrough only where the site shows them;
     - its source holds no attribute list outside code, unescaped.
 
     Args:
@@ -571,8 +582,8 @@ def open_blocks(data: bytes, *, site: SiteReading = DEFAULT_SITE) -> tuple[OpenB
 
     sources = [data[block.start : block.end].decode("utf-8") for block in split.blocks]
     body = data[split.preamble_end :].decode("utf-8")
-    alone = [structure_of(source) for source in sources]
-    shares = _shares(structure_of(body), alone)
+    alone = [structure_of(source, marks=site.marks) for source in sources]
+    shares = _shares(structure_of(body, marks=site.marks), alone)
     if shares is None:
         raise DocumentIntegrityError(
             "Turva's reading of this document does not divide into its parts, "
@@ -599,6 +610,7 @@ def open_blocks(data: bytes, *, site: SiteReading = DEFAULT_SITE) -> tuple[OpenB
                 alone[block.id],
                 shares[block.id],
                 None if site_shares is None else site_shares[block.id],
+                marks=site.marks,
             ),
         )
         for block, source in zip(split.blocks, sources, strict=True)
@@ -709,6 +721,8 @@ def _is_editable(
     alone: list[dict],
     share: list[dict],
     site_share: list[dict] | None,
+    *,
+    marks: bool,
 ) -> bool:
     if kind in LOCKED_KINDS or len(share) != 1 or _holds_attribute_list(kind, source):
         return False
@@ -717,7 +731,7 @@ def _is_editable(
     if site_share is None or _without_identifiers(site_share) != _without_identifiers(share):
         return False
 
-    return _types(share) <= EDITOR_TYPES
+    return _types(share) <= (EDITOR_TYPES | MARK_TYPES if marks else EDITOR_TYPES)
 
 
 def _without_identifiers(nodes: object) -> object:
@@ -739,11 +753,17 @@ def _without_identifiers(nodes: object) -> object:
 
 
 def _types(nodes: object) -> set[str]:
-    """Every node type in a reading, at any depth."""
+    """Every node type in a reading, at any depth.
+
+    Underlined and struck words, which the reading keeps as plain elements,
+    are named by `MARK_TAGS`.
+    """
     if isinstance(nodes, list):
         return set().union(*(_types(node) for node in nodes))
     if isinstance(nodes, dict):
         found = {str(nodes["type"])} if "type" in nodes else set()
+        if nodes.get("type") == "element" and nodes.get("attrs") == {}:
+            found = {MARK_TAGS.get(str(nodes.get("tag")), "element")}
         return found.union(*(_types(value) for value in nodes.values()))
 
     return set()

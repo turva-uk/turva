@@ -1,0 +1,45 @@
+/*
+ * The space round a locked or unlocked part, inside the editor, so its
+ * card stands apart from the text before and after it, which the lock
+ * does not cover. Padding, not margin: the editor's text styles take the
+ * margin off a first and a last child, which would close the gap when a
+ * part opens or ends the text.
+ */
+.part {
+  padding-block: 0.3125rem 0.9375rem;
+}
+
+/* The warning icon keeps its size beside a long heading. */
+.icon {
+  flex-shrink: 0;
+}
+
+/* The locked part in a grey box of its own, as `FieldClash` draws each
+   value, so the document's text stands apart from Turva's words. */
+.text {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 0.0625rem solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-gray-1);
+}
+
+[data-mantine-color-scheme="dark"] .text {
+  background-color: var(--mantine-color-gray-8);
+}
+
+/* Turva's own words keep the card's even spacing, the stack's gap and no
+   more, wherever the card is drawn. Inside the editor, its text styles put
+   a gap under every paragraph: that opened a wide gap above the grey box,
+   and lifted "Optional" above the buttons' centre line. */
+.words p,
+.actions p {
+  margin: 0;
+}
+
+/* Turva's note over the grey box, the gap a field's label has over its
+   field, as `TextAreaField` sets it. */
+.labelled {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}

@@ -5,6 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.test import Client
 from django.urls import reverse
 
+from app.api.tests.parts import written
 from app.api.tests.test_hazard_writes import VALUES as HAZARD
 from app.api.tests.test_safety_files import a_safety_file, make_user
 from app.safetyfiles.models import Visibility
@@ -21,8 +22,11 @@ VALUES = {
     "status": "proposed",
     "hazards": ["HAZ-001"],
     "evidence": "A fictional test report.\n",
-    "body": "## Notes\n\nFictional evidence only.\n",
 }
+
+#: The narrative a create sends, as its parts, and as Turva stores it.
+NARRATIVE = [written("## Notes"), written("Fictional evidence only.")]
+STORED_NARRATIVE = "## Notes\n\nFictional evidence only.\n"
 
 
 @pytest.fixture
@@ -47,7 +51,12 @@ def url(file, identifier=None):
 def create(client, file, **overrides):
     return client.post(
         url(file),
-        {**VALUES, "expected_head": file.repository().head_sha, **overrides},
+        {
+            **VALUES,
+            "narrative": NARRATIVE,
+            "expected_head": file.repository().head_sha,
+            **overrides,
+        },
         content_type="application/json",
     )
 
@@ -136,7 +145,7 @@ def test_full_form_noop_preserves_evidence_and_identity_then_rename_follows_hist
     mitigation = file.repository().mitigation("MIT-001")
     assert mitigation.created == original.created
     assert mitigation.evidence == VALUES["evidence"]
-    assert mitigation.body == original.body
+    assert mitigation.body == original.body == STORED_NARRATIVE
     assert mitigation.hazards == original.hazards
     assert len(client.get(url(file, "MIT-001")).json()["history"]) == 2
 

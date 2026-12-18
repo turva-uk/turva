@@ -52,7 +52,7 @@
   white-space: pre-wrap;
   background: var(--card-bg);
   border: 1px solid var(--card-border-color, var(--mantine-color-default-border));
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-md);
 }
 
 .document blockquote {
@@ -114,7 +114,7 @@
   background: var(--card-bg);
   border: 1px solid var(--card-border-color, var(--mantine-color-default-border));
   border-left: 0.25rem solid var(--info-text-color);
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-md);
 }
 
 .admonition > :last-child {
@@ -167,7 +167,7 @@
   padding: 0.75rem;
   background: var(--card-bg);
   border: 1px solid var(--card-border-color, var(--mantine-color-default-border));
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-md);
 }
 
 .source pre {

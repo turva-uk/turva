@@ -33,7 +33,7 @@ export const Filled: Story = {
 /** The copy being edited: a light border, with no background. */
 export const Outlined: Story = {
   render: () => (
-    <TextPanel label="Edited text" variant="outlined">
+    <TextPanel label="Edited text (text causing formatting issues removed)" variant="outlined">
       <BodyText>{SHORT_TEXT}</BodyText>
     </TextPanel>
   ),

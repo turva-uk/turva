@@ -17,6 +17,13 @@
   line-height: 1.4;
 }
 
+/* The tick is centred by its margins. Written text, such as an editor's,
+   takes the bottom margin off every last child, the tick among them,
+   which drops it to the bottom of its box, so it is centred here again. */
+.root .inner .icon {
+  margin: auto;
+}
+
 [data-mantine-color-scheme="dark"] .root :global(.mantine-Checkbox-input) {
   border-color: var(--mantine-color-primary-9);
 }

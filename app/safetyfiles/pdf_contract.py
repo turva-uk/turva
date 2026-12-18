@@ -18,6 +18,16 @@ PDF_PAGES = (
 # maths or hidden styling. Zensical adds `toc` and `tables` to any list itself.
 STRICT_EXTENSIONS = ("admonition", "pymdownx.details", "pymdownx.superfences", "tables")
 
+# The two add-ons that read underline, `^^words^^`, and strikethrough,
+# `~~words~~`, with the superscript and subscript each also reads switched
+# off, so a single `^` or `~` still reads as itself. A safety file made since
+# 18 December 2026 names both beside `STRICT_EXTENSIONS`, and its download is
+# built with them. A file that names neither is built without them.
+MARK_EXTENSION_CONFIGS = {
+    "pymdownx.caret": {"superscript": False},
+    "pymdownx.tilde": {"subscript": False},
+}
+
 
 class PDFExportError(SafetyFileError):
     """No complete, supported PDF could be produced. Never serve a partial one."""

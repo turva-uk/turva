@@ -2,24 +2,23 @@
  * ClashPart Component
  *
  * A part of a document the person and somebody else both changed, in
- * different ways, while the person was editing it. The person decides it
- * before saving, with "Use newer", "Use mine" or "Edit": one decision for
- * this part alone, never a bulk one. Once decided, it says what was
- * decided, with "Change decision" to undo that one decision.
+ * different ways, while the person was editing it. It is drawn as
+ * `FieldClash` is for one field of a form, and asks the same question,
+ * "Choose which to keep", with three choices: keep your version, keep the
+ * newer saved version, or edit your version. Each version is shown whole,
+ * as a reader shows it, in a grey box under its choice. One decision is
+ * for this part alone, never a bulk one, and choosing another option
+ * changes it.
  *
- * A switch shows one view at a time, and always opens on "Changes":
+ * Editing is for when neither version is right as it stands. The part
+ * then shows under the choices in the editor, holding the person's own
+ * version to change as they like, as `FieldClash`'s field does. A version
+ * of the person's holding a locked part the newer version no longer has
+ * cannot be opened that way, so only the two versions are offered.
  *
- * - **Changes** marks the words that differ: struck through where only the
- *   newer version has them, underlined where only the person's does, with
- *   words a screen reader says, so the line is never the only sign. A
- *   table is marked cell by cell. A locked part is shown whole, as the
- *   reader shows it, in each version.
- * - **Newer version** and **Your version** show each version whole.
- *
- * "Edit" opens the newer version's text to edit, with the person's version
- * above it, read-only.
- *
- * Built on `ChangeMark`. Drawn inside the document editor by its view.
+ * Read-only, it shows both versions and allows no choice. Built on
+ * `VersionChoice`, as `CarriedChangePart` is, so every decision in a document
+ * looks the same. Drawn inside the document editor by its view.
  *
  * @example
  * ```tsx
@@ -28,37 +27,31 @@
  *   newer={[side("Two hazards remain open.")]}
  *   mine={[side("Three hazards remain open.")]}
  *   author={commit}
+ *   canEdit
  *   onUseNewer={useNewer}
  *   onUseMine={useMine}
  *   onEdit={edit}
- *   onChangeDecision={undo}
  * />
  * ```
  */
 
-import { Box, Button, SegmentedControl, Stack, VisuallyHidden } from "@mantine/core";
-import { useElementSize } from "@mantine/hooks";
-import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import type { Commit } from "@/api/types";
-import { EditedTextPanel, TextPanel } from "@/components/text-panel";
-import { BodyText, MarkdownView } from "@/components/typography";
-import ChangeMark from "./ChangeMark";
-import classes from "./ClashPart.module.css";
-import { clashChanges, type ClashSide, type Segment } from "./clashChanges";
-import { CLASH_LABELS, type Decision, savedAt } from "./conflictEditing";
+import type { SavedChange } from "@/api/types";
+import {
+  VersionChoice,
+  type VersionChoiceOption,
+  type VersionChoiceValue,
+} from "@/components/version-card";
+import { type ClashSide, type Decision, type DeletedParts, savedAt } from "./conflictEditing";
+import PartVersion from "./PartVersion";
 
-/** Which of the clash's views is showing. */
-type ClashView = "changes" | "newer" | "mine";
-
-const VIEWS: { value: ClashView; label: string }[] = [
-  { value: "changes", label: "Changes" },
-  { value: "newer", label: "Newer version" },
-  { value: "mine", label: "Your version" },
-];
-
-/** Narrower than this, in pixels, the switch's three views stack, so none is cut off. */
-const NARROW_PART = 480;
+const CHOICES: Readonly<Record<Decision, VersionChoiceValue | null>> = {
+  undecided: null,
+  kept: "mine",
+  dropped: "theirs",
+  edited: "edit",
+};
 
 export interface ClashPartProps {
   /** What the person has decided so far: "kept" uses theirs, "dropped" the newer version */
@@ -67,15 +60,20 @@ export interface ClashPartProps {
   newer: readonly ClashSide[];
   /** The person's parts. Empty when they deleted the part. */
   mine: readonly ClashSide[];
+  /** The parts as the person opened them, shown struck through on a side that deleted them */
+  deleted: DeletedParts | null;
   /** The save that last changed it, or null when Turva cannot say */
-  author: Commit | null;
+  author: SavedChange | null;
+  /** Whether the person's version can be opened to edit */
+  canEdit: boolean;
   /** Read-only: the clash is shown, and nothing is offered */
   readOnly?: boolean;
   onUseNewer: () => void;
   onUseMine: () => void;
   onEdit: () => void;
-  onChangeDecision: () => void;
-  /** The editor's copy of the newer version, while the person edits it */
+  /** Shown under the choices, such as when a save was tried before choosing */
+  error?: string;
+  /** The editor's copy of the person's version, while they edit it */
   children?: ReactNode;
 }
 
@@ -83,253 +81,109 @@ export default function ClashPart({
   decision,
   newer,
   mine,
+  deleted,
   author,
+  canEdit,
   readOnly = false,
   onUseNewer,
   onUseMine,
   onEdit,
-  onChangeDecision,
+  error,
   children,
 }: ClashPartProps) {
-  // The part's own width, not the screen's: a clash sits inside the editor,
-  // which may be narrow on a wide screen.
-  const { ref: switchBox, width } = useElementSize();
-  const narrow = width > 0 && width < NARROW_PART;
-  // The view chosen, and the decision it was chosen under: a clash opened
-  // again with Change decision opens on "Changes", as it did at first.
-  const [chosen, setChosen] = useState<{ view: ClashView; under: Decision }>({
-    view: "changes",
-    under: decision,
+  const words = wording(author, {
+    theyDeleted: newer.length === 0,
+    youDeleted: mine.length === 0,
   });
+  const mineBox = versionBox(mine, deleted);
+  const newerBox = versionBox(newer, deleted);
+  const options: VersionChoiceOption[] = [
+    { value: "mine", label: words.keepMine, detail: mineBox },
+    { value: "theirs", label: words.keepTheirs, detail: newerBox },
+  ];
+  if (canEdit) options.push({ value: "edit", label: words.edit });
 
-  // Every decision, and every Change decision, starts again on "Changes".
-  if (chosen.under !== decision) setChosen({ view: "changes", under: decision });
-
-  const view = chosen.under === decision ? chosen.view : "changes";
-  const switchId = useId();
-  const changes = useMemo(() => clashChanges(newer, mine), [newer, mine]);
-  const marked = changes.some((change) => change.kind !== "whole");
+  const choose: Record<VersionChoiceValue, () => void> = {
+    mine: onUseMine,
+    theirs: onUseNewer,
+    edit: onEdit,
+  };
 
   return (
-    <ChangeMark
-      tone={decision === "kept" || decision === "dropped" ? "decided" : "clash"}
-      label={CLASH_LABELS[decision]}
-      detail={
-        <>
-          <BodyText>
-            <ByLine author={author} deletion={newer.length === 0} />
-          </BodyText>
-          {decision === "undecided" && view === "changes" && marked && (
-            <BodyText>
-              Struck through: only in the newer version. Underlined: only in your version.
-            </BodyText>
-          )}
-          {decision === "undecided" && view === "newer" && newer.length === 0 && (
-            <BodyText>The newer version deleted this part.</BodyText>
-          )}
-          {decision === "undecided" && view === "mine" && mine.length === 0 && (
-            <BodyText>You deleted this part.</BodyText>
-          )}
-          {decision === "kept" && (
-            <BodyText>
-              Your version is used.{mine.length === 0 && " You deleted this part, so it goes."}
-            </BodyText>
-          )}
-          {decision === "dropped" && (
-            <BodyText>
-              The newer version is used.
-              {newer.length === 0 && " The newer version deleted this part, so it goes."}
-            </BodyText>
-          )}
-        </>
+    <VersionChoice
+      description={words.ask}
+      options={options}
+      choice={CHOICES[decision]}
+      onChoose={(value) => choose[value]()}
+      error={error}
+      inDocument
+      readOnly={
+        readOnly
+          ? {
+              heading: words.heading,
+              text: words.readOnly,
+              versions: [
+                { label: words.mineLabel, content: mineBox },
+                { label: words.theirsLabel, content: newerBox },
+              ],
+            }
+          : undefined
       }
-      views={
-        decision === "undecided" && (
-          <>
-            <VisuallyHidden id={switchId}>Show</VisuallyHidden>
-            <Box ref={switchBox}>
-              <SegmentedControl
-                aria-labelledby={switchId}
-                data={VIEWS}
-                value={view}
-                fullWidth
-                orientation={narrow ? "vertical" : "horizontal"}
-                onChange={(value) => {
-                  const picked = VIEWS.find((each) => each.value === value);
-
-                  if (picked) setChosen({ view: picked.value, under: decision });
-                }}
-              />
-            </Box>
-          </>
-        )
-      }
-      actions={
-        readOnly ? undefined : decision === "undecided" ? (
-          <>
-            <Button variant="outline" size="sm" onClick={onUseNewer}>
-              Use newer
-            </Button>
-            <Button variant="outline" size="sm" onClick={onUseMine}>
-              Use mine
-            </Button>
-            <Button variant="outline" size="sm" onClick={onEdit}>
-              Edit
-            </Button>
-          </>
-        ) : (
-          <Button variant="outline" size="sm" onClick={onChangeDecision}>
-            Change decision
-          </Button>
-        )
-      }
+      data-testid="clash-part"
     >
-      <Box contentEditable={false}>
-        <Stack gap="xs">
-          {decision === "undecided" && view === "changes" && <Changes changes={changes} />}
-          {decision === "undecided" && view === "newer" && <Sides sides={newer} />}
-          {decision === "undecided" && view === "mine" && <Sides sides={mine} />}
-          {decision === "kept" && <Sides sides={mine} />}
-          {decision === "dropped" && <Sides sides={newer} />}
-          {decision === "edited" && (
-            <TextPanel label="Your version" variant="filled">
-              {mine.length > 0 ? (
-                <Sides sides={mine} />
-              ) : (
-                <BodyText>You deleted this part.</BodyText>
-              )}
-            </TextPanel>
-          )}
-        </Stack>
-      </Box>
-      {decision === "edited" && <EditedTextPanel>{children}</EditedTextPanel>}
-    </ChangeMark>
+      {children}
+    </VersionChoice>
   );
 }
 
-/** "Changed by Joseph Okafor, 7 Dec 2026, 14:20", or what Turva can say instead. */
-function ByLine({ author, deletion }: { author: Commit | null; deletion: boolean }) {
-  const verb = deletion ? "Deleted" : "Changed";
+/**
+ * One side's box: its parts, or, where it deleted the part, the text it
+ * deleted struck through.
+ *
+ * @throws Error - The side deleted the part, and the text deleted is missing.
+ */
+function versionBox(sides: readonly ClashSide[], deleted: DeletedParts | null) {
+  if (sides.length > 0) return <PartVersion texts={sides.map((side) => side.text)} />;
+  if (deleted === null) throw new Error("A deletion in a clash needs the text it deleted.");
 
-  if (!author) return <>{verb} by somebody else since you opened it.</>;
-
-  return (
-    <>
-      {verb} by {author.author_name},{" "}
-      <time dateTime={author.committed_at}>{savedAt(author)}</time>, while you changed it too.
-    </>
-  );
+  return <PartVersion deleted texts={deleted} />;
 }
 
-/** The "Changes" view: the words that differ, part by part. */
-function Changes({ changes }: { changes: ReturnType<typeof clashChanges> }) {
-  return (
-    <Stack gap="xs">
-      {changes.map((change, index) => {
-        // Parts in a fixed order, never moved: the index is their name.
-        if (change.kind === "words") {
-          return (
-            <Box key={index} className={classes.changes}>
-              <BodyText preserveLines>
-                <Marked segments={change.segments} />
-              </BodyText>
-            </Box>
-          );
-        }
-        if (change.kind === "table") {
-          return (
-            <Box
-              key={index}
-              className={`${classes.scroll ?? ""} ${classes.changes ?? ""}`}
-              // A wide table scrolls inside the part, reachable from the keyboard.
-              tabIndex={0}
-              role="region"
-              aria-label="Changes to the table"
-            >
-              <table className={classes.table}>
-                <thead>
-                  <tr>
-                    {change.header.map((cell, column) => (
-                      <th key={column} scope="col">
-                        <Marked segments={cell} />
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {change.rows.map((row, at) => (
-                    <tr key={at}>
-                      {row.map((cell, column) => (
-                        <td key={column}>
-                          <Marked segments={cell} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Box>
-          );
-        }
+/** What the clash says, for a save by somebody else or by the person themselves. */
+function wording(
+  author: SavedChange | null,
+  { theyDeleted, youDeleted }: { theyDeleted: boolean; youDeleted: boolean },
+) {
+  const when = author ? ` on ${savedAt(author)}` : "";
+  const yours = youDeleted ? "deleted this part" : "changed this part";
 
-        return (
-          <Stack key={index} gap="xs">
-            <TextPanel label="Newer version" variant="filled">
-              {change.newer ? (
-                <Sides sides={[change.newer]} />
-              ) : (
-                <BodyText>Nothing: the newer version has no part here.</BodyText>
-              )}
-            </TextPanel>
-            <TextPanel label="Your version" variant="outlined">
-              {change.mine ? (
-                <Sides sides={[change.mine]} />
-              ) : (
-                <BodyText>Nothing: your version has no part here.</BodyText>
-              )}
-            </TextPanel>
-          </Stack>
-        );
-      })}
-    </Stack>
-  );
-}
+  if (author?.by_you) {
+    const elsewhere = theyDeleted ? "deleted it" : "saved a different change to it";
 
-/** Words, with those only one version has marked, and said, as such. */
-function Marked({ segments }: { segments: readonly Segment[] }) {
-  return (
-    <>
-      {segments.map((segment, index) => (
-        <Fragment key={index}>
-          {segment.kind === "same" && segment.text}
-          {segment.kind === "newer" && (
-            <del>
-              <VisuallyHidden component="span">Only in the newer version: </VisuallyHidden>
-              {segment.text}
-            </del>
-          )}
-          {segment.kind === "mine" && (
-            <ins>
-              <VisuallyHidden component="span">Only in your version: </VisuallyHidden>
-              {segment.text}
-            </ins>
-          )}
-        </Fragment>
-      ))}
-    </>
-  );
-}
+    return {
+      heading: "You changed this part in two places",
+      mineLabel: "This version",
+      theirsLabel: "The version you saved",
+      keepMine: "Keep this version",
+      keepTheirs: "Keep the version you saved",
+      edit: "Edit this version",
+      ask: `You ${yours} here, and you also ${elsewhere} elsewhere${when}, after you opened it.`,
+      readOnly: `You also ${elsewhere} elsewhere${when}, after you opened it. Editing is no longer available, so no choice can be made.`,
+    };
+  }
 
-/** One version's parts, as a reader sees them. Nothing, for a deleted part: the strip says so. */
-function Sides({ sides }: { sides: readonly ClashSide[] }) {
-  if (sides.length === 0) return null;
+  const name = author?.author_name.trim();
+  const who = name || "somebody else";
+  const theirs = theyDeleted ? "deleted it" : "saved a change to it";
 
-  return (
-    <Stack gap="xs">
-      {sides.map((side, index) => (
-        // Parts in a fixed order, never moved: the index is their name.
-        <MarkdownView key={index} source={side.text} tables />
-      ))}
-    </Stack>
-  );
+  return {
+    heading: "You both changed this part",
+    mineLabel: "Your version",
+    theirsLabel: author ? `${who}'s version` : "The newer version",
+    keepMine: "Keep your version",
+    keepTheirs: author ? `Keep ${who}'s version` : "Keep the newer version",
+    edit: "Edit your version",
+    ask: `You ${yours}, and ${who} ${theirs}${when}, after you opened it.`,
+    readOnly: `${name || "Somebody else"} ${theirs}${when}, after you opened it. Editing is no longer available, so no choice can be made.`,
+  };
 }

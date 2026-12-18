@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -88,6 +90,27 @@ describe("RadioField", () => {
     expect(screen.getByText("Choose your preference")).toBeInTheDocument();
   });
 
+  it("shows an option's detail beneath it, read with the option", () => {
+    renderWithMantine(
+      <RadioField
+        label="Hazard title: choose which to keep"
+        options={[
+          { value: "mine", label: "Keep your version", detail: <p>hazard-test-1-5</p> },
+          { value: "theirs", label: "Keep the newer version" },
+        ]}
+        value={null}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(
+      screen.getByRole("radio", { name: "Keep your version" }),
+    ).toHaveAccessibleDescription("hazard-test-1-5");
+    expect(screen.getByRole("radio", { name: "Keep the newer version" })).not.toHaveAttribute(
+      "aria-describedby",
+    );
+  });
+
   it("gives an option a line under its label, read with the option", () => {
     renderWithMantine(
       <RadioField
@@ -111,5 +134,20 @@ describe("RadioField", () => {
     expect(
       screen.getByRole("radio", { name: "Leave it out" }),
     ).not.toHaveAccessibleDescription();
+  });
+
+  it("draws an unchosen radio in dark mode as a grey ring with no fill, as light mode does", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "RadioField.module.css"),
+      "utf-8",
+    );
+    const dark = css.match(
+      /\[data-mantine-color-scheme="dark"\] \.radio:not\(:checked\) \{([^}]*)\}/,
+    )?.[1];
+
+    expect(dark).toContain("background-color: transparent !important;");
+    expect(dark).toContain("border-color: var(--mantine-color-gray-5) !important;");
+    // A chosen radio keeps light mode's fill and border in dark mode too.
+    expect(css).not.toMatch(/\[data-mantine-color-scheme="dark"\] \.radio:checked/);
   });
 });

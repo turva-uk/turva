@@ -10,7 +10,7 @@ Each `.md` file sits beside a `.json` file of the same name. The `.json` file is
 
 Each also sits beside a `.blocks.json` file: the blocks `open_blocks()` in `app/safetyfiles/blocks.py` gives for it, as the server will send them to the editor. The browser's tests classify and save these, so they work on what the server really sends.
 
-- **`demo/narratives.json`** - the body of each hazard and mitigation the demo builds. A narrative is saved as one field, so it has no blocks.
+- **`demo/narratives.json`** - the body of each hazard and mitigation the demo builds, with the blocks `open_blocks()` gives for it as Turva writes it. A narrative opens part by part, as a document does.
 - **`dialect/`** - every example of the CommonMark specification and of the extensions GitHub adds to it, with what each reader makes of each: `*.server.json` is Turva's own reader and its blocks, `*.site.json` the file's own site, and `*.browser.json` the editor's dialect. Its `LICENCE.md` says where the examples come from. They are not under Turva's licence.
 - **`invisible-characters.json`** - the characters nobody can see, which a pasted text loses and a save may not gain. It is a copy of `INVISIBLE_CHARACTERS` in `app/safetyfiles/blocks.py`, which the browser mirrors in `blocks.ts`, and a test in each suite checks its own list against it.
 - **`measurement.json`** - how much of the templates and the demo opens as formatted text, how much is locked, and why.

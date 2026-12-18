@@ -15,8 +15,9 @@
  * harm, the two assessments one above the other, and the justification for
  * the residual risk. The mitigations it relies on are a table, each row
  * opening that mitigation's own page, where its evidence is. Last is the
- * hazard's own narrative, rendered by `MarkdownView`, which sanitises the
- * result and draws no images (see `SAFETY.md`).
+ * hazard's own narrative, drawn by `DocumentNodes` from the reading the
+ * server proved its save with, so the page shows what the save checked
+ * (see `SAFETY.md`).
  */
 
 import { Box, Group, Stack } from "@mantine/core";
@@ -34,16 +35,18 @@ import {
   BodyTextInline,
   FieldDescription,
   Heading,
-  MarkdownView,
 } from "@/components/typography";
 import {
   raisedScores,
+  hasNarrative,
+  type DocumentReading,
   type Hazard,
   type HazardOptions,
   type Mitigation,
   type SupplierReference,
 } from "@/lib/safety";
 
+import DocumentNodes from "./DocumentNodes";
 import HazardScores from "./HazardScores";
 import HazardStatusBadge from "./HazardStatusBadge";
 
@@ -59,6 +62,10 @@ function Field({ label, text }: { label: string; text: string }) {
 
 export interface HazardDetailProps {
   hazard: Hazard;
+  /** The hazard's narrative, as the detail route reads it */
+  narrative: DocumentReading;
+  /** The safety file's slug, for links in the narrative to the file's documents */
+  slug: string;
   /** The file's mitigations, so the ones this hazard names can be shown */
   mitigations: Mitigation[];
   /** What `hazard-options/` serves, to put words to each score */
@@ -105,6 +112,8 @@ const mitigationColumns: Column<Mitigation>[] = [
 
 export default function HazardDetail({
   hazard,
+  narrative,
+  slug,
   mitigations,
   options,
   showTitle = true,
@@ -267,13 +276,13 @@ export default function HazardDetail({
         </Stack>
       )}
 
-      {hazard.body.trim() && (
+      {hasNarrative(narrative) && (
         <Stack component="section" aria-label="Recorded narrative" gap="xs">
           <Heading>Recorded narrative</Heading>
           {/* The narrative in a card, so it reads as one contained document,
               apart from the page's own headings. */}
           <BaseCard>
-            <MarkdownView source={hazard.body} />
+            <DocumentNodes document={narrative} slug={slug} what="narrative" />
           </BaseCard>
         </Stack>
       )}

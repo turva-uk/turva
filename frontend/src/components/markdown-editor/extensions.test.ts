@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
-import { Editor, type JSONContent } from "@tiptap/core";
+import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import fc from "fast-check";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -15,8 +15,8 @@ import { generatedDocument, paragraph } from "./generatedDocuments";
 
 /**
  * Whether a whole document reads the same after the editor has read it and
- * written it out. Looser than `classifyField`, which also asks that nothing
- * is written differently: this checks only that nothing a reader sees, the
+ * written it out. Looser than `classifyBlocks`, which also holds each block
+ * to the server's reading: this checks only that nothing a reader sees, the
  * template's tables and notes above all, is lost on the way through.
  */
 function keepsTheReading(markdown: string): boolean {
@@ -176,46 +176,18 @@ describe("the editor's Markdown", () => {
     expect(twice).toBe(once);
   });
 
-  describe("a note left as an HTML comment", () => {
-    const SIGN_OFF = [
-      "## 6. Conclusion and sign-off",
-      "",
-      "<!-- This section is completed by the Clinical Safety Officer at",
-      "approval. An unsigned safety case should look unsigned. -->",
-      "",
-      "|                         |     |",
-      "| ----------------------- | --- |",
-      "| Clinical Safety Officer |     |",
-    ].join("\n");
+  it("leaves HTML to the Markdown extension", () => {
+    const back = throughTheEditor("Before.\n\n<p>A paragraph.</p>\n\nAfter.");
 
-    it("keeps the comment exactly, line break and all", () => {
-      const back = throughTheEditor(SIGN_OFF);
-
-      expect(back).toContain(
-        "<!-- This section is completed by the Clinical Safety Officer at\n" +
-          "approval. An unsigned safety case should look unsigned. -->",
-      );
-    });
-
-    it("shows it in the editor as a note the published page leaves out", () => {
-      throughTheEditor(SIGN_OFF);
-
-      expect(editor?.getHTML()).toContain("Note, not shown on the published page:");
-    });
-
-    it("leaves other HTML to the Markdown extension, as before", () => {
-      const back = throughTheEditor("Before.\n\n<p>A paragraph.</p>\n\nAfter.");
-
-      expect(back).toContain("A paragraph.");
-      expect(back).not.toContain("<!--");
-    });
+    expect(back).toContain("A paragraph.");
+    expect(back).not.toContain("<!--");
   });
 
   describe("keepsTheReading", () => {
-    it("is true of the template's documents, tables and notes included", () => {
+    it("is true of the template's documents, tables included", () => {
       expect(keepsTheReading(OFFICER)).toBe(true);
       expect(
-        keepsTheReading("## Sign-off\n\n<!-- Completed at approval. -->\n\n---\n\nEnd."),
+        keepsTheReading("## Sign-off\n\nTo be completed at approval.\n\n---\n\nEnd."),
       ).toBe(true);
     });
 
@@ -224,8 +196,7 @@ describe("the editor's Markdown", () => {
     });
 
     it("is false when the editor would lose words", () => {
-      // A comment inside a paragraph, rather than on its own lines, is
-      // not a note the editor holds: it would be dropped.
+      // The editor holds no note left as an HTML comment: it would be dropped.
       expect(keepsTheReading("Some text <!-- a note in the line --> more.")).toBe(false);
     });
   });
@@ -294,7 +265,7 @@ describe("the editor's Markdown", () => {
       expect(throughTheEditor("- one\n    two\n- three")).toBe("- one\n    two\n- three");
     });
 
-    it("leaves a real line break, and code, as they are", () => {
+    it("leaves a real line break as it is", () => {
       editor = new Editor({
         extensions: markdownEditorExtensions(),
         content: "One  \ntwo",
@@ -302,8 +273,6 @@ describe("the editor's Markdown", () => {
       });
       expect(editor.view.dom.querySelector("br")).not.toBeNull();
       expect(editor.getMarkdown()).toBe("One  \ntwo");
-      editor.destroy();
-      expect(throughTheEditor("```\na\nb\n```")).toBe("```\na\nb\n```");
     });
   });
 
@@ -386,19 +355,28 @@ function written(content: JSONContent[]): string {
   return editor.getMarkdown();
 }
 
-describe("code samples", () => {
-  // A safety document has no need of a new code sample, and the shortcuts
-  // made one by accident. One a document already holds still opens.
+describe("what nobody can make in the editor", () => {
+  // A person only edits what they could have made, so the editor has no
+  // node for anything it has no way to make. A part holding one opens
+  // locked instead, and is kept exactly as it was stored.
+  it.each([
+    ["a callout", "callout"],
+    ["a code sample", "codeBlock"],
+    ["a note left as an HTML comment", "htmlComment"],
+  ])("holds no %s", (_what, name) => {
+    expect(getSchema(markdownEditorExtensions()).nodes[name]).toBeUndefined();
+  });
+
   it.each([
     ["three backticks and a space", "``` C:\\folder"],
     ["three tildes and a space", "~~~ C:\\folder"],
-  ])("are not made by typing %s", (_name, text) => {
+  ])("makes no code sample from typing %s", (_name, text) => {
     const content = typed(text);
 
     expect(content.map((node) => node.type)).toEqual(["paragraph"]);
   });
 
-  it("are not made by Ctrl+Alt+C", () => {
+  it("makes no code sample from Ctrl+Alt+C", () => {
     typed("C:\\folder");
     if (!editor) throw new Error("The editor was not made");
 
@@ -409,15 +387,13 @@ describe("code samples", () => {
     expect(editor.getJSON().content?.map((node) => node.type)).toEqual(["paragraph"]);
   });
 
-  it("a document already holds open as code samples and are written back unchanged", () => {
-    const source = "Before.\n\n```\nC:\\folder\\\n```\n\nAfter.";
+  it("makes no code sample from pasted HTML", () => {
+    typed("");
+    if (!editor) throw new Error("The editor was not made");
 
-    expect(throughTheEditor(source)).toBe(source);
-    expect(editor?.getJSON().content?.map((node) => node.type)).toEqual([
-      "paragraph",
-      "codeBlock",
-      "paragraph",
-    ]);
+    editor.commands.insertContent("<pre><code>npm run check</code></pre>");
+
+    expect(editor.getJSON().content?.map((node) => node.type)).toEqual(["paragraph"]);
   });
 });
 
@@ -451,9 +427,6 @@ describe("the one written form", () => {
       "| 1 | 2 |",
       "> A quote.",
       "",
-      "```",
-      "code",
-      "```",
       "- One",
       "- Two",
       "",
@@ -468,7 +441,6 @@ describe("the one written form", () => {
       "Text straight under the title.",
       "| a   | b   |",
       "> A quote.",
-      "```",
       "- One",
       "---",
       "Last.",
@@ -648,7 +620,7 @@ describe("the one written form", () => {
   });
 
   it("leaves curly brackets in code as typed, since code is never escaped", () => {
-    const source = "Use `{: .hidden }` to hide a line.\n\n```\n{: .hidden }\n```";
+    const source = "Use `{: .hidden }` to hide a line.";
 
     expect(throughTheEditor(source)).toBe(source);
   });
@@ -667,7 +639,7 @@ describe("the one written form", () => {
   );
 
   it("leaves a tilde in code as typed, since code is never escaped", () => {
-    const source = "Use `~small~` for small text.\n\n```\n~small~\n```";
+    const source = "Use `~small~` for small text.";
 
     expect(throughTheEditor(source)).toBe(source);
   });
@@ -737,7 +709,6 @@ describe("the editor's known faults", () => {
   it.each([
     ["an underscore inside a word", "The snake_case_name setting."],
     ["an ampersand", "The R&D team & the ward."],
-    ["a comment", "Text.\n\n<!-- a note -->\n\nMore."],
     ["an escaped hash", "\\# not a heading"],
   ])("keeps the reading of %s", (_name, source) => {
     expect(structureOf(throughTheEditor(source))).toEqual(structureOf(source));
@@ -747,6 +718,9 @@ describe("the editor's known faults", () => {
     ["text that looks like a tag, which it drops", "Restart <pod-name> now."],
     ["a task list, which it rewrites", "- [ ] Check the dose"],
     ["an empty nested item, which it reads back as the text &nbsp;", "- Parent\n    - &nbsp;"],
+    // It has no node for a note, since nobody can make one: a part holding
+    // one opens locked, and never reaches the editor's reader.
+    ["a note left as an HTML comment, which it drops", "Text.\n\n<!-- a note -->\n\nMore."],
   ])("changes the reading of %s", (_name, source) => {
     // If this fails, the fault is fixed: move the sample to the list above.
     expect(structureOf(throughTheEditor(source))).not.toEqual(structureOf(source));
@@ -792,7 +766,6 @@ const KIND_READ: Record<string, string> = {
   bulletList: "list",
   orderedList: "list",
   blockquote: "quote",
-  codeBlock: "code",
   table: "table",
   horizontalRule: "rule",
 };

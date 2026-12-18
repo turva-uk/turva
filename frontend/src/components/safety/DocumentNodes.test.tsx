@@ -45,6 +45,25 @@ describe("DocumentNodes", () => {
     expect(container.querySelector("[onerror]")).toBeNull();
   });
 
+  it("draws underlined and struck words as the site does", () => {
+    const { container } = show({
+      blocks: [
+        {
+          type: "element",
+          tag: "p",
+          children: [
+            { type: "element", tag: "ins", children: [text("Checked")] },
+            text(" and "),
+            { type: "element", tag: "del", children: [text("withdrawn")] },
+          ],
+        },
+      ],
+    });
+
+    expect(container.querySelector("ins")).toHaveTextContent("Checked");
+    expect(container.querySelector("del")).toHaveTextContent("withdrawn");
+  });
+
   it("refuses a tag outside the allowlist, saying so where it was", () => {
     const { container } = show({
       blocks: [
@@ -387,6 +406,25 @@ describe("DocumentNodes", () => {
     expect(
       screen.getByText("This document has no content in the committed version."),
     ).toBeInTheDocument();
+  });
+
+  it("names a narrative in its own messages, for a hazard's or mitigation's page", () => {
+    const { unmount } = renderWithRouter(
+      <DocumentNodes document={SAMPLE_DOCUMENT_WITH_GAPS} slug="demo" what="narrative" />,
+    );
+    expect(screen.getByText(/This narrative contains 1 item/)).toBeInTheDocument();
+    unmount();
+
+    renderWithRouter(
+      <DocumentNodes
+        document={{ available: false, reason: "too-complex", blocks: [], unsupported: 0 }}
+        slug="demo"
+        what="narrative"
+      />,
+    );
+    expect(screen.getByText("This narrative cannot be shown")).toBeInTheDocument();
+    expect(screen.getByText("Turva could not show this narrative.")).toBeInTheDocument();
+    expect(screen.queryByText(/document/)).toBeNull();
   });
 });
 

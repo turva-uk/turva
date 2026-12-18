@@ -29,6 +29,7 @@ from app.safetyfiles.blocks import MAX_BLOCKS
 from app.safetyfiles.document_saves import KeptPart, Part, WrittenPart
 from app.safetyfiles.documents import MAX_DEPTH, MAX_NODES, MAX_SOURCE_BYTES
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
+from app.safetyfiles.narratives import NARRATIVE_AS_PARTS
 from safety_file.errors import SafetyFileError
 from safety_file.models import CONTROL_TYPES, HAZARD_STATUSES, MITIGATION_STATUSES
 from safety_file.risk import risk_level_label
@@ -322,32 +323,6 @@ def refuse_closing_unassessed(attrs: dict) -> None:
         )
 
 
-class HazardWriteSerializer(StrictWriteSerializer):
-    expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
-    title = EvidenceText(max_length=200)
-    status = serializers.ChoiceField(choices=HAZARD_STATUSES, default="open")
-    owner = serializers.EmailField()
-    cause = EvidenceText()
-    effect = EvidenceText()
-    harm = EvidenceText()
-    justification = EvidenceText(allow_blank=True, required=False)
-    body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
-    initial = AssessmentWriteSerializer()
-    # Null while the risk left after the mitigations has not been assessed:
-    # sent explicitly, so a client never leaves it out by accident.
-    residual = AssessmentWriteSerializer(allow_null=True)
-
-    def validate(self, attrs):
-        # DRF skips required fields under partial=True. The precondition is
-        # mandatory even for a PATCH that changes just one field.
-        if "expected_head" not in attrs:
-            raise serializers.ValidationError(
-                {"expected_head": "The version you opened is required."}
-            )
-        refuse_closing_unassessed(attrs)
-        return attrs
-
-
 class PDFRequestSerializer(StrictWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
@@ -463,7 +438,56 @@ class SafetyDocumentSinceSerializer(serializers.Serializer):
     )
 
 
-class MitigationWriteSerializer(StrictWriteSerializer):
+def narrative_parts() -> serializers.ListField:
+    """A narrative's save, part by part, as a document's is. See ADR 0014.
+
+    Left out, the stored narrative is kept. An empty list empties it.
+    """
+    return serializers.ListField(
+        child=DocumentPartField(), allow_empty=True, required=False, max_length=MAX_BLOCKS * 2
+    )
+
+
+class NarrativeWriteSerializer(StrictWriteSerializer):
+    """A write that carries a narrative, which it takes only as its parts.
+
+    A narrative sent as text, `body`, is refused before anything runs,
+    saying why, so an old client is never saved unchecked (ADR 0014).
+    """
+
+    def to_internal_value(self, data: object) -> dict:
+        if isinstance(data, dict) and "body" in data:
+            raise serializers.ValidationError({"body": [NARRATIVE_AS_PARTS]})
+        return super().to_internal_value(data)
+
+
+class HazardWriteSerializer(NarrativeWriteSerializer):
+    expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+    title = EvidenceText(max_length=200)
+    status = serializers.ChoiceField(choices=HAZARD_STATUSES, default="open")
+    owner = serializers.EmailField()
+    cause = EvidenceText()
+    effect = EvidenceText()
+    harm = EvidenceText()
+    justification = EvidenceText(allow_blank=True, required=False)
+    narrative = narrative_parts()
+    initial = AssessmentWriteSerializer()
+    # Null while the risk left after the mitigations has not been assessed:
+    # sent explicitly, so a client never leaves it out by accident.
+    residual = AssessmentWriteSerializer(allow_null=True)
+
+    def validate(self, attrs):
+        # DRF skips required fields under partial=True. The precondition is
+        # mandatory even for a PATCH that changes just one field.
+        if "expected_head" not in attrs:
+            raise serializers.ValidationError(
+                {"expected_head": "The version you opened is required."}
+            )
+        refuse_closing_unassessed(attrs)
+        return attrs
+
+
+class MitigationWriteSerializer(NarrativeWriteSerializer):
     expected_head = serializers.RegexField(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
     title = EvidenceText(max_length=200)
     status = serializers.ChoiceField(choices=MITIGATION_STATUSES, default="proposed")
@@ -473,7 +497,7 @@ class MitigationWriteSerializer(StrictWriteSerializer):
         child=serializers.RegexField(r"^HAZ-[0-9]{3}$"), max_length=999, default=list
     )
     evidence = EvidenceText(allow_blank=True, required=False)
-    body = serializers.CharField(allow_blank=True, required=False, trim_whitespace=False)
+    narrative = narrative_parts()
 
     def validate(self, attrs):
         if "expected_head" not in attrs:

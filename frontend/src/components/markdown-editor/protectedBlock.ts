@@ -35,11 +35,8 @@ const BLOCK_TYPES = [
   "bulletList",
   "orderedList",
   "blockquote",
-  "codeBlock",
   "horizontalRule",
   "table",
-  "htmlComment",
-  "callout",
 ];
 
 /**

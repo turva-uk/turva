@@ -90,4 +90,17 @@ describe("SecondaryButton", () => {
     expect(label).toContain("white-space: normal");
     expect(label).toContain("overflow: visible");
   });
+
+  // Mantine's outline style draws the words in the brand purple, shade 6,
+  // which the theme keeps for fills. The words match the page's text.
+  it("draws its words in the page's text colour, keeping the purple outline", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "SecondaryButton.module.css"),
+      "utf8",
+    );
+    const label = /\.label \{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(label).toContain("color: var(--mantine-color-text)");
+    expect(css).not.toMatch(/border-color|--button-bd/);
+  });
 });

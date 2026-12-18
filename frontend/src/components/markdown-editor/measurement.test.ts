@@ -4,7 +4,8 @@
  * How much of a real safety file opens as formatted text, and how much is
  * locked, and why. It is counted over the three template documents, the
  * demo's documents and the demo's hazard and mitigation narratives, using
- * the blocks the server recorded for each.
+ * the blocks the server recorded for each. A narrative opens part by part,
+ * as a document does, so the two are counted the same way.
  *
  * There is no pass mark here. The counts are kept in
  * `fixtures/measurement.json` so a change that locks more, or opens more,
@@ -16,7 +17,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { classifyBlocks, classifyField, type OpenedBlock } from "./blocks";
+import { classifyBlocks, type OpenedBlock } from "./blocks";
 
 const CORPUS = path.resolve(__dirname, "fixtures");
 const RECORD = path.join(CORPUS, "measurement.json");
@@ -41,7 +42,7 @@ interface DocumentMeasure {
 
 interface Measurement {
   documents: Record<string, DocumentMeasure>;
-  narratives: Record<string, { editable: boolean; reason: string | null }>;
+  narratives: Record<string, DocumentMeasure>;
   totals: { documents: Tally; narratives: Tally };
 }
 
@@ -62,6 +63,12 @@ function measureDocument(sample: string): DocumentMeasure {
   const blocks = JSON.parse(
     readFileSync(path.join(CORPUS, `${sample}.blocks.json`), "utf8"),
   ) as OpenedBlock[];
+
+  return measureBlocks(blocks);
+}
+
+/** How the blocks of one document or narrative open: editable or locked, and why. */
+function measureBlocks(blocks: OpenedBlock[]): DocumentMeasure {
   const measure: DocumentMeasure = {
     blocks: blocks.length,
     editable: 0,
@@ -103,7 +110,7 @@ function measure(): Measurement {
   };
   const narratives = JSON.parse(
     readFileSync(path.join(CORPUS, "demo", "narratives.json"), "utf8"),
-  ) as { id: string; body: string }[];
+  ) as { id: string; body: string; blocks: OpenedBlock[] }[];
 
   for (const sample of documents()) {
     const document = measureDocument(sample);
@@ -113,10 +120,11 @@ function measure(): Measurement {
     measured.totals.documents.locked += document.locked;
   }
   for (const narrative of narratives) {
-    const verdict = classifyField(narrative.body);
+    const parts = measureBlocks(narrative.blocks);
 
-    measured.narratives[narrative.id] = verdict;
-    measured.totals.narratives[verdict.editable ? "editable" : "locked"] += 1;
+    measured.narratives[narrative.id] = parts;
+    measured.totals.narratives.editable += parts.editable;
+    measured.totals.narratives.locked += parts.locked;
   }
 
   return measured;
@@ -142,7 +150,10 @@ describe("the go or no-go measurement", () => {
   });
 
   it("gives every locked block a reason, and counts every block once", () => {
-    for (const [name, document] of Object.entries(measured.documents)) {
+    for (const [name, document] of Object.entries({
+      ...measured.documents,
+      ...measured.narratives,
+    })) {
       const byKind = Object.values(document.kinds);
 
       expect(document.editable + document.locked, name).toBe(document.blocks);

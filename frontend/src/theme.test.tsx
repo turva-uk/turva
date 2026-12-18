@@ -625,9 +625,85 @@ describe("icons drawn from the theme", () => {
     );
   });
 
+  // A radio sits on the page or a card, never inside an input.
+  it.each([
+    ["body", DARK_SURFACES.body],
+    ["card", DARK_SURFACES.card],
+  ] as const)(
+    "draws a dark radio's ring and fill at least 3:1 on the dark %s",
+    (_name, surface) => {
+      // RadioField.module.css: an unchosen radio's grey 5 ring, a chosen one's primary 5 fill.
+      expect(contrast(greyScale[5], surface)).toBeGreaterThanOrEqual(GRAPHIC_MINIMUM);
+      expect(contrast(primaryScale[5], surface)).toBeGreaterThanOrEqual(GRAPHIC_MINIMUM);
+    },
+  );
+
   it("keeps the radio's secondary 2 dot at least 3:1 on its primary 5 fill", () => {
     expect(contrast(secondaryScale[2], primaryScale[5])).toBeGreaterThanOrEqual(
       GRAPHIC_MINIMUM,
     );
+  });
+});
+
+describe("corners", () => {
+  // Every box, field, card and button takes the theme's one corner, `md`,
+  // so a value box never looks sharper than the field beside it. The
+  // exceptions are marks the size of a line of text, which take `xs`,
+  // and round shapes, a pill or a dot, and the editor's writing area, whose
+  // top corners meet its toolbar along a straight line, with no corner.
+  const textMarks = new Map([
+    ["components/markdown-editor/MarkdownEditor.module.css", ["0", "0"]],
+    ["components/safety/DocumentNodes.module.css", ["var(--mantine-radius-xs)"]],
+    ["components/tables/OpenableCell.module.css", ["var(--mantine-radius-xs)"]],
+    ["components/typography/MarkdownView.module.css", ["var(--mantine-radius-xs)"]],
+    ["components/media-dropzone/MediaDropzone.module.css", ["999px"]],
+    ["components/badge/UnreadBadge.module.css", ["50%"]],
+  ]);
+
+  function stylesheets(): string[] {
+    return ["components", "pages", "styles"].flatMap((folder) =>
+      fs
+        .readdirSync(path.join(import.meta.dirname, folder), {
+          recursive: true,
+          encoding: "utf8",
+        })
+        .filter((name) => name.endsWith(".css"))
+        .map((name) => path.join(folder, name)),
+    );
+  }
+
+  it("rounds every box with the theme's md corner", () => {
+    const found = new Map<string, string[]>();
+
+    for (const name of stylesheets()) {
+      const css = fs.readFileSync(path.join(import.meta.dirname, name), "utf8");
+      const other = [...css.matchAll(/radius:\s*([^;]+);/g)]
+        .map((match) => match[1]?.trim() ?? "")
+        .filter((value) => value !== "var(--mantine-radius-md)");
+
+      if (other.length) found.set(name, other);
+    }
+
+    expect(found).toEqual(textMarks);
+  });
+
+  it("sets no other corner on a component in code", () => {
+    const sized = /\bradius="(xs|sm|lg)"/;
+
+    const files = ["components", "pages"].flatMap((folder) =>
+      fs
+        .readdirSync(path.join(import.meta.dirname, folder), {
+          recursive: true,
+          encoding: "utf8",
+        })
+        .filter((name) => name.endsWith(".tsx"))
+        .map((name) => path.join(folder, name)),
+    );
+
+    expect(
+      files.filter((name) =>
+        sized.test(fs.readFileSync(path.join(import.meta.dirname, name), "utf8")),
+      ),
+    ).toEqual([]);
   });
 });

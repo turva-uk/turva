@@ -174,6 +174,56 @@ def history_between(path: Path, since: str, until: str, file_path: str) -> list[
     return _commits(output)
 
 
+def record_history_between(
+    path: Path, since: str, until: str, directory: str, identifier: str
+) -> list[Commit]:
+    """Commits after `since`, up to `until`, that changed one record under any of its names.
+
+    A record's file is named from its identifier and its title, so a
+    retitle moves it. Matching every file named `<identifier>-*.md` in its
+    directory follows the move exactly, where `--follow` guesses from how
+    alike two files are. Oldest first, and `since` itself is not included.
+
+    The caller checks `identifier` is a record identifier, such as HAZ-001,
+    so it holds nothing a glob would read.
+    """
+    output = run(
+        [
+            "log",
+            "--reverse",
+            f"--format={_FORMAT}",
+            f"{since}..{until}",
+            "--",
+            f":(glob){directory}/{identifier}-*.md",
+        ],
+        cwd=path,
+    )
+
+    return _commits(output)
+
+
+def tree_names(path: Path, revision: str, directory: str) -> list[str]:
+    """The names of the files directly inside `directory` at `revision`.
+
+    Literal pathspecs, so the directory is never read as a glob.
+    """
+    output = run(
+        [
+            "--literal-pathspecs",
+            "ls-tree",
+            "-z",
+            "--name-only",
+            "--full-tree",
+            revision,
+            "--",
+            f"{directory}/",
+        ],
+        cwd=path,
+    )
+
+    return [name.removeprefix(f"{directory}/") for name in output.split("\0") if name]
+
+
 def is_commit(path: Path, revision: str) -> bool:
     """Whether `revision` names a commit in this repository."""
     kind = run(["cat-file", "-t", f"{revision}^{{commit}}"], cwd=path, check=False)

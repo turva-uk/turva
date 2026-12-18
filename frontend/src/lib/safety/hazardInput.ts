@@ -92,7 +92,6 @@ export function hazardInputFrom(hazard: Hazard): HazardInput {
     initial: scoresOf(hazard.initial, "initial"),
     residual: hazard.residual === null ? null : scoresOf(hazard.residual, "residual"),
     justification: hazard.justification,
-    body: hazard.body,
   };
 }
 
@@ -103,7 +102,11 @@ export function hazardInputFrom(hazard: Hazard): HazardInput {
 export function hazardDraftFrom(hazard: Hazard): HazardDraft {
   const input = hazardInputFrom(hazard);
 
-  return { ...input, residual: input.residual ?? { severity: null, likelihood: null } };
+  return {
+    ...input,
+    residual: input.residual ?? { severity: null, likelihood: null },
+    body: hazard.body,
+  };
 }
 
 /** A pair of scores, chosen or not yet, or no assessment at all. */

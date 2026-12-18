@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { blankHazard, hazardDraftFrom, type Assessment, type HazardInput } from "@/lib/safety";
+import {
+  blankHazard,
+  hazardDraftFrom,
+  type Assessment,
+  type HazardInput,
+  type NarrativeParts,
+} from "@/lib/safety";
 import { renderWithMantine } from "@/test/test-utils";
 import {
   assessment,
@@ -15,8 +21,11 @@ import {
   samplePreview,
 } from "@/test/safetyFile";
 
-import { UNCHECKED_ERROR } from "@/components/markdown-editor";
-import { unlockedMarkdown } from "@/components/markdown-editor/blocks";
+import {
+  SAMPLE_HTML_PART,
+  SAMPLE_PLAIN_PART,
+} from "@/components/markdown-editor/sampleDocument";
+import { deletePart, keptOrWritten, SAMPLE_NARRATIVE, unlockPart } from "@/test/narrativeParts";
 import HazardForm from "./HazardForm";
 import type { PreviewAssessment } from "./useAssessmentPreview";
 
@@ -25,6 +34,7 @@ function renderForm({
   preview = vi.fn<PreviewAssessment>(samplePreview),
   onSubmit = vi.fn<(hazard: HazardInput) => void>(),
   error = null as string | null,
+  narrative = undefined as NarrativeParts | undefined,
 } = {}) {
   renderWithMantine(
     <HazardForm
@@ -34,6 +44,7 @@ function renderForm({
       onSubmit={onSubmit}
       onCancel={vi.fn()}
       error={error}
+      narrative={narrative}
     />,
   );
 
@@ -459,31 +470,58 @@ describe("HazardForm", () => {
     });
   });
 
-  it("locks a narrative it cannot keep, and saves it unlocked only once it is ticked", async () => {
-    const body = "Before <!-- >= --> 5 mg.";
-    const { onSubmit } = renderForm({
-      initial: { ...hazardDraftFrom(MITIGATED_HAZARD), body },
-    });
+  it("sends the narrative as its parts, and an unlocked part only once it is ticked", async () => {
+    const { onSubmit } = renderForm({ narrative: SAMPLE_NARRATIVE });
 
-    expect(screen.getByText("This part is locked")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
-
-    await userEvent.click(screen.getByRole("button", { name: "Unlock to edit" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Unlock and edit" }));
-
+    await deletePart(SAMPLE_HTML_PART);
+    await unlockPart(SAMPLE_PLAIN_PART);
     const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
 
-    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(box).toHaveFocus();
-    expect(await screen.findByText(UNCHECKED_ERROR)).toBeInTheDocument();
 
     await userEvent.click(box);
     await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body: unlockedMarkdown(body) });
+    const sent = onSubmit.mock.calls[0]![0];
+    expect(keptOrWritten(sent.narrative)).toEqual([0, 1, 2, "written"]);
+    // The stored text is never sent back: only the parts are (ADR 0014).
+    expect(sent).not.toHaveProperty("body");
+  });
+
+  it("moves to an unticked part even while another field is still missing", async () => {
+    const { onSubmit } = renderForm({
+      initial: { ...hazardDraftFrom(MITIGATED_HAZARD), owner: "" },
+      narrative: SAMPLE_NARRATIVE,
+    });
+
+    await unlockPart(SAMPLE_PLAIN_PART);
+    const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
+    // Past the browser's own check of the required owner field, as a
+    // browser without it would submit.
+    const form = box.closest("form");
+    if (!form) throw new Error("No form");
+    fireEvent.submit(form);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(box).toHaveFocus();
+    expect(
+      await screen.findByRole("alert", { name: "Hazard validation problems" }),
+    ).toHaveTextContent("Give the email address of the hazard's owner.");
+  });
+
+  it("leaves an unchanged narrative out of the save, so it is kept as stored", async () => {
+    const { onSubmit } = renderForm({ narrative: SAMPLE_NARRATIVE });
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Hazard title" }), " edited");
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("narrative");
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("body");
   });
 });
 
@@ -522,6 +560,31 @@ describe("telling the page when the draft changes", () => {
 
     await userEvent.type(title, "{Backspace}");
     expect(onDraftChange).toHaveBeenLastCalledWith(false);
+  });
+
+  // The narrative is edited in its own editor, apart from the fields, so an
+  // edit there must count too, or leaving would lose it without asking.
+  it("says nothing as the narrative opens, and changed once the narrative is edited", async () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderWithMantine(
+      <HazardForm
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={vi.fn<PreviewAssessment>(samplePreview)}
+        onSubmit={vi.fn()}
+        onDraftChange={onDraftChange}
+        onCancel={vi.fn()}
+        narrative={SAMPLE_NARRATIVE}
+      />,
+    );
+    await screen.findByRole("textbox", { name: "Additional narrative" });
+
+    expect(onDraftChange).not.toHaveBeenCalled();
+
+    await deletePart(SAMPLE_HTML_PART);
+
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
   });
 
   it("counts a changed score as a change", async () => {

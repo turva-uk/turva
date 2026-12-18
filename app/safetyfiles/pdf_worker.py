@@ -19,7 +19,12 @@ import yaml
 from bs4 import BeautifulSoup
 from weasyprint import CSS, HTML
 
-from app.safetyfiles.pdf_contract import PDF_PAGES, STRICT_EXTENSIONS, PDFExportError
+from app.safetyfiles.pdf_contract import (
+    MARK_EXTENSION_CONFIGS,
+    PDF_PAGES,
+    STRICT_EXTENSIONS,
+    PDFExportError,
+)
 
 # This proof deliberately supports textual safety evidence. External/local
 # resource loading is denied, not silently replaced by a missing image.
@@ -40,6 +45,7 @@ SAFE_TAGS = {
     "i",
     "s",
     "del",
+    "ins",
     "br",
     "hr",
     "pre",
@@ -313,7 +319,16 @@ def build(job: dict, directory: Path, output: Path) -> None:
         "theme": {"variant": "classic", "font": False},
         "plugins": [],
         "nav": [{label: path} for path, label in PDF_PAGES],
-        "markdown_extensions": list(STRICT_EXTENSIONS),
+        "markdown_extensions": [
+            *STRICT_EXTENSIONS,
+            # Underline and strikethrough, only where the file's own site
+            # shows them, so the download reads each page as the site does.
+            *(
+                [{name: setting} for name, setting in MARK_EXTENSION_CONFIGS.items()]
+                if job.get("marks") is True
+                else []
+            ),
+        ],
     }
     config_path = directory / "mkdocs.yml"
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")

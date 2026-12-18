@@ -15,6 +15,9 @@ import {
   SAMPLE_HAZARD_OPTIONS,
   SAMPLE_MITIGATIONS,
   UNASSESSED_HAZARD,
+  NO_NARRATIVE_READING,
+  RICH_NARRATIVE_READING,
+  SAMPLE_NARRATIVE_READING,
 } from "@/test/safetyFile";
 
 import HazardDetail from "./HazardDetail";
@@ -28,6 +31,8 @@ describe("HazardDetail", () => {
   it("spells out both assessments, in the options' words, and the levels the server gave", () => {
     renderWithMantine(
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={REDUCED}
         mitigations={SAMPLE_MITIGATIONS}
         options={SAMPLE_HAZARD_OPTIONS}
@@ -54,7 +59,14 @@ describe("HazardDetail", () => {
   });
 
   it("shows each score as its number without the options", () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     const initial = screen.getByRole("group", { name: "Initial hazard scores" });
 
@@ -67,7 +79,14 @@ describe("HazardDetail", () => {
   });
 
   it("lists the mitigations it relies on as a table", () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     const table = screen.getByRole("table", { name: "Mitigations this hazard relies on" });
     expect(within(table).getByText("MIT-001")).toBeInTheDocument();
@@ -75,7 +94,14 @@ describe("HazardDetail", () => {
   });
 
   it("shows the status as a badge and the responsible person on its own line", () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     const badge = screen.getByText("Open").closest<HTMLElement>(".mantine-Badge-root");
     expect(badge).not.toBeNull();
@@ -88,6 +114,8 @@ describe("HazardDetail", () => {
   it("names the responsible person, with their address in brackets, when it is known", () => {
     renderWithMantine(
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={REDUCED}
         mitigations={SAMPLE_MITIGATIONS}
         ownerName="Anita Patel"
@@ -100,6 +128,8 @@ describe("HazardDetail", () => {
   it("shows the version with its short reference, and leaves it out when not given", () => {
     const { unmount } = renderWithMantine(
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={REDUCED}
         mitigations={SAMPLE_MITIGATIONS}
         version="3"
@@ -111,12 +141,26 @@ describe("HazardDetail", () => {
     );
     unmount();
 
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
     expect(screen.queryByText("Version:")).not.toBeInTheDocument();
   });
 
   it("labels when the hazard was created and last updated, each on its own line", () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     expect(screen.getByText("Created:").closest(".mantine-Group-root")).toHaveTextContent(
       /^Created:\s*\d{1,2} \w{3} \d{4}$/,
@@ -127,7 +171,14 @@ describe("HazardDetail", () => {
   });
 
   it("gives each description, the justification, the mitigations and the narrative a heading", () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     for (const name of [
       "Cause",
@@ -143,7 +194,12 @@ describe("HazardDetail", () => {
 
   it("says the residual is not yet assessed, and that it blocks go-live (layout rule 14)", () => {
     renderWithMantine(
-      <HazardDetail hazard={UNASSESSED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />,
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={UNASSESSED_HAZARD}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
     );
 
     expect(screen.getByText("Residual risk not yet assessed")).toBeInTheDocument();
@@ -156,7 +212,14 @@ describe("HazardDetail", () => {
   });
 
   it("warns when the residual level blocks go-live", () => {
-    renderWithMantine(<HazardDetail hazard={BLOCKING} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={BLOCKING}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
     expect(screen.getByText("Residual risk requires elimination")).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -167,20 +230,41 @@ describe("HazardDetail", () => {
   });
 
   it("does not warn for a hazard reduced to an acceptable level", () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
     expect(screen.queryByText("Residual risk requires elimination")).not.toBeInTheDocument();
     expect(screen.queryByText("Residual risk higher than initial")).toBeNull();
   });
 
   it("says when its CSO judged the residual risk higher than the initial one", () => {
-    renderWithMantine(<HazardDetail hazard={RAISED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={RAISED_HAZARD}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     expect(screen.getByText("Residual risk higher than initial")).toBeInTheDocument();
     expect(screen.getByText(RAISED_HAZARD.justification)).toBeInTheDocument();
   });
 
   it("puts the higher residual warning at the top, before the hazard's details and scores", () => {
-    renderWithMantine(<HazardDetail hazard={RAISED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={RAISED_HAZARD}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     const warning = screen.getByText("Residual risk higher than initial");
     const cause = screen.getByRole("heading", { name: "Cause" });
@@ -193,6 +277,8 @@ describe("HazardDetail", () => {
   it("puts the higher residual warning straight after the go-live warning when both apply", () => {
     renderWithMantine(
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={{ ...RAISED_HAZARD, requires_elimination: true }}
         mitigations={SAMPLE_MITIGATIONS}
       />,
@@ -207,7 +293,14 @@ describe("HazardDetail", () => {
   });
 
   it("renders the recorded narrative's Markdown rather than showing its source", async () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     const narrative = screen.getByRole("region", { name: "Recorded narrative" });
     expect(
@@ -223,6 +316,8 @@ describe("HazardDetail", () => {
     const select = vi.fn();
     renderWithRouter(
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={REDUCED}
         mitigations={SAMPLE_MITIGATIONS}
         onSelectMitigation={select}
@@ -240,7 +335,13 @@ describe("HazardDetail", () => {
 
   it("leaves the title to the page header when asked", () => {
     renderWithMantine(
-      <HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} showTitle={false} />,
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+        showTitle={false}
+      />,
     );
 
     expect(
@@ -249,7 +350,14 @@ describe("HazardDetail", () => {
   });
 
   it("uses the page's words for the effect and the justification", () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     expect(screen.getByText("Effect on the care pathway")).toBeInTheDocument();
     expect(screen.getByText("Risk justification")).toBeInTheDocument();
@@ -259,6 +367,8 @@ describe("HazardDetail", () => {
     const onSelectSource = vi.fn();
     renderWithMantine(
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={PROMOTED_HAZARD}
         mitigations={SAMPLE_MITIGATIONS}
         onSelectSource={onSelectSource}
@@ -280,8 +390,84 @@ describe("HazardDetail", () => {
   });
 
   it("has no supplier section for a hazard written in Turva", () => {
-    renderWithMantine(<HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
 
     expect(screen.queryByRole("region", { name: "From a supplier's document" })).toBeNull();
+  });
+
+  it("draws the narrative from the server's reading: a list, a link and a callout", () => {
+    renderWithRouter(
+      <HazardDetail
+        narrative={RICH_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
+
+    const narrative = screen.getByRole("region", { name: "Recorded narrative" });
+    expect(
+      within(narrative)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Check the threshold", "Replay the pilot"]);
+    expect(
+      within(narrative).getByRole("link", { name: "risk management plan" }),
+    ).toHaveAttribute("href", "/safety-files/bp-at-home/documents/risk-management-plan/");
+    expect(
+      within(narrative).getByRole("complementary", { name: "Fictional check" }),
+    ).toBeVisible();
+  });
+
+  it("says beside the narrative what it leaves out, and marks where", () => {
+    renderWithRouter(
+      <HazardDetail
+        narrative={RICH_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
+
+    const narrative = screen.getByRole("region", { name: "Recorded narrative" });
+    expect(within(narrative).getByText("Some content is not shown")).toBeInTheDocument();
+    expect(within(narrative).getByText(/This narrative contains 1 item/)).toBeInTheDocument();
+    expect(within(narrative).getByRole("note")).toHaveTextContent(
+      "[Not shown: An image (A fictional chart).]",
+    );
+  });
+
+  it("draws the reading, not the hazard's own Markdown", () => {
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={{ ...REDUCED, body: "## Not drawn" }}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Notes" })).toBeInTheDocument();
+    expect(screen.queryByText("Not drawn")).toBeNull();
+  });
+
+  it("shows no narrative section when there is no narrative", () => {
+    renderWithMantine(
+      <HazardDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={REDUCED}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
+    );
+
+    expect(screen.queryByRole("heading", { name: "Recorded narrative" })).toBeNull();
   });
 });

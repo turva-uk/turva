@@ -36,7 +36,7 @@ export interface RowTarget {
 }
 
 /** The elements a cell may hold. Anything else, such as a list, keeps the plain table. */
-const INLINE = new Set(["strong", "em", "del", "sup", "sub", "code", "br"]);
+const INLINE = new Set(["strong", "em", "del", "ins", "sup", "sub", "code", "br"]);
 
 /** The parts of a header that hold nothing themselves, only what is inside them. */
 const HEADER_PARTS = new Set(["thead", "tr", "th", "td"]);

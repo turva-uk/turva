@@ -6,7 +6,8 @@
  * compatible colours from the design system.
  */
 
-import { Radio, Stack } from "@mantine/core";
+import { Box, Radio, Stack } from "@mantine/core";
+import { useId, type ReactNode } from "react";
 import { ErrorMessage } from "@/components/typography";
 import FieldDescription from "@/components/typography/FieldDescription";
 import classes from "./RadioField.module.css";
@@ -21,11 +22,17 @@ interface RadioOption {
    * screen reader reads it with the option.
    */
   description?: string;
+  /**
+   * Content shown under the option, such as the exact text choosing it
+   * keeps. A screen reader reads it with the option. Unlike `description`,
+   * it may hold a box of its own.
+   */
+  detail?: ReactNode;
 }
 
 interface RadioFieldProps {
   /** Field label displayed above the radio group */
-  label?: string;
+  label?: ReactNode;
   /** Available options */
   options: RadioOption[];
   /** Currently selected value (controlled) */
@@ -82,6 +89,8 @@ export default function RadioField({
   description,
   error,
 }: RadioFieldProps) {
+  const detailId = useId();
+
   return (
     <Radio.Group
       label={label}
@@ -99,6 +108,7 @@ export default function RadioField({
               value={opt.value}
               label={opt.label}
               description={opt.description}
+              aria-describedby={opt.detail ? `${detailId}-${opt.value}` : undefined}
               disabled={disabled}
               styles={radioStyles}
               classNames={{
@@ -107,6 +117,11 @@ export default function RadioField({
                 label: classes.label,
               }}
             />
+            {opt.detail && (
+              <Box id={`${detailId}-${opt.value}`} className={classes.detail}>
+                {opt.detail}
+              </Box>
+            )}
           </div>
         ))}
       </Stack>

@@ -118,6 +118,18 @@ class TestTemplateRendering:
         report = (repository.root / "docs" / "clinical-safety-case-report.md").read_text()
         assert "Approval is a judgement made by a named, registered individual" in report
 
+    def test_the_sign_off_section_says_it_is_unsigned_in_words(self, cso):
+        """Words a reader sees and a person can edit, not a note left as an HTML comment.
+
+        Nobody can make an HTML comment in the editor, so one would open locked.
+        """
+        repository = create_safety_file(DETAILS, cso).repository()
+        report = (repository.root / "docs" / "clinical-safety-case-report.md").read_text()
+        sign_off = report.split("## 6. Conclusion and sign-off", 1)[1]
+
+        assert "To be completed by the Clinical Safety Officer at approval." in sign_off
+        assert "<!--" not in report
+
 
 class TestSlugAllocation:
     def test_a_directory_claimed_after_allocation_is_not_reused(self, cso, monkeypatch):

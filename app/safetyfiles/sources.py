@@ -29,6 +29,7 @@ from app.accounts.models import User
 from app.safetyfiles import scanners
 from app.safetyfiles.access import can_edit, edit_evidence, read_evidence
 from app.safetyfiles.models import SafetyFile
+from app.safetyfiles.narratives import NARRATIVE_AS_PARTS, proven_narrative
 from app.safetyfiles.scanners import LoggedScanner
 from app.safetyfiles.services import author_for
 from safety_file.errors import GitError, ValidationError
@@ -436,7 +437,6 @@ PROMOTION_FIELDS = {
     "effect",
     "harm",
     "justification",
-    "body",
     "initial",
     "residual",
 }
@@ -494,11 +494,25 @@ def record_supplier_decision(
     Only a current member of the file's team may decide. A decision made on
     an older version is refused, never retried against a fresh one (rejected
     case 6): the CSO's draft stays in their browser.
+
+    A promoted hazard's `narrative`, its parts, is proven with
+    `proven_narrative()` before anything is written. The hazard is new, so
+    every part is written and nothing is kept.
+
+    Raises:
+        SaveRefused: The narrative could not be proven. Nothing was saved.
     """
     if not SOURCE_ID.fullmatch(source_id):
         raise ValidationError("That is not a supplier source identifier.")
     if decision == "promoted" and new_hazard is None:
         raise ValidationError("A promotion needs the hazard in the CSO's own words and scores.")
+
+    narrative = None
+    if new_hazard is not None:
+        new_hazard = dict(new_hazard)
+        narrative = new_hazard.pop("narrative", None)
+        if "body" in new_hazard:
+            raise ValidationError(NARRATIVE_AS_PARTS)
 
     with edit_evidence(safety_file, actor, expected_head) as repository:
         promoted = (
@@ -506,6 +520,10 @@ def record_supplier_decision(
             if new_hazard is not None
             else None
         )
+        if promoted is not None and narrative is not None:
+            promoted.body = proven_narrative(
+                repository, promoted, narrative, stored="", version=expected_head
+            )
         recorded = repository.record_decision(
             source_id,
             extraction_id,

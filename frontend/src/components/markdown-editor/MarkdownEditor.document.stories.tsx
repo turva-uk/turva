@@ -11,6 +11,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { Stack } from "@mantine/core";
 
 import { StoryNote } from "@/stories/variants";
+import type { OpenedBlock } from "./blocks";
 import MarkdownEditor, { type DocumentEditorProps } from "./MarkdownEditor";
 import {
   SAMPLE_CALLOUT_BLOCKS,
@@ -23,6 +24,16 @@ import {
 function DocumentMarkdownEditor(props: DocumentEditorProps) {
   return <MarkdownEditor {...props} />;
 }
+
+/**
+ * The sample document with the HTML part in the plain part's place too, so
+ * the Unlocked part story shows the same part locked and unlocked.
+ */
+const HTML_PART = SAMPLE_DOCUMENT_BLOCKS.find((block) => block.id === SAMPLE_HTML_PART);
+if (!HTML_PART) throw new Error("The sample document has no HTML part.");
+const HTML_PART_TWICE: readonly OpenedBlock[] = SAMPLE_DOCUMENT_BLOCKS.map((block) =>
+  block.id === SAMPLE_PLAIN_PART ? { ...HTML_PART, id: block.id, sha256: block.sha256 } : block,
+);
 
 const meta: Meta<typeof DocumentMarkdownEditor> = {
   title: "Forms/Markdown editor/Document",
@@ -60,6 +71,14 @@ function partOf(
   return part;
 }
 
+/** A part stands apart from the text round it: 5px above and 15px below. */
+async function expectSetApart(part: HTMLElement): Promise<void> {
+  const style = getComputedStyle(part);
+
+  await expect(style.paddingTop).toBe("5px");
+  await expect(style.paddingBottom).toBe("15px");
+}
+
 async function askToUnlock(canvasElement: HTMLElement, id: number): Promise<HTMLElement> {
   const part = await waitFor(() => partOf(canvasElement, "locked", id));
 
@@ -80,16 +99,62 @@ export const Document: Story = {
       canvas.getByRole("textbox", { name: "Clinical safety case report" }),
     ).toHaveTextContent("acceptable");
     await expect(canvasElement.querySelector("textarea")).toBeNull();
+    await expectSetApart(partOf(canvasElement, "locked", SAMPLE_HTML_PART));
+    await expectOptionalCentred(canvasElement);
+    await expectNoteCloseToText(canvasElement);
   },
 };
 
-/** "Unlock to edit" on a part whose words the editor cannot show: the pop-up names them. */
+/**
+ * "Optional" sits on the same centre line as the buttons after it, in every
+ * locked part. The editor's text styles once lifted it by a paragraph's gap.
+ */
+async function expectOptionalCentred(canvasElement: HTMLElement) {
+  const rows = [...canvasElement.querySelectorAll("[data-testid='locked-part-actions']")];
+
+  await expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    const [word, button] = [row.firstElementChild, row.querySelector("button")];
+    if (!word || !button) throw new Error("A locked part's actions are missing.");
+
+    const centre = (box: DOMRect) => box.top + box.height / 2;
+    const gap = Math.abs(
+      centre(word.getBoundingClientRect()) - centre(button.getBoundingClientRect()),
+    );
+    await expect(gap).toBeLessThan(1.5);
+  }
+}
+
+/**
+ * Turva's note sits as close above the grey box as a field's label sits
+ * above its field, 0.25rem, in every locked part. The editor's text styles
+ * once widened it by a paragraph's gap, and a margin of the box's own added
+ * more.
+ */
+async function expectNoteCloseToText(canvasElement: HTMLElement) {
+  const notes = [...canvasElement.querySelectorAll("[data-testid='locked-part-note']")];
+
+  await expect(notes.length).toBeGreaterThan(0);
+  for (const note of notes) {
+    const text = note.parentElement?.querySelector("[data-testid='locked-text']");
+    const labelGap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.25;
+    if (!text) throw new Error("A locked part's text is missing.");
+
+    const gap = text.getBoundingClientRect().top - note.getBoundingClientRect().bottom;
+    await expect(Math.abs(gap - labelGap)).toBeLessThan(1);
+  }
+}
+
+/**
+ * "Unlock to edit" on a part with words the editor cannot show, an image's
+ * description: the pop-up names them. Its other words are copied.
+ */
 export const UnlockPopUpWithLostWords: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await askToUnlock(canvasElement, SAMPLE_HTML_PART);
 
     await expect(within(dialog).getByTestId("lost-words")).toHaveTextContent(
-      "Signed, for, the, fictional, Riverbank, deployment",
+      "Officer's, signature",
     );
   },
 };
@@ -103,35 +168,53 @@ export const UnlockPopUp: Story = {
   },
 };
 
-/** An unlocked part: the original above, read-only, and the editor's copy below. */
+/**
+ * The same part of raw HTML twice: locked first, as it opens, then
+ * unlocked, with the original above, read-only, with its tags, and the
+ * editor's copy below, with the tags and the image's description removed,
+ * as its label says.
+ */
 export const UnlockedPart: Story = {
+  args: { blocks: HTML_PART_TWICE },
   play: async ({ canvasElement }) => {
     const dialog = await askToUnlock(canvasElement, SAMPLE_PLAIN_PART);
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
 
-    const part = await waitFor(() => partOf(canvasElement, "unlocked", SAMPLE_PLAIN_PART));
-
-    await expect(
-      await within(part).findByRole("group", { name: "Original text" }),
-    ).toBeVisible();
-    await expect(within(part).getByRole("group", { name: "Edited text" })).toHaveTextContent(
-      "Reviewed at the fictional safety board in March.",
+    await expect(partOf(canvasElement, "locked", SAMPLE_HTML_PART)).toHaveTextContent(
+      '<div class="sign-off">',
     );
+
+    const part = await waitFor(() => partOf(canvasElement, "unlocked", SAMPLE_PLAIN_PART));
+    const original = await within(part).findByRole("group", { name: "Original text" });
+    const edited = within(part).getByRole("group", {
+      name: "Edited text (text causing formatting issues removed)",
+    });
+
+    await expect(original).toHaveTextContent('<div class="sign-off">');
+    await expect(edited).toHaveTextContent("Signed for the fictional Riverbank deployment.");
+    await expect(edited).not.toHaveTextContent("<div");
+    await expect(edited).not.toHaveTextContent("Officer's signature");
     await expect(
       within(part).getByRole("checkbox", { name: "I have checked this part" }),
     ).not.toBeChecked();
+    await expectSetApart(part);
   },
 };
 
-/** Callouts of each type, drawn as boxes: the title shown, the body edited as text. */
+/**
+ * Callouts of each type, each a locked part, since nobody can make one in
+ * the editor: drawn as the site draws it, a box with its title, under
+ * Turva's note, never as a box to edit.
+ */
 export const Callouts: Story = {
   args: { blocks: SAMPLE_CALLOUT_BLOCKS },
   play: async ({ canvasElement }) => {
     await waitFor(() =>
       expect(canvasElement.querySelectorAll("[data-callout]")).toHaveLength(6),
     );
-    await expect(within(canvasElement).queryByText("This part is locked")).toBeNull();
+    await expect(within(canvasElement).getAllByText("This part is locked")).toHaveLength(6);
+    await expect(canvasElement).not.toHaveTextContent("!!!");
     await expect(canvasElement).toHaveTextContent(
       "How risk is derived (folded on the published page)",
     );
