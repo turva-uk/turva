@@ -662,10 +662,11 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
   await actor.click(save);
 
   // Back on the file's own page, saying below its title what was saved,
-  // in plain text: a link cannot be read on the message's green.
-  const saved = (await screen.findByText("Adopted into the organisation")).closest(
-    "[role=status]",
-  );
+  // in plain text: a link cannot be read on the message's green. Wait for
+  // the title first: until the page loads, the layout shows the message on
+  // its own, above the loading page.
+  await screen.findByRole("heading", { level: 1, name: "Fictional deployment" });
+  const saved = screen.getByText("Adopted into the organisation").closest("[role=status]");
   expect(saved).toHaveTextContent(
     `Fictional deployment is now in ${organisation.name}, with ${self.name} as its accountable CSO.`,
   );
@@ -700,12 +701,15 @@ it("returns to the file after saving a team change, naming the accountable CSO",
 
   await actor.click(await screen.findByRole("button", { name: "Save file team" }));
 
-  // The form says "File team saved" too, for a moment, so wait for the file page's words.
-  const saved = (
-    await screen.findByText(
+  // The form says "File team saved" too, for a moment, so wait for the file
+  // page's title, and then its words. Until the page loads, the layout shows
+  // the message on its own, above the loading page.
+  await screen.findByRole("heading", { level: 1, name: "Fictional deployment" });
+  const saved = screen
+    .getByText(
       `${self.name} is the accountable CSO for Fictional deployment, in ${organisation.name}.`,
     )
-  ).closest("[role=status]");
+    .closest("[role=status]");
   expect(saved).toHaveTextContent(/^File team saved/);
   expectDirectlyBelowTitle(saved as HTMLElement);
   expect(screen.getAllByText("File team saved")).toHaveLength(1);

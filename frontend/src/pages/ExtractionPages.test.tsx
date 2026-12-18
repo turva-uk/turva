@@ -512,10 +512,14 @@ it("records a decision at the version the row opened, then says so back on the l
       reason: "A note between rows, not a hazard.",
     },
   );
-  // Back on the list, which says what was saved directly below its title
-  const saved = savedMessage(await screen.findByText("Decision saved"));
+  // Back on the list, which says what was saved directly below its title.
+  // Wait for the title first: until the list loads, the layout shows the
+  // message on its own, above the loading page.
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Supplier extractions" }),
+  ).toBeVisible();
+  const saved = savedMessage(screen.getByText("Decision saved"));
   expect(saved).toHaveTextContent("C-002 was not imported. It was left out of the hazard log.");
-  expect(screen.getByRole("heading", { level: 1, name: "Supplier extractions" })).toBeVisible();
   expectDirectlyBelowTitle(saved);
   // A page message: closed by the person, not by leaving the page.
   await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
