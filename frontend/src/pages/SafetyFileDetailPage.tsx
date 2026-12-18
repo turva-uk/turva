@@ -346,7 +346,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
   const team = detail.team;
 
   const teamSummary = team
-    ? `Accountable CSO: ${team.accountable.name} (${team.accountable.email}). ${team.organisation_name}, ${count(team.collaborators.length, "named CSO collaborator")}. Appointments are not professional verification.`
+    ? `Accountable CSO: ${team.accountable.name} (${team.accountable.email}). ${team.organisation_name}, ${count(team.collaborators.length, "named CSO collaborator")}.`
     : `Owner-controlled file: ${file.owner_name}.`;
   // With nothing to list, the team goes straight to the upload. Only on a
   // file with a team, which the upload needs, and only when the count is
@@ -354,7 +354,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
   const uploadFirst = detail.can_edit && Boolean(team) && detail.source_count === 0;
   const teamButton = detail.can_manage_team
     ? team
-      ? "Manage team"
+      ? "Manage clinical safety team"
       : "Adopt into an organisation"
     : undefined;
 
@@ -400,7 +400,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
         )}
         <ActionCard
           icon={<IconUser />}
-          title="Team"
+          title="Clinical safety team"
           subtitle={teamSummary}
           buttonLabel={teamButton}
           onClick={teamButton ? () => void navigate(`${path}/team`) : undefined}
@@ -474,7 +474,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
               <ActionCard
                 icon={<IconSettings />}
                 title="Safety file settings"
-                subtitle="Whether this file may be shared outside its team."
+                subtitle="Whether this file may be shared outside its clinical safety team."
                 buttonLabel="Open settings"
                 onClick={() => void navigate(`${path}/settings`)}
               />

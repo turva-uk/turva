@@ -39,7 +39,7 @@ export const ADMINISTRATOR_APPOINTS_THE_CSO: readonly Step[] = [
   {
     title: "Appoint themselves",
     caption:
-      "The administrator, the organisation's lead CSO, appoints themselves too. Being the administrator does not make them a CSO, and only an appointed CSO can be named on a file's team.",
+      "The administrator, the organisation's lead CSO, appoints themselves too. Being the administrator does not make them a CSO, and only an appointed CSO can be named on a file's clinical safety team.",
     image: `${FOLDER}/16-appoint-themselves.png`,
     highlight: [{ label: "1. Tick to appoint" }, { label: "2. Press to save" }],
   },
@@ -58,7 +58,7 @@ export const ADMINISTRATOR_APPOINTS_THE_CSO: readonly Step[] = [
     highlight: { label: "Open this" },
   },
   {
-    title: "Open the file's team",
+    title: "Open the file's clinical safety team",
     caption:
       "The file's page has a Team card. While the file belongs to no organisation, it offers to adopt it into one.",
     image: `${FOLDER}/19-open-the-file-team.png`,
@@ -67,7 +67,7 @@ export const ADMINISTRATOR_APPOINTS_THE_CSO: readonly Step[] = [
   {
     title: "Adopt the file",
     caption:
-      "On the safety file's team page, nothing is chosen yet, so adopting the file is always a deliberate choice. The lead CSO chooses the organisation; adopting the file into it names them as its accountable CSO.",
+      "On the clinical safety team page, nothing is chosen yet, so adopting the file is always a deliberate choice. The lead CSO chooses the organisation; adopting the file into it names them as its accountable CSO.",
     image: `${FOLDER}/20-adopt-the-file.png`,
     highlight: { label: "Choose the organisation" },
   },
@@ -81,12 +81,12 @@ export const ADMINISTRATOR_APPOINTS_THE_CSO: readonly Step[] = [
   {
     title: "Name the colleague",
     caption:
-      "The colleague is ticked and the reason given. Adopting the file names them as a collaborator, who can then read and edit the whole file. A team change does not change any risk score.",
+      "The colleague is ticked and the reason given. Adopting the file names them as a collaborator, who can then read and edit the whole file.",
     image: `${FOLDER}/22-name-the-colleague.png`,
     highlight: { label: "Press to adopt" },
   },
   {
-    title: "The file team",
+    title: "The clinical safety team",
     caption:
       "The file records its organisation, its accountable CSO and its collaborator, as a new version in the lead CSO's name.",
     image: `${FOLDER}/23-the-file-team.png`,

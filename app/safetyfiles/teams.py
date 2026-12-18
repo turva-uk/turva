@@ -42,7 +42,7 @@ def save_file_team(
     ):
         if not can_manage_team(current, actor, repository):
             raise PermissionDenied(
-                "Only the legacy owner, accountable CSO or organisation administrator may manage this file's team."
+                "Only the legacy owner, accountable CSO or organisation administrator may manage this file's clinical safety team."
             )
         previous = repository.team()
         if organisation is None or str(organisation.pk) != str(organisation_id):

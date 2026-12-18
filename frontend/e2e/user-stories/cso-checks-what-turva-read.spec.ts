@@ -11,7 +11,7 @@
  * and the supplier's scores are never carried over (TH-010).
  *
  * Uploads the document itself when story 9 has not run first. Like story 9,
- * it needs the file team that `cso-adds-a-colleague.spec.ts` gives the demo
+ * it needs the clinical safety team that `cso-adds-a-colleague.spec.ts` gives the demo
  * file, so name that spec too when retaking this one alone. Everything is
  * done through the screens, as a person would. Every name is made up.
  */

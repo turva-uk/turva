@@ -267,7 +267,7 @@ function OpenedUpload({ slug }: { slug: string }) {
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Read-only safety file"
-          description="Only a current member of this file's team may upload a supplier document."
+          description="Only a current member of this file's clinical safety team may upload a supplier document."
         />
       </Stack>
     );
@@ -281,8 +281,8 @@ function OpenedUpload({ slug }: { slug: string }) {
         <StateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
-          title="No file team yet"
-          description="A supplier document is reviewed by the file's named CSOs. Adopt this file into an organisation from its Team card, then upload the document."
+          title="No clinical safety team yet"
+          description="A supplier document is reviewed by the file's named CSOs. Adopt this file into an organisation from its Clinical safety team card, then upload the document."
         />
       </Stack>
     );
@@ -367,8 +367,8 @@ function OpenedUpload({ slug }: { slug: string }) {
           upload it. It is never published.
         </BodyText>
         <BodyText>
-          If the supplier&apos;s terms need it, a CSO named on the file team can mark this file
-          as under a non-disclosure agreement in the{" "}
+          If the supplier&apos;s terms need it, a CSO named on the clinical safety team can mark
+          this file as under a non-disclosure agreement in the{" "}
           <TextLink to={`${filePath}/settings`}>safety file settings</TextLink>.
         </BodyText>
         <SupplierSourceForm

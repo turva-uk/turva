@@ -23,11 +23,15 @@ function OrganisationPageStandIn() {
   return null;
 }
 
-/** A page two deep, as the file team page is: the file, then its team. */
+/** A page two deep, as the clinical safety team page is: the file, then its team. */
 function FileTeamPageStandIn() {
   usePageSublink([
     { parent: "/safety-files", to: "/safety-files/demo", label: "BP@Home" },
-    { parent: "/safety-files/demo", to: "/safety-files/demo/team", label: "File team" },
+    {
+      parent: "/safety-files/demo",
+      to: "/safety-files/demo/team",
+      label: "Clinical safety team",
+    },
   ]);
 
   return null;
@@ -121,7 +125,7 @@ describe("SideNav", () => {
       { initialRoute: "/safety-files/demo/team" },
     );
 
-    const team = await screen.findByRole("link", { name: "File team" });
+    const team = await screen.findByRole("link", { name: "Clinical safety team" });
     const file = screen.getByRole("link", { name: "BP@Home" });
     const navigation = screen.getByRole("navigation", { name: "Main navigation" });
 
@@ -129,7 +133,7 @@ describe("SideNav", () => {
       within(navigation)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Safety files", "BP@Home", "File team", "Settings", "Organisations"]);
+    ).toEqual(["Safety files", "BP@Home", "Clinical safety team", "Settings", "Organisations"]);
     expect(team).toHaveAttribute("aria-current", "page");
     expect(file).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Safety files" })).not.toHaveAttribute(

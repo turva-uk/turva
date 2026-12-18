@@ -14,13 +14,8 @@ import { Form, FormStatus, SubmitButton, useFormContext } from "../components/fo
 import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { GuidanceNote, StateMessage } from "../components/message-cards";
-import {
-  BodyText,
-  BodyTextInline,
-  ExternalTextLink,
-  PageHeader,
-} from "../components/typography";
+import { StateMessage } from "../components/message-cards";
+import { BodyText, ExternalTextLink, PageHeader } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import type { PageMessageInput } from "../components/page-message";
 import { apiFailure } from "../lib/forms";
@@ -51,7 +46,7 @@ function teamSavedMessage(saved: TeamSaved): PageMessageInput {
 
   return {
     variant: "success",
-    title: "File team saved",
+    title: "Clinical safety team saved",
     description: `${saved.accountable} is the accountable CSO for ${saved.fileName}, in ${saved.organisation}.`,
   };
 }
@@ -72,25 +67,25 @@ export function FileTeamPage() {
   const { slug } = useParams();
   const { data, error } = useApiResource<FileTeamDetail>(
     `/safety-files/${slug}/team/`,
-    "That file team does not exist, or you do not have access to it.",
+    "That clinical safety team does not exist, or you do not have access to it.",
   );
 
   if (error) {
     return (
       <Stack>
-        <PageHeader title="File team" />
+        <PageHeader title="Clinical safety team" />
         <Box role="alert">
           <StateMessage
             icon={<IconAlertCircle />}
             colour="alert"
-            title="Could not load the file team"
+            title="Could not load the clinical safety team"
             description={error}
           />
         </Box>
       </Stack>
     );
   }
-  if (!data) return <PageSpinner label="Loading the file team" />;
+  if (!data) return <PageSpinner label="Loading the clinical safety team" />;
 
   return <FileTeam key={slug} detail={data} />;
 }
@@ -118,7 +113,7 @@ function TeamFields({
         render={({ field }) => (
           <SelectField
             label="Organisation for this file"
-            placeholder="Select an organisation deliberately"
+            placeholder="Select an organisation"
             description={
               organisation ? `${organisation.name} · reference ${organisation.id}` : undefined
             }
@@ -178,7 +173,7 @@ function TeamFields({
 
       <FieldsetCard
         legend="Explicitly named CSO collaborators"
-        description="Every selected person can read and edit the whole file. Do not use this to delegate a single mitigation."
+        description="Every selected person can read and edit the whole file."
       >
         <Stack gap="md">
           <Controller
@@ -222,19 +217,6 @@ function TeamFields({
         error={errors.reason?.message}
       />
 
-      <GuidanceNote
-        icon={<IconAlertTriangle />}
-        colour="warning"
-        title="A team change is not a clinical judgement"
-        description="Saving names one accountable CSO and the selected collaborators. It does not change risk scores or verify anyone's registration. Replacing or removing a named CSO removes their private access; organisation administrators still cannot edit evidence unless explicitly named as appointed CSOs."
-      />
-      <BodyText>
-        Opening version{" "}
-        <BodyTextInline title={`Saved version ${detail.head_sha}`}>
-          {detail.head_sha.slice(0, 8)}
-        </BodyTextInline>
-        . Any other file save makes this draft stale. Nothing changes until you save.
-      </BodyText>
       {/* Cancel goes back to the file this team belongs to; the form asks
           first if there are unsaved changes. */}
       <SubmitButton
@@ -250,10 +232,10 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
   const filePath = `/safety-files/${detail.slug}`;
 
   // The side bar shows where this page sits: the file beneath "Safety
-  // files", and "File team" beneath the file.
+  // files", and "Clinical safety team" beneath the file.
   usePageSublink([
     { parent: "/safety-files", to: filePath, label: detail.file_name },
-    { parent: filePath, to: `${filePath}/team`, label: "File team" },
+    { parent: filePath, to: `${filePath}/team`, label: "Clinical safety team" },
   ]);
 
   const [refused, setRefused] = useState(false);
@@ -308,11 +290,11 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
         expected_head: detail.head_sha,
       });
 
-      return { state: "success", message: { title: "File team saved" } };
+      return { state: "success", message: { title: "Clinical safety team saved" } };
     } catch (error) {
       setRefused(true);
 
-      return apiFailure<TeamValues>(error, "Could not save the file team", FIELDS);
+      return apiFailure<TeamValues>(error, "Could not save the clinical safety team", FIELDS);
     }
   }
 
@@ -330,24 +312,15 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
           .map((person) => `${person.name} (${person.email})`)
           .join(", ") || "None named"}
       </BodyText>
-      <BodyText c="dimmed">
-        Recorded names are not proof of current appointment, competence or approval to deploy.
-        Earlier narrative pages are not rewritten by a team change; review their personnel
-        details separately.
-      </BodyText>
     </Stack>
   ) : (
-    <BodyText>
-      This file is owner-controlled. Organisation names in the file or your profile grant no
-      access. Adoption is an explicit, attributable change and names you as the first
-      accountable CSO.
-    </BodyText>
+    <BodyText>Adopting this file names you as its first accountable CSO.</BodyText>
   );
 
   return (
     <Box>
       <Stack gap="lg">
-        <PageHeader title={`File team: ${detail.file_name}`} />
+        <PageHeader title={`Clinical safety team: ${detail.file_name}`} />
 
         {(!detail.can_manage || detail.choices.length === 0) && about}
 
@@ -363,7 +336,7 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
             icon={<IconAlertTriangle />}
             colour="warning"
             title="No eligible organisation appointment"
-            description="Ask an administrator to invite you and appoint you as a CSO after you complete your profile declaration. Nothing has changed; this file remains owner-controlled."
+            description="Ask an administrator to invite you and appoint you as a CSO after you complete your profile declaration."
           />
         ) : (
           <Form<TeamValues>
@@ -380,7 +353,9 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
             }}
             onSubmit={save}
             onSuccess={(values) => void navigate(path, { state: saved(values) })}
-            submitLabel={recorded ? "Save file team" : "Adopt file into this organisation"}
+            submitLabel={
+              recorded ? "Save clinical safety team" : "Adopt file into this organisation"
+            }
             submittingLabel="Saving…"
           >
             <Stack gap="lg">

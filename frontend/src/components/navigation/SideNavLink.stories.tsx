@@ -37,11 +37,11 @@ export const Nested: Story = {
   parameters: { routerPath: "/settings/profile" },
 };
 
-/** Beneath a sublink, such as "File team" under a safety file: indented once more. */
+/** Beneath a sublink, such as "Clinical safety team" under a safety file: indented once more. */
 export const NestedTwice: Story = {
   args: {
     to: "/safety-files/demo-bp-at-home/team",
-    label: "File team",
+    label: "Clinical safety team",
     icon: undefined,
     level: 2,
   },

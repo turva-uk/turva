@@ -7,7 +7,7 @@
  * link's page already offers it. A page can add its own with
  * `usePageSublink`, such as an organisation's name under "Organisations",
  * or a trail up to four deep, such as a safety file's name under "Safety
- * files" and "File team" under that. It sits on the left of every signed-in page
+ * files" and "Clinical safety team" under that. It sits on the left of every signed-in page
  * on a wide screen, and inside the navigation drawer on a narrow one.
  *
  * @example

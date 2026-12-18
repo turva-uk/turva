@@ -360,7 +360,7 @@ describe("MainLayout's width", () => {
 describe("MainLayout's page messages", () => {
   const flash = {
     variant: "success",
-    title: "File team saved",
+    title: "Clinical safety team saved",
     description: "Dr Example is the accountable CSO.",
   };
 
@@ -370,7 +370,7 @@ describe("MainLayout's page messages", () => {
 
     return (
       <>
-        <PageHeader title="File team" />
+        <PageHeader title="Clinical safety team" />
         <SecondaryButton onClick={() => void navigate("/file", { state: { flash } })}>
           Save
         </SecondaryButton>
@@ -431,9 +431,9 @@ describe("MainLayout's page messages", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     const message = await screen.findByRole("status");
-    expect(message).toHaveTextContent("File team saved");
+    expect(message).toHaveTextContent("Clinical safety team saved");
     expect(message).toHaveTextContent("Dr Example is the accountable CSO.");
-    expect(screen.getAllByText("File team saved")).toHaveLength(1);
+    expect(screen.getAllByText("Clinical safety team saved")).toHaveLength(1);
     expectDirectlyBelowTitle(message);
   });
 
@@ -442,11 +442,11 @@ describe("MainLayout's page messages", () => {
     renderApp("/team");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("File team saved");
+    await screen.findByText("Clinical safety team saved");
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
 
-    expect(screen.queryByText("File team saved")).not.toBeInTheDocument();
+    expect(screen.queryByText("Clinical safety team saved")).not.toBeInTheDocument();
   });
 
   it("does not say it again after a reload, or on coming back to the page", async () => {
@@ -454,7 +454,7 @@ describe("MainLayout's page messages", () => {
     const router = renderApp("/team");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("File team saved");
+    await screen.findByText("Clinical safety team saved");
 
     // A reload reads the history entry again, which no longer holds the flash.
     expect(router.state.location.state).not.toHaveProperty("flash");
@@ -463,7 +463,7 @@ describe("MainLayout's page messages", () => {
     await act(() => router.navigate(-1));
 
     expect(await screen.findByRole("heading", { name: "BP@Home" })).toBeInTheDocument();
-    expect(screen.queryByText("File team saved")).not.toBeInTheDocument();
+    expect(screen.queryByText("Clinical safety team saved")).not.toBeInTheDocument();
   });
 
   it("shows a message above the content of a page with no title", async () => {

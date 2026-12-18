@@ -19,7 +19,7 @@ function OrganisationSublink() {
   return null;
 }
 
-/** Stands in for the file team page, which names a trail two deep. */
+/** Stands in for the clinical safety team page, which names a trail two deep. */
 function FileTeamSublinks() {
   usePageSublink([
     {
@@ -30,7 +30,7 @@ function FileTeamSublinks() {
     {
       parent: "/safety-files/demo-bp-at-home",
       to: "/safety-files/demo-bp-at-home/team",
-      label: "File team",
+      label: "Clinical safety team",
     },
   ]);
 
@@ -98,7 +98,7 @@ export const InAnOrganisation: Story = {
 
 /**
  * On a file's team page: the file names itself beneath Safety files, and
- * "File team" sits beneath the file, indented once more.
+ * "Clinical safety team" sits beneath the file, indented once more.
  */
 export const InAFileTeam: Story = {
   parameters: { routerPath: "/safety-files/demo-bp-at-home/team" },
@@ -127,7 +127,7 @@ export const AsBoldAsBodyText: Story = {
     const words = [
       "Safety files",
       "BP@Home remote blood pressure monitoring",
-      "File team",
+      "Clinical safety team",
       "Settings",
       "Organisations",
       "Sign out",

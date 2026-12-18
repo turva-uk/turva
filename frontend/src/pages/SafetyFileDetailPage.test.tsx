@@ -139,7 +139,7 @@ describe("the safety file overview", () => {
       .filter((text) =>
         [
           "Documents",
-          "Team",
+          "Clinical safety team",
           "Hazards",
           "Mitigations",
           "Audit trail",
@@ -149,7 +149,7 @@ describe("the safety file overview", () => {
 
     expect(cards).toEqual([
       "Documents",
-      "Team",
+      "Clinical safety team",
       "Hazards",
       "Mitigations",
       "Audit trail",
@@ -194,7 +194,9 @@ describe("the safety file overview", () => {
 
     expect(headings.at(-1)).toBe("Safety file settings");
     // It says what the page is for, without inviting the NDA's use.
-    expect(screen.getByText("Whether this file may be shared outside its team.")).toBeVisible();
+    expect(
+      screen.getByText("Whether this file may be shared outside its clinical safety team."),
+    ).toBeVisible();
 
     await actor.click(screen.getByRole("button", { name: "Open settings" }));
 

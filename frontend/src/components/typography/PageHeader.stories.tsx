@@ -49,7 +49,7 @@ export const WithAction: Story = {
  */
 export const WithActionWrapped: Story = {
   args: {
-    title: "Safety file team",
+    title: "Clinical safety team",
     action: <IconTextButton icon="userPlus" label="Invite a colleague" />,
   },
   render: (args) => (

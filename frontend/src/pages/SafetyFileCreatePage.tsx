@@ -75,7 +75,7 @@ function CreateFields() {
       )}
       <TextField
         label="Organisation"
-        description="Recorded organisation name only, not membership or an access grant. After creation, use File team to explicitly adopt the file into a provisioned organisation."
+        description="To add this file to an organisation, adopt it from its clinical safety team page after creating it."
         required
         maxLength={200}
         autoComplete="organization"

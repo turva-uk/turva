@@ -92,23 +92,23 @@
   "user-stories/cso-adds-a-colleague/16-appoint-themselves.png": [
     {
       "x": 0.2336,
-      "y": 0.3095,
+      "y": 0.3446,
       "width": 0.7359,
-      "height": 0.0265
+      "height": 0.0252
     },
     {
       "x": 0.7367,
-      "y": 0.3556,
+      "y": 0.3883,
       "width": 0.2328,
-      "height": 0.0171
+      "height": 0.0163
     }
   ],
   "user-stories/cso-adds-a-colleague/17-both-appointed.png": [
     {
       "x": 0.0094,
-      "y": 0.0328,
+      "y": 0.0298,
       "width": 0.1836,
-      "height": 0.0186
+      "height": 0.0169
     }
   ],
   "user-stories/cso-adds-a-colleague/18-open-the-safety-file.png": [
@@ -122,47 +122,47 @@
   "user-stories/cso-adds-a-colleague/19-open-the-file-team.png": [
     {
       "x": 0.6242,
-      "y": 0.2805,
+      "y": 0.2867,
       "width": 0.3469,
-      "height": 0.0307
+      "height": 0.0314
     }
   ],
   "user-stories/cso-adds-a-colleague/20-adopt-the-file.png": [
     {
       "x": 0.2156,
-      "y": 0.256,
-      "width": 0.7031,
-      "height": 0.0334
+      "y": 0.3126,
+      "width": 0.7719,
+      "height": 0.0448
     }
   ],
   "user-stories/cso-adds-a-colleague/21-name-the-team.png": [
     {
       "x": 0.2336,
-      "y": 0.508,
-      "width": 0.6672,
-      "height": 0.0482
+      "y": 0.6097,
+      "width": 0.7359,
+      "height": 0.0634
     },
     {
       "x": 0.2156,
-      "y": 0.6115,
-      "width": 0.7031,
-      "height": 0.0764
+      "y": 0.7458,
+      "width": 0.7719,
+      "height": 0.1005
     }
   ],
   "user-stories/cso-adds-a-colleague/22-name-the-colleague.png": [
     {
-      "x": 0.5688,
-      "y": 0.9213,
+      "x": 0.6375,
+      "y": 0.897,
       "width": 0.2547,
-      "height": 0.0312
+      "height": 0.041
     }
   ],
   "user-stories/cso-adds-a-hazard/03-the-safety-file.png": [
     {
       "x": 0.232,
-      "y": 0.5914,
+      "y": 0.4893,
       "width": 0.3469,
-      "height": 0.0388
+      "height": 0.0307
     }
   ],
   "user-stories/cso-adds-a-hazard/04-the-hazard-log.png": [
@@ -266,9 +266,9 @@
   "user-stories/cso-adds-a-mitigation/02-the-safety-file.png": [
     {
       "x": 0.232,
-      "y": 0.5914,
+      "y": 0.4893,
       "width": 0.3469,
-      "height": 0.0388
+      "height": 0.0307
     }
   ],
   "user-stories/cso-adds-a-mitigation/03-the-hazard-log.png": [
@@ -346,9 +346,9 @@
   "user-stories/cso-adds-a-mitigation/09-back-to-the-file.png": [
     {
       "x": 0.6242,
-      "y": 0.5914,
+      "y": 0.4893,
       "width": 0.3469,
-      "height": 0.0388
+      "height": 0.0307
     }
   ],
   "user-stories/cso-adds-a-mitigation/10-in-the-mitigations.png": [
@@ -362,37 +362,37 @@
   "user-stories/cso-adds-the-suppliers-dcb0129/01-the-safety-file.png": [
     {
       "x": 0.232,
-      "y": 0.667,
+      "y": 0.6766,
       "width": 0.3469,
-      "height": 0.0285
+      "height": 0.0307
     }
   ],
   "user-stories/cso-adds-the-suppliers-dcb0129/02-describe-it.png": [
     {
       "x": 0.2156,
-      "y": 0.3102,
-      "width": 0.625,
-      "height": 0.0303
+      "y": 0.2952,
+      "width": 0.7719,
+      "height": 0.0309
     },
     {
       "x": 0.2156,
-      "y": 0.379,
-      "width": 0.625,
-      "height": 0.0303
+      "y": 0.3654,
+      "width": 0.7719,
+      "height": 0.0309
     },
     {
       "x": 0.2156,
-      "y": 0.8555,
+      "y": 0.8521,
       "width": 0.0188,
-      "height": 0.0173
+      "height": 0.0177
     }
   ],
   "user-stories/cso-adds-the-suppliers-dcb0129/03-refused.png": [
     {
       "x": 0.2813,
-      "y": 0.1422,
-      "width": 0.5438,
-      "height": 0.0234
+      "y": 0.1396,
+      "width": 0.6906,
+      "height": 0.0229
     }
   ],
   "user-stories/cso-adds-the-suppliers-dcb0129/04-kept-as-received.png": [
@@ -505,18 +505,18 @@
   ],
   "user-stories/someone-downloads-the-file/01-the-safety-file.png": [
     {
-      "x": 0.6242,
-      "y": 0.8827,
+      "x": 0.232,
+      "y": 0.907,
       "width": 0.3469,
-      "height": 0.0388
+      "height": 0.0307
     }
   ],
   "user-stories/someone-downloads-the-file/02-download-the-draft.png": [
     {
       "x": 0.2156,
-      "y": 0.1573,
+      "y": 0.1292,
       "width": 0.7719,
-      "height": 0.1072
+      "height": 0.0881
     }
   ],
   "user-stories/someone-signs-in/01-the-sign-in-page.png": [

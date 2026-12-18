@@ -54,7 +54,7 @@ export const Step06: Story = {
 
 export const Step07: Story = {
   ...stepStory(TITLE, ADMINISTRATOR_APPOINTS_THE_CSO, 6),
-  name: "7. Open the file's team",
+  name: "7. Open the file's clinical safety team",
 };
 
 export const Step08: Story = {
@@ -74,5 +74,5 @@ export const Step10: Story = {
 
 export const Step11: Story = {
   ...stepStory(TITLE, ADMINISTRATOR_APPOINTS_THE_CSO, 10),
-  name: "11. The file team",
+  name: "11. The clinical safety team",
 };

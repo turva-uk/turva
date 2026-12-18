@@ -245,7 +245,7 @@ def document_html(job: dict, site: Path) -> str:
     name = html.escape(job["name"])
     scope = "".join(f"<li>{label} (docs/{path})</li>" for path, label in PDF_PAGES)
     team = job.get("team")
-    team_scope = "<li>Named file team at this source version</li>" if team else ""
+    team_scope = "<li>Clinical safety team at this source version</li>" if team else ""
     if job.get("sources"):
         team_scope += (
             "<li>Supplier source provenance: identifiers and checksums, no supplier text</li>"
@@ -254,7 +254,7 @@ def document_html(job: dict, site: Path) -> str:
     # carries the warning with it.
     nda = (
         '<p class="warning">Under a non-disclosure agreement (NDA): not to be shared outside '
-        "the organisation named on its file team.</p>"
+        "the organisation named on its clinical safety team.</p>"
         if job.get("under_nda")
         else ""
     )
@@ -284,7 +284,7 @@ def document_html(job: dict, site: Path) -> str:
             f"<li>{person_text(person)}</li>" for person in team["collaborators"]
         )
         governance = (
-            '<section class="page"><h1>Named file team at this source version</h1>'
+            '<section class="page"><h1>Clinical safety team at this source version</h1>'
             f"<p>Organisation: {html.escape(team['organisation_name'])}</p>"
             f"<p>Accountable CSO: {person_text(team['accountable'])}</p>"
             f"<h2>CSO collaborators</h2><ul>{collaborators or '<li>None named.</li>'}</ul>"

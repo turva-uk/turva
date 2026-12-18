@@ -167,7 +167,7 @@ it("says a file without a team must be adopted before an upload", async () => {
   vi.spyOn(api, "get").mockResolvedValue({ ...LIST, can_upload: false, sources: [] });
   show("/safety-files/bp-at-home/sources/new");
 
-  expect(await screen.findByText("No file team yet")).toBeInTheDocument();
+  expect(await screen.findByText("No clinical safety team yet")).toBeInTheDocument();
   expect(screen.getByText(UPLOAD_HEADING, { selector: "h1" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Upload" })).toBeNull();
 });

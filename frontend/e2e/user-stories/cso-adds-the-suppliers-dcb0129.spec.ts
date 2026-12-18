@@ -8,7 +8,7 @@
  * and uploads the supplier's Word copy, which Turva keeps privately by its
  * checksum. The upload is in the file's audit trail.
  *
- * A supplier document needs a file team, so this runs after
+ * A supplier document needs a clinical safety team, so this runs after
  * `cso-adds-a-colleague.spec.ts`, which adopts the demo file into its
  * organisation, and before story 10, which reads the document this uploads.
  * To retake it alone, name both: `just uss cso-adds-a-colleague

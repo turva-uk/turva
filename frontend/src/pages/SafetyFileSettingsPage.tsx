@@ -174,9 +174,9 @@ function Settings({ settings }: { settings: SafetyFileSettings }) {
           </>
         ) : (
           <BodyText>
-            This file has no team yet, so it has no settings to change. Its settings can be
-            changed once it is adopted into an organisation on the{" "}
-            <TextLink to={`${filePath}/team`}>file team page</TextLink>.
+            This file has no clinical safety team yet, so it has no settings to change. Its
+            settings can be changed once it is adopted into an organisation on the{" "}
+            <TextLink to={`${filePath}/team`}>clinical safety team page</TextLink>.
           </BodyText>
         )}
       </Stack>
