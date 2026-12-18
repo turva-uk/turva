@@ -300,7 +300,9 @@ class FileTeamView(RepositoryView):
             if not can_manage_team(safety_file, request.user, repository):
                 if not can_read(safety_file, request.user, repository):
                     raise Http404
-                raise PermissionDenied("You may read this file but cannot manage its team.")
+                raise PermissionDenied(
+                    "You may read this file but cannot manage its clinical safety team."
+                )
         serializer = TeamWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:

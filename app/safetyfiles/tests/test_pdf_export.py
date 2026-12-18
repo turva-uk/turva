@@ -120,7 +120,7 @@ def test_real_managed_file_pdf_includes_the_committed_team_not_live_roles(settin
     reader = PdfReader(BytesIO(result.path.read_bytes()))
     text = "\n".join(page.extract_text() for page in reader.pages)
     assert_every_page_has_a_draft_footer(reader)
-    assert "Named file team at this source version" in text
+    assert "Clinical safety team at this source version" in text
     assert "Fictional replacement CSO" in text
     assert "replacement@riverbank.example.nhs.uk" in text
     assert "not a check of current" in text

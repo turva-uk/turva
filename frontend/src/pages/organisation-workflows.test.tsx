@@ -214,7 +214,7 @@ it("names the file and its team beneath Safety files in the side bar, with no li
   start("/safety-files/demo/team");
 
   const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
-  const team = await within(navigation).findByRole("link", { name: "File team" });
+  const team = await within(navigation).findByRole("link", { name: "Clinical safety team" });
 
   // The trail reads down the side bar: Safety files, the file, its team.
   expect(
@@ -224,7 +224,7 @@ it("names the file and its team beneath Safety files in the side bar, with no li
   ).toEqual([
     ["Safety files", "/safety-files"],
     ["Fictional deployment", "/safety-files/demo"],
-    ["File team", "/safety-files/demo/team"],
+    ["Clinical safety team", "/safety-files/demo/team"],
     ["Settings", "/settings"],
     ["Organisations", "/organisations"],
   ]);
@@ -647,7 +647,7 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
     name: "Explicitly named CSO collaborators",
   });
   expect(collaborators).toHaveAccessibleDescription(
-    "Every selected person can read and edit the whole file. Do not use this to delegate a single mitigation.",
+    "Every selected person can read and edit the whole file.",
   );
   // Each person is named by their name alone, with their email as the
   // checkbox's own description, as on the organisation's member cards.
@@ -699,9 +699,9 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
 it("returns to the file after saving a team change, naming the accountable CSO", async () => {
   const { actor, writes } = start("/safety-files/demo/team");
 
-  await actor.click(await screen.findByRole("button", { name: "Save file team" }));
+  await actor.click(await screen.findByRole("button", { name: "Save clinical safety team" }));
 
-  // The form says "File team saved" too, for a moment, so wait for the file
+  // The form says "Clinical safety team saved" too, for a moment, so wait for the file
   // page's title, and then its words. Until the page loads, the layout shows
   // the message on its own, above the loading page.
   await screen.findByRole("heading", { level: 1, name: "Fictional deployment" });
@@ -710,29 +710,65 @@ it("returns to the file after saving a team change, naming the accountable CSO",
       `${self.name} is the accountable CSO for Fictional deployment, in ${organisation.name}.`,
     )
     .closest("[role=status]");
-  expect(saved).toHaveTextContent(/^File team saved/);
+  expect(saved).toHaveTextContent(/^Clinical safety team saved/);
   expectDirectlyBelowTitle(saved as HTMLElement);
-  expect(screen.getAllByText("File team saved")).toHaveLength(1);
+  expect(screen.getAllByText("Clinical safety team saved")).toHaveLength(1);
   expect(writes).toHaveLength(1);
   expect(screen.queryByRole("heading", { name: "Your safety files" })).toBeNull();
 });
 
-it("gives the team-change warning as guidance beside the form, not as a page state", async () => {
-  start("/safety-files/demo/team", { teamDetail: { team: null } });
-  const title = await screen.findByText("A team change is not a clinical judgement");
+// #217: the page says what the team is and what saving it does, without
+// disclaimers. Each of these was removed on purpose; none should come back.
+const REMOVED_DISCLAIMERS = [
+  /not a clinical judgement/,
+  /not proof of current appointment/,
+  /review their personnel details/,
+  /delegate a single mitigation/,
+  /grant no access/,
+  /remains owner-controlled/,
+  /Opening version/,
+  /makes this draft stale/,
+  /Nothing changes until you save/,
+  /Select an organisation deliberately/,
+];
 
-  // A guidance note sits in the page's flow as advice; a state message is
-  // kept for what has happened, such as a refused save.
-  const note = title.closest('[data-testid="guidance-note"]');
-  expect(note).not.toBeNull();
-  expect(note).toHaveTextContent("It does not change risk scores");
+it("adopts a file with one sentence and no disclaimers", async () => {
+  start("/safety-files/demo/team", { teamDetail: { team: null } });
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Clinical safety team: Fictional deployment",
+  });
+
+  expect(
+    screen.getByText("Adopting this file names you as its first accountable CSO."),
+  ).toBeVisible();
+  expect(screen.queryByTestId("guidance-note")).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Organisation for this file" })).toHaveAttribute(
+    "placeholder",
+    "Select an organisation",
+  );
+  for (const words of REMOVED_DISCLAIMERS) {
+    expect(document.body).not.toHaveTextContent(words);
+  }
 });
 
-it("shows the opening version in the body font, in full on hover", async () => {
-  start("/safety-files/demo/team", { teamDetail: { team: null } });
-  const reference = await screen.findByText(head.slice(0, 8));
-  expect(reference.closest("code")).toBeNull();
-  expect(reference).toHaveAttribute("title", `Saved version ${head}`);
+it("shows a recorded team without disclaimers or the opening version", async () => {
+  start("/safety-files/demo/team");
+  await screen.findByText(/Accountable CSO:/);
+
+  expect(screen.queryByText(head.slice(0, 8))).toBeNull();
+  for (const words of REMOVED_DISCLAIMERS) {
+    expect(document.body).not.toHaveTextContent(words);
+  }
+});
+
+it("asks for an appointment without saying nothing has changed", async () => {
+  start("/safety-files/demo/team", { teamDetail: { team: null, choices: [] } });
+
+  expect(await screen.findByText("No eligible organisation appointment")).toBeVisible();
+  for (const words of REMOVED_DISCLAIMERS) {
+    expect(document.body).not.toHaveTextContent(words);
+  }
 });
 
 it("retains a rejected team draft and never refreshes its opened version or appointments", async () => {
@@ -749,7 +785,7 @@ it("retains a rejected team draft and never refreshes its opened version or appo
   const reason = await screen.findByRole("textbox", { name: "Reason for this team decision" });
   await actor.clear(reason);
   await actor.type(reason, "Unsaved fictional team decision.");
-  await actor.click(screen.getByRole("button", { name: "Save file team" }));
+  await actor.click(screen.getByRole("button", { name: "Save clinical safety team" }));
   await screen.findByText(/CSO appointment changed after this form opened/);
   expect(reason).toHaveValue("Unsaved fictional team decision.");
   const error = screen.getByRole("alert");
@@ -757,7 +793,7 @@ it("retains a rejected team draft and never refreshes its opened version or appo
   expectDirectlyBelowTitle(error);
   expect(error.nextElementSibling).toBe(latest);
   expect(latest).toHaveAttribute("target", "_blank");
-  await actor.click(screen.getByRole("button", { name: "Save file team" }));
+  await actor.click(screen.getByRole("button", { name: "Save clinical safety team" }));
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(writes.every((request) => request.payload.expected_head === head)).toBe(true);
   expect(
@@ -771,7 +807,7 @@ it("shows a refused collaborator choice and retains the selected team", async ()
   const { actor, writes } = start("/safety-files/demo/team", {
     write: () => json({ collaborator_ids: ["That appointment is no longer current."] }, 400),
   });
-  await actor.click(await screen.findByRole("button", { name: "Save file team" }));
+  await actor.click(await screen.findByRole("button", { name: "Save clinical safety team" }));
 
   expect(await screen.findByText(/That appointment is no longer current\./)).toBeVisible();
   expect(screen.getByRole("checkbox", { name: colleague.name })).toBeChecked();

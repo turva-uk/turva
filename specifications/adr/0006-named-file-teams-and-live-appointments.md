@@ -1,8 +1,9 @@
-# ADR 0006: Named file teams intersected with live appointments
+# ADR 0006: Named clinical safety teams intersected with live appointments
 
 - **Status**: Implemented for organisational CSO collaboration
 - **Date**: 2026-11-13
 - **Related**: [Quill port decisions](../quill-port.md), [ADR 0004](0004-serialised-safety-file-saves.md), [ADR 0005](0005-controlled-pdf-exports.md)
+- **Naming**: Renamed from "named file teams" on 18 December 2026 ([#217](https://github.com/turva-uk/turva/issues/217)). The interface, the PDF and this record say "clinical safety team". The code, the API path `/team/` and the `.turva/team.yaml` record keep the internal name "file team". The file name of this record is unchanged, so links to it still work.
 
 ## Context
 
@@ -32,8 +33,8 @@ Evidence responses recheck authority under their coherent repository snapshot. P
 
 ## Limits and assurance
 
-The controlled PDF explicitly includes the recorded team at its source version, labelled as historical rather than current professional verification. Narrative pages may still name earlier personnel: team changes never silently rewrite those clinical documents, and the export and interface warn that they need review. Document authoring is R10. Existing version-1 evidence remains readable and is not bulk-migrated. Unsupported or missing team records fail visibly or establish no private access; they never become an empty team with owner fallback.
+The controlled PDF explicitly includes the recorded team at its source version, labelled as historical rather than current professional verification. Narrative pages may still name earlier personnel: team changes never silently rewrite those clinical documents, and the export warns that they need review. Document authoring is R10. Existing version-1 evidence remains readable and is not bulk-migrated. Unsupported or missing team records fail visibly or establish no private access; they never become an empty team with owner fallback.
 
 These are single-deployment PostgreSQL/local-filesystem controls, not cross-server locking or protection against a privileged operator bypassing the application. Real PostgreSQL tests exercise role isolation, invitation replay/revocation, stale choices, recovery and lock ordering against real temporary Git repositories. A server-side lock-timeout experiment proves that appointment revocation and profile withdrawal cannot overtake an already authorised save. Real PDF rendering checks the historical team and escaping. Live fictional workflows exercise acceptance, colleague attribution, revocation, explicit renewal and retained drafts; rendered phone/tablet/desktop, keyboard and zoom states are inspected. Hazards TH-004/005/006/009 remain open.
 
-Mitigation-scoped delegates and implementation/verification separation remain R13. Do not use a file-team grant as a substitute for that narrower workflow. Formal sign-off, public publishing, organisation transfer and professional competence verification are not delivered here.
+Mitigation-scoped delegates and implementation/verification separation remain R13. Do not use a clinical safety team grant as a substitute for that narrower workflow. Formal sign-off, public publishing, organisation transfer and professional competence verification are not delivered here.

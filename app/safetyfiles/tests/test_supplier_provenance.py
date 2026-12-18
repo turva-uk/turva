@@ -100,6 +100,7 @@ def test_a_file_under_an_nda_says_so_on_its_cover(settings):
     cover = pdf_text(repository).split("Controlled contents")[0].replace("\n", " ")
 
     assert "Under a non-disclosure agreement (NDA): not to be shared" in cover
+    assert "the organisation named on its clinical safety team." in cover
 
 
 def test_a_file_without_sources_has_no_provenance_appendix():

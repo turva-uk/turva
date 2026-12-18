@@ -173,9 +173,9 @@ it("shows anyone else whether it is on, with nothing to press", async () => {
 it("says a file without a team has no settings yet, and points to the team page", async () => {
   show({ ...SETTINGS, has_team: false, can_set_nda: false });
 
-  expect(await screen.findByText(/has no team yet/)).toBeVisible();
+  expect(await screen.findByText(/has no clinical safety team yet/)).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Confidentiality" })).toBeNull();
-  expect(screen.getByRole("link", { name: "file team page" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "clinical safety team page" })).toHaveAttribute(
     "href",
     "/safety-files/bp-at-home/team",
   );

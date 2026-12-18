@@ -108,7 +108,7 @@ export const LongContent: Story = {
     icon: <IconUserPlus />,
     title: "Add User Account with Extended Permissions",
     subtitle:
-      "Invite a colleague to your organisation. Reading or editing private evidence also requires a current CSO appointment and a named file-team grant.",
+      "Invite a colleague to your organisation. Reading or editing private evidence also requires a current CSO appointment and being named on the file's clinical safety team.",
     buttonLabel: "Create New User Account",
     buttonUrl: "/admin/users/new",
   },
@@ -163,7 +163,7 @@ export const SafetyFilePage: Story = {
       />
       <ActionCard
         icon={<IconUser />}
-        title="Team"
+        title="Clinical safety team"
         subtitle="Who can read and edit this safety file"
         buttonLabel="View team"
         buttonUrl="/safety-files/discharge-summary/team"

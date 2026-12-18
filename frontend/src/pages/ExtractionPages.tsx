@@ -339,7 +339,7 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Read-only safety file"
-          description="Only a current member of this file's team may start an extraction from a supplier document."
+          description="Only a current member of this file's clinical safety team may start an extraction from a supplier document."
         />
       </Stack>
     );
@@ -903,7 +903,7 @@ function OpenedPromotion({
           title="Not open for a decision"
           description={
             !data.can_edit
-              ? "Only a current member of this file's team may add a supplier's row to the hazard log."
+              ? "Only a current member of this file's clinical safety team may add a supplier's row to the hazard log."
               : decided
                 ? `${item.id} is already decided: ${decisionText(standing)}`
                 : "A newer extraction of this document has been saved since this one, so its items are decided on the newer extraction."

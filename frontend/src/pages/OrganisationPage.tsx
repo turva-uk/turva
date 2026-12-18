@@ -161,8 +161,8 @@ function AdministratorView({
           <Heading>This organisation&apos;s safety files</Heading>
           <BodyText>
             Choose who leads and works on each safety file this organisation has adopted. You
-            can change a file's team here, but not read its hazards or make safety judgements. A
-            file appears once its owner adopts it into this organisation.
+            can change a file's clinical safety team here, but not read its hazards or make
+            safety judgements. A file appears once its owner adopts it into this organisation.
           </BodyText>
           <DataTable<AdoptedFile>
             data={data.files ?? []}
@@ -179,8 +179,8 @@ function AdministratorView({
         <Stack gap="sm">
           <Heading>Recent administration history</Heading>
           <BodyText>
-            Operational history, not the safety evidence audit trail. File-team decisions and
-            clinical changes are attributed in each file&apos;s history.
+            Operational history, not the safety evidence audit trail. Clinical safety team
+            decisions and clinical changes are attributed in each file&apos;s history.
           </BodyText>
           <DataTableControlled<AdministrationEvent>
             data={data.events ?? []}

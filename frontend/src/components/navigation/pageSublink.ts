@@ -9,8 +9,8 @@
  * is open.
  *
  * A page deeper in can name a trail, each sublink beneath the one before:
- * a file team page names its safety file under "Safety files", then
- * "File team" under the file.
+ * a clinical safety team page names its safety file under "Safety files", then
+ * "Clinical safety team" under the file.
  */
 
 import { createContext, useContext, useEffect } from "react";

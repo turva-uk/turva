@@ -27,7 +27,7 @@ def set_confidentiality(
     with edit_evidence(safety_file, actor, expected_head) as repository:
         if not can_set_confidentiality(safety_file, actor, repository):
             raise PermissionDenied(
-                "Only a CSO named on this safety file's team may change its NDA setting."
+                "Only a CSO named on this safety file's clinical safety team may change its NDA setting."
             )
 
         repository.set_confidentiality(under_nda=under_nda, reason=reason, author=author_for(actor))

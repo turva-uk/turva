@@ -184,7 +184,7 @@ def read_original(safety_file: SafetyFile, actor: User, source_id: str, version:
     with read_evidence(safety_file, actor) as repository:
         if not can_edit(safety_file, actor, repository):
             raise PermissionDenied(
-                "Only a current member of this file's team may download a supplier's original."
+                "Only a current member of this file's clinical safety team may download a supplier's original."
             )
         path = f"sources/{source_id}/source.yaml"
         try:
@@ -393,7 +393,7 @@ def preview_extraction(
     with read_evidence(safety_file, actor) as repository:
         if not can_edit(safety_file, actor, repository):
             raise PermissionDenied(
-                "Only a current member of this file's team may read a supplier's original."
+                "Only a current member of this file's clinical safety team may read a supplier's original."
             )
         source = repository.source(source_id)
         data = repository.original(source_id)

@@ -9,7 +9,7 @@
  *
  * A link at `level` 1 sits beneath another, such as "Your profile" under
  * "Settings": indented, with no icon. One at level 2 sits beneath that,
- * such as "File team" under a safety file's name, indented once more,
+ * such as "Clinical safety team" under a safety file's name, indented once more,
  * one at level 3 beneath that, such as a hazard under "Hazards", and one
  * at level 4 beneath that, such as a supplier item under its document.
  *

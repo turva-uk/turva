@@ -9,7 +9,7 @@ One file per decision, numbered, never rewritten once accepted. A decision that 
 - [0003: A React frontend over a Django REST Framework API](0003-react-frontend-over-drf.md) - Accepted, 2026-11-10
 - [0004: Serialised safety-file saves with opened-version preconditions](0004-serialised-safety-file-saves.md) - Implemented for hazard and mitigation entry, 2026-11-11
 - [0005: Controlled PDF exports from committed evidence](0005-controlled-pdf-exports.md) - Implemented as a draft text export, 2026-11-11
-- [0006: Named file teams intersected with live appointments](0006-named-file-teams-and-live-appointments.md) - Implemented for organisational CSO collaboration, 2026-11-13
+- [0006: Named clinical safety teams intersected with live appointments](0006-named-file-teams-and-live-appointments.md) - Implemented for organisational CSO collaboration, 2026-11-13
 - [0007: User- and organisation-supplied inference connections](0007-user-and-organisation-supplied-inference.md) - Accepted direction; implementation not started, 2026-11-15
 - [0008: Kubernetes and Helm deployment](0008-kubernetes-and-helm-deployment.md) - Accepted; chart and MBPCC deployment are follow-up work, 2026-11-20
 - [0009: Supplier originals are kept outside Git](0009-supplier-originals-outside-git.md) - Superseded by 0011, 2026-12-08

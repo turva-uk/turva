@@ -8,7 +8,7 @@ Each document is committed as `sources/SRC-001/original.docx` or `original.pdf`,
 
 - **The `sources/` folder is outside `docs/`**, so the safety file's published site and its PDF export never include a supplier's document.
 - **Turva checks every document against its checksum** whenever it reads or serves it. A changed or missing document is reported, and the safety file stops validating until an administrator has looked.
-- **Turva serves a document only to a current member of the file's team**, as a download.
+- **Turva serves a document only to a current member of the file's clinical safety team**, as a download.
 
 The largest document a CSO may upload is set by `SUPPLIER_UPLOAD_MAX_BYTES`. It is 25 MB by default.
 

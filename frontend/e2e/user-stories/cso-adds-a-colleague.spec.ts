@@ -227,7 +227,9 @@ test("CSO adds a colleague", async ({ page, browser }) => {
 
   // and names the colleague on the file's team
   await adopt.click();
-  await expect(page.getByRole("heading", { level: 1, name: "File team" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Clinical safety team" }),
+  ).toBeVisible();
   // The organisation starts unchosen, so adopting is always deliberate
   const organisationChoice = page.getByRole("combobox", {
     name: /^Organisation for this file/,
