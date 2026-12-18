@@ -40,7 +40,7 @@ The outcome: every label people see says "Clinical safety team", the team page l
 - [x] **9. Documents:** ADR 0006 and its entry in `adr/index.md`, `SAFETY.md` line 141, `demo/README.md` and `docs/`. Older plans and archived specifications stay as they are, because they are history.
 - [x] **10. Final search:** no "File team" or "file team" left in anything people see.
 - [x] **11. Checks:** `./s/frontend` (in the container), `./s/test` and `./s/lint`.
-- [ ] **12. Pull request** closing #217, after Grant approves. It lists the decisions and includes a five-minute live-test script.
+- [x] **12. Pull request** [#360](https://github.com/turva-uk/turva/pull/360), closing #217, after Grant approves. It lists the decisions and includes a five-minute live-test script.
 
 ## Working log
 
@@ -102,3 +102,5 @@ The outcome: every label people see says "Clinical safety team", the team page l
   - the API refusal "You may read this file but cannot manage its clinical safety team." (`app/api/organisations.py`).
 
   Short forms on the team page itself, such as "this team decision" and "You cannot manage this team", read naturally under its title and are left as they are. Tests pass: 47 for the file page, 77 for the API's organisation and team tests. Ruff and Prettier pass.
+
+- **18 December 2026, step 12.** Committed as `4ce57bf`, pushed `feature/clinical-safety-team-label`, and opened [#360](https://github.com/turva-uk/turva/pull/360). Its description lists the decisions, the checks run, the screenshots kept, the open points and the live-test script, with Grant's partial run recorded.
