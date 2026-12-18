@@ -416,6 +416,21 @@ describe("telling the page when the draft changes", () => {
     expect(onDraftChange).not.toHaveBeenCalled();
   });
 
+  // The narrative is edited in its own editor, apart from the fields, so an
+  // edit there must count too, or leaving would lose it without asking.
+  it("says nothing as the narrative opens, and changed once the narrative is edited", async () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderForm({ initial: FLAGGING_MITIGATION, narrative: SAMPLE_NARRATIVE, onDraftChange });
+    await screen.findByRole("textbox", { name: "Additional narrative" });
+
+    expect(onDraftChange).not.toHaveBeenCalled();
+
+    await deletePart(SAMPLE_HTML_PART);
+
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+  });
+
   it("says changed on an edit, and unchanged once it is undone", async () => {
     const onDraftChange = vi.fn<(changed: boolean) => void>();
 
