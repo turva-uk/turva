@@ -67,7 +67,6 @@ def env_list(name: str, default: str = "") -> list[str]:
 
 # --------------------------------------------------------------------- core
 
-TURVA_ENVIRONMENT = env_str("TURVA_ENVIRONMENT", "production")
 SECRET_KEY = env_str("SECRET_KEY")
 DEBUG = env_bool("DEBUG", False)
 

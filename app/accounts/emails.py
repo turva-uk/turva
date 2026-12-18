@@ -47,5 +47,3 @@ def send_verification_email(user: User, token: str) -> None:
     )
     message.attach_alternative(html_body, "text/html")
     message.send()
-    if settings.TURVA_ENVIRONMENT == "local":
-        print("Verification URL: {}", context["verification_url"])
