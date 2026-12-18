@@ -4,13 +4,25 @@
 
 ## Running the development environment
 
+### Initial setup
+
 1. Clone the repo
 2. Make the convenience scripts executable, if your checkout has not preserved the mode bits:
    `chmod +x ./s/*`
 3. Copy the environment template and edit as needed:
    `cp app/.env.example app/.env`
-4. Start the dockerised development environment:
+4. Run the migrations:
+   `./s/manage migrate`
+5. Start the dockerised development environment:
    `./s/up`
+6. Create an account by going to <http://localhost:5173/register>
+7. Confirm your account: run `./s/mail --open` and follow the confirmation link in the email it shows
+
+### Starting it again later
+
+After that, `./s/up` starts the stack. Run `./s/manage migrate` again when new migrations arrive.
+
+### Other details
 
 The application is served through Caddy at <http://localhost>, and directly by Django at <http://localhost:8000>. `./s/up` opens it for you.
 
