@@ -649,8 +649,10 @@ describe("corners", () => {
   // Every box, field, card and button takes the theme's one corner, `md`,
   // so a value box never looks sharper than the field beside it. The
   // exceptions are marks the size of a line of text, which take `xs`,
-  // and round shapes, a pill or a dot.
+  // and round shapes, a pill or a dot, and the editor's writing area, whose
+  // top corners meet its toolbar along a straight line, with no corner.
   const textMarks = new Map([
+    ["components/markdown-editor/MarkdownEditor.module.css", ["0", "0"]],
     ["components/safety/DocumentNodes.module.css", ["var(--mantine-radius-xs)"]],
     ["components/tables/OpenableCell.module.css", ["var(--mantine-radius-xs)"]],
     ["components/typography/MarkdownView.module.css", ["var(--mantine-radius-xs)"]],

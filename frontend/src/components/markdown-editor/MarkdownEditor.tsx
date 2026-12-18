@@ -929,7 +929,7 @@ function EditorFrame({
       {clipboardNotice && (
         <FieldNotice title={clipboardNotice.title} description={clipboardNotice.description} />
       )}
-      <RichTextEditor editor={editor}>
+      <RichTextEditor editor={editor} className={classes.editor}>
         {!readOnly && (
           // Sticky, so a long document can be formatted, and its tables
           // changed, far below the top without scrolling back up. It
