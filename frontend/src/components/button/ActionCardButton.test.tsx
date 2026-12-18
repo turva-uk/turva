@@ -7,11 +7,14 @@
  * - Disabled state
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
 import ActionCardButton from "./ActionCardButton";
+import classes from "./ActionCardButton.module.css";
 
 describe("ActionCardButton", () => {
   describe("Rendering", () => {
@@ -88,5 +91,38 @@ describe("ActionCardButton", () => {
       const link = screen.getByRole("link", { name: /view details/i });
       expect(link.className).toContain("mantine");
     });
+  });
+
+  // jsdom lays nothing out, so this reads the rules. The story with a long
+  // label in a narrow card checks that it fits, in a real browser.
+  it("wraps a long label and grows to fit it, rather than cutting it off", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "ActionCardButton.module.css"),
+      "utf8",
+    );
+    const root = /\.root \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const label = /\.label \{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(root).toContain("height: auto");
+    expect(root).toContain("min-height: var(--button-height)");
+    expect(label).toContain("white-space: normal");
+    expect(label).toContain("overflow: visible");
+  });
+
+  it.each([
+    ["a click handler", { onClick: vi.fn() }],
+    ["a link", { url: "/somewhere" }],
+    ["disabled", { disabled: true }],
+  ])("takes the wrapping rules with %s", (_how, props) => {
+    renderWithRouter(
+      <ActionCardButton label="Record a mitigation for this hazard" {...props} />,
+    );
+
+    const label = screen.getByText("Record a mitigation for this hazard");
+    const { root: rootClass, label: labelClass } = classes;
+    if (!rootClass || !labelClass) throw new Error("No root or label class in the stylesheet");
+
+    expect(label).toHaveClass(labelClass);
+    expect(label.closest(".mantine-Button-root")).toHaveClass(rootClass);
   });
 });

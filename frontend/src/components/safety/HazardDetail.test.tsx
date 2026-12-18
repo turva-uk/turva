@@ -238,6 +238,65 @@ describe("HazardDetail", () => {
     ).toBeInTheDocument();
   });
 
+  describe("the card for a first mitigation", () => {
+    const card = <button type="button">Record the first mitigation</button>;
+    const icon = <button type="button">Record a mitigation for this hazard</button>;
+
+    it("takes the place of the table and the action when no mitigation is recorded", () => {
+      renderWithRouter(
+        <HazardDetail
+          hazard={RAISED_HAZARD}
+          mitigations={SAMPLE_MITIGATIONS}
+          mitigationAction={icon}
+          mitigationEmptyAction={card}
+        />,
+      );
+
+      expect(
+        screen.getByRole("button", { name: "Record the first mitigation" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Record a mitigation for this hazard" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("No linked mitigations recorded.")).not.toBeInTheDocument();
+    });
+
+    it("is not shown once a mitigation is linked", () => {
+      renderWithRouter(
+        <HazardDetail
+          hazard={REDUCED}
+          mitigations={SAMPLE_MITIGATIONS}
+          mitigationAction={icon}
+          mitigationEmptyAction={card}
+        />,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: "Record the first mitigation" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Record a mitigation for this hazard" }),
+      ).toBeInTheDocument();
+    });
+
+    it("is not shown when a recorded mitigation's details were not supplied", () => {
+      renderWithRouter(
+        <HazardDetail
+          hazard={REDUCED}
+          mitigations={[]}
+          mitigationAction={icon}
+          mitigationEmptyAction={card}
+        />,
+      );
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Linked mitigation unavailable");
+      expect(screen.getByText("No linked mitigations recorded.")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Record the first mitigation" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("leaves the title to the page header when asked", () => {
     renderWithMantine(
       <HazardDetail hazard={REDUCED} mitigations={SAMPLE_MITIGATIONS} showTitle={false} />,

@@ -15,6 +15,7 @@
 
 import { Button } from "@mantine/core";
 import { Link } from "react-router";
+import classes from "./ActionCardButton.module.css";
 
 interface ActionCardButtonProps {
   /** Button label text */
@@ -42,6 +43,9 @@ export default function ActionCardButton({
   // The status alert red, as `ButtonPairRed` and `ConfirmModal` use: not
   // Mantine's "red", which this theme does not define.
   const color = destructive ? "var(--alert-color)" : undefined;
+  // A long label, such as "Record a mitigation for this hazard", wraps in
+  // a narrow card instead of being cut off.
+  const classNames = { root: classes.root, label: classes.label };
 
   if (onClick) {
     return (
@@ -52,6 +56,7 @@ export default function ActionCardButton({
         disabled={disabled}
         size="md"
         color={color}
+        classNames={classNames}
       >
         {label}
       </Button>
@@ -60,7 +65,14 @@ export default function ActionCardButton({
 
   if (disabled) {
     return (
-      <Button variant={variant} fullWidth disabled size="md" color={color}>
+      <Button
+        variant={variant}
+        fullWidth
+        disabled
+        size="md"
+        color={color}
+        classNames={classNames}
+      >
         {label}
       </Button>
     );
@@ -74,6 +86,7 @@ export default function ActionCardButton({
       fullWidth
       size="md"
       color={color}
+      classNames={classNames}
     >
       {label}
     </Button>

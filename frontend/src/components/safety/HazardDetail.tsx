@@ -20,7 +20,7 @@
  */
 
 import { Box, Group, Stack } from "@mantine/core";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import FormattedDate from "@/components/data/Date";
@@ -82,6 +82,13 @@ export interface HazardDetailProps {
   onSelectMitigation?: (mitigation: Mitigation) => void;
   /** Shown under the "Linked mitigations" heading, such as an icon to record one */
   mitigationAction?: ReactNode;
+  /**
+   * Drawn in place of the linked mitigations table, and of
+   * `mitigationAction`, when the hazard records no mitigations at all:
+   * usually an `ActionCard` to record the first. Pass it only to someone
+   * who may record one.
+   */
+  mitigationEmptyAction?: ReactElement;
   /** Called when a supplier item's row is chosen, such as to open it beside its source */
   onSelectSource?: (reference: SupplierReference) => void;
 }
@@ -113,6 +120,7 @@ export default function HazardDetail({
   reference,
   onSelectMitigation,
   mitigationAction,
+  mitigationEmptyAction,
   onSelectSource,
 }: HazardDetailProps) {
   const linked = hazard.mitigations.flatMap((id) => {
@@ -120,6 +128,10 @@ export default function HazardDetail({
     return mitigation ? [mitigation] : [];
   });
   const missing = hazard.mitigations.filter((id) => !mitigations.some((m) => m.id === id));
+  // Only for a hazard with no mitigations recorded. One whose mitigations
+  // were recorded but not supplied has incomplete evidence in this view,
+  // not none, so it keeps its alerts and the empty table.
+  const firstMitigation = hazard.mitigations.length === 0 ? mitigationEmptyAction : undefined;
 
   return (
     <Stack gap="lg">
@@ -225,7 +237,7 @@ export default function HazardDetail({
 
       <Stack component="section" aria-label="Linked mitigations" gap="xs">
         <Heading>Linked mitigations</Heading>
-        {mitigationAction}
+        {!firstMitigation && mitigationAction}
         {missing.map((id) => (
           <Box key={id} role="alert">
             <StateMessage
@@ -243,6 +255,7 @@ export default function HazardDetail({
           onRowClick={onSelectMitigation}
           label="Mitigations this hazard relies on"
           emptyMessage="No linked mitigations recorded."
+          emptyAction={firstMitigation}
         />
       </Stack>
 

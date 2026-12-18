@@ -10,6 +10,7 @@ import type {
   OrganisationMember,
 } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
+import ActionCard from "../components/action-card";
 import { BaseCard, FieldsetCard } from "../components/base-card";
 import { ExtraButton, SecondaryButton } from "../components/button";
 import ConfirmModal from "../components/confirm-modal/ConfirmModal";
@@ -149,7 +150,7 @@ function AdministratorView({
         <Stack gap="sm">
           <Heading>Invitations</Heading>
           <InvitationsTable
-            invitations={data.invitations ?? []}
+            invitations={data.invitations}
             organisationId={data.id}
             onSaved={onSaved}
           />
@@ -542,7 +543,8 @@ function InvitationsTable({
   organisationId,
   onSaved,
 }: {
-  invitations: OrganisationInvitation[];
+  /** Undefined when the organisation's details arrived without them. */
+  invitations: OrganisationInvitation[] | undefined;
   organisationId: string;
   onSaved: () => Promise<void>;
 }) {
@@ -611,8 +613,15 @@ function InvitationsTable({
         />
       )}
       <DataTableControlled<OrganisationInvitation>
-        data={invitations}
-        {...filterGroups(invitations, [
+        data={invitations ?? []}
+        // A list that never arrived is not an empty one, so it says so
+        // rather than offering the first invitation.
+        error={
+          invitations
+            ? null
+            : "Turva could not load this organisation's invitations. Reload the page to try again."
+        }
+        {...filterGroups(invitations ?? [], [
           {
             key: "status",
             label: "Status",
@@ -625,12 +634,23 @@ function InvitationsTable({
         searchFields={(invitation) => [invitation.email]}
         columns={columns}
         getRowKey={(invitation) => invitation.id}
-        emptyMessage="No invitations recorded."
         label="Invitations"
         action={
           <ExtraButton
             aria-label="Invite a member"
             icon={<IconMailPlus />}
+            onClick={() => setInviting(true)}
+          />
+        }
+        // Only administrators see this list, so the card needs no check of
+        // its own. Revoked, expired and accepted invitations stay listed, so
+        // it shows only before the first invitation.
+        emptyAction={
+          <ActionCard
+            icon={<IconMailPlus />}
+            title="No invitations sent yet"
+            subtitle="An invitation grants membership once it is accepted from the same verified email address."
+            buttonLabel="Invite a member"
             onClick={() => setInviting(true)}
           />
         }

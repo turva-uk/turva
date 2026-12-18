@@ -107,11 +107,9 @@ describe("HazardTable", () => {
     ).toBeInTheDocument();
   });
 
-  it("says an empty log is not evidence of safety", () => {
+  it("says when no hazards are recorded", () => {
     renderWithRouter(<HazardTable hazards={[]} />);
-    expect(
-      screen.getByText(/An empty hazard log is not evidence of a safe system/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No hazards recorded yet.")).toBeInTheDocument();
   });
 
   it("reports the hazard chosen", async () => {

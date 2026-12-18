@@ -12,7 +12,7 @@
  */
 
 import { Group } from "@mantine/core";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
@@ -90,6 +90,12 @@ export interface SafetyCaseTableProps {
    * in the row with search and filter. See `DataTableControlled`.
    */
   action?: ReactNode;
+  /**
+   * Drawn in place of the table when there are no files at all, usually
+   * an `ActionCard` that adds the first one. Pass it only to someone who
+   * may add. See `DataTableControlled`.
+   */
+  emptyAction?: ReactElement;
   /** The files, in the order to show them */
   cases: readonly SafetyFile[];
   error?: string | null;
@@ -104,6 +110,7 @@ export interface SafetyCaseTableProps {
 
 export default function SafetyCaseTable({
   action,
+  emptyAction,
   cases,
   onSelect,
   error,
@@ -129,6 +136,7 @@ export default function SafetyCaseTable({
       onRowClick={onSelect}
       label={label}
       emptyMessage={emptyMessage}
+      emptyAction={emptyAction}
     />
   );
 }

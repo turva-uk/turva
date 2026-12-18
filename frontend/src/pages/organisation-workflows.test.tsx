@@ -323,7 +323,7 @@ it("sends membership invitations only on deliberate save and reports failed deli
   const { actor, writes } = start("/organisations/riverbank", {
     write: () => json({ email_sent: false }, 201),
   });
-  // Inviting starts from the add button in the bar of the Invitations table.
+  // With no invitations yet, inviting starts from the card in their place.
   expect(await screen.findByRole("heading", { name: "Invitations" })).toBeInTheDocument();
   await actor.click(screen.getByRole("button", { name: "Invite a member" }));
   const dialog = await screen.findByRole("dialog", { name: "Invite a member" });
@@ -444,8 +444,62 @@ it("saves a role being added straight away, without asking, and says so under th
   ).toBeChecked();
 });
 
+it("offers a card to send the first invitation, inside the Invitations card", async () => {
+  const { actor, writes } = start("/organisations/riverbank");
+
+  const card = await screen.findByRole("heading", { name: "No invitations sent yet" });
+  const invitations = screen
+    .getByRole("heading", { name: "Invitations" })
+    .closest(".mantine-Card-root");
+  expect(invitations).toContainElement(card);
+  expect(screen.queryByText("No invitations recorded.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Filter invitations" })).not.toBeInTheDocument();
+
+  const invite = screen.getByRole("button", { name: "Invite a member" });
+  expect(invite).toHaveTextContent("Invite a member");
+  await actor.click(invite);
+
+  expect(await screen.findByRole("dialog", { name: "Invite a member" })).toBeInTheDocument();
+  expect(writes).toHaveLength(0);
+});
+
+it("says it could not load the invitations, not that none were sent, when they are missing", async () => {
+  const withoutInvitations: OrganisationDetail = { ...organisation };
+  delete withoutInvitations.invitations;
+  start("/organisations/riverbank", { detail: withoutInvitations });
+
+  expect(
+    await screen.findByText(
+      "Error loading data: Turva could not load this organisation's invitations. Reload the page to try again.",
+    ),
+  ).toBeInTheDocument();
+  // A list that never arrived is not an empty one.
+  expect(
+    screen.queryByRole("heading", { name: "No invitations sent yet" }),
+  ).not.toBeInTheDocument();
+  // The table's own icon still invites: only the claim that none were sent goes.
+  expect(
+    screen.queryByText("Invite a member", { selector: "button *" }),
+  ).not.toBeInTheDocument();
+});
+
 it("groups the invitations, the file teams and the history into a card each", async () => {
-  start("/organisations/riverbank");
+  // With one invitation, so the invitations table and its own bar are shown.
+  start("/organisations/riverbank", {
+    detail: {
+      ...organisation,
+      invitations: [
+        {
+          id: "fictional-invitation",
+          email: "fictional-invitee@example.org",
+          created_at: "2026-11-13T10:00:00Z",
+          expires_at: "2099-11-20T10:00:00Z",
+          accepted_at: null,
+          revoked_at: null,
+        },
+      ],
+    },
+  });
   await screen.findByRole("heading", { name: "Invitations" });
   const cardOf = (name: string): HTMLElement => {
     const card = screen.getByRole("heading", { name }).closest(".mantine-Card-root");

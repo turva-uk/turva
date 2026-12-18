@@ -24,12 +24,19 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { ComboboxParsedItemGroup } from "@mantine/core";
 import { SearchProvider, useSearch } from "@/lib/search";
 import SearchField from "@/components/search";
 import FilterSelect from "@/components/form/FilterSelect";
 import DataTable, { type Column } from "./DataTable";
+
+/**
+ * Shown when a search or filter leaves no rows. Never the list's own
+ * `emptyMessage`: that says the list has nothing in it, which is untrue
+ * of a list whose rows were only filtered out, such as a hazard log.
+ */
+const NO_MATCH_MESSAGE = "Nothing matches your search or filter.";
 
 export interface DataTableControlledProps<T> {
   /** Array of data rows */
@@ -42,8 +49,19 @@ export interface DataTableControlledProps<T> {
   loading?: boolean;
   /** Error message */
   error?: string | null;
-  /** Empty state message */
+  /**
+   * What to say when the list has nothing in it, to someone shown no
+   * `emptyAction`. A search or filter that leaves none of the list's
+   * rows says `NO_MATCH_MESSAGE` instead.
+   */
   emptyMessage?: string;
+  /**
+   * What to draw in place of the table, search and filter included, when
+   * there are no rows at all, usually an `ActionCard` that adds the first
+   * one. A search or filter that matches nothing keeps the table, with
+   * `NO_MATCH_MESSAGE`, so the person can still clear it. See `DataTable`.
+   */
+  emptyAction?: ReactElement;
   /** Unique key extractor */
   getRowKey: (row: T) => string | number;
   /** Rows per page (enables pagination) */
@@ -88,6 +106,7 @@ function DataTableControlledInner<T>({
   loading,
   error,
   emptyMessage,
+  emptyAction,
   getRowKey,
   pageSize = 10,
   filterData,
@@ -160,7 +179,13 @@ function DataTableControlledInner<T>({
       onRowClick={onRowClick}
       loading={loading}
       error={error}
-      emptyMessage={emptyMessage}
+      // A list with nothing in it keeps its own message, searched or not:
+      // only rows that were there and filtered out are "nothing matches".
+      emptyMessage={narrowed && data.length > 0 ? NO_MATCH_MESSAGE : emptyMessage}
+      // Only for a list with nothing in it. The table sees the filtered
+      // rows, so without this a search that matched nothing would swap the
+      // table, and its search box, for the card.
+      emptyAction={data.length === 0 ? emptyAction : undefined}
       getRowKey={getRowKey}
       pageSize={pageSize}
       fullControls
