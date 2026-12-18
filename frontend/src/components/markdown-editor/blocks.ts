@@ -629,6 +629,33 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
 }
 
 /**
+ * The editor's own node for one part, as a card draws it beside the
+ * document, or null when the editor would lock the part.
+ *
+ * Proven as a document's part is when it opens, against the reading the
+ * editor's dialect gives the text, since a card shows the person's own
+ * draft, which the server has never read. Raw HTML and images are found on
+ * the text alone first, and never read. A part this returns null for is
+ * shown as its source, never half drawn.
+ */
+export function cardContent(text: string): JSONContent | null {
+  if (htmlOrImagesIn(text).length > 0) return null;
+
+  const scribe = new Scribe();
+
+  try {
+    const verdict = proven(text, structureOf(text), scribe);
+
+    return typeof verdict === "string" ? null : verdict;
+  } catch {
+    // A text that cannot be read is shown as its source, never guessed at.
+    return null;
+  } finally {
+    scribe.destroy();
+  }
+}
+
+/**
  * What the editor holds for a locked block once it is unlocked.
  *
  * Usually its text read by the editor, with any raw HTML and images taken

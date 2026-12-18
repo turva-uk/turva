@@ -57,13 +57,14 @@ describe("TheirChangePart", () => {
     );
 
     const group = screen.getByRole("group", { name: /^Deleted by Joseph Okafor, / });
-    const deleted = screen.getByTestId("deleted-text");
+    // Each deleted part is struck on its own.
+    const deleted = screen.getAllByTestId("deleted-text");
 
     // The title says it in words, so nothing more is added.
     expect(group).not.toHaveTextContent("no longer in the document");
-    expect(deleted.tagName).toBe("DEL");
-    expect(deleted).toHaveTextContent("See the hazard log.");
-    expect(deleted).toHaveTextContent("Ask the safety officer.");
+    expect(deleted.map((each) => each.tagName)).toEqual(["DEL", "DEL"]);
+    expect(deleted[0]).toHaveTextContent("See the hazard log.");
+    expect(deleted[1]).toHaveTextContent("Ask the safety officer.");
   });
 
   it("shows what was deleted by somebody Turva cannot name", () => {

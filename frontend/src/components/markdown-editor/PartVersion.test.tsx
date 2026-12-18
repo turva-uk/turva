@@ -25,11 +25,13 @@ describe("PartVersion", () => {
       <PartVersion deleted texts={["See the hazard log.", "Ask the officer."]} />,
     );
 
-    const struck = screen.getByTestId("deleted-text");
+    // Each part is struck on its own, so a locked part's note never is.
+    const struck = screen.getAllByTestId("deleted-text");
 
-    expect(struck.tagName).toBe("DEL");
-    expect(struck).toHaveTextContent(/See the hazard log\.\s*Ask the officer\./);
-    expect(screen.getByTestId("quoted-text")).toContainElement(struck);
+    expect(struck.map((each) => each.tagName)).toEqual(["DEL", "DEL"]);
+    expect(struck[0]).toHaveTextContent("See the hazard log.");
+    expect(struck[1]).toHaveTextContent("Ask the officer.");
+    for (const each of struck) expect(screen.getByTestId("quoted-text")).toContainElement(each);
   });
 
   it("strikes the deleted text through in the words' own colour", () => {
@@ -40,6 +42,79 @@ describe("PartVersion", () => {
 
     expect(css).toMatch(/\.deleted\s*{[^}]*text-decoration-line:\s*line-through;/);
     expect(css).toMatch(/\.deleted\s*{[^}]*text-decoration-color:\s*currentcolor;/);
+  });
+
+  it("draws a callout and a table as the editor does, never as Markdown", () => {
+    renderWithMantine(
+      <PartVersion
+        texts={[
+          '!!! note "Check the dose"\n    Before every clinic.',
+          "| Role | Name |\n| --- | --- |\n| Officer | Dr A. Example |",
+        ]}
+      />,
+    );
+
+    const box = screen.getByTestId("quoted-text");
+
+    expect(box.querySelector("[data-callout='note']")).toHaveTextContent("Check the dose");
+    expect(box.querySelector("table")).toHaveTextContent("Dr A. Example");
+    expect(box).not.toHaveTextContent("!!!");
+    expect(box).not.toHaveTextContent("---");
+  });
+
+  // A card sits beside the person's draft: nothing in it is typed into,
+  // focused or followed away from the page.
+  it("draws plain elements, with nothing to type into, focus or follow", () => {
+    renderWithMantine(
+      <PartVersion texts={["See the [hazard log](https://example.test/log) **now**."]} />,
+    );
+
+    const box = screen.getByTestId("quoted-text");
+
+    expect(box.querySelector("[contenteditable]")).toBeNull();
+    expect(box.querySelector("[tabindex]")).toBeNull();
+    expect(box.querySelector("a[href]")).toBeNull();
+    expect(screen.getByText("hazard log").tagName).toBe("A");
+    expect(screen.getByText("now").tagName).toBe("STRONG");
+  });
+
+  it("shows a part the editor would lock as the document's locked part does", () => {
+    renderWithMantine(
+      <PartVersion
+        texts={['<div class="sign-off">Signed for the fictional deployment.</div>']}
+      />,
+    );
+
+    expect(screen.getByTestId("locked-part-note")).toHaveTextContent(
+      "Turva cannot edit the formatting of the text below safely.",
+    );
+    expect(screen.getByTestId("locked-text")).toHaveTextContent('<div class="sign-off">');
+    expect(screen.queryByTestId("drawn-part")).toBeNull();
+  });
+
+  it("strikes through a deleted locked part's text, never Turva's note over it", () => {
+    renderWithMantine(
+      <PartVersion
+        deleted
+        texts={['<div class="sign-off">Signed for the deployment.</div>']}
+      />,
+    );
+
+    const note = screen.getByTestId("locked-part-note");
+    const struck = screen.getByTestId("deleted-text");
+
+    expect(note.closest("del")).toBeNull();
+    expect(struck).toHaveTextContent('<div class="sign-off">');
+    expect(screen.getByTestId("locked-text")).toContainElement(struck);
+  });
+
+  it("rules a table into cells, as the editor does", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "PartVersion.module.css"),
+      "utf-8",
+    );
+
+    expect(css).toMatch(/\.drawn td\s*{[^}]*border:\s*0\.0625rem solid/);
   });
 
   it("refuses an empty box that does not say why", () => {
