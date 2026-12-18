@@ -143,19 +143,13 @@ function written(entries: SaveEntry[]): WrittenEntry[] {
 
 /** A line of words, a line break, then equals signs: a heading to the editor's reader. */
 /**
- * A box inside a box. The editor allows it, but the file's readers do not
- * read it back as two boxes, and Turva has no cause to name.
+ * A paragraph ending in a line break. The editor allows it, but no reader
+ * of the file shows a line break at the end of a paragraph, and Turva has
+ * no cause to name.
  */
-const BOX_IN_A_BOX: JSONContent = {
-  type: "callout",
-  attrs: { kind: "note", title: "", collapsible: false, open: false },
-  content: [
-    {
-      type: "callout",
-      attrs: { kind: "note", title: "", collapsible: false, open: false },
-      content: [paragraph("Check the dose.")],
-    },
-  ],
+const ENDS_IN_A_LINE_BREAK: JSONContent = {
+  type: "paragraph",
+  content: [{ type: "text", text: "Check the dose." }, { type: "hardBreak" }],
 };
 
 function refusal(build: () => unknown): DocumentIntegrityError {
@@ -219,16 +213,22 @@ describe("classifyBlocks", () => {
   it.each([
     ["a callout", "samples/callout", "admonition"],
     ["a collapsible callout", "samples/collapsible-callout", "details"],
-  ])("opens %s as a callout the person edits", (_what, sample, kind) => {
-    const [found] = opened(sample).filter((each) => each.block.kind === kind);
+    ["a code sample", "samples/code-block", "code"],
+    ["a note left as an HTML comment", "samples/template-comment", "comment"],
+  ])(
+    "locks %s, which nobody can make in the editor, even where the server would open it",
+    (_what, sample, kind) => {
+      const recorded = blocksOf(sample).filter((each) => each.kind === kind);
 
-    expect(found?.editable).toBe(true);
-    expect(found?.content?.type).toBe("callout");
-    expect(found?.content?.attrs).toMatchObject({
-      kind: sample === "samples/callout" ? "note" : "warning",
-      collapsible: kind === "details",
-    });
-  });
+      expect(recorded.length).toBeGreaterThan(0);
+      expect(recorded.every((each) => !each.editable)).toBe(true);
+      expect(
+        classifyBlocks(recorded.map((each) => ({ ...each, editable: true }))).map(
+          (each) => each.editable,
+        ),
+      ).toEqual(recorded.map(() => false));
+    },
+  );
 
   it.each([
     ["formatting in its title", '!!! note "*Check* the dose"\n    Before every clinic.'],
@@ -305,7 +305,6 @@ describe("classifyBlocks", () => {
     it.each([
       ["an underscore inside a word", "samples/underscore-in-a-word"],
       ["an ampersand", "samples/ampersand"],
-      ["a comment", "samples/template-comment"],
     ])("opens %s, which comes through reading the same", (_what, sample) => {
       expect(opened(sample).every((each) => each.editable)).toBe(true);
     });
@@ -338,7 +337,7 @@ describe("classifyBlocks", () => {
     const [list] = classifyBlocks([block("1. One\n\n    ```\n    code\n    ```\n\n2. Two")]);
 
     expect(list?.editable).toBe(false);
-    expect(list?.reason).toBe("the editor shows it differently");
+    expect(list?.reason).toBe("the two dialects read it differently");
   });
 
   it("locks a block whose text would change again on every save", () => {
@@ -423,51 +422,20 @@ describe("buildSave", () => {
     });
   });
 
-  it.each([
-    ["callout", "Before every clinic.", "Before every ward round."],
-    ["collapsible-callout", "Hidden until it is opened.", "Shown once it is opened."],
-  ])(
-    "sends a changed %s as a callout, with its type and title as they were",
-    (sample, from, to) => {
-      const blocks = opened(`samples/${sample}`);
-      const parts = untouched(blocks).map((part) =>
-        "content" in part && part.content?.type === "callout"
-          ? { ...part, content: withText(part.content, from, to) }
-          : part,
-      );
-      const entries = buildSave(blocks, { parts });
-      const [changed] = written(entries);
-      const original = blocks[1]?.block.text ?? "";
-
-      expect(keptIds(entries)).toEqual([0, 2]);
-      expect(changed?.text).toBe(original.replace(from, to));
-      expect(changed?.structure).toEqual(normalised(structureOf(original.replace(from, to))));
-      expect(changed?.structure[0]?.type).toBe("admonition");
-    },
-  );
-
-  it("refuses a changed callout whose body would read differently on the site", () => {
-    const blocks = opened("samples/callout");
-    // A list numbered from 3: the browser reads it so, and the site from 1.
-    const fromThree: JSONContent = {
-      type: "orderedList",
-      attrs: { start: 3 },
-      content: [{ type: "listItem", content: [paragraph("Three.")] }],
+  it("refuses a callout in the editor, since nobody can make one there", () => {
+    // The editor has no callout node, so none can reach a save. Should one
+    // ever do so, it is refused rather than written out.
+    const callout: JSONContent = {
+      type: "callout",
+      attrs: { kind: "note", title: "Check the dose", collapsible: false, open: false },
+      content: [paragraph("Before every clinic.")],
     };
-    const parts = untouched(blocks).map((part) =>
-      "content" in part && part.content?.type === "callout"
-        ? { ...part, content: { ...part.content, content: [fromThree] } }
-        : part,
-    );
 
-    const refused = refusal(() => buildSave(blocks, { parts }));
+    const refused = refusal(() => buildSave([], { parts: [{ content: callout }] }));
 
-    // No plain cause to name, so the line is quoted and the alert's general
-    // advice follows it.
     expect(refused.message).toBe(
-      "Nothing was saved. The line \u201cThree.\u201d would not be shown everywhere as you see it.",
+      "Nothing was saved. The part starting \u201cBefore every clinic.\u201d holds formatting Turva cannot store as you see it.",
     );
-    expect(refused.saysWhatToDo).toBe(false);
   });
 
   it("sends one changed block when one word changes", () => {
@@ -516,17 +484,16 @@ describe("buildSave", () => {
     expect(after?.["rows"]).toHaveLength((before?.["rows"] as unknown[]).length);
   });
 
-  it("keeps a template comment's exact body", () => {
+  it("keeps a template comment exactly, as a locked part", () => {
     const blocks = opened("samples/template-comment");
-    const comments = buildSave(blocks, { parts: untouched(blocks) }).flatMap((entry) =>
-      "kept" in entry ? (entry.structure ?? []).filter((node) => node.type === "comment") : [],
-    );
-    const stored = blocks.flatMap((each) =>
-      each.block.structure.filter((node) => node.type === "comment"),
-    );
+    const note = blocks.find((each) => each.block.kind === "comment");
 
-    expect(comments.length).toBeGreaterThan(0);
-    expect(comments.map((node) => node["text"])).toEqual(stored.map((node) => node["text"]));
+    if (!note) throw new Error("The sample has no note");
+
+    const entries = buildSave(blocks, { parts: untouched(blocks) });
+
+    expect(note.editable).toBe(false);
+    expect(entries).toContainEqual({ kept: note.block.id, hash: note.block.sha256 });
   });
 
   it("removes only one entry when a block is deleted", () => {
@@ -689,7 +656,7 @@ describe("buildSave", () => {
 
     it("when a changed block would read back as something else", () => {
       const blocks = opened("samples/paragraphs");
-      const parts = [...untouched(blocks), { content: BOX_IN_A_BOX }];
+      const parts = [...untouched(blocks), { content: ENDS_IN_A_LINE_BREAK }];
 
       expect(refusal(() => buildSave(blocks, { parts })).message).toContain(
         "would not be stored as you see it",
@@ -724,7 +691,7 @@ describe("buildSave", () => {
       expect(refusedFor(emptyBullet).saysWhatToDo).toBe(true);
       expect(refusedFor(paragraph("  Indented.")).saysWhatToDo).toBe(true);
       // A refusal that cannot say what to change leaves the advice to the alert.
-      expect(refusedFor(BOX_IN_A_BOX).saysWhatToDo).toBe(false);
+      expect(refusedFor(ENDS_IN_A_LINE_BREAK).saysWhatToDo).toBe(false);
     });
 
     describe("when a line would show differently outside the editor, naming the line and why", () => {
@@ -788,7 +755,7 @@ describe("buildSave", () => {
       });
 
       it("quotes the start of a part it cannot pin to a line, and keeps the general advice", () => {
-        const refused = refusedFor(BOX_IN_A_BOX);
+        const refused = refusedFor(ENDS_IN_A_LINE_BREAK);
 
         expect(refused.message).toBe(
           "Nothing was saved. The part starting \u201cCheck the dose.\u201d would not be stored as you see it.",
@@ -842,18 +809,11 @@ describe("buildSave", () => {
             { type: "text", text: " to hide a line." },
           ],
         };
-        const sample: JSONContent = {
-          type: "codeBlock",
-          content: [{ type: "text", text: "{: .hidden }" }],
-        };
         const saved = buildSave(blocks, {
-          parts: [...untouched(blocks), { content: inline }, { content: sample }],
+          parts: [...untouched(blocks), { content: inline }],
         });
 
-        expect(saved.slice(-2)).toMatchObject([
-          { text: "Use `{: .hidden }` to hide a line." },
-          { text: "```\n{: .hidden }\n```" },
-        ]);
+        expect(saved.slice(-1)).toMatchObject([{ text: "Use `{: .hidden }` to hide a line." }]);
       });
 
       it("saves such a line after a line break, and inside a list", () => {
@@ -903,13 +863,13 @@ describe("buildSave", () => {
         ).not.toThrow();
       });
 
-      it("saves a code sample whose line ends with a backslash, which every reader shows as typed", () => {
-        // Code is written as typed, with no escapes, so the line really ends
+      it("saves code words that end with a backslash, which every reader shows as typed", () => {
+        // Code is written as typed, with no escapes, so the words really end
         // in one backslash. Inside code that is safe, as for a folder path.
         const blocks = opened("samples/paragraphs");
         const sample: JSONContent = {
-          type: "codeBlock",
-          content: [{ type: "text", text: "C:\\folder\\" }],
+          type: "paragraph",
+          content: [{ type: "text", text: "C:\\folder\\", marks: [{ type: "code" }] }],
         };
         const entries = buildSave(blocks, {
           parts: [...untouched(blocks), { content: sample }],
@@ -917,7 +877,7 @@ describe("buildSave", () => {
 
         const written = entries.flatMap((entry) => ("text" in entry ? [entry.text] : []));
 
-        expect(written).toContain("```\nC:\\folder\\\n```");
+        expect(written).toContain("`C:\\folder\\`");
       });
     });
 
@@ -941,7 +901,7 @@ describe("buildSave", () => {
         expect(message).toContain("starts with spaces or a tab");
         expect(message).toContain(`The line \u201c${text.trim()}\u201d`);
         expect(message).toContain("Safety files do not allow this.");
-        expect(message).toContain("use a list, a quote, a callout box or a table");
+        expect(message).toContain("use a list, a quote or a table");
       });
 
       it("refuses a line after a line break, and a heading", () => {
@@ -1359,6 +1319,56 @@ describe("unlocking a locked part", () => {
     expect(lostWords(html, reading)).toEqual([]);
   });
 
+  it("unlocks a callout as its title and body in plain words, never as a box", () => {
+    const callout = '!!! note "Check the dose"\n    Before every clinic.\n\n    - Twice daily';
+    const reading = structureOf(callout);
+
+    expect(reading[0]?.type).toBe("admonition");
+    expect(unlockedMarkdown(callout, reading)).toBe(
+      "Check the dose\n\nBefore every clinic.\n\nTwice daily",
+    );
+    expect(lostWords(callout, reading)).toEqual([]);
+  });
+
+  it("unlocks a callout the browser cannot read as one by its reading, never as its marks", () => {
+    // A callout with no body: the site and the server read a box, though
+    // the browser's own reader cannot claim one.
+    const callout = '!!! note "Check the dose"';
+    const reading = [
+      {
+        type: "admonition",
+        kind: "note",
+        collapsible: false,
+        open: false,
+        title: [{ type: "text", text: "Check the dose" }],
+        children: [],
+      },
+    ];
+
+    expect(unlockedMarkdown(callout, reading)).toBe("Check the dose");
+  });
+
+  it("unlocks a code sample as its lines in plain words, never as code", () => {
+    const sample = "```\nnpm run check\nnpm run build\n```";
+    const reading = structureOf(sample);
+
+    expect(unlockedContent(sample, reading).map((each) => each.type)).toEqual([
+      "paragraph",
+      "paragraph",
+    ]);
+    expect(unlockedMarkdown(sample, reading)).toBe("npm run check\n\nnpm run build");
+  });
+
+  it("unlocks a note left as an HTML comment empty, naming its words as lost", () => {
+    // The published page never shows a note, so its words are not copied
+    // into text that it would show.
+    const note = "<!-- To be completed at approval. -->";
+    const reading = structureOf(note);
+
+    expect(unlockedContent(note, reading)).toEqual([{ type: "paragraph" }]);
+    expect(lostWords(note, reading)).toEqual(["To", "be", "completed", "at", "approval"]);
+  });
+
   it("copies a raw HTML table's cells as a line each", () => {
     const html = "<table><tr><td>Severity</td><td>Major</td></tr></table>";
 
@@ -1482,15 +1492,6 @@ describe("review: spacing and line endings", () => {
 
   it.each([
     [
-      "callout",
-      '!!! note "T"\n    A.',
-      (content: JSONContent[]): JSONContent => ({
-        type: "callout",
-        attrs: { kind: "note", title: "T", collapsible: false, open: false },
-        content,
-      }),
-    ],
-    [
       "quote",
       "> A.",
       (content: JSONContent[]): JSONContent => ({ type: "blockquote", content }),
@@ -1514,18 +1515,17 @@ describe("review: spacing and line endings", () => {
     },
   );
 
-  it("refuses a callout left with nothing in it, saying what to do", () => {
-    const text = '!!! note "T"\n    A.';
-    const [opened] = classifyBlocks([block(text, { kind: "admonition" })]);
+  it("refuses a quote left with nothing in it, saying what to do", () => {
+    const [opened] = classifyBlocks([block("> A.", { kind: "quote" })]);
 
-    if (!opened?.content) throw new Error("The callout did not open");
+    if (!opened?.content) throw new Error("The quote did not open");
 
     const emptied = { ...opened.content, content: [empty] };
 
     expect(
       refusal(() => buildSave([opened], { parts: [{ id: 0, content: emptied }] })).message,
     ).toBe(
-      "Nothing was saved. A box or quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
+      "Nothing was saved. A quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
     );
     expect(
       refusal(() => buildSave([opened], { parts: [{ id: 0, content: emptied }] })).saysWhatToDo,

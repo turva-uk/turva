@@ -33,6 +33,12 @@ type Props = {
   tables?: boolean;
   /** Hide actual HTML comments, but never comment-like text inside code. */
   hideComments?: boolean;
+  /**
+   * Draw a callout, `!!! note "Title"` or `??? warning`, as the safety
+   * file's site does: a box with its title. Off by default, so other text
+   * shows the marks as typed.
+   */
+  callouts?: boolean;
 };
 
 const ALLOWED_TAGS = [
@@ -78,6 +84,7 @@ export default function MarkdownView({
   icons,
   tables = false,
   hideComments = false,
+  callouts = false,
 }: Props) {
   const rawHtml = useMemo(() => {
     if (asPlainText) return toPlainText(source, hideComments);
@@ -86,8 +93,9 @@ export default function MarkdownView({
       icons: icons === undefined ? undefined : new Set(Object.keys(icons)),
       tables,
       hideComments,
+      callouts,
     });
-  }, [source, asPlainText, imageBase, icons, tables, hideComments]);
+  }, [source, asPlainText, imageBase, icons, tables, hideComments, callouts]);
 
   const sanitizedHtml = useMemo(() => {
     if (asPlainText) return rawHtml;
@@ -100,15 +108,17 @@ export default function MarkdownView({
         ...(imageBase === undefined ? [] : ["img"]),
         ...(icons === undefined ? [] : ["span"]),
         ...(tables ? ["table", "thead", "tbody", "tr", "th", "td"] : []),
+        ...(callouts ? ["aside"] : []),
       ],
       ALLOWED_ATTR: [
         ...ALLOWED_ATTR,
+        ...(callouts ? ["data-callout", "aria-label"] : []),
         ...(imageBase === undefined ? [] : ["src", "alt", "loading"]),
         ...(icons === undefined ? [] : ["data-icon", "data-button", "aria-hidden"]),
       ],
       ALLOW_DATA_ATTR: false,
     });
-  }, [rawHtml, asPlainText, imageBase, icons, tables, source]);
+  }, [rawHtml, asPlainText, imageBase, icons, tables, callouts, source]);
 
   // Replace a failed guide image with its alt text. `error` does not bubble,
   // so this listens in capture phase on the injected content's container.

@@ -1,20 +1,11 @@
 /**
- * An HTML comment, `<!-- … -->`, as a note in the editor.
+ * An HTML comment, `<!-- … -->`: a note the published page does not show.
  *
- * A safety file's template leaves notes for the officer as comments, such
- * as the one above the sign-off saying it is completed at approval. The
- * published page does not show them. The editor did not either: it had
- * no node for a comment, dropped it on reading, and saving wrote the
- * document back without it. This node shows the note in the editor,
- * marked as not shown on the published page, and writes it back exactly
- * as it came in, its line breaks and spacing included.
- *
- * The note is not edited in place: it is one block, which can be kept or
- * deleted. Any other HTML is left to the Markdown extension, as before.
+ * Nobody can make a note in the editor, so the editor never holds one: a
+ * part holding a note opens locked, and is kept exactly as it was stored.
+ * The readers still tell a note apart from other HTML, so a note is never
+ * taken for raw HTML, which is never read at all.
  */
-
-import { Node, type JSONContent, type MarkdownToken } from "@tiptap/core";
-import classes from "./MarkdownEditor.module.css";
 
 const OPEN = "<!--";
 const CLOSE = "-->";
@@ -36,60 +27,3 @@ export function commentBody(html: string): string | null {
 
   return body;
 }
-
-export const HtmlComment = Node.create({
-  name: "htmlComment",
-  group: "block",
-  atom: true,
-  selectable: true,
-
-  addAttributes() {
-    return {
-      // Everything between the markers, untouched, so it is written back
-      // as it was read.
-      body: { default: "" },
-    };
-  },
-
-  parseHTML() {
-    return [
-      {
-        tag: "div[data-html-comment]",
-        getAttrs: (element) => ({
-          body: element.getAttribute("data-body") ?? "",
-        }),
-      },
-    ];
-  },
-
-  renderHTML({ node }) {
-    const body = String(node.attrs["body"] ?? "");
-
-    return [
-      "div",
-      {
-        "data-html-comment": "",
-        "data-body": body,
-        class: classes.comment,
-      },
-      ["strong", {}, "Note, not shown on the published page: "],
-      body.trim(),
-    ];
-  },
-
-  markdownTokenName: "html",
-
-  // Nothing, an empty list, for HTML that is not a comment on its own
-  // lines: the Markdown extension then reads it as it always has.
-  parseMarkdown: (token: MarkdownToken) => {
-    const body = commentBody(token.raw ?? token.text ?? "");
-
-    if (body === null || token.block === false) return [];
-
-    const node: JSONContent = { type: "htmlComment", attrs: { body } };
-
-    return node;
-  },
-
-  renderMarkdown: (node: JSONContent) => `${OPEN}${String(node.attrs?.["body"] ?? "")}${CLOSE}`,
-});

@@ -452,8 +452,6 @@ def splice(data: bytes, split: Split, entries: Sequence[Entry]) -> bytes:
 
 
 #: Kinds the editor has no formatted form for. A block of one is always locked.
-#: A callout, an admonition or a details block, has one: it is proven like
-#: any other block, by its reading.
 LOCKED_KINDS = frozenset(
     {
         BlockKind.HTML,
@@ -462,17 +460,19 @@ LOCKED_KINDS = frozenset(
     }
 )
 
-#: Node types the editor has a formatted form for. A block whose reading
-#: holds any other type, at any depth, is locked.
+#: Node types a person can make in the editor, with a toolbar button or a
+#: typing shortcut. A block whose reading holds any other type, at any
+#: depth, is locked, so a person only ever edits what they could have made:
+#: a callout, a code sample or a note left as an HTML comment opens locked.
+#: `EDITOR_TYPES` in the browser's `blocks.ts` is the same list, and
+#: `test_editor_corpus.py` fails when the two differ.
 EDITOR_TYPES = frozenset(
     {
         "paragraph",
-        "admonition",
         "heading",
         "list",
         "table",
         "quote",
-        "code",
         "rule",
         "text",
         "emphasis",
@@ -480,7 +480,6 @@ EDITOR_TYPES = frozenset(
         "link",
         "inline_code",
         "break",
-        "comment",
     }
 )
 

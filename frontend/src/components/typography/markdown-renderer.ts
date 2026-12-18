@@ -1,10 +1,26 @@
-import { Marked, Renderer } from "marked";
+import { Marked, Renderer, type Tokens } from "marked";
+import { calloutStart, readCallout, shownTitle } from "@/components/markdown-editor/callout";
 
 interface RenderOptions {
   imageBase?: string;
   icons?: ReadonlySet<string>;
   tables?: boolean;
   hideComments?: boolean;
+  callouts?: boolean;
+}
+
+interface CalloutToken extends Tokens.Generic {
+  kind: string;
+  collapsible: boolean;
+  open: boolean;
+  title: string | null;
+}
+
+/** What the site does with a details block, which this draws open. */
+function foldedLabel({ collapsible, open }: CalloutToken): string {
+  if (!collapsible) return "";
+
+  return open ? " (open on the published page)" : " (folded on the published page)";
 }
 
 const ICON = /^:(icon|button)-([a-z0-9]+(?:-[a-z0-9]+)*):/;
@@ -51,7 +67,13 @@ function withoutComments(text: string): string {
  */
 export function renderMarkdown(
   source: string,
-  { imageBase, icons, tables = false, hideComments = false }: RenderOptions = {},
+  {
+    imageBase,
+    icons,
+    tables = false,
+    hideComments = false,
+    callouts = false,
+  }: RenderOptions = {},
 ): string {
   const marked = new Marked({
     async: false,
@@ -98,6 +120,46 @@ export function renderMarkdown(
       },
     },
   });
+
+  if (callouts) {
+    // A callout, read as the safety file's site reads it, drawn as a box
+    // with its title. A details block is drawn open, saying what the site
+    // does with it, so no words are hidden.
+    marked.use({
+      extensions: [
+        {
+          name: "callout",
+          level: "block",
+          start: calloutStart,
+          tokenizer(text) {
+            const callout = readCallout(text);
+
+            if (!callout) return undefined;
+
+            const token: CalloutToken = {
+              type: "callout",
+              raw: callout.raw,
+              kind: callout.kind,
+              collapsible: callout.collapsible,
+              open: callout.open,
+              title: callout.title,
+              tokens: this.lexer.blockTokens(callout.body, []),
+            };
+
+            return token;
+          },
+          renderer(token) {
+            const callout = token as CalloutToken;
+            const kind = callout.kind.toLowerCase();
+            const title = escapeHtml(shownTitle(kind, callout.title));
+            const body = this.parser.parse(callout.tokens ?? []);
+
+            return `<aside data-callout="${escapeHtml(kind)}" aria-label="${title}"><p><strong>${title}${foldedLabel(callout)}</strong></p>${body}</aside>`;
+          },
+        },
+      ],
+    });
+  }
 
   if (icons !== undefined) {
     marked.use({

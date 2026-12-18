@@ -79,7 +79,7 @@ export default function ProtectedPart({
             <LockedText
               note={readOnly ? LOCKED_NOTE : `${LOCKED_NOTE} You can leave the text as it is.`}
             >
-              <MarkdownView source={text} />
+              <MarkdownView source={text} callouts />
             </LockedText>
           </Stack>
           {!readOnly && (

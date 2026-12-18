@@ -32,7 +32,7 @@ const RECORD = path.resolve(__dirname, "fixtures/bad-text.json");
 
 /** How a person puts a string into the editor. */
 type Context =
-  "paste" | "type" | "type after a line break" | "link address" | "table cell" | "code sample";
+  "paste" | "type" | "type after a line break" | "link address" | "table cell" | "code words";
 
 type Outcome = "saves" | "refused";
 
@@ -64,7 +64,9 @@ const CONTEXTS: Readonly<Record<string, Context>> = {
   "A heading by underline.": "type after a line break",
   "A `javascript:` link.": "link address",
   "A bar in a table cell.": "table cell",
-  "A code sample ending in a backslash.": "code sample",
+  // Nobody can make a code sample in the editor, so the nearest a person
+  // can come is code words, made by typing backticks.
+  "A code sample ending in a backslash.": "code words",
   "A non-breaking space opening a heading.": "type",
   "A non-breaking space opening a bullet.": "type",
 };
@@ -183,7 +185,7 @@ function pasteInto(pasting: Editor, text: string): void {
   pasting.view.pasteText(cleanedForPaste(text).text);
 }
 
-/** Selects the placeholder "x", where the string goes in a table or a code sample. */
+/** Selects the placeholder "x", where the string goes in a table or in code words. */
 function selectPlaceholder(holding: Editor): void {
   let at: number | null = null;
 
@@ -224,10 +226,10 @@ function putIn(typed: string, context: Context): JSONContent[] {
       selectPlaceholder(holding);
       pasteInto(holding, typed);
       break;
-    case "code sample":
-      holding = opened("```\nx\n```");
+    case "code words":
+      holding = opened("`x`");
       selectPlaceholder(holding);
-      pasteInto(holding, typed);
+      holding.commands.insertContent({ type: "text", text: typed, marks: [{ type: "code" }] });
       break;
   }
 

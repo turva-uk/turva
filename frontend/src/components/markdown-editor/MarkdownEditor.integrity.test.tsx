@@ -45,7 +45,7 @@ function serialised(source: string): string {
 }
 
 describe("evidence editor integrity (TH-001)", () => {
-  it("keeps the standalone sign-off note and its blank-headed table in rich editing", () => {
+  it("opens the sign-off note locked, since nobody can make one, and its blank-headed table in rich editing", () => {
     const blocks = [
       opened(0, "## 6. Conclusion and sign-off", { kind: "heading" }),
       opened(
@@ -59,7 +59,7 @@ describe("evidence editor integrity (TH-001)", () => {
         { kind: "table" },
       ),
     ];
-    expect(opensWhole(blocks)).toBe(true);
+    expect(classifyBlocks(blocks).map((each) => each.editable)).toEqual([true, false, true]);
   });
   it("revokes editing when the read-only state changes", async () => {
     const onDraftChange = drafts();
@@ -106,12 +106,12 @@ describe("evidence editor integrity (TH-001)", () => {
     expect(serialised(reference)).toBe(reference);
   });
 
-  it.each([
-    "`[https://example.test](https://example.test)`",
-    "```\n[https://example.test](https://example.test)\n```",
-  ])("does not rewrite link-like examples inside code: %s", (source) => {
-    expect(serialised(source)).toBe(source);
-  });
+  it.each(["`[https://example.test](https://example.test)`"])(
+    "does not rewrite link-like examples inside code: %s",
+    (source) => {
+      expect(serialised(source)).toBe(source);
+    },
+  );
 
   it.each([
     '<img src="https://blocked.example.test/scan.png">',
@@ -133,14 +133,8 @@ describe("evidence editor integrity (TH-001)", () => {
   it.each([
     ["Do **not** deploy before review."],
     ["Read [supplier evidence](https://example.test/evidence?id=4&version=2)."],
-    ["## Notes", "<!-- >= 5 is a review threshold, not a decision. -->", "Draft only."],
-  ])("keeps supported punctuation, emphasis and references: %s", (...parts) => {
-    const kinds = ["heading", "html", "paragraph"] as const;
-    const blocks = parts.map((text, id) =>
-      opened(id, text, { kind: parts.length > 1 ? kinds[id] : "paragraph" }),
-    );
-
-    expect(opensWhole(blocks)).toBe(true);
+  ])("keeps supported punctuation, emphasis and references: %s", (text) => {
+    expect(opensWhole(one(text))).toBe(true);
   });
 
   it("offers no Markdown editing for a locked part: a part is unlocked whole", () => {
@@ -410,6 +404,8 @@ describe("evidence editor integrity (TH-001)", () => {
     expect(document.querySelector("iframe, img")).toBeNull();
     // Saved only once its box is ticked, as the editor's own copy.
     await user.click(screen.getByRole("checkbox", { name: "I have checked this part" }));
-    expect(written(onDraftChange.mock.lastCall?.[0])).toBe(unlockedMarkdown(value).trimEnd());
+    expect(written(onDraftChange.mock.lastCall?.[0])).toBe(
+      unlockedMarkdown(value, one(value)[0]?.structure).trimEnd(),
+    );
   });
 });

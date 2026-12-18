@@ -20,14 +20,11 @@ import {
   Node as EditorNode,
   wrappingInputRule,
 } from "@tiptap/core";
-import CodeBlock from "@tiptap/extension-code-block";
 import { BulletList, OrderedList } from "@tiptap/extension-list";
 import Paragraph from "@tiptap/extension-paragraph";
 import { Table, TableKit } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
-import { Callout } from "./callout";
-import { HtmlComment } from "./htmlComment";
 import { SourceLineEndings } from "./sourceLineEndings";
 
 /**
@@ -296,13 +293,13 @@ const EscapedForEveryReader = Extension.create({
 });
 
 /**
- * Prose, tables and the notes left as HTML comments. A table's columns
- * are not resizable: a width set by dragging could not be written to
- * Markdown, so it would be lost on the next save.
+ * Prose and tables: only what a person can make, with a toolbar button or
+ * a typing shortcut. A callout, a code sample or a note left as an HTML
+ * comment has no node here, so the editor never holds one: a part holding
+ * one opens locked. A table's columns are not resizable: a width set by
+ * dragging could not be written to Markdown, so it would be lost on the
+ * next save.
  */
-/** The shortcut that turns a line into a code sample. */
-const CREATES_A_CODE_SAMPLE = "Mod-Alt-c";
-
 export function markdownEditorExtensions(): Extensions {
   return [
     StarterKit.configure({
@@ -311,22 +308,6 @@ export function markdownEditorExtensions(): Extensions {
       orderedList: false,
       paragraph: false,
       codeBlock: false,
-    }),
-    // A code sample a document already holds opens and saves as it is,
-    // but nobody makes a new one: three backticks and a space, or
-    // Ctrl+Alt+C, turned a paragraph into one by accident, and a safety
-    // document has no need of one.
-    CodeBlock.extend({
-      addInputRules() {
-        return [];
-      },
-      addKeyboardShortcuts() {
-        const shortcuts = this.parent?.() ?? {};
-
-        return Object.fromEntries(
-          Object.entries(shortcuts).filter(([keys]) => keys !== CREATES_A_CODE_SAMPLE),
-        );
-      },
     }),
     // Words typed at the start of a line, such as `1) Check the dose` or
     // `#1 priority`, are stored as typed rather than read back as a list
@@ -397,8 +378,6 @@ export function markdownEditorExtensions(): Extensions {
         return this.parent(node, helpers, context).replace(/^\n+|\n+$/g, "");
       },
     }).configure({ resizable: false }),
-    HtmlComment,
-    Callout,
     SourceLineEndings,
     Markdown.configure({ indentation: { style: "space", size: INDENT.length } }),
     EscapedForEveryReader,

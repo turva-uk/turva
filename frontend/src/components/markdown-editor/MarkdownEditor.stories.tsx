@@ -88,15 +88,11 @@ export const LinkedEvidence: Story = {
 
 export const ReadOnly: Story = { args: { readOnly: true } };
 
-/** A table, and a note left as an HTML comment, as a safety file's template has. */
+/** A table, and the words over it, as a safety file's template has. */
 function signOff(first = 0): OpenedBlock[] {
   return [
     opened(first, "## 6. Conclusion and sign-off", { kind: "heading" }),
-    opened(
-      first + 1,
-      "<!-- This section is completed by the Clinical Safety Officer at approval. -->",
-      { kind: "html" },
-    ),
+    opened(first + 1, "To be completed by the Clinical Safety Officer at approval."),
     opened(
       first + 2,
       "|                           |                |\n| ------------------------- | -------------- |\n| Clinical Safety Officer   | Dr Anita Patel |\n| Professional registration | GMC 7654321    |",

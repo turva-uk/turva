@@ -19,7 +19,6 @@
 
 import { decodeHtmlEntities, Editor, type JSONContent } from "@tiptap/core";
 
-import { readCallout, shownTitle } from "./callout";
 import { isLooseList, markdownEditorExtensions, startOf } from "./extensions";
 import { commentBody } from "./htmlComment";
 import {
@@ -170,18 +169,19 @@ export type SaveEntry =
   | { text: string; markdown: true };
 
 /**
- * The node types a formatted block may hold. The same list as
- * `EDITOR_TYPES` in `app/safetyfiles/blocks.py`: anything else, such as
- * raw HTML or an image, is never loaded into the editor.
+ * The node types a formatted block may hold: what a person can make in
+ * the editor, with a toolbar button or a typing shortcut. The same list as
+ * `EDITOR_TYPES` in `app/safetyfiles/blocks.py`, and a server test fails
+ * when the two differ. Anything else, such as a callout, a code sample, a
+ * note left as an HTML comment, raw HTML or an image, is never loaded into
+ * the editor: a person only edits what they could have made.
  */
 const EDITOR_TYPES = new Set([
   "paragraph",
-  "admonition",
   "heading",
   "list",
   "table",
   "quote",
-  "code",
   "rule",
   "text",
   "emphasis",
@@ -189,7 +189,6 @@ const EDITOR_TYPES = new Set([
   "link",
   "inline_code",
   "break",
-  "comment",
 ]);
 
 /**
@@ -203,10 +202,10 @@ const EDITOR_TYPES = new Set([
  * far. `dialect.test.ts` measures what it still lets through.
  */
 /**
- * A callout's marker. A narrative has no server reading to prove one
- * against, so a narrative holding one stays locked. A document's block is
- * proven against the server's reading, and a changed callout block is
- * checked by its body.
+ * A callout's marker. Nobody can make a callout in the editor, so a part
+ * holding one opens locked, and a changed part never holds one: the editor
+ * stores three marks typed at the start of a line as typed. This is the
+ * last check, should one ever reach a save.
  */
 const CALLOUT = /^ *(!!!|\?\?\?)/m;
 
@@ -248,8 +247,7 @@ const READ_DIFFERENTLY: SitePattern[] = [
   { pattern: /\t/ },
   // A content tab.
   { pattern: /^ *===/m },
-  // A callout, or a collapsible one. A document's callout is proven
-  // against the server's reading instead; see `CALLOUT`.
+  // A callout, or a collapsible one. See `CALLOUT`.
   { pattern: CALLOUT, cause: "callout" },
   // An attribute list, such as `{: .wide }` or `{ #scope }`. A bracket
   // after an odd number of backslashes is escaped, and every reader shows
@@ -665,6 +663,12 @@ export function cardContent(text: string): JSONContent | null {
  * wherever that keeps more of them: so a `<div>` round a sentence opens
  * as the sentence. Anything still lost is named by `lostWords`.
  *
+ * A block holding something nobody can make in the editor, such as a
+ * callout, a code sample or a note left as an HTML comment, always opens
+ * as the words copied from its reading, so the person only ever edits
+ * what they could have made. A note's words are not copied, since the
+ * published page never shows them, so `lostWords` names them.
+ *
  * Never empty: a block the editor shows nothing of opens as one empty
  * paragraph, for the person to write in.
  */
@@ -703,6 +707,12 @@ function unlockedOpening(
   reading: readonly StructureNode[] | undefined,
   scribe: Scribe,
 ): { content: JSONContent[]; markdown: string } {
+  if (reading !== undefined && holdsWhatNobodyMakes(text, reading)) {
+    const words = copiedWords(reading);
+
+    return { content: words, markdown: scribe.writeContent(words) };
+  }
+
   const content = scribe.read(withoutHtmlOrImages(text));
   const read = { content, markdown: scribe.write() };
 
@@ -736,7 +746,7 @@ function shownElement(node: StructureNode): boolean {
 
 /**
  * The words of a reading as plain paragraphs, one for each block of text
- * it holds, with no formatting. Only text is copied, as data, never as
+ * it holds, and one for each line of a code sample, with no formatting. Only text is copied, as data, never as
  * HTML: never an attribute, an image's description, a note left as an
  * HTML comment, the text of a script or a style, or a hidden element's.
  */
@@ -775,7 +785,17 @@ function copiedWords(reading: readonly StructureNode[]): JSONContent[] {
 
       return;
     }
-    if (["image", "comment", "raw", "code"].includes(node.type)) return;
+    if (node.type === "code") {
+      // A code sample's words are kept, each of its lines as a line.
+      finishLine();
+      for (const each of String(node["text"] ?? "").split("\n")) {
+        line = each;
+        finishLine();
+      }
+
+      return;
+    }
+    if (["image", "comment", "raw"].includes(node.type)) return;
     if (node.type === "element" && !shownElement(node)) return;
 
     const block = !isInlineNode(node);
@@ -861,14 +881,39 @@ const WORD = /[\p{L}\p{N}]+(?:['\u2019][\p{L}\p{N}]+)*/gu;
 
 /**
  * The text with its raw HTML and images taken out, so they never reach
- * the editor's reader. A note left as an HTML comment is kept: the editor
- * holds it as text, never as an element.
+ * the editor's reader. A note left as an HTML comment is not raw HTML: a
+ * text holding one never reaches the editor's reader either, as
+ * `holdsWhatNobodyMakes` finds it first.
  */
 function withoutHtmlOrImages(text: string): string {
   return htmlOrImagesIn(text).reduce(
     (left, each) => (each ? left.split(each).join("") : left),
     text,
   );
+}
+
+/** What the server's reading calls what nobody can make in the editor. */
+const NOBODY_MAKES = ["admonition", "code", "comment"];
+
+/**
+ * Whether a text holds something nobody can make in the editor: a callout,
+ * a code sample or a note left as an HTML comment. Found in the server's
+ * reading of it, or by the comparison parser's lexer, which reads text only
+ * and builds no browser element, so one that either reader finds counts.
+ */
+function holdsWhatNobodyMakes(text: string, reading: readonly StructureNode[]): boolean {
+  const types = typesIn(reading);
+
+  if (NOBODY_MAKES.some((type) => types.has(type))) return true;
+
+  let found = false;
+
+  void fidelityParser.walkTokens(fidelityParser.lexer(text), (token) => {
+    if (token.type === "callout" || token.type === "code") found = true;
+    if (token.type === "html" && commentBody(token.raw) !== null) found = true;
+  });
+
+  return found;
 }
 
 /**
@@ -1101,14 +1146,14 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
 
   if (isEmptyParagraph(edited)) return null;
 
-  // An empty line inside a box or a quote is spacing, as it is between
-  // blocks: nothing is stored for it. A box or quote left with nothing
-  // in it cannot be stored as it is shown.
+  // An empty line inside a quote is spacing, as it is between blocks:
+  // nothing is stored for it. A quote left with nothing in it cannot be
+  // stored as it is shown.
   const content = withoutSpacing(edited);
 
   if (holdsAnEmptyContainer(content)) {
     throw new DocumentIntegrityError(
-      "Nothing was saved. A box or quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
+      "Nothing was saved. A quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
       concerned,
       SAYS_WHAT_TO_DO,
     );
@@ -1156,11 +1201,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
   }
   // The browser's own reading agrees. The file's readers are known to
   // read some forms differently, and a changed block is never sent in one.
-  // A callout's first line is the editor's own, so its body is checked.
-  const callout = content.type === "callout" ? readCallout(text) : null;
-  const checked = callout?.raw === text ? callout.body : text;
-
-  const difference = differenceOnTheSite(checked);
+  const difference = differenceOnTheSite(text);
 
   if (difference !== null) {
     const { message, saysWhatToDo } = siteDifferenceMessage(difference);
@@ -1172,7 +1213,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
 }
 
 /** Where spaces at the start of a line are kept, or never shown at all. */
-const UNINDENTED = new Set(["codeBlock", "tableCell", "tableHeader"]);
+const UNINDENTED = new Set(["tableCell", "tableHeader"]);
 
 /** The most of a line the message quotes, so it stays short. */
 const QUOTED_LENGTH = 40;
@@ -1227,7 +1268,7 @@ function theLine(words: string): string {
  * The PDF would not show the spaces, so they are not allowed.
  */
 function indentedLineMessage(line: string): string {
-  return `Nothing was saved. ${theLine(line)} starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table.`;
+  return `Nothing was saved. ${theLine(line)} starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote or a table.`;
 }
 
 /**
@@ -1325,13 +1366,13 @@ function thePart(node: JSONContent): string {
 }
 
 /** The containers whose empty paragraphs are spacing, never stored. */
-const SPACED_CONTAINERS = new Set(["callout", "blockquote"]);
+const SPACED_CONTAINERS = new Set(["blockquote"]);
 
 function isEmptyParagraph(node: JSONContent): boolean {
   return node.type === "paragraph" && (node.content ?? []).length === 0;
 }
 
-/** A node with the empty paragraphs inside its boxes and quotes taken out. */
+/** A node with the empty paragraphs inside its quotes taken out. */
 function withoutSpacing(node: JSONContent): JSONContent {
   if (!node.content) return node;
 
@@ -1408,35 +1449,8 @@ function shownBlock(node: JSONContent): StructureNode {
       return shownList(node);
     case "blockquote":
       return { type: "quote", children: blocks() };
-    case "codeBlock": {
-      const language: unknown = node.attrs?.["language"];
-
-      return {
-        type: "code",
-        language: typeof language === "string" && language !== "" ? language : null,
-        text: (node.content ?? []).map((child) => child.text ?? "").join(""),
-      };
-    }
     case "horizontalRule":
       return { type: "rule" };
-    case "htmlComment":
-      return { type: "comment", text: String(node.attrs?.["body"] ?? "") };
-    case "callout": {
-      const kind = String(node.attrs?.["kind"] ?? "note");
-      const collapsible = node.attrs?.["collapsible"] === true;
-      const title: unknown = node.attrs?.["title"];
-
-      return {
-        type: "admonition",
-        kind: kind.toLowerCase(),
-        collapsible,
-        open: collapsible && node.attrs?.["open"] === true,
-        title: [
-          { type: "text", text: shownTitle(kind, typeof title === "string" ? title : null) },
-        ],
-        children: blocks(),
-      };
-    }
     case "table":
       return shownTable(node);
     default:

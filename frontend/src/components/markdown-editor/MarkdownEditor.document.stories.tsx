@@ -202,14 +202,19 @@ export const UnlockedPart: Story = {
   },
 };
 
-/** Callouts of each type, drawn as boxes: the title shown, the body edited as text. */
+/**
+ * Callouts of each type, each a locked part, since nobody can make one in
+ * the editor: drawn as the site draws it, a box with its title, under
+ * Turva's note, never as a box to edit.
+ */
 export const Callouts: Story = {
   args: { blocks: SAMPLE_CALLOUT_BLOCKS },
   play: async ({ canvasElement }) => {
     await waitFor(() =>
       expect(canvasElement.querySelectorAll("[data-callout]")).toHaveLength(6),
     );
-    await expect(within(canvasElement).queryByText("This part is locked")).toBeNull();
+    await expect(within(canvasElement).getAllByText("This part is locked")).toHaveLength(6);
+    await expect(canvasElement).not.toHaveTextContent("!!!");
     await expect(canvasElement).toHaveTextContent(
       "How risk is derived (folded on the published page)",
     );
