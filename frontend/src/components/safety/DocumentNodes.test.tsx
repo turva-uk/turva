@@ -45,6 +45,25 @@ describe("DocumentNodes", () => {
     expect(container.querySelector("[onerror]")).toBeNull();
   });
 
+  it("draws underlined and struck words as the site does", () => {
+    const { container } = show({
+      blocks: [
+        {
+          type: "element",
+          tag: "p",
+          children: [
+            { type: "element", tag: "ins", children: [text("Checked")] },
+            text(" and "),
+            { type: "element", tag: "del", children: [text("withdrawn")] },
+          ],
+        },
+      ],
+    });
+
+    expect(container.querySelector("ins")).toHaveTextContent("Checked");
+    expect(container.querySelector("del")).toHaveTextContent("withdrawn");
+  });
+
   it("refuses a tag outside the allowlist, saying so where it was", () => {
     const { container } = show({
       blocks: [

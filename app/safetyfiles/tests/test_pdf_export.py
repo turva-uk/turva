@@ -8,14 +8,22 @@ from io import BytesIO
 from uuid import uuid4
 
 import pytest
+import yaml
 from pypdf import PdfReader
 
-from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
-from app.safetyfiles.pdf_export import run_pdf_worker, safety_file_pdf
+from app.safetyfiles import pdf_worker
+from app.safetyfiles.pdf_contract import (
+    MARK_EXTENSION_CONFIGS,
+    PDF_PAGES,
+    STRICT_EXTENSIONS,
+    PDFExportError,
+)
+from app.safetyfiles.pdf_export import _site_shows_marks, run_pdf_worker, safety_file_pdf
 from app.safetyfiles.pdf_worker import (
     FAVICON,
     MADE_WITH,
     article_html,
+    build,
     built_path,
     deny_resources,
     document_html,
@@ -177,6 +185,55 @@ def test_unsupported_active_or_embedded_content_blocks_export(site, markup):
     (site / "index.html").write_text(f'<article class="md-content__inner">{markup}</article>')
     with pytest.raises(PDFExportError):
         article_html(site, "index.md", 0)
+
+
+def test_underlined_and_struck_words_reach_the_download(site):
+    (site / "index.html").write_text(
+        '<article class="md-content__inner"><p><ins>Checked</ins> and <del>withdrawn</del></p></article>'
+    )
+
+    drawn = article_html(site, "index.md", 0)
+
+    assert "<ins>Checked</ins>" in drawn
+    assert "<del>withdrawn</del>" in drawn
+
+
+@pytest.mark.parametrize("marks", [True, False], ids=["site shows them", "site does not"])
+def test_the_download_reads_underline_and_strikethrough_only_where_the_site_does(
+    tmp_path, monkeypatch, marks
+):
+    named: list = []
+
+    def stop(command, **kwargs):
+        settings = yaml.safe_load((tmp_path / "mkdocs.yml").read_text(encoding="utf-8"))
+        named.extend(settings["markdown_extensions"])
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(pdf_worker.subprocess, "run", stop)
+    job = {"name": "Fictional", "pages": {source: "One.\n" for source, _ in PDF_PAGES}}
+
+    with pytest.raises(PDFExportError):
+        build({**job, "marks": marks}, tmp_path, tmp_path / "out.pdf")
+
+    marked = [{name: setting} for name, setting in MARK_EXTENSION_CONFIGS.items()]
+    assert named == [*STRICT_EXTENSIONS, *(marked if marks else [])]
+
+
+def test_a_new_files_download_reads_underline_and_strikethrough_and_an_older_ones_does_not(
+    settings,
+):
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
+
+    assert _site_shows_marks(repository, repository.head_sha) is True
+
+    (repository.root / "mkdocs.yml").write_text('site_name: "Older file"\n')
+    git.commit_all(
+        repository.root,
+        "test: an older file's settings",
+        Author("Fictional tester", "tester@example.org"),
+    )
+
+    assert _site_shows_marks(repository, repository.head_sha) is False
 
 
 def test_missing_articles_and_pages_are_not_silently_skipped(site):

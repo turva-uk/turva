@@ -68,6 +68,7 @@ const TAGS = new Set([
   "strong",
   "em",
   "del",
+  "ins",
   "sup",
   "sub",
   "dl",

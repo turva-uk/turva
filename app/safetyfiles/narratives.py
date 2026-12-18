@@ -80,10 +80,13 @@ def narrative_reading(repository: SafetyFileRepository, record: Hazard | Mitigat
     Returns:
         What `shown_reading()` gives, with a narrative's messages.
     """
+    site = site_reading_at(repository, repository.head_sha)
+
     return shown_reading(
         stored_narrative(record.body),
         narrative_path(repository, record),
         messages=NARRATIVE_UNAVAILABLE_MESSAGES,
+        marks=site is not None and site.marks,
     )
 
 
@@ -99,15 +102,19 @@ def editing_narrative(repository: SafetyFileRepository, record: Hazard | Mitigat
 
     Returns:
         `blocks`, the parts, and `unavailable`, None; or `blocks` None and
-        `unavailable` the reason a person reads.
+        `unavailable` the reason a person reads. `marks` says whether the
+        file's own site shows underline and strikethrough.
     """
-    blocks, unavailable = editing_parts(
-        stored_narrative(record.body),
-        site_reading_at(repository, repository.head_sha),
-        what="narrative",
-    )
+    site = site_reading_at(repository, repository.head_sha)
+    blocks, unavailable = editing_parts(stored_narrative(record.body), site, what="narrative")
 
-    return {"blocks": blocks, "unavailable": unavailable}
+    # Whether the file's own site shows underline and strikethrough, so the
+    # editor offers them only there.
+    return {
+        "blocks": blocks,
+        "unavailable": unavailable,
+        "marks": site is not None and site.marks,
+    }
 
 
 def checked_narrative(

@@ -10,12 +10,18 @@ plugins:
 
 # Only these, so the site shows every document exactly as it was written:
 # nothing is turned into a symbol, a fraction, a link, maths or hidden
-# styling. Turva's PDF is built with the same list.
+# styling. Underline is written ^^words^^ and strikethrough ~~words~~; a
+# single ^ or ~ stays as typed. Turva and its PDF read the file with the
+# same list.
 markdown_extensions:
   - admonition
   - pymdownx.details
   - pymdownx.superfences
   - tables
+  - pymdownx.caret:
+      superscript: false
+  - pymdownx.tilde:
+      subscript: false
 
 nav:
   - Overview: index.md

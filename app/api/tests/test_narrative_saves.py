@@ -14,7 +14,7 @@ from django.urls import reverse
 
 from app.api.serializers import DocumentPartField
 from app.api.tests.parts import kept, written
-from app.api.tests.test_safety_document_saves import with_older_site
+from app.api.tests.test_safety_document_saves import with_older_site, with_strict_site
 from app.api.tests.test_safety_documents import commit_change
 from app.api.tests.test_safety_files import a_safety_file, make_user
 from app.api.tests.test_sources import adopted as adopted
@@ -24,8 +24,10 @@ from app.api.tests.test_sources import team_context as team_context
 from app.api.tests.test_sources import uploaded as uploaded
 from app.api.tests.test_supplier_decisions import decide, in_cso_words
 from app.api.tests.test_supplier_decisions import read as read
+from app.safetyfiles.documents import structure_of
 from app.safetyfiles.models import Visibility
 from app.safetyfiles.narratives import NARRATIVE_AS_PARTS, stored_narrative
+from app.safetyfiles.normal_form import normalised
 from app.safetyfiles.services import save_hazard, save_mitigation
 from safety_file.errors import ValidationError
 
@@ -124,6 +126,38 @@ def test_an_editor_is_sent_the_narratives_parts(client, owner, file):
         "Fictional test only.",
         "- First check\n- Second check",
     ]
+
+
+def test_an_editor_is_told_whether_the_site_shows_underline_and_strikethrough(client, owner, file):
+    client.force_login(owner)
+
+    assert opened(client, file)["narrative"]["marks"] is True
+
+    with_strict_site(file)
+
+    assert opened(client, file)["narrative"]["marks"] is False
+
+
+@pytest.mark.parametrize("site", ["shows them", "does not"])
+def test_the_record_page_draws_underline_only_where_the_site_shows_it(client, owner, file, site):
+    shows = site == "shows them"
+    if not shows:
+        with_strict_site(file)
+    typed = "^^Checked^^ twice."
+    part = {"text": typed, "structure": normalised(structure_of(typed, marks=shows))}
+    save_hazard(
+        file,
+        owner,
+        HAZARD,
+        expected_head=file.repository().head_sha,
+        narrative=[DocumentPartField().to_internal_value(part)],
+    )
+    client.force_login(owner)
+
+    reading = opened(client, file, identifier="HAZ-002")["narrative_reading"]
+    tags = [node.get("tag") for node in reading["blocks"][0]["children"]]
+
+    assert ("ins" in tags) is shows
 
 
 def test_a_reader_is_sent_no_parts(client, file):

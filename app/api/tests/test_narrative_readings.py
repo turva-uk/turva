@@ -45,8 +45,8 @@ def test_the_page_is_sent_the_reading_the_save_proved(client, owner, file, monke
     proved = []
     real = document_saves.render_document
 
-    def spy(source: str, source_path: str) -> dict:
-        reading = real(source, source_path)
+    def spy(source: str, source_path: str, *, marks: bool = False) -> dict:
+        reading = real(source, source_path, marks=marks)
         proved.append(reading)
 
         return reading
