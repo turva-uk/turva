@@ -249,10 +249,7 @@ describe("MarkdownEditor after a conflict", () => {
     open();
     await carried(0);
 
-    const view = views.mock.contexts.at(-1);
-
-    if (!(view instanceof EditorView)) throw new Error("No editor view");
-
+    const view = latestView(views);
     const { doc } = view.state;
     const offsets: number[] = [];
 
@@ -475,11 +472,17 @@ function editingView(views: { mock: { contexts: unknown[] } }): EditorView {
   return view;
 }
 
-/** The editor's view, the latest one drawn. */
+/**
+ * The document editor's view, the latest one on the page. A card proves
+ * each part it draws in an editor nobody sees, whose view is never on the
+ * page.
+ */
 function latestView(views: { mock: { contexts: unknown[] } }): EditorView {
-  const view = views.mock.contexts.at(-1);
+  const view = [...views.mock.contexts]
+    .reverse()
+    .find((each): each is EditorView => each instanceof EditorView && each.dom.isConnected);
 
-  if (!(view instanceof EditorView)) throw new Error("No editor view");
+  if (!view) throw new Error("No editor view");
 
   return view;
 }

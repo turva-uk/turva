@@ -33,6 +33,7 @@ import { BodyText, BodyTextBold, MarkdownView } from "@/components/typography";
 import { statusColours } from "@/styles/semanticColours";
 import { lostWords } from "./blocks";
 import classes from "./LockedPart.module.css";
+import LockedText, { LOCKED_NOTE } from "./LockedText";
 import type { StructureNode } from "./structure";
 import { UnlockConfirm } from "./UnlockedBlock";
 
@@ -75,19 +76,11 @@ export default function ProtectedPart({
               </Box>
               <BodyTextBold>This part is locked</BodyTextBold>
             </Group>
-            {/* The note sits over the box as a field's label sits over its field. */}
-            <Box className={classes.labelled}>
-              <Box className={classes.words} data-testid="locked-part-note">
-                <BodyText>
-                  {readOnly
-                    ? "Turva cannot edit the formatting of the text below safely."
-                    : "Turva cannot edit the formatting of the text below safely. You can leave the text as it is."}
-                </BodyText>
-              </Box>
-              <Box className={classes.text} data-testid="locked-text">
-                <MarkdownView source={text} />
-              </Box>
-            </Box>
+            <LockedText
+              note={readOnly ? LOCKED_NOTE : `${LOCKED_NOTE} You can leave the text as it is.`}
+            >
+              <MarkdownView source={text} />
+            </LockedText>
           </Stack>
           {!readOnly && (
             // Last and to the right, after "Optional", so leaving the part

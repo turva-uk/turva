@@ -2,7 +2,8 @@
  * PartVersion Component Stories
  *
  * One version of a part of a document, in the grey box a version choice
- * shows under each option. Fictional text.
+ * shows under each option, each part drawn as the editor draws it.
+ * Fictional text.
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -40,5 +41,39 @@ export const Deleted: Story = {
   },
 };
 
+/** A callout and a table, drawn as the editor draws them in the document. */
+export const CalloutAndTable: Story = {
+  args: {
+    texts: [
+      '!!! note "Check the dose"\n    Before every fictional clinic.',
+      "| Role | Name |\n| --- | --- |\n| Clinical Safety Officer | Dr A. Example |",
+    ],
+  },
+};
+
+/** A part the editor would lock, shown as the document's locked part shows it. */
+export const LockedPart: Story = {
+  args: {
+    texts: ['<div class="sign-off">Signed for the fictional Riverbank deployment.</div>'],
+  },
+};
+
+/** A deleted locked part: its text struck through, Turva's note over it left as it is. */
+export const DeletedLockedPart: Story = {
+  args: {
+    deleted: true,
+    texts: ['<div class="sign-off">Signed for the fictional Riverbank deployment.</div>'],
+  },
+};
+
 export const DarkModeOnePart: Story = { ...OnePart, globals: { colorScheme: "dark" } };
 export const DarkModeDeleted: Story = { ...Deleted, globals: { colorScheme: "dark" } };
+export const DarkModeCalloutAndTable: Story = {
+  ...CalloutAndTable,
+  globals: { colorScheme: "dark" },
+};
+export const DarkModeLockedPart: Story = { ...LockedPart, globals: { colorScheme: "dark" } };
+export const DarkModeDeletedLockedPart: Story = {
+  ...DeletedLockedPart,
+  globals: { colorScheme: "dark" },
+};
