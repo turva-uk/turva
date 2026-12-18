@@ -363,6 +363,12 @@ jobs:
     name: Django tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Something on the hosted runner sometimes already holds port 443, which
+    # failed four runs between 9 and 16 December. Nothing here reaches Caddy
+    # from the host, so it only needs to start, not to own 80 and 443.
+    env:
+      TURVA_HTTP_PORT: "127.0.0.1:18080"
+      TURVA_HTTPS_PORT: "127.0.0.1:18443"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
