@@ -7,9 +7,11 @@ import { expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Commit, Hazard, Mitigation, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
-import { opened } from "../components/markdown-editor/sampleDocument";
+import { opened, SAMPLE_HTML_PART } from "../components/markdown-editor/sampleDocument";
 import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutcome";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
+import type { NarrativeParts } from "../lib/safety";
+import { deletePart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
@@ -107,6 +109,10 @@ function start({
   history = [],
   ownerName = null,
   newer = [],
+  narrative = {
+    blocks: [opened(0, "## Notes", { kind: "heading" }), opened(1, "Fictional only.")],
+    unavailable: null,
+  },
 }: {
   editing?: boolean;
   canEdit?: boolean;
@@ -117,6 +123,8 @@ function start({
   history?: Commit[];
   /** The responsible person's name, when the server gives one */
   ownerName?: string | null;
+  /** The narrative's parts as the server sends them; by default, a heading and a paragraph */
+  narrative?: NarrativeParts;
   /** The newer versions a `?since=` request answers with, in turn, and who changed which field */
   newer?: {
     mitigation: Partial<Mitigation>;
@@ -169,10 +177,7 @@ function start({
         problems: [],
         head_sha: current,
         changed_since: changedSince,
-        narrative: {
-          blocks: [opened(0, "## Notes", { kind: "heading" }), opened(1, "Fictional only.")],
-          unavailable: null,
-        },
+        narrative,
         // The same narrative, as the server's reader reads it for the page.
         narrative_reading: {
           available: true,
@@ -585,6 +590,20 @@ it("leaves Record a mitigation at once when nothing was typed", async () => {
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("asks before a side bar link leaves a mitigation whose narrative alone was changed", async () => {
+  const { actor, router } = start({ editing: true, narrative: SAMPLE_NARRATIVE });
+
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  await deletePart(SAMPLE_HTML_PART);
+  await actor.click(await fileLink());
+
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+
+  await actor.click(within(dialog).getByRole("button", { name: "Stay" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(router.state.location.pathname).toMatch(/\/edit$/);
 });
 
 it("leaves at once when an edit was typed and then deleted again", async () => {

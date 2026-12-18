@@ -851,6 +851,20 @@ it("asks before the back button leaves a changed hazard, and Leave page leaves",
   await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
 });
 
+it("asks before a side bar link leaves a hazard whose narrative alone was changed", async () => {
+  const { actor, router } = start({ editing: true, narrative: SAMPLE_NARRATIVE });
+
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  await deletePart(SAMPLE_HTML_PART);
+  await actor.click(await fileLink());
+
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+
+  await actor.click(within(dialog).getByRole("button", { name: "Stay" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(router.state.location.pathname).toMatch(/\/edit$/);
+});
+
 it("leaves at once when an edit was typed and then deleted again", async () => {
   const { actor, router } = start({ editing: true });
   const title = await screen.findByRole("textbox", { name: "Hazard title" });

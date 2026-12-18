@@ -562,6 +562,31 @@ describe("telling the page when the draft changes", () => {
     expect(onDraftChange).toHaveBeenLastCalledWith(false);
   });
 
+  // The narrative is edited in its own editor, apart from the fields, so an
+  // edit there must count too, or leaving would lose it without asking.
+  it("says nothing as the narrative opens, and changed once the narrative is edited", async () => {
+    const onDraftChange = vi.fn<(changed: boolean) => void>();
+
+    renderWithMantine(
+      <HazardForm
+        initial={hazardDraftFrom(MITIGATED_HAZARD)}
+        options={SAMPLE_HAZARD_OPTIONS}
+        previewAssessment={vi.fn<PreviewAssessment>(samplePreview)}
+        onSubmit={vi.fn()}
+        onDraftChange={onDraftChange}
+        onCancel={vi.fn()}
+        narrative={SAMPLE_NARRATIVE}
+      />,
+    );
+    await screen.findByRole("textbox", { name: "Additional narrative" });
+
+    expect(onDraftChange).not.toHaveBeenCalled();
+
+    await deletePart(SAMPLE_HTML_PART);
+
+    expect(onDraftChange).toHaveBeenLastCalledWith(true);
+  });
+
   it("counts a changed score as a change", async () => {
     const onDraftChange = withDraftChange();
 
