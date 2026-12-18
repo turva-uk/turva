@@ -84,6 +84,7 @@ import ConflictSummary from "./ConflictSummary";
 import FieldNotice from "@/components/message-cards/FieldNotice";
 import EditorIntegrityAlert from "./EditorIntegrityAlert";
 import { markdownEditorExtensions } from "./extensions";
+import { EditorMarksContext } from "./editorMarks";
 import { LockedPartsContext, type LockedParts } from "./lockedParts";
 import classes from "./MarkdownEditor.module.css";
 import {
@@ -211,6 +212,13 @@ interface CommonProps {
   label: string;
   /** Read-only, as for somebody who may read the file but not write it */
   readOnly?: boolean;
+  /**
+   * Whether the safety file's own site shows underline and strikethrough,
+   * as the server said when it opened the text. Only then has the toolbar
+   * an Underline and a Strikethrough button, and only then do Ctrl+U,
+   * Ctrl+Shift+S and typed `~~words~~` make either.
+   */
+  marks?: boolean;
 }
 
 /** What a document editor hands back after each change. */
@@ -273,9 +281,13 @@ function DocumentEditor({ blocks, ...props }: DocumentEditorProps) {
 /** The document as it opens, or why a conflict cannot be shown. */
 type Opened = { classified: ClassifiedBlock[]; opening: ConflictOpening } | { failure: string };
 
-function openDocument(blocks: readonly OpenedBlock[], conflict?: DocumentConflict): Opened {
+function openDocument(
+  blocks: readonly OpenedBlock[],
+  conflict: DocumentConflict | undefined,
+  marks: boolean,
+): Opened {
   // Proven once, as the document opens. Classifying changes no byte.
-  const classified = classifyBlocks(blocks);
+  const classified = classifyBlocks(blocks, marks);
 
   if (!conflict) {
     return {
@@ -296,7 +308,7 @@ function OpenedDocument({
   conflict,
   ...props
 }: DocumentEditorProps & { blocks: readonly OpenedBlock[] }) {
-  const [opened] = useState(() => openDocument(blocks, conflict));
+  const [opened] = useState(() => openDocument(blocks, conflict, props.marks ?? false));
 
   if ("failure" in opened) {
     return (
@@ -343,6 +355,7 @@ function OpenedDocumentEditor({
   autofocus = false,
   hideLabel = false,
   tall = false,
+  marks = false,
 }: OpenedDocumentEditorProps) {
   const inConflict = commits !== null;
   const byId = useMemo(
@@ -425,6 +438,7 @@ function OpenedDocumentEditor({
               carriedParts(opening, changeId, decisionsRef.current),
             ),
             deleted: [...deleted.current, ...replaced],
+            marks,
           });
         } catch (error) {
           if (error instanceof UncheckedPartsError) {
@@ -443,6 +457,7 @@ function OpenedDocumentEditor({
     content: opening.doc,
     contentType: "json",
     extensions: DOCUMENT_EXTENSIONS,
+    marks,
     onUpdate: (current) => {
       textChanged.current = !sameDocument(current.state.doc, openedDoc.current);
       report();
@@ -497,7 +512,7 @@ function OpenedDocumentEditor({
         const at = replaceLockedPart(editor.editor, id, {
           type: "unlockedBlock",
           attrs: { blockId: id },
-          content: unlockedContent(from.block.text, from.block.structure),
+          content: unlockedContent(from.block.text, from.block.structure, marks),
         });
 
         // Into the edited copy: the button that was pressed has gone.
@@ -622,18 +637,21 @@ function OpenedDocumentEditor({
     );
 
   return (
-    <LockedPartsContext.Provider value={parts}>
-      <ConflictPartsContext.Provider value={conflictParts}>
-        <EditorFrame
-          label={label}
-          readOnly={readOnly}
-          hideLabel={hideLabel}
-          tall={tall}
-          summary={summary}
-          {...editor}
-        />
-      </ConflictPartsContext.Provider>
-    </LockedPartsContext.Provider>
+    <EditorMarksContext.Provider value={marks}>
+      <LockedPartsContext.Provider value={parts}>
+        <ConflictPartsContext.Provider value={conflictParts}>
+          <EditorFrame
+            label={label}
+            readOnly={readOnly}
+            hideLabel={hideLabel}
+            tall={tall}
+            marks={marks}
+            summary={summary}
+            {...editor}
+          />
+        </ConflictPartsContext.Provider>
+      </LockedPartsContext.Provider>
+    </EditorMarksContext.Provider>
   );
 }
 
@@ -740,6 +758,8 @@ interface MarkdownEditorOptions {
   contentType: "markdown" | "json";
   /** Added to the editor's own, for a document's locked parts */
   extensions: Extensions;
+  /** Underline and strikethrough, where the file's site shows them */
+  marks: boolean;
   onUpdate: (editor: Editor) => void;
 }
 
@@ -750,11 +770,12 @@ function useMarkdownEditor({
   content,
   contentType,
   extensions,
+  marks,
   onUpdate,
 }: MarkdownEditorOptions): { editor: Editor | null; clipboardNotice: ClipboardNotice | null } {
   const [clipboardNotice, setClipboardNotice] = useState<ClipboardNotice | null>(null);
   const editor = useEditor({
-    extensions: [...markdownEditorExtensions(), ...extensions],
+    extensions: [...markdownEditorExtensions({ marks }), ...extensions],
     content,
     contentType,
     editable: !readOnly,
@@ -903,6 +924,8 @@ interface EditorFrameProps {
   readOnly: boolean;
   hideLabel?: boolean;
   tall?: boolean;
+  /** Underline and strikethrough buttons, where the file's site shows them */
+  marks: boolean;
   /** Kept in view at the top, with the toolbar, such as a conflict's summary */
   summary?: ReactNode;
   editor: Editor | null;
@@ -915,6 +938,7 @@ function EditorFrame({
   readOnly,
   hideLabel = false,
   tall = false,
+  marks,
   editor,
   clipboardNotice,
   summary,
@@ -944,6 +968,8 @@ function EditorFrame({
             <RichTextEditor.ControlsGroup>
               <RichTextEditor.Bold />
               <RichTextEditor.Italic />
+              {marks && <RichTextEditor.Underline />}
+              {marks && <RichTextEditor.Strikethrough />}
             </RichTextEditor.ControlsGroup>
             <RichTextEditor.ControlsGroup>
               <RichTextEditor.H2 />

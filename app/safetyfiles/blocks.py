@@ -490,7 +490,8 @@ MARK_TAGS = {"ins": "underline", "del": "strike"}
 #: What the editor also makes for a safety file whose own site shows
 #: underline and strikethrough (`SiteReading.marks`), and only there, so a
 #: person never makes what the site or the PDF would show as typed.
-#: `MARK_TYPES` in the browser's `blocks.ts` is to be the same list.
+#: `MARK_TYPES` in the browser's `blocks.ts` is the same list, and
+#: `test_editor_corpus.py` fails when the two differ.
 MARK_TYPES = frozenset(MARK_TAGS.values())
 
 #: The most blocks a document may hold and still open for editing. Each block

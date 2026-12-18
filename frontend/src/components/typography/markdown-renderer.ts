@@ -1,5 +1,9 @@
 import { Marked, Renderer, type Tokens } from "marked";
 import { calloutStart, readCallout, shownTitle } from "@/components/markdown-editor/callout";
+import {
+  marksMarkedExtension,
+  noMarksMarkedExtension,
+} from "@/components/markdown-editor/siteMarks";
 
 interface RenderOptions {
   imageBase?: string;
@@ -7,6 +11,15 @@ interface RenderOptions {
   tables?: boolean;
   hideComments?: boolean;
   callouts?: boolean;
+  /**
+   * How the safety file's own site reads underline and strikethrough, for
+   * a part of one of its documents: true where it names both add-ons, so
+   * `^^words^^` is underlined and only `~~words~~` is struck through, and
+   * false where it names neither, so both are shown as typed. Left out,
+   * for guidance and other text that is not a safety file's, the text is
+   * read as GitHub reads it.
+   */
+  marks?: boolean;
 }
 
 interface CalloutToken extends Tokens.Generic {
@@ -73,6 +86,7 @@ export function renderMarkdown(
     tables = false,
     hideComments = false,
     callouts = false,
+    marks,
   }: RenderOptions = {},
 ): string {
   const marked = new Marked({
@@ -120,6 +134,8 @@ export function renderMarkdown(
       },
     },
   });
+
+  if (marks !== undefined) marked.use(marks ? marksMarkedExtension : noMarksMarkedExtension);
 
   if (callouts) {
     // A callout, read as the safety file's site reads it, drawn as a box

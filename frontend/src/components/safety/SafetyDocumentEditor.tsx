@@ -69,6 +69,8 @@ export interface SafetyDocumentEditorProps {
   title: string;
   /** The blocks the server sent, or null when it cannot open the document for editing */
   blocks: readonly OpenedBlock[] | null;
+  /** Whether the safety file's own site shows underline and strikethrough */
+  marks?: boolean;
   /** The version the blocks were read at: every save is checked against it */
   headSha: string;
   /** The document's own page, opened in a new tab after a conflict */
@@ -123,6 +125,7 @@ export interface SafetyDocumentEditorProps {
 export default function SafetyDocumentEditor({
   title,
   blocks,
+  marks = false,
   headSha,
   latestHref,
   onSave,
@@ -284,6 +287,7 @@ export default function SafetyDocumentEditor({
         // The page's title already names the document.
         hideLabel
         blocks={blocks}
+        marks={marks}
         readOnly={locked}
         onDraftChange={draftChanged}
         // After a conflict, the message above takes focus, so it is heard.

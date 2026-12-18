@@ -18,9 +18,13 @@ import { markdownEditorExtensions } from "./extensions";
 
 let schema: Schema | null = null;
 
-/** The editor's schema, built once. */
+/**
+ * The editor's schema, built once, with underline and strikethrough: a
+ * card only draws a part `cardContent` has already read as its file's
+ * readers do, so a part holds either only where the file's site shows it.
+ */
 function editorSchema(): Schema {
-  schema ??= getSchema(markdownEditorExtensions());
+  schema ??= getSchema(markdownEditorExtensions({ marks: true }));
 
   return schema;
 }

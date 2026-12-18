@@ -8,6 +8,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithMantine } from "@/test/test-utils";
+import { EditorMarksContext } from "./editorMarks";
 import PartVersion from "./PartVersion";
 
 describe("PartVersion", () => {
@@ -18,6 +19,25 @@ describe("PartVersion", () => {
 
     expect(box).toHaveTextContent(/First part\.\s*Second part\./);
     expect(screen.getByText("Second").tagName).toBe("STRONG");
+  });
+
+  it("draws underline and strikethrough only inside an editor whose site shows them", () => {
+    const text = "^^Checked^^ and ~~withdrawn~~.";
+    const { unmount } = renderWithMantine(
+      <EditorMarksContext.Provider value>
+        <PartVersion texts={[text]} />
+      </EditorMarksContext.Provider>,
+    );
+
+    expect(screen.getByText("Checked").tagName).toBe("U");
+    expect(screen.getByText("withdrawn").tagName).toBe("S");
+    unmount();
+
+    // Locked, and drawn as that site shows it: carets and tildes as typed.
+    renderWithMantine(<PartVersion texts={[text]} />);
+    expect(screen.getByTestId("locked-part-note")).toBeInTheDocument();
+    expect(screen.getByTestId("locked-text")).toHaveTextContent(text);
+    expect(screen.getByTestId("locked-text").querySelector("u, s, del, ins")).toBeNull();
   });
 
   it("shows a deletion's text struck through, never only the word Deleted", () => {

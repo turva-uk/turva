@@ -47,6 +47,7 @@ from app.safetyfiles.documents import (
     structure_of,
 )
 from app.safetyfiles.narratives import stored_narrative
+from app.safetyfiles.normal_form import normalised
 from app.safetyfiles.services import SafetyFileDetails, template_values
 from app.safetyfiles.tests.test_blocks import stored_files
 from demo.build import build
@@ -524,10 +525,31 @@ def test_the_server_and_the_browser_list_the_same_editor_types() -> None:
     # Each side decides on its own what opens as formatted text, so the two
     # lists must agree, or a block could open locked on one side only.
     source = (CORPUS.parent / "blocks.ts").read_text(encoding="utf-8")
-    listed = re.search(r"const EDITOR_TYPES = new Set\(\[(.*?)\]\);", source, re.DOTALL)
+
+    for name, server in (("EDITOR_TYPES", blocks.EDITOR_TYPES), ("MARK_TYPES", blocks.MARK_TYPES)):
+        listed = re.search(rf"const {name} = new Set\(\[(.*?)\]\);", source, re.DOTALL)
+
+        assert listed is not None, name
+        assert set(re.findall(r'"([a-z_]+)"', listed.group(1))) == server, name
+
+
+def test_the_record_of_underline_and_strikethrough_readings_is_current() -> None:
+    # `marks.test.ts` holds the browser to these readings, for a file whose
+    # site shows underline and strikethrough.
+    records = json.loads((CORPUS / "marks.json").read_text(encoding="utf-8"))
+
+    assert records, "the record is empty"
+    for record in records:
+        reading = normalised(structure_of(record["source"], marks=record["marks"]))
+        assert reading == record["reading"], record["source"]
+
+
+def test_the_server_and_the_browser_name_underline_and_strike_alike() -> None:
+    source = (CORPUS.parent / "structure.ts").read_text(encoding="utf-8")
+    listed = re.search(r"const MARK_TAGS[^=]*= \{(.*?)\};", source, re.DOTALL)
 
     assert listed is not None
-    assert set(re.findall(r'"([a-z_]+)"', listed.group(1))) == blocks.EDITOR_TYPES
+    assert dict(re.findall(r'(\w+): "(\w+)"', listed.group(1))) == blocks.MARK_TAGS
 
 
 @pytest.mark.parametrize(

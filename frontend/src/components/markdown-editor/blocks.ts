@@ -148,6 +148,11 @@ export interface Edited {
   parts: EditedPart[];
   /** The ids of the locked blocks the person deleted on purpose. */
   deleted?: readonly number[];
+  /**
+   * Whether the safety file's own site shows underline and strikethrough,
+   * so a changed part is read as it is there.
+   */
+  marks?: boolean;
 }
 
 /** One entry of a save request. */
@@ -190,6 +195,13 @@ const EDITOR_TYPES = new Set([
   "inline_code",
   "break",
 ]);
+
+/**
+ * What the editor also makes where the safety file's own site shows
+ * underline and strikethrough, and only there. The same list as
+ * `MARK_TYPES` in `app/safetyfiles/blocks.py`.
+ */
+const MARK_TYPES = new Set(["underline", "strike"]);
 
 /**
  * Formatting a narrative may not hold if it is to open as formatted text.
@@ -472,8 +484,11 @@ const TABLE_RULE = /^ *\|?(?: *:?-+:? *\|)+ *(?::?-+:? *)?$/;
  * The browser can only lock a block, never unlock one the server locked.
  * Classifying changes no byte: every block keeps the text it came with.
  */
-export function classifyBlocks(blocks: readonly OpenedBlock[]): ClassifiedBlock[] {
-  const scribe = new Scribe();
+export function classifyBlocks(
+  blocks: readonly OpenedBlock[],
+  marks = false,
+): ClassifiedBlock[] {
+  const scribe = new Scribe(marks);
 
   try {
     return blocks.map((block) => {
@@ -518,7 +533,7 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
   const unchecked = edited.parts.flatMap((part) =>
     "unlocked" in part && !part.unlocked.checked ? [part.id] : [],
   );
-  const scribe = new Scribe();
+  const scribe = new Scribe(edited.marks ?? false);
   let lastKept = -1;
 
   // Checked first, and for every part at once, so the person is told of
@@ -636,13 +651,13 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
  * the text alone first, and never read. A part this returns null for is
  * shown as its source, never half drawn.
  */
-export function cardContent(text: string): JSONContent | null {
+export function cardContent(text: string, marks = false): JSONContent | null {
   if (htmlOrImagesIn(text).length > 0) return null;
 
-  const scribe = new Scribe();
+  const scribe = new Scribe(marks);
 
   try {
-    const verdict = proven(text, structureOf(text), scribe);
+    const verdict = proven(text, scribe.reading(text), scribe);
 
     return typeof verdict === "string" ? null : verdict;
   } catch {
@@ -675,8 +690,9 @@ export function cardContent(text: string): JSONContent | null {
 export function unlockedContent(
   text: string,
   reading?: readonly StructureNode[],
+  marks = false,
 ): JSONContent[] {
-  const scribe = new Scribe();
+  const scribe = new Scribe(marks);
 
   try {
     const { content } = unlockedOpening(text, reading, scribe);
@@ -691,8 +707,12 @@ export function unlockedContent(
  * The Markdown the editor would write for a locked block once it is
  * unlocked: `unlockedContent`, written out.
  */
-export function unlockedMarkdown(text: string, reading?: readonly StructureNode[]): string {
-  const scribe = new Scribe();
+export function unlockedMarkdown(
+  text: string,
+  reading?: readonly StructureNode[],
+  marks = false,
+): string {
+  const scribe = new Scribe(marks);
 
   try {
     return unlockedOpening(text, reading, scribe).markdown;
@@ -727,8 +747,8 @@ function unlockedOpening(
   const copy = { content: copied, markdown: scribe.writeContent(copied) };
 
   // The editor's own reading keeps formatting too, so it wins a tie.
-  return wordsMissing(copy.markdown, reading).length <
-    wordsMissing(read.markdown, reading).length
+  return wordsMissing(copy.markdown, reading, scribe.marks).length <
+    wordsMissing(read.markdown, reading, scribe.marks).length
     ? copy
     : read;
 }
@@ -825,25 +845,33 @@ function copiedWords(reading: readonly StructureNode[]): JSONContent[] {
  * is left aside: a word that loses its bold is not lost. A word that
  * appears twice and survives once is lost once, and named.
  */
-export function lostWords(text: string, reading: readonly StructureNode[]): string[] {
+export function lostWords(
+  text: string,
+  reading: readonly StructureNode[],
+  marks = false,
+): string[] {
   let written: string | null;
 
   try {
-    written = unlockedMarkdown(text, reading);
+    written = unlockedMarkdown(text, reading, marks);
   } catch {
     // Nothing could be written out, so every word would be lost.
     written = null;
   }
 
-  return wordsMissing(written, reading);
+  return wordsMissing(written, reading, marks);
 }
 
 /** The words of `reading` that `written`, read again, no longer holds. */
-function wordsMissing(written: string | null, reading: readonly StructureNode[]): string[] {
+function wordsMissing(
+  written: string | null,
+  reading: readonly StructureNode[],
+  marks: boolean,
+): string[] {
   let after: StructureNode[];
 
   try {
-    after = written === null ? [] : structureOf(written);
+    after = written === null ? [] : structureOf(written, marks);
   } catch {
     after = [];
   }
@@ -963,9 +991,12 @@ function proven(
     // builds browser elements.
     if (htmlOrImagesIn(text).length > 0) return "the two dialects read it differently";
 
-    const reading = structureOf(text);
+    const reading = scribe.reading(text);
 
-    if (!holdsOnlyEditorTypes(reading) || !holdsOnlyEditorTypes(expected)) {
+    if (
+      !holdsOnlyEditorTypes(reading, scribe.marks) ||
+      !holdsOnlyEditorTypes(expected, scribe.marks)
+    ) {
       return "the two dialects read it differently";
     }
     if (!sameReading(reading, expected)) return "the two dialects read it differently";
@@ -979,7 +1010,9 @@ function proven(
 
     const written = scribe.write();
 
-    if (!sameReading(structureOf(written), expected)) return "the editor writes it differently";
+    if (!sameReading(scribe.reading(written), expected)) {
+      return "the editor writes it differently";
+    }
 
     scribe.read(written);
     if (scribe.write() !== written) return "the editor's writing of it does not settle";
@@ -991,8 +1024,10 @@ function proven(
   }
 }
 
-function holdsOnlyEditorTypes(reading: StructureNode[]): boolean {
-  return [...typesIn(reading)].every((type) => EDITOR_TYPES.has(type));
+function holdsOnlyEditorTypes(reading: StructureNode[], marks: boolean): boolean {
+  return [...typesIn(reading)].every(
+    (type) => EDITOR_TYPES.has(type) || (marks && MARK_TYPES.has(type)),
+  );
 }
 
 function differenceOnTheSite(text: string): SiteDifference | null {
@@ -1168,7 +1203,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
       SAYS_WHAT_TO_DO,
     );
   }
-  if (!holdsOnlyEditorTypes(shown)) {
+  if (!holdsOnlyEditorTypes(shown, scribe.marks)) {
     throw new DocumentIntegrityError(
       `Nothing was saved. ${thePart(content)} holds formatting Turva cannot store as you see it.`,
       concerned,
@@ -1186,7 +1221,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
 
   try {
     text = scribe.writeBlock(content);
-    readBack = structureOf(text);
+    readBack = scribe.reading(text);
   } catch {
     throw new DocumentIntegrityError(
       "Nothing was saved. A part you changed could not be written out and checked.",
@@ -1544,6 +1579,11 @@ function shownInline(content: JSONContent[] | undefined): StructureNode[] {
         shown = { type: "inline_code", text: node.text ?? "" };
       } else if (mark.type === "italic" || mark.type === "bold") {
         shown = { type: mark.type === "italic" ? "emphasis" : "strong", children: [shown] };
+      } else if (mark.type === "underline" || mark.type === "strike") {
+        // As the readers keep them: a plain element with no attribute.
+        const tag = mark.type === "underline" ? "ins" : "del";
+
+        shown = { type: "element", tag, attrs: {}, children: [shown] };
       } else if (mark.type === "link") {
         const title: unknown = mark.attrs?.["title"];
 
@@ -1554,7 +1594,7 @@ function shownInline(content: JSONContent[] | undefined): StructureNode[] {
           ...(typeof title === "string" && title !== "" ? { title } : {}),
         };
       } else {
-        // Formatting with no plain form, such as struck-through text.
+        // Formatting with no plain form.
         shown = { type: "unknown", name: mark.type, children: [shown] };
       }
     }
@@ -1569,6 +1609,18 @@ function shownInline(content: JSONContent[] | undefined): StructureNode[] {
  */
 class Scribe {
   private editor: Editor | null = null;
+
+  /** Underline and strikethrough, where the file's site shows them. */
+  readonly marks: boolean;
+
+  constructor(marks = false) {
+    this.marks = marks;
+  }
+
+  /** The comparison reading of Markdown, as this file's readers read it. */
+  reading(markdown: string): StructureNode[] {
+    return structureOf(markdown, this.marks);
+  }
 
   /** Read Markdown into the editor, and return the blocks it now holds. */
   read(markdown: string): JSONContent[] {
@@ -1605,7 +1657,7 @@ class Scribe {
     // A fresh editor each time: nothing of one block can leak into the next.
     this.destroy();
     this.editor = new Editor({
-      extensions: markdownEditorExtensions(),
+      extensions: markdownEditorExtensions({ marks: this.marks }),
       content,
       contentType,
     });

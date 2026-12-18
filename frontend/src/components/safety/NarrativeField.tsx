@@ -59,7 +59,7 @@ export default function NarrativeField({
           <BodyTextBold>{label}</BodyTextBold>
           <BodyText>{parts.unavailable}</BodyText>
           {stored.trim() ? (
-            <MarkdownView source={stored} />
+            <MarkdownView source={stored} marks={parts.marks} />
           ) : (
             <BodyText>There is no narrative.</BodyText>
           )}
@@ -68,6 +68,7 @@ export default function NarrativeField({
         <MarkdownEditor
           label={label}
           blocks={parts.blocks}
+          marks={parts.marks ?? false}
           readOnly={readOnly}
           onDraftChange={onDraftChange}
           conflict={conflict}

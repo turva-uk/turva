@@ -14,6 +14,7 @@ import MarkdownEditor from "./MarkdownEditor";
 import { opened, SAMPLE_WORD_CLIPBOARD } from "./sampleDocument";
 import type { DocumentDraft, MarkdownEditorProps } from "./MarkdownEditor";
 import type { OpenedBlock } from "./blocks";
+import { structureOf } from "./structure";
 
 /** The parts of a short residual risk statement, numbered from *first*. */
 function residualRisk(first = 0): OpenedBlock[] {
@@ -280,6 +281,121 @@ export const ParagraphWrittenOverTwoLines: Story = {
     ).toBe(1);
     await expect(paragraph.textContent).toBe("One line\nand the next.");
   },
+};
+
+/** A paragraph from a safety file whose site shows underline and strikethrough. */
+function marked(text: string): OpenedBlock[] {
+  return [{ ...opened(0, text), structure: structureOf(text, true) }];
+}
+
+/**
+ * Select a word, wherever its formatting has put it, then wait for the
+ * editor to read the selection, as `cursorAtEnd` does for the cursor.
+ */
+async function selectWord(input: HTMLElement, word: string) {
+  const walker = input.ownerDocument.createTreeWalker(input, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+
+  while (node && !node.textContent?.includes(word)) node = walker.nextNode();
+  if (!node?.textContent) throw new Error(`"${word}" is not in the editor`);
+
+  const start = node.textContent.indexOf(word);
+  const range = input.ownerDocument.createRange();
+  const selection = input.ownerDocument.getSelection();
+
+  input.focus();
+  range.setStart(node, start);
+  range.setEnd(node, start + word.length);
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
+/**
+ * Press Ctrl and a letter, with Shift where asked, as the keyboard sends
+ * it: with the letter's key code, which the editor's shortcuts read when
+ * Shift changes the letter.
+ */
+async function pressControl(input: HTMLElement, letter: string, shift = false) {
+  input.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: shift ? letter.toUpperCase() : letter,
+      code: `Key${letter.toUpperCase()}`,
+      keyCode: letter.toUpperCase().charCodeAt(0),
+      ctrlKey: true,
+      shiftKey: shift,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
+/**
+ * A safety file whose site shows underline and strikethrough: both drawn,
+ * and the Underline and Strikethrough buttons after Bold and Italic, each
+ * written as the site reads it.
+ */
+export const UnderlineAndStrikethrough: Story = {
+  args: {
+    label: "Evidence draft",
+    blocks: marked("^^Checked^^ daily and ~~withdrawn~~ weekly."),
+    marks: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = await canvas.findByRole("textbox", { name: "Evidence draft" });
+
+    await expect(input.querySelector("u")).toHaveTextContent("Checked");
+    await expect(input.querySelector("s")).toHaveTextContent("withdrawn");
+
+    await selectWord(input, "weekly");
+    await userEvent.click(canvas.getByRole("button", { name: "Underline" }));
+    await waitFor(() =>
+      expect(written(onDraftChange.mock.lastCall?.[0])).toBe(
+        "^^Checked^^ daily and ~~withdrawn~~ ^^weekly^^.",
+      ),
+    );
+
+    await selectWord(input, "weekly");
+    await pressControl(input, "s", true);
+    await waitFor(() => expect(input.querySelector("u s, s u")).toHaveTextContent("weekly"));
+
+    // Ctrl+U takes the underline off again, leaving the word struck.
+    await selectWord(input, "weekly");
+    await pressControl(input, "u");
+    await waitFor(() =>
+      expect(written(onDraftChange.mock.lastCall?.[0])).toBe(
+        "^^Checked^^ daily and ~~withdrawn~~ ~~weekly~~.",
+      ),
+    );
+  },
+};
+
+/**
+ * A safety file whose site shows neither: no buttons, and Ctrl+U and
+ * Ctrl+Shift+S make nothing, so nobody makes what the site shows as typed.
+ */
+export const NoUnderlineOrStrikethrough: Story = {
+  args: { label: "Evidence draft", blocks: paragraph("Checked daily.") },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = await canvas.findByRole("textbox", { name: "Evidence draft" });
+
+    await expect(canvas.queryByRole("button", { name: "Underline" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Strikethrough" })).toBeNull();
+
+    await selectWord(input, "daily");
+    await pressControl(input, "u");
+    await pressControl(input, "s", true);
+
+    await expect(input.querySelector("u, s")).toBeNull();
+  },
+};
+
+export const UnderlineAndStrikethroughDarkMode: Story = {
+  ...UnderlineAndStrikethrough,
+  globals: { colorScheme: "dark" },
 };
 
 export const WordPasteDarkMode: Story = { ...WordPaste, globals: { colorScheme: "dark" } };
