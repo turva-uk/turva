@@ -29,6 +29,7 @@ import { QuotedText } from "@/components/text-panel";
 import { BodyText, MarkdownView } from "@/components/typography";
 import { cardContent } from "./blocks";
 import { drawnPart } from "./cardDrawing";
+import { useEditorMarks } from "./editorMarks";
 import type { DeletedParts } from "./conflictEditing";
 import LockedText, { LOCKED_NOTE } from "./LockedText";
 import classes from "./PartVersion.module.css";
@@ -91,13 +92,14 @@ function Struck({ deleted, children }: { deleted: boolean; children: ReactNode }
 /** One part, as the editor draws it, or as a locked part when it would lock it. */
 function EditorPart({ text, deleted }: { text: string; deleted: boolean }) {
   // Proven once for each text: it reads the part into an editor nobody sees.
-  const content = useMemo(() => cardContent(text), [text]);
+  const marks = useEditorMarks();
+  const content = useMemo(() => cardContent(text, marks), [text, marks]);
 
   if (content === null) {
     return (
       <LockedText note={LOCKED_NOTE}>
         <Struck deleted={deleted}>
-          <MarkdownView source={text} callouts />
+          <MarkdownView source={text} callouts marks={marks} />
         </Struck>
       </LockedText>
     );

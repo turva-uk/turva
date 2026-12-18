@@ -65,6 +65,28 @@ describe("MarkdownEditor", () => {
     expect(screen.queryByLabelText("Bold")).not.toBeInTheDocument();
   });
 
+  it("offers underline and strikethrough after italic only where the site shows them", async () => {
+    const { unmount } = renderWithMantine(
+      <MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} marks />,
+    );
+    const names = (await screen.findAllByRole("button")).map((button) =>
+      button.getAttribute("aria-label"),
+    );
+
+    expect(names.slice(names.indexOf("Bold"), names.indexOf("Bold") + 4)).toEqual([
+      "Bold",
+      "Italic",
+      "Underline",
+      "Strikethrough",
+    ]);
+    unmount();
+
+    renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
+    expect(await screen.findByLabelText("Bold")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Underline")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Strikethrough")).not.toBeInTheDocument();
+  });
+
   it("keeps its toolbar in view while a long document is scrolled", async () => {
     renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
 

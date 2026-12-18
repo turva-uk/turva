@@ -302,6 +302,11 @@ export interface NarrativeParts {
   blocks: OpenedBlock[] | null;
   /** Why the narrative cannot be edited, when `blocks` is null; otherwise null */
   unavailable: string | null;
+  /**
+   * Whether the safety file's own site shows underline and strikethrough,
+   * so the editor may make them. Always sent; absent reads as false.
+   */
+  marks?: boolean;
 }
 
 export interface HazardOptions {
@@ -406,6 +411,11 @@ export interface SafetyDocumentContent extends DocumentReading {
   path: string;
   /** The full commit the document was read at. */
   source_commit: string;
+  /**
+   * Whether the safety file's own site shows underline and strikethrough,
+   * so the editor may make them. Always sent; absent reads as false.
+   */
+  marks?: boolean;
   /** How many saved changes this document has had, not an approval. Null when
    *  the document cannot be read. */
   version: number | null;

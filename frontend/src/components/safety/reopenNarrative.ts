@@ -49,7 +49,7 @@ export function reopenNarrative(
 
   // Opened here first, so a comparison the editor cannot show stops the
   // reopening, and the draft stays on screen as it was.
-  conflictOpening(classifyBlocks(newer.blocks), conflict);
+  conflictOpening(classifyBlocks(newer.blocks, newer.marks ?? false), conflict);
 
   return conflict;
 }

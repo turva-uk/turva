@@ -23,6 +23,7 @@ import { Stack } from "@mantine/core";
 import { ConfirmModal } from "@/components/confirm-modal";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
 import { BodyText, BodyTextBold, MarkdownView } from "@/components/typography";
+import { useEditorMarks } from "./editorMarks";
 
 export interface UnlockConfirmProps {
   /** Whether the pop-up is open */
@@ -70,7 +71,9 @@ export interface OriginalCopyProps {
  * only in the pop-up before unlocking, never again here.
  */
 export function OriginalCopy({ text }: OriginalCopyProps) {
-  return <MarkdownView source={text} callouts />;
+  const marks = useEditorMarks();
+
+  return <MarkdownView source={text} callouts marks={marks} />;
 }
 
 function LostWords({ lost }: { lost: readonly string[] }) {

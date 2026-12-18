@@ -34,6 +34,7 @@ import { statusColours } from "@/styles/semanticColours";
 import { lostWords } from "./blocks";
 import classes from "./LockedPart.module.css";
 import LockedText, { LOCKED_NOTE } from "./LockedText";
+import { useEditorMarks } from "./editorMarks";
 import type { StructureNode } from "./structure";
 import { UnlockConfirm } from "./UnlockedBlock";
 
@@ -60,7 +61,11 @@ export default function ProtectedPart({
   const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   // Worked out only once asked for: it reads the part into an editor.
-  const lost = useMemo(() => (asking ? lostWords(text, reading) : []), [asking, text, reading]);
+  const marks = useEditorMarks();
+  const lost = useMemo(
+    () => (asking ? lostWords(text, reading, marks) : []),
+    [asking, text, reading, marks],
+  );
 
   return (
     <Box data-testid="protected-part">
@@ -79,7 +84,7 @@ export default function ProtectedPart({
             <LockedText
               note={readOnly ? LOCKED_NOTE : `${LOCKED_NOTE} You can leave the text as it is.`}
             >
-              <MarkdownView source={text} callouts />
+              <MarkdownView source={text} callouts marks={marks} />
             </LockedText>
           </Stack>
           {!readOnly && (
