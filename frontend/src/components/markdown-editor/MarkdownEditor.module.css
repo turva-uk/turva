@@ -20,6 +20,43 @@
   z-index: 3;
 }
 
+/*
+ * In dark mode the editor stands apart from the page, as a text field
+ * does. Mantine paints the editor with the page's own colour, which is
+ * white in light mode, as a field is, but the darkest purple in dark mode.
+ * So in dark mode the writing area takes a text field's fill, border and
+ * focus colour, and the toolbar takes the card colour, one step darker, so
+ * it reads as a bar above the field. Light mode stays as Mantine draws it.
+ */
+[data-mantine-color-scheme="dark"] .editor {
+  border-color: var(--mantine-color-primary-9);
+}
+
+[data-mantine-color-scheme="dark"] .editor:has(:global(.ProseMirror):focus) {
+  border-color: var(--mantine-color-primary-4);
+}
+
+[data-mantine-color-scheme="dark"] .toolbar {
+  background-color: var(--card-bg);
+  border-color: var(--mantine-color-primary-9);
+}
+
+/*
+ * The writing area meets the toolbar along a straight line. Mantine rounds
+ * all four of its corners, which, under a toolbar of another colour, left a
+ * small dark notch at each top corner. A read-only editor has no toolbar, so
+ * its writing area keeps its rounded top.
+ */
+.editor:has(.toolbar) .content :global(.mantine-RichTextEditor-content) {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+/* Mantine puts the class on a wrapper, and paints the writing area inside it. */
+[data-mantine-color-scheme="dark"] .content :global(.mantine-RichTextEditor-content) {
+  background-color: var(--mantine-color-default);
+}
+
 .sourceLineEnding {
   white-space: normal;
 }

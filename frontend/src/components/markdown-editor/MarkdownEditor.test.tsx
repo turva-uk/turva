@@ -199,3 +199,49 @@ describe("MarkdownEditor.module.css line colours", () => {
     expect(css).not.toMatch(/var\(--(success|warning|outstanding|info|accent|alert)-color\)/);
   });
 });
+
+// Mantine paints the editor in the page's own colour, so in dark mode it
+// sank into the page. It takes a text field's look there instead.
+describe("MarkdownEditor.module.css in dark mode", () => {
+  const css = fs.readFileSync(
+    path.join(import.meta.dirname, "MarkdownEditor.module.css"),
+    "utf-8",
+  );
+
+  it("fills the writing area as a text field is filled", () => {
+    expect(css).toMatch(
+      /\[data-mantine-color-scheme="dark"\] \.content :global\(\.mantine-RichTextEditor-content\)\s*{[^}]*background-color:\s*var\(--mantine-color-default\);/,
+    );
+  });
+
+  it("borders the editor as a text field is bordered, and in the focus colour while typing", () => {
+    expect(css).toMatch(
+      /\[data-mantine-color-scheme="dark"\] \.editor\s*{[^}]*border-color:\s*var\(--mantine-color-primary-9\);/,
+    );
+    expect(css).toMatch(
+      /\[data-mantine-color-scheme="dark"\] \.editor:has\(:global\(\.ProseMirror\):focus\)\s*{[^}]*border-color:\s*var\(--mantine-color-primary-4\);/,
+    );
+  });
+
+  // Mantine rounds every corner of the writing area, so under a toolbar of
+  // another colour its top corners left a dark notch.
+  it("squares the writing area's top corners where the toolbar sits above it", () => {
+    expect(css).toMatch(
+      /\.editor:has\(\.toolbar\) \.content :global\(\.mantine-RichTextEditor-content\)\s*{[^}]*border-start-start-radius:\s*0;[^}]*border-start-end-radius:\s*0;/,
+    );
+  });
+
+  it("draws the toolbar in the card colour, one step darker than the writing area", () => {
+    expect(css).toMatch(
+      /\[data-mantine-color-scheme="dark"\] \.toolbar\s*{[^}]*background-color:\s*var\(--card-bg\);/,
+    );
+  });
+
+  it("puts the class the dark rules use on the editor itself", () => {
+    renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
+
+    const writing = screen.getByTestId("editor-writing-area");
+
+    expect(writing.closest(".mantine-RichTextEditor-root")?.className).toMatch(/editor/);
+  });
+});
