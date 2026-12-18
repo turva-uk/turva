@@ -14,7 +14,7 @@
  * @example
  * ```tsx
  * <LockedText note={LOCKED_NOTE}>
- *   <MarkdownView source={block.text} />
+ *   <MarkdownView source={block.text} callouts />
  * </LockedText>
  * ```
  */

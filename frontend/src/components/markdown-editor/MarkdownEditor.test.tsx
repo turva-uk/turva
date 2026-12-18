@@ -183,19 +183,7 @@ describe("MarkdownEditor.module.css line colours", () => {
     "utf-8",
   );
 
-  it("draws callout stripes in the status word colours", () => {
-    expect(css).toMatch(
-      /\.callout\s*{[^}]*border-left:\s*0\.25rem solid var\(--info-text-color\);/,
-    );
-    expect(css).toMatch(
-      /\[data-callout="bug"\]\s*{[^}]*border-left-color:\s*var\(--alert-text-color\);/,
-    );
-    expect(css).toMatch(
-      /\[data-callout="warning"\]\s*{[^}]*border-left-color:\s*var\(--warning-text-color\);/,
-    );
-    expect(css).toMatch(
-      /\[data-callout="success"\]\s*{[^}]*border-left-color:\s*var\(--success-text-color\);/,
-    );
+  it("uses no status fill for a line", () => {
     expect(css).not.toMatch(/var\(--(success|warning|outstanding|info|accent|alert)-color\)/);
   });
 });

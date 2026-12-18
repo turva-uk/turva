@@ -346,13 +346,18 @@
   },
   {
     "id": 14,
-    "kind": "comment",
-    "text": "<!-- This section is completed by the Clinical Safety Officer at approval. It is\n     deliberately left incomplete in a new safety file: an unsigned safety case\n     should look unsigned. -->",
-    "sha256": "31a20a2c4c392885effbbf93378732af42061a6a5e40c55b00163ab211b4d425",
+    "kind": "paragraph",
+    "text": "To be completed by the Clinical Safety Officer at approval.",
+    "sha256": "f064a962a0069f01cc202dc8eb7ddd3a51c5c21ed1e56a4961898d3e8fc0f693",
     "structure": [
       {
-        "type": "comment",
-        "text": " This section is completed by the Clinical Safety Officer at approval. It is\n     deliberately left incomplete in a new safety file: an unsigned safety case\n     should look unsigned. "
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "To be completed by the Clinical Safety Officer at approval."
+          }
+        ]
       }
     ],
     "editable": true

@@ -4,7 +4,7 @@
  * document's text.
  *
  * The editor's own schema and extensions turn the part's node into
- * elements, so a callout, a table or a list reads the same in a card as in
+ * elements, so a table or a list reads the same in a card as in
  * the document around it. Links keep their words and lose their address,
  * so a card never takes the person away from their draft.
  *

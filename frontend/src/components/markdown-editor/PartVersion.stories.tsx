@@ -41,7 +41,10 @@ export const Deleted: Story = {
   },
 };
 
-/** A callout and a table, drawn as the editor draws them in the document. */
+/**
+ * A table, drawn as the editor draws it in the document, beside a callout,
+ * which nobody can make in the editor, so it is drawn as a locked part.
+ */
 export const CalloutAndTable: Story = {
   args: {
     texts: [

@@ -70,7 +70,7 @@ export interface OriginalCopyProps {
  * only in the pop-up before unlocking, never again here.
  */
 export function OriginalCopy({ text }: OriginalCopyProps) {
-  return <MarkdownView source={text} />;
+  return <MarkdownView source={text} callouts />;
 }
 
 function LostWords({ lost }: { lost: readonly string[] }) {

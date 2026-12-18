@@ -6,8 +6,10 @@
  * commit to that history, so this pins exactly what comes back: what is
  * kept, and each thing the editor writes differently.
  *
- * As of Tiptap 3.33.0 nothing is lost, the HTML comment included, and
- * the editor rewrites one thing, named in `EXPECTED` below.
+ * As of Tiptap 3.33.0 nothing is lost, and the editor rewrites one
+ * thing, named in `EXPECTED` below. A note left as an HTML comment is not
+ * in the body: nobody can make one in the editor, so a part holding one
+ * opens locked and never reaches the editor's reader.
  */
 
 import { Editor } from "@tiptap/core";
@@ -20,8 +22,6 @@ const BODY = [
   "## Notes",
   "",
   "Identified during the pathway walkthrough with the ward team.",
-  "",
-  "<!-- The officer completes this section at approval. -->",
   "",
   "### Causes",
   "",
@@ -77,12 +77,6 @@ function saved(source: string): string {
 describe("a hazard body through the editor", () => {
   it("comes back exactly as EXPECTED, with only the rewrites it names", () => {
     expect(saved(BODY)).toBe(EXPECTED);
-  });
-
-  it("keeps the HTML comment, which the published page leaves out", () => {
-    expect(saved(BODY)).toContain(
-      "\n<!-- The officer completes this section at approval. -->\n",
-    );
   });
 
   it("changes nothing the second time, so saving twice is one commit, not two", () => {

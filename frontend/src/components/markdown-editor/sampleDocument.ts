@@ -28,9 +28,7 @@ export function opened(
 
 export const SAMPLE_DOCUMENT_BLOCKS: readonly OpenedBlock[] = [
   opened(0, "## 6. Conclusion and sign-off", { kind: "heading" }),
-  opened(1, "<!-- This section is completed by the Clinical Safety Officer at approval. -->", {
-    kind: "html",
-  }),
+  opened(1, "To be completed by the Clinical Safety Officer at approval."),
   opened(
     2,
     "The residual risk of every fictional hazard is **acceptable**, subject to the controls in section 5.",
@@ -57,7 +55,8 @@ export const SAMPLE_PLAIN_PART = 4;
 
 /**
  * One callout of each type a safety file's site draws, as the server would
- * send them: each opens as a box with its title, its body edited as text.
+ * send them. Nobody can make a callout in the editor, so each opens as a
+ * locked part, drawn as a box with its title.
  */
 export const SAMPLE_CALLOUT_BLOCKS: readonly OpenedBlock[] = [
   opened(0, '!!! note "Before you sign"\n    Check every fictional hazard has an owner.', {

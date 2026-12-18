@@ -6,7 +6,7 @@
     "outcome": "refused",
     "stored": null,
     "words": null,
-    "reason": "Nothing was saved. The line “<script>alert(\"hi\")</script> & <!-- hidd…” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table."
+    "reason": "Nothing was saved. The line “<script>alert(\"hi\")</script> & <!-- hidd…” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote or a table."
   },
   {
     "title": "Styling in curly brackets.",
@@ -195,7 +195,7 @@
     "outcome": "refused",
     "stored": null,
     "words": null,
-    "reason": "Nothing was saved. The line “Starts with a non-breaking space” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table."
+    "reason": "Nothing was saved. The line “Starts with a non-breaking space” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote or a table."
   },
   {
     "title": "A non-breaking space opening a heading.",
@@ -204,7 +204,7 @@
     "outcome": "refused",
     "stored": null,
     "words": null,
-    "reason": "Nothing was saved. The line “Scope” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table."
+    "reason": "Nothing was saved. The line “Scope” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote or a table."
   },
   {
     "title": "A non-breaking space opening a bullet.",
@@ -213,7 +213,7 @@
     "outcome": "refused",
     "stored": null,
     "words": null,
-    "reason": "Nothing was saved. The line “Check the dose” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table."
+    "reason": "Nothing was saved. The line “Check the dose” starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote or a table."
   },
   {
     "title": "A non-breaking space inside a line.",
@@ -245,9 +245,9 @@
   {
     "title": "A code sample ending in a backslash.",
     "typed": "C:\\folder\\",
-    "context": "code sample",
+    "context": "code words",
     "outcome": "saves",
-    "stored": "```\nC:\\folder\\\n```",
+    "stored": "`C:\\folder\\`",
     "words": "C:\\folder\\",
     "reason": null
   }

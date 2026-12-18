@@ -260,7 +260,7 @@ export const IndentedLine: Story = {
     await expect(alert).toHaveTextContent(
       "The line \u201cIndented by hand.\u201d starts with spaces or a tab. Safety files do not allow this.",
     );
-    await expect(alert).toHaveTextContent("use a list, a quote, a callout box or a table");
+    await expect(alert).toHaveTextContent("use a list, a quote or a table");
     // The message says what to do, so the general advice is left out.
     await expect(alert).not.toHaveTextContent("Change the parts named");
     await expect(args.onSave).not.toHaveBeenCalled();

@@ -44,7 +44,7 @@ describe("PartVersion", () => {
     expect(css).toMatch(/\.deleted\s*{[^}]*text-decoration-color:\s*currentcolor;/);
   });
 
-  it("draws a callout and a table as the editor does, never as Markdown", () => {
+  it("draws a table as the editor does, and a callout as a locked part's box, never as Markdown", () => {
     renderWithMantine(
       <PartVersion
         texts={[
@@ -57,6 +57,8 @@ describe("PartVersion", () => {
     const box = screen.getByTestId("quoted-text");
 
     expect(box.querySelector("[data-callout='note']")).toHaveTextContent("Check the dose");
+    // Nobody can make a callout in the editor, so its part is a locked one.
+    expect(screen.getAllByTestId("locked-part-note")).toHaveLength(1);
     expect(box.querySelector("table")).toHaveTextContent("Dr A. Example");
     expect(box).not.toHaveTextContent("!!!");
     expect(box).not.toHaveTextContent("---");

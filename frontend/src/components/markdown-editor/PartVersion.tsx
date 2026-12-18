@@ -3,8 +3,8 @@
  *
  * One version of a part of a document, whole, in a `QuotedText`: the text
  * a choice in a `VersionChoice` would keep. Each part is drawn as the
- * editor draws it, with the editor's own schema, so a callout, a table or
- * a list reads the same in a card as in the document around it. A part
+ * editor draws it, with the editor's own schema, so a table or a list
+ * reads the same in a card as in the document around it. A part
  * the editor would lock is shown as the document's locked part shows it,
  * Turva's note over the text in a grey box, never half drawn. Nothing in
  * a card can be typed into or focused.
@@ -97,7 +97,7 @@ function EditorPart({ text, deleted }: { text: string; deleted: boolean }) {
     return (
       <LockedText note={LOCKED_NOTE}>
         <Struck deleted={deleted}>
-          <MarkdownView source={text} />
+          <MarkdownView source={text} callouts />
         </Struck>
       </LockedText>
     );

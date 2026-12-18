@@ -433,19 +433,21 @@ describe("a callout in a document", () => {
     readFileSync(path.join(CORPUS, "samples/callout.blocks.json"), "utf8"),
   ) as OpenedBlock[];
 
-  it("is drawn as a box with its title, and its body is edited like any text", async () => {
+  it("opens locked, drawn as a box with its title, since nobody can make one", async () => {
     const editor = open(CALLOUT);
-    const box = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>("[data-callout='note']");
+    const part = await lockedPart(1);
+    const box = part.querySelector<HTMLElement>("[data-callout='note']");
 
-      if (!found) throw new Error("No callout drawn");
-
-      return found;
-    });
-
+    expect(box).not.toBeNull();
     expect(box).toHaveTextContent("Check the dose");
     expect(box).toHaveTextContent("Before every clinic.");
-    expect(screen.queryByText("This part is locked")).toBeNull();
+    expect(part).not.toHaveTextContent("!!!");
+    expect(part.querySelector("[contenteditable='true']")).toBeNull();
+    expect(
+      within(part)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Unlock to edit", "Delete this part"]);
     expect(editor.save().every((entry) => "kept" in entry)).toBe(true);
   });
 });

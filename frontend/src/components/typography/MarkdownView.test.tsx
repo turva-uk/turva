@@ -5,6 +5,8 @@
  * and safe link handling.
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -620,6 +622,73 @@ Another paragraph.`;
 
       expect(container.querySelector("span[data-icon]")).toBeNull();
       expect(container.querySelector("[onclick]")).toBeNull();
+    });
+  });
+
+  describe("Callouts, where the caller asks for them", () => {
+    const CALLOUT = '!!! note "Check the dose"\n    Before every clinic.';
+
+    it("shows the marks as typed by default", () => {
+      const { container } = renderWithMantine(<MarkdownView source={CALLOUT} />);
+
+      expect(container.querySelector("aside")).toBeNull();
+      expect(container).toHaveTextContent("!!! note");
+    });
+
+    it("draws a callout as a box with its title, as the site does", () => {
+      const { container } = renderWithMantine(<MarkdownView source={CALLOUT} callouts />);
+      const box = container.querySelector("aside[data-callout='note']");
+
+      expect(box).toHaveAccessibleName("Check the dose");
+      expect(box?.querySelector("strong")).toHaveTextContent("Check the dose");
+      expect(box).toHaveTextContent("Before every clinic.");
+      expect(container).not.toHaveTextContent("!!!");
+      expect(container.querySelector("pre")).toBeNull();
+    });
+
+    it("draws a details block open, saying the site folds it", () => {
+      const { container } = renderWithMantine(
+        <MarkdownView source={"??? warning\n    Hidden until opened."} callouts />,
+      );
+      const box = container.querySelector("aside[data-callout='warning']");
+
+      expect(box).toHaveTextContent("Warning (folded on the published page)");
+      expect(box).toHaveTextContent("Hidden until opened.");
+      expect(container.querySelector("details")).toBeNull();
+    });
+
+    it("leaves a callout's body formatted, and its raw HTML as text", () => {
+      const { container } = renderWithMantine(
+        <MarkdownView source={"!!! tip\n    **Bold** <b>raw</b>"} callouts />,
+      );
+
+      // The title, then the body's own bold words.
+      expect(
+        [...container.querySelectorAll("aside strong")].map((each) => each.textContent),
+      ).toEqual(["Tip", "Bold"]);
+      expect(container.querySelector("aside b")).toBeNull();
+      expect(container).toHaveTextContent("<b>raw</b>");
+    });
+
+    it("draws callout stripes in the status word colours, never a fill", () => {
+      const css = fs.readFileSync(
+        path.join(import.meta.dirname, "MarkdownView.module.css"),
+        "utf-8",
+      );
+
+      expect(css).toMatch(
+        /aside\[data-callout\]\s*{[^}]*border-left:\s*0\.25rem solid var\(--info-text-color\);/,
+      );
+      expect(css).toMatch(
+        /\[data-callout="bug"\]\s*{[^}]*border-left-color:\s*var\(--alert-text-color\);/,
+      );
+      expect(css).toMatch(
+        /\[data-callout="warning"\]\s*{[^}]*border-left-color:\s*var\(--warning-text-color\);/,
+      );
+      expect(css).toMatch(
+        /\[data-callout="success"\]\s*{[^}]*border-left-color:\s*var\(--success-text-color\);/,
+      );
+      expect(css).not.toMatch(/var\(--(success|warning|outstanding|info|accent|alert)-color\)/);
     });
   });
 

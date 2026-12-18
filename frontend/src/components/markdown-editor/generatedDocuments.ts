@@ -91,10 +91,6 @@ const BLOCK = fc.oneof(
   fc
     .array(PARAGRAPH, { minLength: 1, maxLength: 2 })
     .map((content): JSONContent => ({ type: "blockquote", content })),
-  fc.array(SENTENCE, { minLength: 1, maxLength: 3 }).map((lines): JSONContent => ({
-    type: "codeBlock",
-    content: [{ type: "text", text: lines.join("\n") }],
-  })),
   TABLE,
   fc.constant<JSONContent>({ type: "horizontalRule" }),
 );

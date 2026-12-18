@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -599,15 +600,32 @@ def test_a_block_the_editor_cannot_be_trusted_with_is_locked(source: str, locked
         pytest.param('!!! note "Check the dose"\n    Before every clinic.\n', id="an admonition"),
         pytest.param("??? warning\n    Hidden until opened.\n", id="a details block"),
         pytest.param('???+ tip "Open"\n    One.\n\n    - two\n', id="an open details block"),
+        pytest.param("```\nnpm run check\n```\n", id="a fenced code sample"),
+        pytest.param("    indented code\n", id="an indented code sample"),
+        pytest.param(
+            "<!-- To be completed at approval. -->\n", id="a note left as an HTML comment"
+        ),
+        pytest.param("Words <!-- and a note --> together.\n", id="a note inside a paragraph"),
+        pytest.param("- One\n\n        code in a list\n", id="a code sample inside a list"),
     ],
 )
-def test_a_callout_opens_for_editing_as_formatted_text(source: str) -> None:
-    # A callout is proven by its reading, like any other block. The browser
-    # still locks one whose title holds formatting it would have to show.
+def test_what_nobody_can_make_in_the_editor_opens_locked(source: str) -> None:
+    # A person must be able to make what they edit: the editor has no way to
+    # make a callout, a code sample or a note left as an HTML comment, so a
+    # block holding one opens locked, however the readers agree on it.
     (block,) = open_blocks(source.encode())
 
-    assert block.editable
-    assert block.structure[0]["type"] == "admonition"
+    assert not block.editable
+
+
+def test_the_server_and_the_browser_list_the_same_editor_types() -> None:
+    # Each side decides on its own what opens as formatted text, so the two
+    # lists must agree, or a block could open locked on one side only.
+    source = (CORPUS.parent / "blocks.ts").read_text(encoding="utf-8")
+    listed = re.search(r"const EDITOR_TYPES = new Set\(\[(.*?)\]\);", source, re.DOTALL)
+
+    assert listed is not None
+    assert set(re.findall(r'"([a-z_]+)"', listed.group(1))) == blocks.EDITOR_TYPES
 
 
 @pytest.mark.parametrize(
@@ -674,7 +692,6 @@ def test_a_template_placeholder_is_not_taken_for_an_attribute_list() -> None:
         ),
         pytest.param(b"## Scope \\{#scope}\n", id="escaped in a heading"),
         pytest.param(b"Use `{: .hidden }` to hide a line.\n", id="in code"),
-        pytest.param(b"```\n{: .hidden }\n```\n", id="in a code sample"),
     ],
 )
 def test_an_attribute_list_escaped_or_in_code_leaves_the_block_editable(source: bytes) -> None:
