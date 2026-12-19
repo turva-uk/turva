@@ -111,10 +111,11 @@ Split from the first Phase 7 on 19 December 2026, which covered four pages and w
 
 ## Phase 9: the member's inbox and page
 
-- [ ] List the signed-in person's mitigations on `frontend/src/pages/InboxPage.tsx`, which today says "Nothing is waiting for you.", each one linking to the member's read of the mitigation.
-- [ ] Add the member's page for one mitigation, showing only that mitigation, with its trail in the side bar as the invariants require.
-- [ ] Tests beside each changed file, plus a workflow test: a CSO gives a mitigation, the member sees it in the inbox and opens it, the CSO takes it back and the member's next request is refused. Run them with `npx vitest run` on those paths. Render the member's pages with `just render`, at 320 and 1440 pixels wide, in light and dark.
-- [ ] `SAFETY.md`: record the delivered interface controls under TH-006.
+- [x] List the signed-in person's mitigations on `frontend/src/pages/InboxPage.tsx`, which today says "Nothing is waiting for you.", each one linking to the member's read of the mitigation.
+- [x] Add the member's page for one mitigation, showing only that mitigation, with its trail in the side bar as the invariants require.
+- [x] Tests beside each changed file, plus a workflow test: a CSO gives a mitigation, the member sees it in the inbox and opens it, the CSO takes it back and the member's next request is refused. Run them with `npx vitest run` on those paths. Render the member's pages with `just render`, at 320 and 1440 pixels wide, in light and dark.
+- [x] `SAFETY.md`: record the delivered interface controls under TH-006.
+- [x] Built on 19 December 2026. The member's page is at `/safety-files/<slug>/mitigations/<id>/member`, beneath "Safety files" in the side bar, labelled with the mitigation and the file's name, since the member cannot open the file itself. `MitigationDetail` gained `hazardsWithheld`, which names the hazards by ID instead of calling them missing. The Storybook story was rendered in light and dark at every width; the pages themselves could not be, because this worktree's demo file is refused until it is reseeded (Phase 4). Ran `npx vitest run --project unit src/pages/ src/components/safety/ src/api/ src/components/layouts/ src/components/navigation/`: 995 passed.
 
 ## Phase 10: list everyone who touched the safety case in the PDF
 

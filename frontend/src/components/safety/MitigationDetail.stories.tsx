@@ -97,6 +97,16 @@ export const LinkedHazardMissing: Story = {
   },
 };
 
+/** A member given this mitigation alone sees the hazards named, never called missing. */
+export const AsAMember: Story = {
+  args: { hazards: [], hazardsWithheld: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvas.getByText(/the hazards are not shown/)).toBeVisible();
+  },
+};
+
 export const DarkMode: Story = {
   args: WithNarrative.args,
   globals: { colorScheme: "dark" },
