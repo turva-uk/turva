@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from threading import Event
@@ -41,6 +42,7 @@ from app.safetyfiles.services import save_hazard, save_mitigation, visible_to
 from app.safetyfiles.teams import save_file_team
 from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import ValidationError
+from safety_file.team import TeamMember
 
 pytestmark = pytest.mark.django_db
 
@@ -215,6 +217,70 @@ def test_a_cso_whose_declaration_is_withdrawn_sees_only_themselves_and_the_admin
     listed = emails_listed_for(client, team_context, unnamed)
 
     assert listed == {unnamed.email, team_context["admin"].email}
+
+
+def record_member(context, membership):
+    """Write a mitigation member straight into Git, as nothing in the app can yet."""
+    repository = context["file"].repository()
+    member = TeamMember(
+        user_id=str(membership.user_id),
+        membership_id=str(membership.pk),
+        name=membership.user.get_full_name() or membership.user.email,
+        email=membership.user.email,
+        mitigations=(repository.mitigations()[0].id,),
+    )
+
+    repository.save_team(
+        replace(repository.team(), members=(member,)),
+        Author(name="Fictional Anita Patel", email=context["owner"].email),
+    )
+
+    return member
+
+
+def test_changing_the_csos_keeps_the_mitigation_members(team_context):
+    """ADR 0015: a CSO team save never drops a member's grant."""
+    adopt(team_context)
+    member = record_member(team_context, team_context["members"][2])
+    owner = team_context["members"][0]
+
+    team, _ = save_file_team(
+        team_context["file"],
+        team_context["owner"],
+        **team_values(
+            team_context,
+            collaborator_ids=[],
+            expected_appointments={str(owner.pk): str(owner.cso_appointment)},
+        ),
+    )
+
+    assert team.collaborators == ()
+    assert team.members == (member,)
+    assert team_context["file"].repository().team().members == (member,)
+
+
+def test_naming_a_member_as_a_cso_removes_their_member_entry(team_context):
+    """ADR 0015: one person, one entry; the whole file covers their mitigations."""
+    adopt(team_context)
+    owner, colleague, unnamed = team_context["members"]
+    record_member(team_context, unnamed)
+
+    team, _ = save_file_team(
+        team_context["file"],
+        team_context["owner"],
+        **team_values(
+            team_context,
+            collaborator_ids=[str(colleague.pk), str(unnamed.pk)],
+            expected_appointments={
+                str(owner.pk): str(owner.cso_appointment),
+                str(colleague.pk): str(colleague.cso_appointment),
+                str(unnamed.pk): str(unnamed.cso_appointment),
+            },
+        ),
+    )
+
+    assert team.members == ()
+    assert str(unnamed.pk) in {person.membership_id for person in team.collaborators}
 
 
 def test_adopted_files_say_when_their_history_last_changed(team_context):

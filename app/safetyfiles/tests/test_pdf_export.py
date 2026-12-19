@@ -112,6 +112,7 @@ def test_real_managed_file_pdf_includes_the_committed_team_not_live_roles(settin
         organisation_name="Fictional replacement organisation",
         accountable=person,
         collaborators=(),
+        members=(),
         reason="Fictional appointment change. <script>not active</script>",
     )
     repository.save_team(team, Author("Fictional administrator", "admin@example.org"))

@@ -1,12 +1,14 @@
 """Named file-team decisions use Git, with live organisation authorisation."""
 
+from collections.abc import Iterable
+
 from django.core.exceptions import PermissionDenied
 
 from app.organisations.models import Membership
 from app.safetyfiles.access import can_manage_team, current_actor, locked_file
 from app.safetyfiles.services import author_for
 from safety_file.errors import StaleVersionError, ValidationError
-from safety_file.team import FileTeam, TeamPerson
+from safety_file.team import FileTeam, TeamMember, TeamPerson
 
 
 def identity_for(member):
@@ -17,6 +19,28 @@ def identity_for(member):
         name=member.user.get_full_name() or member.user.email,
         email=member.user.email,
     )
+
+
+def kept_members(previous: FileTeam | None, csos: Iterable[Membership]) -> tuple[TeamMember, ...]:
+    """The mitigation members a CSO team save carries across (ADR 0015).
+
+    Changing the CSOs never drops a member's grant. A person just named as a
+    CSO on the file loses their member entry in the same commit, because the
+    whole file now covers their mitigations.
+
+    Args:
+        previous: The team as recorded before this save, if any.
+        csos: The memberships being named as the file's CSOs.
+
+    Returns:
+        The members to record with the new CSOs.
+    """
+    if previous is None:
+        return ()
+
+    named = {str(member.user_id) for member in csos}
+
+    return tuple(member for member in previous.members if member.user_id not in named)
 
 
 def save_file_team(
@@ -80,6 +104,7 @@ def save_file_team(
             organisation_name=organisation.name,
             accountable=identity_for(members[str(accountable_id)]),
             collaborators=tuple(identity_for(members[value]) for value in sorted(identifiers[1:])),
+            members=kept_members(previous, members.values()),
             reason=reason,
         )
         repository.save_team(team, author_for(actor))

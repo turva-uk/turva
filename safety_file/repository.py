@@ -383,6 +383,16 @@ class SafetyFileRepository:
             previous = self.team()
             if previous and previous.organisation_id != team.organisation_id:
                 raise ValidationError("A file team cannot transfer a file to another organisation")
+
+            known = {mitigation.id for mitigation in self.mitigations()}
+            unknown = sorted(
+                {value for member in team.members for value in member.mitigations} - known
+            )
+            if unknown:
+                raise ValidationError(
+                    f"A team member names a mitigation this file does not have: {', '.join(unknown)}"
+                )
+
             for path in (TEAM_PATH, MANIFEST_PATH):
                 if git.run(["check-ignore", "--", str(path)], cwd=self.root, check=False).strip():
                     raise ValidationError("Git ignores the team or manifest; nothing was written")
