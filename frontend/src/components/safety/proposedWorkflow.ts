@@ -5,7 +5,7 @@ export function isFullSourceVersion(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
 }
 
-/** Delegates submit implementation evidence; CSOs independently verify or return it. */
+/** Members submit implementation evidence; CSOs independently verify or return it. */
 export function isAssigneeStatus(value: unknown): value is AssigneeStatus {
   return value === "proposed" || value === "implemented";
 }

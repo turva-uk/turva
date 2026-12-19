@@ -200,7 +200,7 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     },
   );
 
-  it("does not offer a delegate independent clinical verification authority", async () => {
+  it("does not offer a member independent clinical verification authority", async () => {
     renderWithMantine(
       <AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={vi.fn()} />,
     );

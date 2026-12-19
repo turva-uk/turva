@@ -4,7 +4,7 @@
  * For somebody asked to evidence one mitigation: its title and where it
  * stands, and the two things they may change, its status and its
  * evidence. Withdrawing a mitigation is the officer's decision, so it is
- * not offered. Delegates submit implementation evidence for a CSO to
+ * not offered. Members submit implementation evidence for a CSO to
  * verify or return. This proposal does not save or grant access.
  *
  * @example
@@ -109,7 +109,7 @@ export default function AssignmentEvidenceForm({
                   ? "The incoming record is not the opened assignment/version. Resolve this retained draft before deliberately opening another version."
                   : !sourceAvailable
                     ? "The opened assignment has no supported full source version."
-                    : `Recorded status ${mitigation.status} cannot be changed by this delegate form. No replacement status was chosen.`
+                    : `Recorded status ${mitigation.status} cannot be changed by this form. No replacement status was chosen.`
               }
               // The record changing under an open draft happens while somebody works,
               // so it interrupts. The other two reasons are there as the form opens.
