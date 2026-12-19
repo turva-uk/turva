@@ -3,17 +3,160 @@
 # Trusted host-side orchestration, installed at /opt/turva-test/deploy by an
 # administrator. CI supplies images and a commit, never this script or chart.
 # A failure leaves serving disabled. Inspect before recovery; no DB rollback.
+#
+# Usage: apply-test <commit> <controls SHA-256> <automatic|main|other>
+#        apply-test controls-hash <chart folder> <deploy script>
+#        apply-test pause-check <automatic|main|other>
+#
+# Every check comes before anything stops, so a refused deployment leaves the
+# running site up. The kind says how the deployment started: automatically
+# after CI passed on main, main by hand, or another branch or PR by hand.
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export HOME=/root KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
+USAGE='Usage: apply-test <40-character commit SHA> <controls SHA-256> <automatic|main|other>'
+
+# The trusted copies and the deployment's own state on the server. Plain
+# assignments, never read from the environment: tests change them only after
+# sourcing this file.
+TEST_CHART=/opt/turva-test/chart
+TEST_DEPLOY=/opt/turva-test/deploy
+TEST_STATE=/var/lib/turva-test
+
+# Print one SHA-256 hash of a chart folder and a deploy script. It covers
+# every file's path inside the chart and its contents, then the script's
+# contents, but not owners or permissions, which the installer changes. The
+# workflow hashes main's copies with this same function, so the two cannot
+# disagree about how it is worked out.
+controls_hash() {
+	local chart="$1"
+	local script="$2"
+	local listing
+	local script_hash
+
+	if [ ! -d "${chart}" ] || [ ! -f "${script}" ]; then
+		echo "Cannot fingerprint ${chart} and ${script}: one is missing." >&2
+		return 1
+	fi
+
+	listing=$(cd -- "${chart}" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum)
+	script_hash=$(sha256sum <"${script}" | cut -d' ' -f1)
+
+	printf '%s\ndeploy-script %s\n' "${listing}" "${script_hash}" | sha256sum | cut -d' ' -f1
+}
+
+# Fail, naming them, if the runtime Secret lacks any key the chart reads.
+# The installer shares this check, so a missing key is named both when the
+# chart is installed and before each deployment.
+check_secret_keys() {
+	local chart="$1"
+	local secret
+	local present
+	local wanted
+	local keys
+	local missing=()
+
+	# A chart that names no keys this way has changed shape: fail, rather
+	# than find nothing missing and pass.
+	keys=$(grep -rhoE '^ *key: [A-Z][A-Z0-9_]*$' "${chart}/templates" | sed 's/^ *key: //' | sort -u || true)
+	if [ -z "${keys}" ]; then
+		echo "Found no Secret keys in the chart, so could not check the Secret. Check it by hand." >&2
+		return 1
+	fi
+
+	secret=$(sed -n 's/^existingSecret: *//p' "${chart}/values.yaml")
+	# The go-template is for kubectl, so its $k and $v stay unexpanded.
+	# shellcheck disable=SC2016
+	if ! present=$(k3s kubectl -n turva-test get secret "${secret}" -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'); then
+		echo "Could not read the key names of the ${secret} Secret." >&2
+		return 1
+	fi
+
+	while read -r wanted; do
+		if ! grep -qxF -- "${wanted}" <<<"${present}"; then
+			missing+=("${wanted}")
+		fi
+	done <<<"${keys}"
+
+	if [ "${#missing[@]}" -gt 0 ]; then
+		echo "The ${secret} Secret lacks ${missing[*]}. The next deployment stops until an administrator adds it, as docs/docs/test-deployment.md says." >&2
+		return 1
+	fi
+
+	echo "The ${secret} Secret has every key the chart reads."
+}
+
+# Succeed unless this is an automatic deployment and automatic deployments
+# are paused, which they are while a branch or PR deployed by hand is on the
+# server. Returns 3 when paused, so the workflow can tell a pause from a
+# failure.
+check_pause() {
+	local kind="$1"
+	local paused="${TEST_STATE}/paused"
+
+	if [ "${kind}" = automatic ] && [ -e "${paused}" ]; then
+		echo "Automatic deploys are paused: commit $(head -c 40 -- "${paused}") was deployed by hand. Deploy main by hand to resume." >&2
+		return 3
+	fi
+}
+
+# A branch or PR deployed by hand pauses automatic deployments, and main
+# deployed by hand ends the pause. Called before anything stops, so a failed
+# branch deployment, whose migrations may have run, still pauses them.
+record_pause() {
+	local kind="$1"
+	local sha="$2"
+	local paused="${TEST_STATE}/paused"
+
+	case "${kind}" in
+	other)
+		install -d -m 0700 -- "${TEST_STATE}"
+		printf '%s\n' "${sha}" >"${paused}.new"
+		mv -- "${paused}.new" "${paused}"
+		;;
+	main)
+		rm -f -- "${paused}"
+		;;
+	esac
+}
+
+# Refuse, before anything stops, a deployment that is paused, or whose
+# server copies of the chart and this script differ from main's, or whose
+# Secret lacks a key the chart reads.
+check_before_stopping() {
+	local expected="$1"
+	local kind="$2"
+	local actual
+
+	check_pause "${kind}" || return "$?"
+
+	actual=$(controls_hash "${TEST_CHART}" "${TEST_DEPLOY}")
+	if [ "${actual}" != "${expected}" ]; then
+		echo "The server's chart or deploy script differs from main: an administrator must run just test-host-install. Nothing was stopped." >&2
+		return 1
+	fi
+
+	if ! check_secret_keys "${TEST_CHART}"; then
+		echo 'Nothing was stopped.' >&2
+		return 1
+	fi
+}
+
 deploy_test() {
-	if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^[0-9a-f]{40}$ ]]; then
-		echo 'Usage: apply-test <40-character commit SHA>' >&2
+	if [ "$#" -ne 3 ] || [[ ! "$1" =~ ^[0-9a-f]{40}$ ]] || [[ ! "$2" =~ ^[0-9a-f]{64}$ ]] || [[ ! "$3" =~ ^(automatic|main|other)$ ]]; then
+		echo "${USAGE}" >&2
 		exit 2
 	fi
-	local sha="$1" namespace=turva-test chart=/opt/turva-test/chart
+	local sha="$1"
+	local expected="$2"
+	local kind="$3"
+	local namespace=turva-test
+	local chart="${TEST_CHART}"
 	local deployment pods component
+
+	check_before_stopping "${expected}" "${kind}" || exit "$?"
+	record_pause "${kind}" "${sha}"
 
 	# Quiesce BEFORE changing database configuration or starting a migration.
 	# Wait for actual pod deletion, not just a scaled Deployment specification.
@@ -60,6 +203,30 @@ deploy_test() {
 	printf 'Turva test deployment ready: %s\n' "$sha"
 }
 
+main() {
+	local mode="${1:-}"
+
+	case "${mode}" in
+	controls-hash)
+		if [ "$#" -ne 3 ]; then
+			echo 'Usage: apply-test controls-hash <chart folder> <deploy script>' >&2
+			exit 2
+		fi
+		controls_hash "$2" "$3"
+		;;
+	pause-check)
+		if [ "$#" -ne 2 ] || [[ ! "$2" =~ ^(automatic|main|other)$ ]]; then
+			echo 'Usage: apply-test pause-check <automatic|main|other>' >&2
+			exit 2
+		fi
+		check_pause "$2"
+		;;
+	*)
+		deploy_test "$@"
+		;;
+	esac
+}
+
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-	deploy_test "$@"
+	main "$@"
 fi

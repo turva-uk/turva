@@ -11,13 +11,31 @@ After this workflow and its Terraform environment configuration have reached `ma
 - **branch**: a branch name in `turva-uk/turva`, such as `main` or `fix/example`.
 - **pr**: an open PR number whose source branch is in this repository.
 
-The workflow resolves that choice once to its exact commit, builds it without deployment secrets, and sends the images to the server. Nothing deploys on push or PR events. Fork PRs, tags and a workflow launched from a branch other than `main` are refused or skipped. Choosing source is an explicit trust decision: deployed application code receives the test application's credentials and can read its test evidence. Same-repository source is not automatically safe.
+The workflow resolves that choice once to its exact commit, builds it without deployment secrets, and sends the images to the server. `main` also deploys on its own once CI passes on a push to it, as below. Nothing else deploys on push or PR events. Fork PRs, tags and a workflow launched from a branch other than `main` are refused or skipped. Choosing source is an explicit trust decision: deployed application code receives the test application's credentials and can read its test evidence. Same-repository source is not automatically safe.
 
 The run summary records the selected and deployed commit. Pod annotations record `turva.org/source-commit`. Older source can use the release frontend Dockerfile from the workflow's trusted control checkout; the backend still needs a compatible `app/Dockerfile`. This is not a promise of compatibility with every historical branch or database schema.
 
+### `main` deploys on its own
+
+When CI passes on a push to `main`, the workflow starts by itself, as "Deploy test - main (automatic)". It deploys the commit only while `main` still points at it, so when merges land close together, the earlier runs end early and only the newest deploys. Each merge causes a short outage while the server migrates. A refused or failed automatic deploy fails its run, and GitHub emails the person whose merge started it, if their notification settings send it.
+
+Automatic and hand deploys share one queue, and GitHub keeps only the newest waiting run in it. So a hand deploy waiting behind a running deploy is cancelled if an automatic run arrives after it. Run it again once the queue is clear.
+
+### A branch or PR deployed by hand pauses automatic deploys
+
+Deploying any branch other than `main`, or a PR, pauses automatic deploys of `main`, so the next merge does not replace it while someone is testing it. The run summary says so. An automatic deploy that finds the pause stops before uploading anything, and its run passes with a note saying deploys are paused. The pause has no time limit. To end it, run **Deploy test instance** by hand with the branch `main`. The server keeps the pause in `/var/lib/turva-test/paused`, readable by root only, holding the commit that set it. It is written before anything stops, so a branch deploy that fails still pauses automatic deploys: its migrations may have moved the database ahead of `main`.
+
 ## What an upgrade does
 
-The root-owned receiver accepts only `deploy <40-character commit> <archive SHA-256>` and a bounded image archive on standard input. The key cannot open a shell, forward ports, change the chart or pass arbitrary Helm options. The private Kubernetes API stays behind SSH. Containerd imports only image-name prefixes for the requested Turva commit; it does not install uploaded charts or extract the upload into the host filesystem.
+The root-owned receiver accepts only `deploy <40-character commit> <archive SHA-256> <controls SHA-256> <automatic|main|other>` and a bounded image archive on standard input. The controls hash is a fingerprint of `main`'s `helm/turva/` and `s/deployment/apply-test`, which the workflow works out with `apply-test controls-hash` from its own checkout of `main`. The last word says how the deployment started: automatically, `main` by hand, or another branch or PR by hand. The key cannot open a shell, forward ports, change the chart or pass arbitrary Helm options. The private Kubernetes API stays behind SSH. Containerd imports only image-name prefixes for the requested Turva commit; it does not install uploaded charts or extract the upload into the host filesystem.
+
+Before anything stops, the server refuses a deployment, and the running site stays up, when:
+
+1. **Automatic deploys are paused** and this one is automatic. The receiver exits with status 3 before reading the upload, and the workflow treats that as a pass.
+2. **The installed chart or deploy script differs from `main`.** The message says "an administrator must run just test-host-install". Run it as below, then deploy again.
+3. **The `turva-runtime` Secret lacks a key the chart reads.** The message names the key. Add it as below, then deploy again.
+
+Only once all three pass does a deployment of another branch or PR record the pause, or a deployment of `main` by hand end it.
 
 The server serialises deployments, stops the frontend and application, and waits for the old application pods to disappear. It then:
 
@@ -44,7 +62,7 @@ The trusted host files are installed by an administrator, not by each selected b
 | `s/deployment/containerd-apparmor-profile` | `/etc/apparmor.d/cri-containerd.apparmor.d` |
 | `s/deployment/sshd-test.conf`              | `/etc/ssh/sshd_config.d/90-turva-test.conf` |
 
-Keep these root-owned and not writable by `turva-deploy`. Install the chart and `apply-test` with `just test-host-install`, from an up-to-date checkout on a computer with root SSH access to the server. It copies reviewed `main` to a root-only folder on the server and runs `s/deployment/install-test-files` from that copy. That script shows every change, asks before installing, keeps time-stamped backups in `/root` and refuses while a deployment is running. Afterwards it names any key the chart reads that `turva-runtime` lacks. It installs nothing else: if the receiver, SSH file or AppArmor profile differs from `main`, apart from comments, it stops, and an administrator installs those by hand after inspecting the change. CI's chart job renders and lints the chart on `main`. A branch deployment changes images, not these controls. Set a restrictive umask when generating the runtime secret. Create `turva-runtime` in namespace `turva-test` with independent random `SECRET_KEY`, `DB_PASSWORD` and `POSTGRES_PASSWORD` values; do not print them. It is created once, not regenerated on deploy. Application pods receive only the first two. Changing PostgreSQL password values requires an explicit database password change; changing a Secret alone does not rotate an existing database.
+Keep these root-owned and not writable by `turva-deploy`. Install the chart and `apply-test` with `just test-host-install`, from an up-to-date checkout on a computer with root SSH access to the server. It copies reviewed `main` to a root-only folder on the server and runs `s/deployment/install-test-files` from that copy. That script shows every change, asks before installing, keeps time-stamped backups in `/root` and refuses while a deployment is running. Afterwards it names any key the chart reads that `turva-runtime` lacks, with the same check every deployment makes before it stops anything. It installs nothing else: if the receiver, SSH file or AppArmor profile differs from `main`, apart from comments, it stops, and an administrator installs those by hand after inspecting the change. So when the receiver has changed, install it by hand first, then run `just test-host-install`. Until both are installed, every deployment is refused at a command or usage check, before anything stops: an older receiver sends a command the new deploy script refuses, and a newer receiver sends a pause check an older deploy script refuses. CI's chart job renders and lints the chart on `main`. A branch deployment changes images, not these controls. Set a restrictive umask when generating the runtime secret. Create `turva-runtime` in namespace `turva-test` with independent random `SECRET_KEY`, `DB_PASSWORD` and `POSTGRES_PASSWORD` values; do not print them. It is created once, not regenerated on deploy. Application pods receive only the first two. Changing PostgreSQL password values requires an explicit database password change; changing a Secret alone does not rotate an existing database.
 
 ### Malware scanner
 
