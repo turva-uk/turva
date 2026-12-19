@@ -237,3 +237,28 @@ def test_the_mitigation_page_marks_a_member_who_has_left(client, context):
     body = client.get(detail_url(context)).json()
 
     assert body["members"][0]["current"] is False
+
+
+def test_the_team_page_lists_members_and_who_may_take_one_back(client, context):
+    give(context)
+    url = reverse("v1:safety-file-team", kwargs={"slug": context["file"].slug})
+
+    client.force_login(context["admin"])
+    as_admin = client.get(url).json()
+    membership = context["engineer_membership"]
+    membership.active = False
+    membership.save(update_fields=["active"])
+    client.force_login(context["owner"])
+    as_owner = client.get(url).json()
+
+    assert as_admin["can_take_back"] is True
+    assert as_admin["members"] == [
+        {
+            "membership_id": str(membership.pk),
+            "name": context["engineer"].get_full_name() or context["engineer"].email,
+            "email": context["engineer"].email,
+            "mitigations": ["MIT-001"],
+            "current": True,
+        }
+    ]
+    assert as_owner["members"][0]["current"] is False

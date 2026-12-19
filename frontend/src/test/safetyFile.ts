@@ -244,6 +244,7 @@ export const SAMPLE_TEAM: FileTeam = {
     email: "a.patel@riverbank.example.nhs.uk",
   },
   collaborators: [],
+  members: [],
   reason: "Adopted so the federation's CSOs can review it.",
 };
 

@@ -235,12 +235,32 @@ export interface TeamPerson {
   email: string;
 }
 
+/** A mitigation member as the team record holds them (ADR 0015). */
+export interface TeamMemberRecord {
+  user_id: string;
+  membership_id: string;
+  tenure_id: string;
+  name: string;
+  email: string;
+  mitigations: string[];
+}
+
 export interface FileTeam {
   organisation_id: string;
   organisation_name: string;
   accountable: TeamPerson;
   collaborators: TeamPerson[];
+  members: TeamMemberRecord[];
   reason: string;
+}
+
+/** A mitigation member on the team page, and whether their grant still gives access. */
+export interface TeamMemberStatus {
+  membership_id: string;
+  name: string;
+  email: string;
+  mitigations: string[];
+  current: boolean;
 }
 
 export interface FileTeamDetail {
@@ -250,6 +270,10 @@ export interface FileTeamDetail {
   head_sha: string;
   can_manage: boolean;
   choices: { id: string; name: string; csos: OrganisationMember[] }[];
+  /** The file's mitigation members. */
+  members: TeamMemberStatus[];
+  /** Whether the reader may take a mitigation back: a CSO on the team or an administrator. */
+  can_take_back: boolean;
 }
 
 /** The safety file settings page: the NDA setting (ADR 0011). */

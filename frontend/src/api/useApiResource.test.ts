@@ -74,3 +74,20 @@ it("ignores slow responses from an aborted path and clears old errors on navigat
   });
   expect(result.current.data?.name).toBe("Latest file");
 });
+
+it("fetches the same path again when asked to reload", async () => {
+  let reads = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      reads += 1;
+      return json({ name: `Read ${reads}` });
+    }),
+  );
+  const { result } = renderHook(() => useApiResource<{ name: string }>("/team/"));
+  await waitFor(() => expect(result.current.data?.name).toBe("Read 1"));
+
+  act(() => result.current.reload());
+
+  await waitFor(() => expect(result.current.data?.name).toBe("Read 2"));
+});

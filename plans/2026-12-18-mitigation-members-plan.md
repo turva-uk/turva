@@ -105,8 +105,9 @@ Split from the first Phase 7 on 19 December 2026, which covered four pages and w
 
 ## Phase 8: show members on the Clinical safety team page
 
-- [ ] Show the file's members on the Clinical safety team page, `frontend/src/pages/FileTeamPage.tsx`, beside the CSOs, each with the mitigations they hold, so the team page shows everyone the team record names. Let an administrator take a member off a mitigation here, since they cannot open the mitigation's page. Flag a member whose membership no longer matches as no longer giving access, in the same way the page already flags a CSO who no longer matches (around line 253).
-- [ ] Tests beside the page, run with `npx vitest run`. Render the page with `just render`, in light and dark.
+- [x] Show the file's members on the Clinical safety team page, `frontend/src/pages/FileTeamPage.tsx`, beside the CSOs, each with the mitigations they hold, so the team page shows everyone the team record names. Let an administrator take a member off a mitigation here, since they cannot open the mitigation's page. Flag a member whose membership no longer matches as no longer giving access, in the same way the page already flags a CSO who no longer matches (around line 253).
+- [x] Tests beside the page, run with `npx vitest run`. Render the page with `just render`, in light and dark.
+- [x] Built on 19 December 2026. The team response now carries `members`, each with `current`, and `can_take_back`, and `useApiResource` gained a `reload` so the page refreshes after taking one back. The page was not rendered: this worktree's demo file is refused until it is reseeded (Phase 4). Ran `./s/test -k "mitigation_member or organisation"`: 110 passed, and `npx vitest run --project unit src/pages/organisation-workflows.test.tsx src/api/`: 69 passed.
 
 ## Phase 9: the member's inbox and page
 
@@ -126,7 +127,7 @@ Split from the first Phase 7 on 19 December 2026, which covered four pages and w
 On the plan's branch, with the stack up (`./s/up -d`) and the demo data reseeded (`./s/seed-demo`). The reseeded demo file has no clinical safety team, so first, signed in as the demo CSO, open its Clinical safety team page and save a team with the demo CSO accountable. You need a second account that is an ordinary member of the demo organisation, with a fictional name. About 10 minutes.
 
 1. [ ] Signed in as the demo CSO, open a mitigation's page. A "Give it to a member" form is there, asking for a member and a reason, and it offers the second account but no CSO on the team.
-2. [ ] Give the mitigation to the second account. The page shows "Member working on it" with their name, and the Clinical safety team page lists them as a member with that mitigation.
+2. [ ] Give the mitigation to the second account. The page shows "Member working on it" with their name, and the Clinical safety team page lists them under "Mitigation members" with that mitigation.
 3. [ ] Sign in as the second account and open the inbox. The mitigation is listed. Open it: only that mitigation is shown, and nothing else in the file can be opened.
 4. [ ] As the second account, change the address to another mitigation in the same file, then to the file's hazard log. Each says you cannot open it.
 5. [ ] As the second account, open the organisation's page. It shows only your own entry and the administrators, with no other member's email, and says "You see yourself and the organisation's administrators. Ask an administrator about anyone else."

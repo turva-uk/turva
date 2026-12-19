@@ -4,7 +4,8 @@ import { Controller } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 
 import { api } from "../api/client";
-import type { FileTeamDetail } from "../api/types";
+import { ApiError } from "../api/client";
+import type { FileTeamDetail, TeamMemberStatus } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { useSession } from "../auth/useSession";
 import { FieldsetCard } from "../components/base-card";
@@ -15,10 +16,17 @@ import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
-import { BodyText, ExternalTextLink, PageHeader } from "../components/typography";
+import {
+  BodyText,
+  ErrorMessage,
+  ExternalTextLink,
+  Heading,
+  PageHeader,
+} from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import type { PageMessageInput } from "../components/page-message";
 import { apiFailure } from "../lib/forms";
+import { isConflict, takeBackMitigation } from "../lib/safety";
 
 type Recorded = NonNullable<FileTeamDetail["team"]>;
 
@@ -65,7 +73,7 @@ const FIELDS = ["organisation_id", "accountable_id", "reason"] as const;
 
 export function FileTeamPage() {
   const { slug } = useParams();
-  const { data, error } = useApiResource<FileTeamDetail>(
+  const { data, error, reload } = useApiResource<FileTeamDetail>(
     `/safety-files/${slug}/team/`,
     "That clinical safety team does not exist, or you do not have access to it.",
   );
@@ -87,7 +95,7 @@ export function FileTeamPage() {
   }
   if (!data) return <PageSpinner label="Loading the clinical safety team" />;
 
-  return <FileTeam key={slug} detail={data} />;
+  return <FileTeam key={slug} detail={data} reload={reload} />;
 }
 
 function TeamFields({
@@ -227,8 +235,74 @@ function TeamFields({
   );
 }
 
-function FileTeam({ detail }: { detail: FileTeamDetail }) {
+function FileTeam({ detail, reload }: { detail: FileTeamDetail; reload: () => void }) {
   const navigate = useNavigate();
+  const [takingBack, setTakingBack] = useState(false);
+  const [takeBackError, setTakeBackError] = useState<string | null>(null);
+
+  // An administrator cannot open a mitigation's page, so this is where they
+  // take a member off one. The answer holds nothing of the mitigation.
+  async function takeBack(member: TeamMemberStatus, mitigationId: string) {
+    setTakingBack(true);
+    setTakeBackError(null);
+    try {
+      await takeBackMitigation(detail.slug, mitigationId, member.membership_id, {
+        reason: `Taken back from ${member.name} on the Clinical safety team page.`,
+        expected_head: detail.head_sha,
+      });
+      reload();
+    } catch (reason: unknown) {
+      setTakeBackError(
+        isConflict(reason)
+          ? "Somebody changed this safety file after you opened it. Nothing was saved. Reload the page and try again."
+          : reason instanceof ApiError
+            ? reason.message
+            : "Something went wrong. Nothing was saved.",
+      );
+    } finally {
+      setTakingBack(false);
+    }
+  }
+
+  const members = detail.members.length > 0 && (
+    <Stack gap="sm">
+      <Heading>Mitigation members</Heading>
+      <BodyText>
+        Each member reads only the mitigations listed, and nothing else in this safety file.
+      </BodyText>
+      {detail.members.map((member) => (
+        <Stack key={member.membership_id} gap="xs">
+          <BodyText>
+            {member.name} ({member.email}): {member.mitigations.join(", ")}
+          </BodyText>
+          {!member.current && (
+            <BodyText>
+              No longer a member of the organisation, so this gives no access.
+            </BodyText>
+          )}
+          {detail.can_take_back && (
+            <Group justify="flex-end">
+              {member.mitigations.map((mitigationId) => (
+                <SecondaryButton
+                  key={mitigationId}
+                  onClick={() => void takeBack(member, mitigationId)}
+                  disabled={takingBack}
+                  aria-label={`Take back ${mitigationId} from ${member.name}`}
+                >
+                  Take back {mitigationId}
+                </SecondaryButton>
+              ))}
+            </Group>
+          )}
+        </Stack>
+      ))}
+      {takeBackError && (
+        <div role="alert">
+          <ErrorMessage>{takeBackError}</ErrorMessage>
+        </div>
+      )}
+    </Stack>
+  );
   const filePath = `/safety-files/${detail.slug}`;
 
   // The side bar shows where this page sits: the file beneath "Safety
@@ -378,6 +452,8 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
             </Stack>
           </Form>
         )}
+
+        {members}
 
         {/* With no form to cancel, the way back is to the file itself. */}
         {(!detail.can_manage || detail.choices.length === 0) && (
