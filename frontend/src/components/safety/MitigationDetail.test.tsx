@@ -65,6 +65,20 @@ describe("MitigationDetail", () => {
     }
   });
 
+  it("names the hazards withheld from a member, without calling them missing", () => {
+    renderWithMantine(
+      <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={[]} hazardsWithheld />,
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `Recorded against ${FLAGGING_MITIGATION.hazards.join(", ")}. You were given this mitigation alone, so the hazards are not shown.`,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("shows the recorded evidence", () => {
     renderWithMantine(
       <MitigationDetail mitigation={FLAGGING_MITIGATION} hazards={SAMPLE_HAZARDS} />,

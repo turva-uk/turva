@@ -63,6 +63,11 @@ export interface MitigationDetailProps {
   showTitle?: boolean;
   /** Called when a linked hazard's row is chosen, such as to open its page */
   onSelectHazard?: (hazard: Hazard) => void;
+  /**
+   * The reader was given this mitigation alone, as a member (ADR 0015), so
+   * no hazards were sent. Their IDs are named, and nothing is called missing.
+   */
+  hazardsWithheld?: boolean;
 }
 
 const hazardColumns: Column<Hazard>[] = [
@@ -86,6 +91,7 @@ export default function MitigationDetail({
   reference,
   showTitle = true,
   onSelectHazard,
+  hazardsWithheld = false,
 }: MitigationDetailProps) {
   const linked = mitigation.hazards.flatMap((id) => {
     const hazard = hazards.find((h) => h.id === id);
@@ -166,7 +172,14 @@ export default function MitigationDetail({
         <Heading>Linked hazards</Heading>
         {/* With every linked hazard unavailable, the alert below stands alone:
             an empty table would say that none are recorded. */}
-        {(linked.length > 0 || missing.length === 0) && (
+        {hazardsWithheld && (
+          <BodyText>
+            {mitigation.hazards.length > 0
+              ? `Recorded against ${mitigation.hazards.join(", ")}. You were given this mitigation alone, so the hazards are not shown.`
+              : "No linked hazards recorded."}
+          </BodyText>
+        )}
+        {!hazardsWithheld && (linked.length > 0 || missing.length === 0) && (
           <DataTable<Hazard>
             data={linked}
             columns={hazardColumns}
@@ -176,7 +189,7 @@ export default function MitigationDetail({
             emptyMessage="No linked hazards recorded."
           />
         )}
-        {missing.length > 0 && (
+        {!hazardsWithheld && missing.length > 0 && (
           <Box role="alert">
             <StateMessage
               icon={<IconAlertCircle />}
