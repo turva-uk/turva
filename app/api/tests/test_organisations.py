@@ -225,6 +225,7 @@ def record_member(context, membership):
     member = TeamMember(
         user_id=str(membership.user_id),
         membership_id=str(membership.pk),
+        tenure_id=str(membership.tenure),
         name=membership.user.get_full_name() or membership.user.email,
         email=membership.user.email,
         mitigations=(repository.mitigations()[0].id,),
@@ -937,6 +938,21 @@ def test_membership_removal_and_verified_rejoining_never_revives_file_grants(cli
     assert member.active and member.cso_appointment is None
     member = appoint(context["organisation"], context["admin"], member)
     assert member.eligible_cso and list(visible_to(context["colleague"])) == []
+
+
+def test_rejoining_starts_a_new_membership_tenure(client, team_context):
+    """ADR 0015: a member's grant names the tenure, so leaving ends it for good."""
+    member = team_context["members"][1]
+    before = member.tenure
+    appoint(team_context["organisation"], team_context["admin"], member, active=False, is_cso=False)
+
+    invitation, token = invite(client, team_context, team_context["colleague"].email)
+    client.force_login(team_context["colleague"])
+    assert accept(client, invitation, token).status_code == 200
+
+    member.refresh_from_db()
+    assert member.active
+    assert member.tenure != before
 
 
 @pytest.mark.parametrize(

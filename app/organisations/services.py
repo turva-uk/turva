@@ -269,6 +269,7 @@ def accept_invitation(invitation_id, actor, token: str):
         member, _ = Membership.objects.get_or_create(organisation=organisation, user=current)
         if not member.active:
             member.active = True
+            member.tenure = uuid.uuid4()
             member.is_administrator = False
             member.cso_appointment = None
             member.cso_declaration = None
