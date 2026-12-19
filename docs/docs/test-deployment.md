@@ -11,9 +11,15 @@ After this workflow and its Terraform environment configuration have reached `ma
 - **branch**: a branch name in `turva-uk/turva`, such as `main` or `fix/example`.
 - **pr**: an open PR number whose source branch is in this repository.
 
-The workflow resolves that choice once to its exact commit, builds it without deployment secrets, and sends the images to the server. Nothing deploys on push or PR events. Fork PRs, tags and a workflow launched from a branch other than `main` are refused or skipped. Choosing source is an explicit trust decision: deployed application code receives the test application's credentials and can read its test evidence. Same-repository source is not automatically safe.
+The workflow resolves that choice once to its exact commit, builds it without deployment secrets, and sends the images to the server. `main` also deploys on its own once CI passes on a push to it, as below. Nothing else deploys on push or PR events. Fork PRs, tags and a workflow launched from a branch other than `main` are refused or skipped. Choosing source is an explicit trust decision: deployed application code receives the test application's credentials and can read its test evidence. Same-repository source is not automatically safe.
 
 The run summary records the selected and deployed commit. Pod annotations record `turva.org/source-commit`. Older source can use the release frontend Dockerfile from the workflow's trusted control checkout; the backend still needs a compatible `app/Dockerfile`. This is not a promise of compatibility with every historical branch or database schema.
+
+### `main` deploys on its own
+
+When CI passes on a push to `main`, the workflow starts by itself, as "Deploy test - main (automatic)". It deploys the commit only while `main` still points at it, so when merges land close together, the earlier runs end early and only the newest deploys. Each merge causes a short outage while the server migrates. A refused or failed automatic deploy fails its run, and GitHub emails the person whose merge started it, if their notification settings send it.
+
+Automatic and hand deploys share one queue, and GitHub keeps only the newest waiting run in it. So a hand deploy waiting behind a running deploy is cancelled if an automatic run arrives after it. Run it again once the queue is clear.
 
 ### A branch or PR deployed by hand pauses automatic deploys
 

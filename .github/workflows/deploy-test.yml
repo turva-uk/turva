@@ -1,8 +1,17 @@
 name: Deploy test instance
-run-name: Deploy test - ${{ inputs.branch || format('PR {0}', inputs.pr) }}
+run-name: Deploy test - ${{ github.event_name == 'workflow_run' && 'main (automatic)' || inputs.branch || format('PR {0}', inputs.pr) }}
 
-# No push/PR trigger. Run this workflow FROM main, then choose trusted source.
+# No push/PR trigger. main deploys automatically once CI passes on a push to
+# it. Any other source is chosen by hand: run this workflow FROM main, then
+# choose trusted source.
 on:
+  # A workflow_run run uses main's copy of this file, and its jobs never run
+  # the selected source with secrets. The resolve job deploys only a
+  # successful CI run for a push to main in this repository.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       branch:
@@ -23,7 +32,15 @@ concurrency:
 
 jobs:
   resolve:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        github.event_name == 'workflow_dispatch' || (
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == 'turva-uk/turva'
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -43,17 +60,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_BRANCH: ${{ inputs.branch }}
           DEPLOY_PR: ${{ inputs.pr }}
+          DEPLOY_COMMIT: ${{ github.event.workflow_run.head_sha }}
         run: |
           sha=$(python3 s/deployment/resolve-test.py)
           # How the deployment started. A branch or PR deployed by hand
           # pauses automatic deployments until main is deployed by hand.
-          if [ "$DEPLOY_BRANCH" = main ]; then kind=main; else kind=other; fi
+          if [ -n "$DEPLOY_COMMIT" ]; then
+            kind=automatic
+          elif [ "$DEPLOY_BRANCH" = main ]; then
+            kind=main
+          else
+            kind=other
+          fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
-          echo "Selected source commit: $sha" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$sha" ]; then
+            echo "Not deployed: a newer commit is on \`main\`, and its own CI run deploys it." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Selected source commit: $sha" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   build:
     needs: resolve
+    if: needs.resolve.outputs.sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -86,6 +115,7 @@ jobs:
 
   deploy:
     needs: [resolve, build]
+    if: needs.resolve.outputs.sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:

@@ -398,3 +398,46 @@ PY
 	[ "$status" -ne 0 ]
 	run ! grep -q "deploy $(printf 'a%.0s' {1..40})" "$DEPLOY_LOG"
 }
+
+@test "the commit CI passed on main deploys only while main still points at it" {
+	cat >"${BATS_TEST_TMPDIR}/commit.py" <<'EOF'
+import os, runpy, sys
+module = runpy.run_path(os.path.join(os.environ['DEPLOY_ROOT'], 's/deployment/resolve-test.py'))
+resolve = module['resolve']
+tip = 'a' * 40
+main = {'ref': 'refs/heads/main', 'object': {'type': 'commit', 'sha': tip}}
+def fetch(path):
+    assert path == 'git/ref/heads/main', path
+    return main
+print(resolve('', '', fetch, sys.argv[1]))
+EOF
+
+	run python3 "${BATS_TEST_TMPDIR}/commit.py" "$(printf 'a%.0s' {1..40})"
+
+	[ "$status" -eq 0 ]
+	[ "$output" = "$(printf 'a%.0s' {1..40})" ]
+
+	run python3 "${BATS_TEST_TMPDIR}/commit.py" "$(printf 'b%.0s' {1..40})"
+
+	[ "$status" -eq 0 ]
+	[ -z "$output" ]
+}
+
+@test "a malformed commit, or a commit with a branch or PR as well, is refused" {
+	cat >"${BATS_TEST_TMPDIR}/commit-refused.py" <<'EOF'
+import os, runpy
+module = runpy.run_path(os.path.join(os.environ['DEPLOY_ROOT'], 's/deployment/resolve-test.py'))
+resolve = module['resolve']
+main = {'ref': 'refs/heads/main', 'object': {'type': 'commit', 'sha': 'a' * 40}}
+for args in [('', '', 'not-a-sha'), ('', '', 'A' * 40), ('main', '', 'a' * 40), ('', '12', 'a' * 40)]:
+    try:
+        resolve(args[0], args[1], lambda path: main, args[2])
+    except ValueError:
+        continue
+    raise AssertionError(f'{args} was accepted')
+EOF
+
+	run python3 "${BATS_TEST_TMPDIR}/commit-refused.py"
+
+	[ "$status" -eq 0 ]
+}
