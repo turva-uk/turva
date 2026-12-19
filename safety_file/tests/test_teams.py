@@ -16,6 +16,7 @@ from safety_file.team import FileTeam, TeamMember, TeamPerson
 MEMBER: dict[str, Any] = {
     "user_id": str(uuid4()),
     "membership_id": str(uuid4()),
+    "tenure_id": str(uuid4()),
     "name": "Fictional Sam Whitlock",
     "email": "sam@supplier.example.com",
     "mitigations": ["MIT-001"],
@@ -108,6 +109,7 @@ def test_team_saves_share_stale_and_dirty_guards(
         lambda data: data["members"].append({**MEMBER, "mitigations": ["MIT-001", "MIT-001"]}),
         lambda data: data["members"].append({**MEMBER, "appointment_id": str(uuid4())}),
         lambda data: data["members"].append({**MEMBER, "email": "not an email"}),
+        lambda data: data["members"].append({**MEMBER, "tenure_id": "not-an-id"}),
         lambda data: data["members"].append({**MEMBER, "user_id": data["accountable"]["user_id"]}),
         lambda data: data["members"].append({**MEMBER, "email": data["accountable"]["email"]}),
         lambda data: data["members"].extend([MEMBER, MEMBER]),

@@ -76,8 +76,10 @@ class TeamMember:
 
     Attributes:
         user_id: The member's account.
-        membership_id: The membership the grant was given to. Rejoining makes
-            a new membership, which this one never matches.
+        membership_id: The membership the grant was given to.
+        tenure_id: The membership's tenure when the grant was given. Leaving
+            and rejoining starts a new tenure, which this one never matches,
+            so an old grant does not come back.
         name: The member's name when the grant was last saved.
         email: The member's email address when the grant was last saved.
         mitigations: The IDs of the mitigations they were given, such as
@@ -86,12 +88,13 @@ class TeamMember:
 
     user_id: str
     membership_id: str
+    tenure_id: str
     name: str
     email: str
     mitigations: tuple[str, ...]
 
     def __post_init__(self) -> None:
-        for field in ("user_id", "membership_id"):
+        for field in ("user_id", "membership_id", "tenure_id"):
             _uuid(getattr(self, field), field)
         _text(self.name, "name")
         _email(self.email)
@@ -110,6 +113,7 @@ class TeamMember:
         return {
             "user_id": self.user_id,
             "membership_id": self.membership_id,
+            "tenure_id": self.tenure_id,
             "name": self.name,
             "email": self.email,
             "mitigations": list(self.mitigations),
@@ -117,7 +121,11 @@ class TeamMember:
 
     @classmethod
     def from_dict(cls, data: Any) -> Self:
-        _fields(data, {"user_id", "membership_id", "name", "email", "mitigations"}, "team member")
+        _fields(
+            data,
+            {"user_id", "membership_id", "tenure_id", "name", "email", "mitigations"},
+            "team member",
+        )
         if not isinstance(data["mitigations"], list):
             raise ValidationError("A team member's mitigations must be a list")
 

@@ -18,6 +18,7 @@ from app.organisations.models import Membership, Organisation
 from app.safetyfiles.models import SafetyFile, Visibility
 from safety_file.errors import SafetyFileError, ValidationError
 from safety_file.git import Commit
+from safety_file.team import FileTeam
 
 
 def current_actor(actor):
@@ -52,6 +53,64 @@ def named_membership(team, actor):
         .first()
     )
     return member if member and member.eligible_cso else None
+
+
+def member_mitigations(team: FileTeam | None, actor) -> frozenset[str]:
+    """The mitigation IDs a current member holds on this file (ADR 0015).
+
+    A separate path from `named_membership`, which reads only the CSOs, so
+    a `members` entry can never reach a whole-file check. The entry must
+    name the actor's account and the same membership and tenure, still
+    active, in the file's organisation. Rejoining starts a new tenure, which
+    an old entry never matches, so an old grant never comes back.
+
+    Args:
+        team: The file's recorded team, or None for a file without one.
+        actor: The signed-in account, or an anonymous one.
+
+    Returns:
+        The IDs the actor may read, or none.
+    """
+    current = current_actor(actor)
+    if team is None or current is None:
+        return frozenset()
+
+    entry = next((value for value in team.members if value.user_id == str(current.pk)), None)
+    if entry is None:
+        return frozenset()
+
+    live = Membership.objects.filter(
+        pk=entry.membership_id,
+        tenure=entry.tenure_id,
+        organisation_id=team.organisation_id,
+        user=current,
+        active=True,
+    ).exists()
+
+    return frozenset(entry.mitigations) if live else frozenset()
+
+
+def can_give_mitigation(team: FileTeam, actor) -> bool:
+    """Any CSO named on the team, with a live appointment, gives a mitigation."""
+    return named_membership(team, actor) is not None
+
+
+def can_take_back_mitigation(team: FileTeam, actor) -> bool:
+    """A CSO named on the team, or an administrator of its organisation.
+
+    Taking back only narrows access, so an administrator may do it without
+    clinical authority. An administrator never gives one (ADR 0015).
+    """
+    if can_give_mitigation(team, actor):
+        return True
+
+    current = current_actor(actor)
+    if current is None:
+        return False
+
+    return Membership.objects.filter(
+        organisation_id=team.organisation_id, user=current, active=True, is_administrator=True
+    ).exists()
 
 
 def can_edit(safety_file, actor, repository):
