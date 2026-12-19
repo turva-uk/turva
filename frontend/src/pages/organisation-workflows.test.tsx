@@ -291,6 +291,40 @@ it("filters an organisation's members by administration and sorts them by name",
   expect(table).toHaveTextContent(self.name);
 });
 
+it("tells an ordinary member they see only themselves and the administrators", async () => {
+  const member = {
+    ...self,
+    id: "member",
+    is_administrator: false,
+    is_cso: false,
+    eligible_cso: false,
+  };
+  const administrator = { ...colleague, is_administrator: true, is_cso: false };
+  start("/organisations/riverbank", {
+    detail: { ...organisation, membership: member, members: [member, administrator] },
+  });
+
+  await screen.findByRole("table", { name: "Members of this organisation" });
+
+  expect(
+    screen.getByText(
+      "You see yourself and the organisation's administrators. Ask an administrator about anyone else.",
+    ),
+  ).toBeInTheDocument();
+});
+
+it("does not tell a CSO their list is limited", async () => {
+  start("/organisations/riverbank", {
+    detail: { ...organisation, membership: { ...self, is_administrator: false } },
+  });
+
+  await screen.findByRole("table", { name: "Members of this organisation" });
+
+  expect(
+    screen.queryByText(/You see yourself and the organisation's administrators/),
+  ).toBeNull();
+});
+
 it("filters invitations by where each stands", async () => {
   const pending = {
     id: "fictional-pending",

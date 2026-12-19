@@ -154,6 +154,69 @@ def test_administration_history_names_members_but_not_people_only_invited(team_c
     assert changed["subject_name"] == "Joseph Okafor"
 
 
+def emails_listed_for(client, context, user):
+    client.force_login(user)
+
+    members = client.get(endpoint("organisation-detail", context)).json()["members"]
+
+    return {member["email"] for member in members}
+
+
+def test_an_ordinary_member_sees_only_themselves_and_the_administrators(team_context):
+    """TH-005: somebody from outside who joins as a member learns no other member's email."""
+    client = Client()
+    outsider = make_user("engineer@supplier.example.com")
+    Membership.objects.create(organisation=team_context["organisation"], user=outsider)
+
+    listed = emails_listed_for(client, team_context, outsider)
+
+    assert listed == {outsider.email, team_context["admin"].email}
+
+
+def test_administrators_and_csos_still_see_every_active_member(team_context):
+    """An administrator manages everyone, and a CSO chooses whom to give a mitigation to."""
+    client = Client()
+    outsider = make_user("engineer@supplier.example.com")
+    Membership.objects.create(organisation=team_context["organisation"], user=outsider)
+    everyone = {
+        team_context["admin"].email,
+        team_context["owner"].email,
+        team_context["colleague"].email,
+        team_context["unnamed"].email,
+        outsider.email,
+    }
+
+    assert emails_listed_for(client, team_context, team_context["admin"]) == everyone
+    assert emails_listed_for(client, team_context, team_context["unnamed"]) == everyone
+
+
+def test_a_member_whose_cso_appointment_ends_sees_only_themselves_and_the_administrators(
+    team_context,
+):
+    """The fuller list follows the live appointment, not a role the member once held."""
+    client = Client()
+    unnamed = team_context["members"][2]
+    appoint(team_context["organisation"], team_context["admin"], unnamed, is_cso=False)
+
+    listed = emails_listed_for(client, team_context, team_context["unnamed"])
+
+    assert listed == {team_context["unnamed"].email, team_context["admin"].email}
+
+
+def test_a_cso_whose_declaration_is_withdrawn_sees_only_themselves_and_the_administrators(
+    team_context,
+):
+    """An appointment that needs review cannot give a mitigation, so it lists no one else."""
+    client = Client()
+    unnamed = team_context["unnamed"]
+    unnamed.declare_cso(declared=False)
+    unnamed.save()
+
+    listed = emails_listed_for(client, team_context, unnamed)
+
+    assert listed == {unnamed.email, team_context["admin"].email}
+
+
 def test_adopted_files_say_when_their_history_last_changed(team_context):
     client = Client()
     adopt(team_context)

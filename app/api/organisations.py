@@ -147,6 +147,33 @@ def event_data(organisation, members) -> list[dict[str, object]]:
     ]
 
 
+def listed_members(member: Membership, members: list[Membership]) -> list[Membership]:
+    """Who one member may see on the organisation's page (TH-005).
+
+    An administrator sees everyone, inactive members too, because they
+    manage membership. An eligible CSO sees every active member, because
+    they choose whom to give a mitigation to (ADR 0015). Anyone else,
+    including a CSO whose appointment needs review, sees only themselves
+    and the administrators, so somebody from outside who joins to work on
+    one mitigation learns no other member's email address.
+
+    Args:
+        member: The signed-in person's active membership.
+        members: Every membership of the organisation.
+
+    Returns:
+        The memberships that person may see.
+    """
+    if member.is_administrator:
+        return members
+
+    active = [value for value in members if value.active]
+    if member.eligible_cso:
+        return active
+
+    return [value for value in active if value.pk == member.pk or value.is_administrator]
+
+
 class OrganisationDetailView(OrganisationView):
     def get(self, request, organisation_id):
         member = get_object_or_404(
@@ -156,14 +183,12 @@ class OrganisationDetailView(OrganisationView):
             active=True,
         )
         organisation = member.organisation
-        members = Membership.objects.filter(organisation=organisation).select_related("user")
+        members = list(Membership.objects.filter(organisation=organisation).select_related("user"))
         payload = {
             "id": str(organisation.pk),
             "name": organisation.name,
             "membership": member_data(member),
-            "members": [
-                member_data(value) for value in members if member.is_administrator or value.active
-            ],
+            "members": [member_data(value) for value in listed_members(member, members)],
         }
         if member.is_administrator:
             payload["invitations"] = [
