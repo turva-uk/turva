@@ -70,7 +70,7 @@ describe("AssignmentEvidenceForm", () => {
     );
 
     expect(getGuidanceNote("Read-only opened assignment")).toHaveTextContent(
-      "Recorded status verified cannot be changed by this delegate form.",
+      "Recorded status verified cannot be changed by this form.",
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

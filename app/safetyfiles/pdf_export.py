@@ -22,6 +22,7 @@ import safety_file
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
 from safety_file import SafetyFileRepository
 from safety_file.errors import StaleVersionError
+from safety_file.git import Commit
 from safety_file.render import render_hazard_log
 
 
@@ -30,6 +31,25 @@ class PDFDownload:
     path: Path
     source_commit: str
     cached: bool
+
+
+def contributors(history: list[Commit]) -> list[dict[str, str]]:
+    """Each person who made a commit, once, by the name they last used, sorted by name.
+
+    Args:
+        history: The file's commits, newest first, up to the exported version.
+
+    Returns:
+        One name and email per address.
+    """
+    people: dict[str, dict[str, str]] = {}
+
+    for commit in history:
+        address = commit.author_email.casefold()
+        if address not in people:
+            people[address] = {"name": commit.author_name, "email": commit.author_email}
+
+    return sorted(people.values(), key=lambda person: (person["name"].casefold(), person["email"]))
 
 
 def exporter_fingerprint() -> str:
@@ -159,6 +179,10 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             "hazards": [{**h.to_frontmatter(), "body": h.body} for h in hazards],
             "mitigations": [{**m.to_frontmatter(), "body": m.body} for m in mitigations],
             "team": repository.team().to_dict() if repository.team() else None,
+            # Everyone who has made a commit to the file up to this version,
+            # so the export names everyone who touched the safety case
+            # (ADR 0015), not only those on the team now.
+            "contributors": contributors(repository.history(limit=None)),
             # The NDA setting at this version (ADR 0011), so the cover says the
             # copy is not to be shared.
             "under_nda": repository.under_nda,

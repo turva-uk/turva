@@ -24,6 +24,7 @@ def team() -> FileTeam:
             email="anita@riverbank.example.nhs.uk",
         ),
         collaborators=(),
+        members=(),
         reason="Explicit fictional adoption.",
     )
 

@@ -1,6 +1,6 @@
 # ADR 0006: Named clinical safety teams intersected with live appointments
 
-- **Status**: Implemented for organisational CSO collaboration
+- **Status**: Implemented for organisational CSO collaboration. Two points superseded by [ADR 0015](0015-mitigation-members.md) on 2026-12-19: the team record also lists mitigation members, and R13 uses it.
 - **Date**: 2026-11-13
 - **Related**: [Quill port decisions](../quill-port.md), [ADR 0004](0004-serialised-safety-file-saves.md), [ADR 0005](0005-controlled-pdf-exports.md)
 - **Naming**: Renamed from "named file teams" on 18 December 2026 ([#217](https://github.com/turva-uk/turva/issues/217)). The interface, the PDF and this record say "clinical safety team". The code, the API path `/team/` and the `.turva/team.yaml` record keep the internal name "file team". The file name of this record is unchanged, so links to it still work.

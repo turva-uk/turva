@@ -49,7 +49,7 @@ export const VerifiedRecordIsReadOnly: Story = {
         ...SAMPLE_MY_ASSIGNMENT.mitigation,
         status: "verified",
         evidence:
-          "A fictional recorded verification claim.\nThe delegate cannot change this judgement.",
+          "A fictional recorded verification claim.\nThe member cannot change this judgement.",
       },
     },
   },

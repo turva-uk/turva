@@ -23,8 +23,13 @@ export type {
   Hazard,
   HazardDetail,
   HazardOptions,
+  GiveMitigationInput,
+  MemberChoice,
+  MemberMitigation,
   Mitigation,
   MitigationDetail,
+  MitigationGivenToMe,
+  MitigationMember,
   MitigationOptions,
   SafetyDocumentContent,
   SafetyDocumentDetail,
@@ -36,6 +41,7 @@ export type {
   SupplierSourceDetail,
   SupplierSourceList,
   SupplierSourceWrite,
+  TakeBackMitigationInput,
   SupplierBlock,
   SupplierBreak,
   SupplierCell,
@@ -324,7 +330,7 @@ export interface MyAssignment {
   head_sha: string | null;
 }
 
-/** A delegate supplies implementation evidence; verification remains a CSO decision. Not yet in Turva's API. */
+/** A member supplies implementation evidence; verification remains a CSO decision. Not yet in Turva's API. */
 export type AssigneeStatus = "proposed" | "implemented";
 
 /** A hazard workshop, as a form would send it. Not yet in Turva's API. */

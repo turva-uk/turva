@@ -86,6 +86,7 @@ const team: FileTeam = {
       email: colleague.email,
     },
   ],
+  members: [],
   reason: "Previous fictional team decision.",
 };
 const choices = [{ id: organisation.id, name: organisation.name, csos: [self, colleague] }];
@@ -162,6 +163,8 @@ function start(
         team,
         head_sha: head,
         choices,
+        members: [],
+        can_take_back: true,
         ...teamDetail,
       });
     // The file's own page, where a saved team returns to.
@@ -289,6 +292,40 @@ it("filters an organisation's members by administration and sorts them by name",
   await actor.click(await screen.findByRole("option", { name: "Administrator" }));
   expect(within(table).getAllByRole("row")).toHaveLength(2);
   expect(table).toHaveTextContent(self.name);
+});
+
+it("tells an ordinary member they see only themselves and the administrators", async () => {
+  const member = {
+    ...self,
+    id: "member",
+    is_administrator: false,
+    is_cso: false,
+    eligible_cso: false,
+  };
+  const administrator = { ...colleague, is_administrator: true, is_cso: false };
+  start("/organisations/riverbank", {
+    detail: { ...organisation, membership: member, members: [member, administrator] },
+  });
+
+  await screen.findByRole("table", { name: "Members of this organisation" });
+
+  expect(
+    screen.getByText(
+      "You see yourself and the organisation's administrators. Ask an administrator about anyone else.",
+    ),
+  ).toBeInTheDocument();
+});
+
+it("does not tell a CSO their list is limited", async () => {
+  start("/organisations/riverbank", {
+    detail: { ...organisation, membership: { ...self, is_administrator: false } },
+  });
+
+  await screen.findByRole("table", { name: "Members of this organisation" });
+
+  expect(
+    screen.queryByText(/You see yourself and the organisation's administrators/),
+  ).toBeNull();
 });
 
 it("filters invitations by where each stands", async () => {
@@ -760,6 +797,54 @@ it("shows a recorded team without disclaimers or the opening version", async () 
   for (const words of REMOVED_DISCLAIMERS) {
     expect(document.body).not.toHaveTextContent(words);
   }
+});
+
+const SUPPLIER_MEMBER = {
+  membership_id: "supplier-member",
+  name: "Fictional Sam Whitlock",
+  email: "sam@supplier.example.com",
+  mitigations: ["MIT-001", "MIT-002"],
+  current: true,
+};
+
+it("lists the mitigation members and flags one who no longer has access", async () => {
+  start("/safety-files/demo/team", {
+    teamDetail: {
+      can_take_back: false,
+      members: [SUPPLIER_MEMBER, { ...SUPPLIER_MEMBER, membership_id: "gone", current: false }],
+    },
+  });
+
+  expect(await screen.findByRole("heading", { name: "Mitigation members" })).toBeVisible();
+  expect(
+    screen.getAllByText("Fictional Sam Whitlock (sam@supplier.example.com): MIT-001, MIT-002"),
+  ).toHaveLength(2);
+  expect(
+    screen.getAllByText("No longer a member of the organisation, so this gives no access."),
+  ).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: /Take back/ })).toBeNull();
+});
+
+it("lets someone who may take a mitigation back do it here, one mitigation at a time", async () => {
+  const { actor, writes } = start("/safety-files/demo/team", {
+    teamDetail: { can_take_back: true, members: [SUPPLIER_MEMBER] },
+    write: () => json({ head_sha: "b".repeat(40) }),
+  });
+
+  await actor.click(
+    await screen.findByRole("button", {
+      name: "Take back MIT-002 from Fictional Sam Whitlock",
+    }),
+  );
+
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]?.path).toContain(
+    "/safety-files/demo/mitigations/MIT-002/members/supplier-member/take-back/",
+  );
+  expect(writes[0]?.payload).toEqual({
+    reason: "Taken back from Fictional Sam Whitlock on the Clinical safety team page.",
+    expected_head: head,
+  });
 });
 
 it("asks for an appointment without saying nothing has changed", async () => {

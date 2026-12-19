@@ -23,6 +23,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { SafetyFileCreatePage } from "./pages/SafetyFileCreatePage";
 import { HazardDetailPage } from "./pages/HazardDetailPage";
 import { InboxPage } from "./pages/InboxPage";
+import { MemberMitigationPage } from "./pages/MemberMitigationPage";
 import { HazardFormPage } from "./pages/HazardFormPage";
 import { MitigationFormPage } from "./pages/MitigationFormPage";
 import { MitigationDetailPage } from "./pages/MitigationDetailPage";
@@ -254,6 +255,14 @@ export function App() {
             element={
               <RequireSession verified>
                 <MitigationFormPage editing />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/mitigations/:mitigationId/member"
+            element={
+              <RequireSession verified>
+                <MemberMitigationPage />
               </RequireSession>
             }
           />

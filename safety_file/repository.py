@@ -372,17 +372,34 @@ class SafetyFileRepository:
         except yaml.YAMLError as exc:
             raise ValidationError("The file team YAML could not be read") from exc
 
-    def save_team(self, team: FileTeam, author: Author) -> str | None:
+    def save_team(
+        self,
+        team: FileTeam,
+        author: Author,
+        message: str = "feat(team): record named CSOs and accountability",
+    ) -> str | None:
         """Adopt a legacy file or replace its team in one attributable commit.
 
         This is the explicit v1-to-v2 upgrade; no evidence pages are rewritten.
-        Organisation transfers require a separate deliberate workflow.
+        Organisation transfers require a separate deliberate workflow. A
+        change to the members alone passes its own commit message, so the
+        history says a mitigation was given or taken back.
         """
         team = FileTeam.from_dict(team.to_dict())
         with self.edit():
             previous = self.team()
             if previous and previous.organisation_id != team.organisation_id:
                 raise ValidationError("A file team cannot transfer a file to another organisation")
+
+            known = {mitigation.id for mitigation in self.mitigations()}
+            unknown = sorted(
+                {value for member in team.members for value in member.mitigations} - known
+            )
+            if unknown:
+                raise ValidationError(
+                    f"A team member names a mitigation this file does not have: {', '.join(unknown)}"
+                )
+
             for path in (TEAM_PATH, MANIFEST_PATH):
                 if git.run(["check-ignore", "--", str(path)], cwd=self.root, check=False).strip():
                     raise ValidationError("Git ignores the team or manifest; nothing was written")
@@ -397,9 +414,7 @@ class SafetyFileRepository:
                 yaml.safe_dump(team.to_dict(), sort_keys=False, allow_unicode=True),
                 encoding="utf-8",
             )
-            return git.commit_all(
-                self.root, "feat(team): record named CSOs and accountability", author=author
-            )
+            return git.commit_all(self.root, message, author=author)
 
     def confidentiality(self) -> Confidentiality | None:
         """The file's NDA setting, or None when it has never been set (ADR 0011).

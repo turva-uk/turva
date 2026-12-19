@@ -61,7 +61,15 @@ function show(element: ReactNode, pattern: string, initial: string) {
 
 /** Every detail/form gets a real-shaped response; nothing here writes evidence. */
 function server() {
-  const body = { ...SAMPLE_FILE_DETAIL, hazard, mitigation, can_edit: true };
+  const body = {
+    ...SAMPLE_FILE_DETAIL,
+    hazard,
+    mitigation,
+    can_edit: true,
+    can_give: false,
+    members: [],
+    member_choices: [],
+  };
   const fetcher = vi.fn(async (url: string) => {
     if (url.includes("hazard-options")) return response(SAMPLE_HAZARD_OPTIONS);
     if (url.includes("mitigation-options")) return response(SAMPLE_MITIGATION_OPTIONS);

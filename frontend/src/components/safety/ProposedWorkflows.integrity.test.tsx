@@ -4,25 +4,20 @@ import { describe, expect, it, vi } from "vitest";
 
 import { getGuidanceNote, renderWithMantine, renderWithRouter } from "@/test/test-utils";
 import {
-  FLAGGING_MITIGATION,
   SAMPLE_ASSIGNMENTS,
   SAMPLE_EXTRAS,
   SAMPLE_EXTRAS_FOR_CSO,
   SAMPLE_HAZARDS,
   SAMPLE_HEAD,
-  SAMPLE_MEMBERS,
   SAMPLE_MY_ASSIGNMENT,
   SAMPLE_POSTS,
 } from "@/test/safetyFile";
 import type { SafetyFileExtras } from "@/lib/safety";
 import AssignmentEvidenceForm from "./AssignmentEvidenceForm";
 import AssignmentTable from "./AssignmentTable";
-import AssignMitigationForm from "./AssignMitigationForm";
 import OfficerList from "./OfficerList";
 import SignOffPanel from "./SignOffPanel";
 import WorkshopForm from "./WorkshopForm";
-
-const PROPOSED = { ...FLAGGING_MITIGATION, status: "proposed" };
 
 describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
   it("does not treat a supplied registration-verified flag as a professional-register check", () => {
@@ -200,7 +195,7 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     },
   );
 
-  it("does not offer a delegate independent clinical verification authority", async () => {
+  it("does not offer a member independent clinical verification authority", async () => {
     renderWithMantine(
       <AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={vi.fn()} />,
     );
@@ -276,87 +271,6 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
       expect(onSubmit).not.toHaveBeenCalled();
     },
   );
-
-  it("does not offer mitigations with an unknown recorded status for assignment", async () => {
-    renderWithMantine(
-      <AssignMitigationForm
-        mitigations={[PROPOSED, { ...PROPOSED, id: "MIT-UNKNOWN", status: "unknown-status" }]}
-        assignments={[]}
-        members={SAMPLE_MEMBERS}
-        onSubmit={vi.fn()}
-      />,
-    );
-    await userEvent.click(screen.getByRole("combobox", { name: "Mitigation" }));
-    expect(screen.queryByRole("option", { name: /^MIT-UNKNOWN/ })).not.toBeInTheDocument();
-    expect(getGuidanceNote("Unsupported mitigation status")).toHaveTextContent(/MIT-UNKNOWN/);
-  });
-
-  it.each(["member", "assigned", "status", "title", "name"])(
-    "retains but refuses a now-unavailable assignment selection: %s",
-    async (changed) => {
-      const onSubmit = vi.fn();
-      const props = {
-        mitigations: [PROPOSED],
-        assignments: [],
-        members: SAMPLE_MEMBERS,
-        onSubmit,
-      };
-      const { rerender } = renderWithMantine(<AssignMitigationForm {...props} />);
-      await userEvent.click(screen.getByRole("combobox", { name: "Mitigation" }));
-      await userEvent.click(
-        screen.getByRole("option", { name: new RegExp(`^${PROPOSED.id}:`) }),
-      );
-      await userEvent.click(screen.getByRole("combobox", { name: "Who" }));
-      await userEvent.click(screen.getByRole("option", { name: "Sam Rivers" }));
-      rerender(
-        <AssignMitigationForm
-          {...props}
-          members={
-            changed === "member"
-              ? []
-              : changed === "name"
-                ? props.members.map((item) => ({ ...item, name: `Changed ${item.name}` }))
-                : props.members
-          }
-          assignments={changed === "assigned" ? SAMPLE_ASSIGNMENTS : []}
-          mitigations={
-            changed === "status"
-              ? [{ ...PROPOSED, status: "implemented" }]
-              : changed === "title"
-                ? [{ ...PROPOSED, title: "Changed mitigation title" }]
-                : props.mitigations
-          }
-        />,
-      );
-      expect(
-        screen.getByRole("alert", { name: "Selected assignment unavailable" }),
-      ).toHaveTextContent(/selections are retained/);
-      expect(screen.getByText(`Selected: ${PROPOSED.id}: ${PROPOSED.title}`)).toBeVisible();
-      expect(screen.getByText("Selected: Sam Rivers")).toBeVisible();
-      fireEvent.submit(screen.getByRole("form"));
-      expect(onSubmit).not.toHaveBeenCalled();
-    },
-  );
-
-  it("does not clear assignment selections during a pending request", async () => {
-    const props = {
-      mitigations: [PROPOSED],
-      assignments: [],
-      members: SAMPLE_MEMBERS,
-      onSubmit: vi.fn(),
-    };
-    const { rerender } = renderWithMantine(<AssignMitigationForm {...props} />);
-    await userEvent.click(screen.getByRole("combobox", { name: "Mitigation" }));
-    await userEvent.click(screen.getByRole("option", { name: new RegExp(`^${PROPOSED.id}:`) }));
-    rerender(<AssignMitigationForm {...props} saving />);
-    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.getByRole("combobox", { name: "Mitigation" })).toHaveValue(
-      `${PROPOSED.id}: ${PROPOSED.title}`,
-    );
-    expect(screen.getByRole("combobox", { name: "Mitigation" })).toHaveAccessibleDescription(
-      `Selected: ${PROPOSED.id}: ${PROPOSED.title}`,
-    );
-  });
 
   it("does not submit a non-canonical workshop date", async () => {
     const onSubmit = vi.fn();

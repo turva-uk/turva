@@ -1,0 +1,264 @@
+"""TH-006: each mitigation member route makes its own decision (ADR 0015)."""
+
+from __future__ import annotations
+
+import pytest
+from django.test import Client
+from django.urls import reverse
+
+from app.api.tests.test_hazard_writes import VALUES as HAZARD
+from app.api.tests.test_mitigation_writes import VALUES as MITIGATION
+from app.api.tests.test_organisations import team_context, team_values
+from app.api.tests.test_safety_files import a_safety_file, make_user
+from app.organisations.models import Membership
+from app.safetyfiles.services import save_hazard, save_mitigation
+from app.safetyfiles.teams import save_file_team
+from app.safetyfiles.tests.test_mitigation_members import REASON, context, give
+
+pytestmark = pytest.mark.django_db
+
+__all__ = ["context", "team_context"]
+
+
+def give_url(context, mitigation_id="MIT-001"):
+    return reverse(
+        "v1:mitigation-members",
+        kwargs={"slug": context["file"].slug, "mitigation_id": mitigation_id},
+    )
+
+
+def take_back_url(context, membership, mitigation_id="MIT-001"):
+    return reverse(
+        "v1:mitigation-member-take-back",
+        kwargs={
+            "slug": context["file"].slug,
+            "mitigation_id": mitigation_id,
+            "membership_id": membership.pk,
+        },
+    )
+
+
+def member_url(file, mitigation_id="MIT-001"):
+    return reverse(
+        "v1:member-mitigation", kwargs={"slug": file.slug, "mitigation_id": mitigation_id}
+    )
+
+
+def detail_url(context, mitigation_id="MIT-001"):
+    return reverse(
+        "v1:mitigation-detail",
+        kwargs={"slug": context["file"].slug, "mitigation_id": mitigation_id},
+    )
+
+
+def post_give(client, context, user, membership=None, mitigation_id="MIT-001"):
+    client.force_login(user)
+
+    return client.post(
+        give_url(context, mitigation_id),
+        {
+            "membership_id": str((membership or context["engineer_membership"]).pk),
+            "reason": REASON,
+            "expected_head": context["file"].repository().head_sha,
+        },
+        content_type="application/json",
+    )
+
+
+def post_take_back(client, context, user, membership=None):
+    client.force_login(user)
+
+    return client.post(
+        take_back_url(context, membership or context["engineer_membership"]),
+        {"reason": REASON, "expected_head": context["file"].repository().head_sha},
+        content_type="application/json",
+    )
+
+
+def test_a_cso_on_the_team_gives_a_mitigation_through_the_api(client, context):
+    response = post_give(client, context, context["owner"])
+
+    assert response.status_code == 200, response.content
+    assert response.json()["members"] == [
+        {
+            "membership_id": str(context["engineer_membership"].pk),
+            "name": context["engineer"].get_full_name() or context["engineer"].email,
+            "email": context["engineer"].email,
+            "current": True,
+        }
+    ]
+    assert response["Cache-Control"] == "private, no-store"
+
+
+@pytest.mark.parametrize(
+    ("who", "status"),
+    [("admin", 403), ("engineer", 404), ("outsider", 404)],
+)
+def test_only_a_cso_on_the_team_may_give_a_mitigation(client, context, who, status):
+    context["outsider"] = make_user("outsider@example.org")
+    head = context["file"].repository().head_sha
+
+    response = post_give(client, context, context[who])
+
+    assert response.status_code == status
+    assert context["file"].repository().head_sha == head
+
+
+def test_giving_refuses_a_stale_version_and_an_unknown_member(client, context):
+    client.force_login(context["owner"])
+
+    stale = client.post(
+        give_url(context),
+        {
+            "membership_id": str(context["engineer_membership"].pk),
+            "reason": REASON,
+            "expected_head": "a" * 40,
+        },
+        content_type="application/json",
+    )
+    unknown = post_give(
+        client, context, context["owner"], membership=Membership(pk=context["file"].pk)
+    )
+
+    assert stale.status_code == 409
+    assert unknown.status_code == 400
+    assert context["file"].repository().team().members == ()
+
+
+def test_an_administrator_takes_a_mitigation_back_and_learns_nothing_of_it(client, context):
+    give(context)
+
+    response = post_take_back(client, context, context["admin"])
+
+    assert response.status_code == 200, response.content
+    assert set(response.json()) == {"head_sha"}
+    assert context["file"].repository().team().members == ()
+
+
+@pytest.mark.parametrize(("who", "status"), [("engineer", 404), ("outsider", 404)])
+def test_a_member_or_outsider_cannot_take_a_mitigation_back(client, context, who, status):
+    context["outsider"] = make_user("outsider@example.org")
+    give(context)
+
+    response = post_take_back(client, context, context[who])
+
+    assert response.status_code == status
+    assert len(context["file"].repository().team().members) == 1
+
+
+def test_a_member_reads_only_the_mitigation_they_were_given(client, context):
+    give(context)
+    client.force_login(context["engineer"])
+
+    response = client.get(member_url(context["file"]))
+
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert set(body) == {"safety_file", "mitigation", "head_sha"}
+    assert body["safety_file"] == {"name": context["file"].name, "slug": context["file"].slug}
+    assert body["mitigation"]["id"] == "MIT-001"
+    assert response["Cache-Control"] == "private, no-store"
+    assert client.get(member_url(context["file"], "MIT-002")).status_code == 404
+    assert client.get(detail_url(context)).status_code == 404
+
+
+def test_a_member_read_is_refused_after_taking_back(client, context):
+    give(context)
+    client.force_login(context["engineer"])
+    assert client.get(member_url(context["file"])).status_code == 200
+
+    post_take_back(client, context, context["owner"])
+    client.force_login(context["engineer"])
+
+    assert client.get(member_url(context["file"])).status_code == 404
+
+
+def test_a_member_read_is_refused_across_files(client, context):
+    owner = context["owner"]
+    other = a_safety_file(owner)
+    save_hazard(other, owner, HAZARD, expected_head=other.repository().head_sha)
+    save_mitigation(other, owner, MITIGATION, expected_head=other.repository().head_sha)
+    save_file_team(other, owner, **team_values(context, expected_head=other.repository().head_sha))
+    give(context)
+    client.force_login(context["engineer"])
+
+    assert client.get(member_url(other)).status_code == 404
+
+
+def test_the_inbox_lists_only_the_mitigations_given_to_me(client, context):
+    give(context)
+    url = reverse("v1:mitigations-given-to-me")
+
+    client.force_login(context["engineer"])
+    mine = client.get(url).json()["mitigations"]
+    client.force_login(context["colleague"])
+    a_cso = client.get(url).json()["mitigations"]
+
+    assert mine == [
+        {
+            "slug": context["file"].slug,
+            "file_name": context["file"].name,
+            "mitigation_id": "MIT-001",
+            "title": MITIGATION["title"],
+            "status": MITIGATION["status"],
+        }
+    ]
+    assert a_cso == []
+
+
+def test_the_inbox_needs_a_verified_account(context):
+    assert Client().get(reverse("v1:mitigations-given-to-me")).status_code in {401, 403}
+
+
+def test_the_mitigation_page_offers_members_only_to_a_cso_who_can_give(client, context):
+    give(context)
+    client.force_login(context["owner"])
+
+    body = client.get(detail_url(context)).json()
+
+    assert body["can_give"] is True
+    assert [member["membership_id"] for member in body["members"]] == [
+        str(context["engineer_membership"].pk)
+    ]
+    offered = {choice["membership_id"] for choice in body["member_choices"]}
+    csos = {str(member.pk) for member in context["members"][:2]}
+    assert str(context["engineer_membership"].pk) not in offered
+    assert str(context["members"][2].pk) in offered
+    assert not offered & csos
+
+
+def test_the_mitigation_page_marks_a_member_who_has_left(client, context):
+    give(context)
+    membership = context["engineer_membership"]
+    membership.active = False
+    membership.save(update_fields=["active"])
+    client.force_login(context["owner"])
+
+    body = client.get(detail_url(context)).json()
+
+    assert body["members"][0]["current"] is False
+
+
+def test_the_team_page_lists_members_and_who_may_take_one_back(client, context):
+    give(context)
+    url = reverse("v1:safety-file-team", kwargs={"slug": context["file"].slug})
+
+    client.force_login(context["admin"])
+    as_admin = client.get(url).json()
+    membership = context["engineer_membership"]
+    membership.active = False
+    membership.save(update_fields=["active"])
+    client.force_login(context["owner"])
+    as_owner = client.get(url).json()
+
+    assert as_admin["can_take_back"] is True
+    assert as_admin["members"] == [
+        {
+            "membership_id": str(membership.pk),
+            "name": context["engineer"].get_full_name() or context["engineer"].email,
+            "email": context["engineer"].email,
+            "mitigations": ["MIT-001"],
+            "current": True,
+        }
+    ]
+    assert as_owner["members"][0]["current"] is False

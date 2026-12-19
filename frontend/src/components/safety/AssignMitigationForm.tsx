@@ -1,201 +1,204 @@
 /**
  * AssignMitigationForm Component
  *
- * Asking a member of the file's organisation to evidence one mitigation.
- * A proposed interface for requesting implementation evidence from a
- * delegate. It grants no access and creates no assignment or commit.
+ * The members working on one mitigation, and a CSO's way to give it to
+ * another member of the file's organisation (ADR 0015). A member given a
+ * mitigation reads only that mitigation; it gives no other access to the
+ * safety file and no CSO authority.
+ *
+ * Each member listed can be taken off the mitigation. A member whose
+ * membership has ended, or who left and rejoined, is still listed, because
+ * the record names them, but is marked as having no access.
+ *
+ * A selected member who stops being offered, because they were given it
+ * elsewhere or left, stays selected but cannot be given it, so a changed
+ * list never sends somebody else.
  *
  * @example
  * ```tsx
  * <AssignMitigationForm
- *   mitigations={file.mitigations}
- *   assignments={file.assignments ?? []}
- *   members={file.members ?? []}
- *   onSubmit={assign}
+ *   mitigation={data.mitigation}
+ *   members={data.members}
+ *   choices={data.member_choices}
+ *   canGive={data.can_give}
+ *   onGive={give}
+ *   onTakeBack={takeBack}
  * />
  * ```
- *
- * Not yet in Turva's API: mitigation assignments have no route yet, so this takes everything as props.
  */
 
 import { useState, type FormEvent } from "react";
-import { Stack } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 import BaseCard from "@/components/base-card/BaseCard";
 import { GuidanceNote } from "@/components/message-cards";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
 import { ButtonPair } from "@/components/button";
+import SecondaryButton from "@/components/button/SecondaryButton";
 import SelectField from "@/components/form/SelectField";
+import TextAreaField from "@/components/form/TextAreaField";
 import { BodyText, ErrorMessage, FieldDescription, Heading } from "@/components/typography";
-import type { Assignment, Member, Mitigation } from "@/lib/safety";
+import type { MemberChoice, Mitigation, MitigationMember } from "@/lib/safety";
 
 export interface AssignMitigationFormProps {
-  mitigations: Mitigation[];
-  assignments: Assignment[];
-  members: Member[];
-  onSubmit: (mitigationId: string, assigneeId: string) => void;
+  /** The mitigation the page shows. */
+  mitigation: Pick<Mitigation, "id" | "title">;
+  /** The members working on it. */
+  members: MitigationMember[];
+  /** Who could be given it. */
+  choices: MemberChoice[];
+  /** Whether the reader is a CSO on the team, who may give it and take it back. */
+  canGive: boolean;
+  /** Called with the chosen membership and the reason. */
+  onGive: (membershipId: string, reason: string) => void;
+  /** Called with the membership to take it back from. */
+  onTakeBack: (membershipId: string) => void;
   saving?: boolean;
   error?: string | null;
-  readOnly?: boolean;
 }
 
-const KNOWN_STATUSES = new Set(["proposed", "implemented", "verified", "withdrawn"]);
 type Choice = { value: string; label: string };
 
+/** "Sam Rivers, sam@example.org": a name alone cannot tell two people apart. */
+function labelOf(person: { name: string; email: string }): string {
+  return person.name === person.email ? person.email : `${person.name}, ${person.email}`;
+}
+
 export default function AssignMitigationForm({
-  mitigations,
-  assignments,
+  mitigation,
   members,
-  onSubmit,
+  choices,
+  canGive,
+  onGive,
+  onTakeBack,
   saving = false,
   error = null,
-  readOnly = false,
 }: AssignMitigationFormProps) {
-  const [mitigation, setMitigation] = useState<Choice | null>(null);
-  const [assignee, setAssignee] = useState<Choice | null>(null);
+  const [member, setMember] = useState<Choice | null>(null);
+  const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
-  const out = new Set(assignments.map((item) => item.mitigation_id));
-  const open = mitigations.filter((item) => item.status === "proposed" && !out.has(item.id));
-  const unsupported = mitigations.filter((item) => !KNOWN_STATUSES.has(item.status));
-  const mitigationChoices = open.map((item) => ({
-    value: item.id,
-    label: `${item.id}: ${item.title}`,
-  }));
-  const memberChoices = members.map((item) => ({ value: item.id, label: item.name }));
-  const missingMitigation =
-    !!mitigation &&
-    !mitigationChoices.some(
-      (item) => item.value === mitigation.value && item.label === mitigation.label,
-    );
-  const missingMember =
-    !!assignee &&
-    !memberChoices.some(
-      (item) => item.value === assignee.value && item.label === assignee.label,
-    );
-  const locked = saving || readOnly;
+  const offered = choices.map((item) => ({ value: item.membership_id, label: labelOf(item) }));
+  const missing =
+    !!member &&
+    !offered.some((item) => item.value === member.value && item.label === member.label);
+  const ready = !!member && !missing && reason.trim().length > 0;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (locked || !mitigation || !assignee || missingMitigation || missingMember) return;
-    onSubmit(mitigation.value, assignee.value);
+    if (saving || !ready || !member) return;
+
+    onGive(member.value, reason.trim());
   }
 
   return (
     <BaseCard>
-      <form aria-label="Assign a mitigation" onSubmit={submit}>
-        <Stack gap="md">
-          <Heading>Ask somebody to evidence a mitigation</Heading>
-          <FieldDescription>
-            This proposal requests implementation evidence for CSO review. No access, assignment
-            or independent verification authority is granted by this form.
-          </FieldDescription>
-          {unsupported.length > 0 && (
-            <GuidanceNote
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Unsupported mitigation status"
-              description={
-                <Stack gap={4}>
-                  <BodyText>
-                    Mitigations with an unsupported recorded status are not offered for
-                    assignment.
-                  </BodyText>
-                  {unsupported.map((item) => (
-                    <BodyText preserveLines key={item.id}>
-                      {item.id}: {item.status}
-                    </BodyText>
-                  ))}
-                </Stack>
-              }
-            />
-          )}
-          {(missingMitigation || missingMember) && (
-            <GuidanceNote
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Selected assignment unavailable"
-              description="A selected mitigation or member is now unavailable. The selections are retained; choose an eligible replacement or deliberately clear them before continuing."
-              role="alert"
-            />
-          )}
-          <SelectField
-            label="Mitigation"
-            placeholder={
-              open.length ? "Choose a mitigation" : "No eligible mitigations supplied"
-            }
-            data={
-              missingMitigation && mitigation
-                ? [
-                    ...mitigationChoices.filter((item) => item.value !== mitigation.value),
-                    { ...mitigation, disabled: true },
-                  ]
-                : mitigationChoices
-            }
-            value={mitigation?.value ?? null}
-            description={mitigation ? `Selected: ${mitigation.label}` : undefined}
-            onChange={(value) => {
-              if (!locked)
-                setMitigation(mitigationChoices.find((item) => item.value === value) ?? null);
-            }}
-            readOnly={locked}
-            error={
-              missingMitigation
-                ? "This selected mitigation is no longer eligible."
-                : tried && !mitigation
-                  ? "Choose a mitigation."
-                  : undefined
-            }
-          />
-          <SelectField
-            label="Who"
-            placeholder="Choose a member of the organisation"
-            data={
-              missingMember && assignee
-                ? [
-                    ...memberChoices.filter((item) => item.value !== assignee.value),
-                    { ...assignee, disabled: true },
-                  ]
-                : memberChoices
-            }
-            value={assignee?.value ?? null}
-            description={assignee ? `Selected: ${assignee.label}` : undefined}
-            onChange={(value) => {
-              if (!locked)
-                setAssignee(memberChoices.find((item) => item.value === value) ?? null);
-            }}
-            searchable
-            readOnly={locked}
-            error={
-              missingMember
-                ? "This selected member is no longer available."
-                : tried && !assignee
-                  ? "Choose a member."
-                  : undefined
-            }
-          />
-          {error && (
-            <div role="alert">
-              <ErrorMessage>{error}</ErrorMessage>
-            </div>
-          )}
-          <ButtonPair
-            acceptLabel="Assign"
-            acceptType="submit"
-            acceptDisabled={
-              locked || !mitigation || !assignee || missingMitigation || missingMember
-            }
-            acceptLoading={saving}
-            cancelLabel="Clear"
-            onCancel={() => {
-              if (locked) return;
-              setMitigation(null);
-              setAssignee(null);
-              setTried(false);
-            }}
-            cancelDisabled={locked}
-          />
-        </Stack>
-      </form>
+      <Stack gap="md">
+        <Heading>
+          {members.length > 1 ? "Members working on it" : "Member working on it"}
+        </Heading>
+        {members.length === 0 && <BodyText>Nobody has been given this mitigation.</BodyText>}
+        {members.map((person) => (
+          <Group key={person.membership_id} justify="space-between" wrap="wrap" gap="sm">
+            <BodyText>
+              {labelOf(person)}
+              {!person.current && ". No longer a member, so this gives no access"}
+            </BodyText>
+            {canGive && (
+              <Group justify="flex-end">
+                <SecondaryButton
+                  onClick={() => onTakeBack(person.membership_id)}
+                  disabled={saving}
+                  aria-label={`Take back from ${person.name}`}
+                >
+                  Take back
+                </SecondaryButton>
+              </Group>
+            )}
+          </Group>
+        ))}
+
+        {canGive && (
+          <form aria-label={`Give ${mitigation.id} to a member`} onSubmit={submit}>
+            <Stack gap="md">
+              <Heading>Give it to a member</Heading>
+              <FieldDescription>
+                The member reads only {mitigation.id}. It gives them nothing else in this safety
+                file, and no CSO authority.
+              </FieldDescription>
+              {missing && (
+                <GuidanceNote
+                  icon={<IconAlertTriangle />}
+                  colour="warning"
+                  title="Selected member unavailable"
+                  description="The member you chose is no longer offered. Your choice is kept; choose another member or clear it."
+                  role="alert"
+                />
+              )}
+              <SelectField
+                label="Member"
+                placeholder={
+                  offered.length
+                    ? "Choose a member of the organisation"
+                    : "Nobody else to offer"
+                }
+                data={
+                  missing && member
+                    ? [
+                        ...offered.filter((item) => item.value !== member.value),
+                        { ...member, disabled: true },
+                      ]
+                    : offered
+                }
+                value={member?.value ?? null}
+                onChange={(value) => {
+                  if (!saving) setMember(offered.find((item) => item.value === value) ?? null);
+                }}
+                searchable
+                readOnly={saving}
+                error={
+                  missing
+                    ? "This member is no longer offered."
+                    : tried && !member
+                      ? "Choose a member."
+                      : undefined
+                }
+              />
+              <TextAreaField
+                label="Reason"
+                description="Recorded with the clinical safety team."
+                value={reason}
+                onChange={(event) => setReason(event.currentTarget.value)}
+                readOnly={saving}
+                error={tried && !reason.trim() ? "Give a reason." : undefined}
+              />
+              {error && (
+                <div role="alert">
+                  <ErrorMessage>{error}</ErrorMessage>
+                </div>
+              )}
+              <ButtonPair
+                acceptLabel="Give mitigation"
+                acceptType="submit"
+                acceptDisabled={saving || missing}
+                acceptLoading={saving}
+                cancelLabel="Clear"
+                onCancel={() => {
+                  if (saving) return;
+                  setMember(null);
+                  setReason("");
+                  setTried(false);
+                }}
+                cancelDisabled={saving}
+              />
+            </Stack>
+          </form>
+        )}
+        {!canGive && error && (
+          <div role="alert">
+            <ErrorMessage>{error}</ErrorMessage>
+          </div>
+        )}
+      </Stack>
     </BaseCard>
   );
 }

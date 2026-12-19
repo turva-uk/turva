@@ -43,6 +43,7 @@ def sourced(repo: SafetyFileRepository, author: Author, tmp_path: Path) -> Safet
             organisation_name="Fictional Riverbank Federation",
             accountable=person,
             collaborators=(),
+            members=(),
             reason="Fictional adoption.",
         ),
         author,
