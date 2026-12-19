@@ -34,6 +34,34 @@ if mode == 'neither': args = ('','')
 if mode == 'bad-pr': args = ('','12; touch bad')
 print(resolve(*args, lambda path: pr if path.startswith('pulls/') else branch))
 PY
+	# The receiver, with a stand-in deploy script and k3s, and its lock in the
+	# scratch folder. PAUSED makes the deploy script's pause check answer 3.
+	export STUB_BIN="${BATS_TEST_TMPDIR}/bin"
+	mkdir -p "${STUB_BIN}"
+	cat >"${STUB_BIN}/deploy" <<'EOF'
+#!/usr/bin/env bash
+echo "deploy $*" >>"$DEPLOY_LOG"
+if [ "$1" = pause-check ] && [ "${PAUSED:-}" = yes ]; then exit 3; fi
+EOF
+	cat >"${STUB_BIN}/k3s" <<'EOF'
+#!/usr/bin/env bash
+echo "k3s $*" >>"$DEPLOY_LOG"
+if [[ "$*" == *"images list"* ]]; then
+	sha=$(printf 'a%.0s' {1..40})
+	echo "localhost/turva-web:${sha}"
+	echo "localhost/turva-frontend:${sha}"
+fi
+EOF
+	chmod +x "${STUB_BIN}/deploy" "${STUB_BIN}/k3s"
+	cat >"${BATS_TEST_TMPDIR}/receive" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+source "$DEPLOY_ROOT/s/deployment/receive-test"
+PATH="$STUB_BIN:$PATH"
+RECEIVE_DEPLOY="$STUB_BIN/deploy"
+RECEIVE_LOCK="$BATS_TEST_TMPDIR/deploy.lock"
+main "$@"
+EOF
 	cat >"${BATS_TEST_TMPDIR}/orchestrate" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -117,9 +145,18 @@ PY
 }
 
 @test "invalid SSH receiver commands fail before locks uploads or deployment" {
-	run bash "$root/s/deployment/receive-test" 'deploy main; whoami'
-	[ "$status" -eq 2 ]
-	[[ "$output" == *"Only deploy"* ]]
+	local sha
+	local hash
+
+	sha=$(printf 'a%.0s' {1..40})
+	hash=$(printf 'b%.0s' {1..64})
+
+	for command in 'deploy main; whoami' "deploy ${sha} ${hash}" "deploy ${sha} ${hash} not-a-hash main" "deploy ${sha} ${hash} ${hash} nightly" "deploy ${sha} ${hash} ${hash} main; whoami"; do
+		run bash "$root/s/deployment/receive-test" "${command}"
+
+		[ "$status" -eq 2 ]
+		[[ "$output" == *"Only deploy"* ]]
+	done
 }
 
 @test "invalid application identities cannot invoke Helm" {
@@ -317,4 +354,47 @@ PY
 
 	[ "$status" -eq 1 ]
 	[ ! -e "${STATE_DIR}/paused" ]
+}
+
+@test "the receiver stops a paused automatic deployment before reading the upload" {
+	local archive="${BATS_TEST_TMPDIR}/images.tar"
+	local command
+
+	echo images >"${archive}"
+	command="deploy $(printf 'a%.0s' {1..40}) $(sha256sum "${archive}" | cut -d' ' -f1) $(printf 'c%.0s' {1..64}) automatic"
+
+	run env PAUSED=yes bash "${BATS_TEST_TMPDIR}/receive" "${command}" <"${archive}"
+
+	[ "$status" -eq 3 ]
+	[ "$(cat "$DEPLOY_LOG")" = 'deploy pause-check automatic' ]
+}
+
+@test "the receiver hands the commit, the controls hash and the kind to the deploy script" {
+	local archive="${BATS_TEST_TMPDIR}/images.tar"
+	local sha
+	local digest
+	local controls
+
+	echo images >"${archive}"
+	sha=$(printf 'a%.0s' {1..40})
+	digest=$(sha256sum "${archive}" | cut -d' ' -f1)
+	controls=$(printf 'c%.0s' {1..64})
+
+	run bash "${BATS_TEST_TMPDIR}/receive" "deploy ${sha} ${digest} ${controls} other" <"${archive}"
+
+	[ "$status" -eq 0 ]
+	[ "$(head -n 1 "$DEPLOY_LOG")" = 'deploy pause-check other' ]
+	[ "$(tail -n 1 "$DEPLOY_LOG")" = "deploy ${sha} ${controls} other" ]
+	grep -q "images import --local --base-name localhost/turva-web:${sha}" "$DEPLOY_LOG"
+}
+
+@test "the receiver refuses an archive whose digest does not match" {
+	local archive="${BATS_TEST_TMPDIR}/images.tar"
+
+	echo images >"${archive}"
+
+	run bash "${BATS_TEST_TMPDIR}/receive" "deploy $(printf 'a%.0s' {1..40}) $(printf 'd%.0s' {1..64}) $(printf 'c%.0s' {1..64}) main" <"${archive}"
+
+	[ "$status" -ne 0 ]
+	run ! grep -q "deploy $(printf 'a%.0s' {1..40})" "$DEPLOY_LOG"
 }
