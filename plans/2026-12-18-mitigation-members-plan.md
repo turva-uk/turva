@@ -88,10 +88,11 @@ Storage only: after this phase the team record can hold members, but nothing wri
 
 ## Phase 6: give, read and take back through the API
 
-- [ ] In `app/api/views.py` and `app/api/urls.py`, under `safety-files/<slug>/mitigations/<mitigation_id>/`, add routes to give the mitigation to a member, for CSOs on the team, and to take it back, for CSOs on the team and the organisation's administrators. An administrator's take back returns nothing of the mitigation's content. They call Phase 5's services, never the models.
-- [ ] Add a read of the mitigation for its member, giving the mitigation and nothing else, and a list of the mitigations the signed-in person has been given, for the inbox. Each response makes its own authorisation decision.
-- [ ] Add the members who can be given a mitigation to the file's response for those who can give one: active organisation members who are not on the file team as CSOs.
-- [ ] Tests in `app/api/tests/` for each route: allowed, refused for each kind of account, refused after taking back, and refused across files. Run `./s/test -k mitigation_member`.
+- [x] In `app/api/views.py` and `app/api/urls.py`, under `safety-files/<slug>/mitigations/<mitigation_id>/`, add routes to give the mitigation to a member, for CSOs on the team, and to take it back, for CSOs on the team and the organisation's administrators. An administrator's take back returns nothing of the mitigation's content. They call Phase 5's services, never the models.
+- [x] Add a read of the mitigation for its member, giving the mitigation and nothing else, and a list of the mitigations the signed-in person has been given, for the inbox. Each response makes its own authorisation decision.
+- [x] Add the members who can be given a mitigation to the file's response for those who can give one: active organisation members who are not on the file team as CSOs.
+- [x] Tests in `app/api/tests/` for each route: allowed, refused for each kind of account, refused after taking back, and refused across files. Run `./s/test -k mitigation_member`.
+- [x] Built on 19 December 2026. Routes: `POST .../mitigations/<id>/members/` gives, `POST .../members/<membership_id>/take-back/` takes back, `GET .../mitigations/<id>/as-member/` is the member's read and `GET mitigations/given-to-me/` lists the inbox. Taking back is a POST, not a DELETE with a body, so every client sends it the same way. The members and choices are on the mitigation's own response, as `members`, `can_give` and `member_choices`, with `current` false for a member whose membership or tenure no longer matches. `SAFETY.md` records the routes, since they change who can read what. Ran `./s/test -k mitigation_member`: 31 passed.
 
 ## Phase 7: give and read a mitigation in the app
 
