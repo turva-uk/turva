@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, api } from "./client";
 
@@ -8,6 +8,8 @@ export interface ApiResource<T> {
    *  failure - never an empty state that looks like "no results". */
   error: string | null;
   loading: boolean;
+  /** Fetch it again, such as after a change made on the page. */
+  reload: () => void;
 }
 
 /**
@@ -25,7 +27,9 @@ export interface ApiResource<T> {
  * overwrite the one they are now looking at.
  */
 export function useApiResource<T>(path: string, notFoundMessage?: string): ApiResource<T> {
-  const [state, setState] = useState<ApiResource<T> & { path: string }>({
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((value) => value + 1), []);
+  const [state, setState] = useState<Omit<ApiResource<T>, "reload"> & { path: string }>({
     path,
     data: null,
     error: null,
@@ -62,9 +66,11 @@ export function useApiResource<T>(path: string, notFoundMessage?: string): ApiRe
       });
 
     return () => controller.abort();
-  }, [path, notFoundMessage]);
+  }, [path, notFoundMessage, attempt]);
 
   // Effects run after paint. Never present old evidence or a risk preview for
   // even one render under a new path/selection (TH-001/TH-008).
-  return state.path === path ? state : { data: null, error: null, loading: true };
+  return state.path === path
+    ? { ...state, reload }
+    : { data: null, error: null, loading: true, reload };
 }

@@ -10,6 +10,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from app.api.member_lists import is_current
 from app.api.permissions import IsVerified, PrivateAPIView
 from app.api.serializers import StrictWriteSerializer
 from app.api.views import RepositoryView, csrf_protected
@@ -23,7 +24,7 @@ from app.organisations.services import (
     revoke_invitation,
     update_membership,
 )
-from app.safetyfiles.access import can_manage_team, can_read
+from app.safetyfiles.access import can_manage_team, can_read, can_take_back_mitigation
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.teams import save_file_team
 from safety_file.errors import SafetyFileError, ValidationError
@@ -315,6 +316,20 @@ class FileTeamView(RepositoryView):
                     "head_sha": repository.head_sha,
                     "can_manage": may_manage,
                     "choices": choices,
+                    # Each mitigation member, and whether their grant still
+                    # matches a live membership and tenure (ADR 0015).
+                    "members": [
+                        {
+                            "membership_id": member.membership_id,
+                            "name": member.name,
+                            "email": member.email,
+                            "mitigations": list(member.mitigations),
+                            "current": is_current(team, member),
+                        }
+                        for member in (team.members if team else ())
+                    ],
+                    "can_take_back": team is not None
+                    and can_take_back_mitigation(team, request.user),
                 }
             )
 
