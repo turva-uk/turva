@@ -44,7 +44,7 @@ On 18 December 2026 the Clinical Safety Officer decided that the role is called 
 
 ## Phase 2: record the member grant in an ADR
 
-- [ ] Write `specifications/adr/0015-mitigation-members.md`, and list it in `specifications/adr/index.md`. Its **Supersedes** line names ADR 0006's line 19, that a clinical safety team holds only CSOs, and line 40, that a file-team grant is not used for R13, plus the delegate line of the port decisions record, as ADR 0014 does. Change ADR 0006's Status line, and its entry in the index, to say these two points are superseded by 0015, and change nothing else in it. The ADR records the grant's contract, which #60 asks to be reviewed before it is marked Ready:
+- [x] Write `specifications/adr/0015-mitigation-members.md`, and list it in `specifications/adr/index.md`. Its **Supersedes** line names ADR 0006's line 19, that a clinical safety team holds only CSOs, and line 40, that a file-team grant is not used for R13, plus the delegate line of the port decisions record, as ADR 0014 does. Change ADR 0006's Status line, and its entry in the index, to say these two points are superseded by 0015, and change nothing else in it. The ADR records the grant's contract, which #60 asks to be reviewed before it is marked Ready:
   - **A member first.** Only an active member of the file's organisation can be given a mitigation. An administrator invites them, as ADR 0006 already allows. Giving a mitigation never invites anyone, so it cannot make an account or a membership.
   - **One team record.** The grant is a `members` entry in `.turva/team.yaml`: the member's user and membership identities, name and email, and the mitigation IDs they hold. The Git commit records who gave it and when. Each person appears once in the record, in the list for their role. The reason is governance: one record shows everyone who may review or change the safety case. ADR 0006 line 39's intent still holds: a member never gets the whole file.
   - **Separate access paths.** Every whole-file check reads only `accountable` and `collaborators`. A member's access comes only from a separate check that reads `members`, so adding someone to `members` can never give them the whole file.
@@ -56,7 +56,7 @@ On 18 December 2026 the Clinical Safety Officer decided that the role is called 
   - **Taking back** blocks the next request at once. The private API already sends `Cache-Control: private, no-store` (`app/api/permissions.py` line 18), so a browser keeps no copy to show afterwards.
   - **The PDF lists everyone who touched the safety case**: the team at its source version, members included, and every commit author in the file's history.
   - **Not in this ADR**: evidence submission and verification (#61), reminders (#62) and uploads, which stay deferred.
-- [ ] Add a "Planned controls" note under TH-006 in `SAFETY.md` pointing to the ADR. Say that these are planned, not delivered, and that TH-006 stays open.
+- [x] Add a "Planned controls" note under TH-006 in `SAFETY.md` pointing to the ADR. Say that these are planned, not delivered, and that TH-006 stays open. Done on 19 December 2026 as a new "Planned mitigation members" section, beside the other planned controls.
 
 ## Phase 3: limit what a member sees of other members
 
