@@ -290,11 +290,26 @@ def document_html(job: dict, site: Path) -> str:
         collaborators = "".join(
             f"<li>{person_text(person)}</li>" for person in team["collaborators"]
         )
+        # Members read only the mitigations listed (ADR 0015). Naming them
+        # here puts every grant in front of anyone reviewing the export.
+        members = "".join(
+            f"<li>{person_text(member)}: {html.escape(', '.join(member['mitigations']))}</li>"
+            for member in team.get("members", [])
+        )
+        contributors = "".join(
+            f"<li>{person_text(person)}</li>" for person in job.get("contributors", [])
+        )
         governance = (
             '<section class="page"><h1>Clinical safety team at this source version</h1>'
             f"<p>Organisation: {html.escape(team['organisation_name'])}</p>"
             f"<p>Accountable CSO: {person_text(team['accountable'])}</p>"
             f"<h2>CSO collaborators</h2><ul>{collaborators or '<li>None named.</li>'}</ul>"
+            "<h2>Mitigation members</h2>"
+            "<p>Each member was given only the mitigations listed, to read, with no CSO authority.</p>"
+            f"<ul>{members or '<li>None named.</li>'}</ul>"
+            "<h2>Everyone who has saved to this file</h2>"
+            "<p>Taken from the file's history up to this version: who made each change, not who may change it now.</p>"
+            f"<ul>{contributors or '<li>None recorded.</li>'}</ul>"
             "<h2>Recorded reason</h2>"
             + recorded(team["reason"])
             + "<p>This is the recorded team at the cited source version, not a check of current employment, appointment, professional registration or competence. Appointment is not approval to deploy. Narrative pages may retain earlier personnel details and must be reviewed against this team record.</p></section>"

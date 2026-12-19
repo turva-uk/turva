@@ -119,9 +119,10 @@ Split from the first Phase 7 on 19 December 2026, which covered four pages and w
 
 ## Phase 10: list everyone who touched the safety case in the PDF
 
-- [ ] In `app/safetyfiles/pdf_worker.py`, in the "Clinical safety team at this source version" section, from line 287, list the team at the PDF's source version with members included, each with the mitigations they held, and then everyone who has made a commit to the file up to that version, from its Git history, by name. Label both as recorded history, not current access or professional verification, as the team section already is.
-- [ ] Tests for the PDF's team section with a member and with a commit author who is no longer on the team. Run `./s/test -k pdf`.
-- [ ] `SAFETY.md`: say under TH-006 that the PDF names every member and contributor, which makes the access visible to anyone reviewing the safety case.
+- [x] In `app/safetyfiles/pdf_worker.py`, in the "Clinical safety team at this source version" section, from line 287, list the team at the PDF's source version with members included, each with the mitigations they held, and then everyone who has made a commit to the file up to that version, from its Git history, by name. Label both as recorded history, not current access or professional verification, as the team section already is.
+- [x] Tests for the PDF's team section with a member and with a commit author who is no longer on the team. Run `./s/test -k pdf`.
+- [x] `SAFETY.md`: say under TH-006 that the PDF names every member and contributor, which makes the access visible to anyone reviewing the safety case.
+- [x] Built on 19 December 2026. The export job carries `contributors`, each address once with the name it last used, from the file's whole history up to the exported version. Ran `./s/test -k pdf`: 157 passed, 2 skipped, the new test among those that ran.
 
 ## Human walk through
 

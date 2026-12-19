@@ -31,7 +31,7 @@ from app.safetyfiles.pdf_worker import (
 )
 from demo.build import build as build_demo
 from safety_file import Author, git
-from safety_file.team import FileTeam, TeamPerson
+from safety_file.team import FileTeam, TeamMember, TeamPerson
 
 
 def assert_every_page_has_a_draft_footer(reader):
@@ -142,6 +142,46 @@ def test_real_managed_file_pdf_includes_the_committed_team_not_live_roles(settin
     assert "<script>not active</script>" in text
     assert repository.head_sha == head
     assert repository.is_clean
+
+
+def test_the_pdf_names_mitigation_members_and_everyone_who_saved_to_the_file(settings):
+    """TH-006, ADR 0015: every grant and every contributor is in front of a reviewer."""
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "members-demo")
+    cso = TeamPerson(
+        user_id=str(uuid4()),
+        membership_id=str(uuid4()),
+        appointment_id=str(uuid4()),
+        name="Fictional accountable CSO",
+        email="accountable@riverbank.example.nhs.uk",
+    )
+    member = TeamMember(
+        user_id=str(uuid4()),
+        membership_id=str(uuid4()),
+        tenure_id=str(uuid4()),
+        name="Fictional supplier engineer",
+        email="engineer@supplier.example.com",
+        mitigations=(repository.mitigations()[0].id,),
+    )
+    team = FileTeam(
+        organisation_id=str(uuid4()),
+        organisation_name="Fictional organisation",
+        accountable=cso,
+        collaborators=(),
+        members=(member,),
+        reason="Fictional: the engineer checks the alert thresholds.",
+    )
+    repository.save_team(team, Author("Fictional former administrator", "former@example.org"))
+
+    result = safety_file_pdf(repository, expected_head=repository.head_sha)
+    text = "\n".join(
+        page.extract_text() for page in PdfReader(BytesIO(result.path.read_bytes())).pages
+    )
+
+    assert "Mitigation members" in text
+    assert f"engineer@supplier.example.com>: {member.mitigations[0]}" in text
+    assert "Everyone who has saved to this file" in text
+    assert "Fictional former administrator" in text
+    assert "not who may change it now" in text
 
 
 def test_an_unassessed_residual_reads_the_same_in_the_pdf(settings):
