@@ -3,7 +3,7 @@
  *
  * Asking a member of the file's organisation to evidence one mitigation.
  * A proposed interface for requesting implementation evidence from a
- * delegate. It grants no access and creates no assignment or commit.
+ * member. It grants no access and creates no assignment or commit.
  *
  * @example
  * ```tsx
