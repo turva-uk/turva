@@ -287,9 +287,63 @@ export interface HazardOptions {
   statuses: string[];
 }
 
+/**
+ * A member given a mitigation, as its page shows them (ADR 0015).
+ * `current` is false once their membership has ended, or they have left
+ * and rejoined: the record still names them, but it gives no access.
+ */
+export interface MitigationMember {
+  membership_id: string;
+  name: string;
+  email: string;
+  current: boolean;
+}
+
+/** An active member of the file's organisation who could be given a mitigation. */
+export interface MemberChoice {
+  membership_id: string;
+  name: string;
+  email: string;
+}
+
+/** What giving a mitigation sends. `expected_head` is the version the CSO opened. */
+export interface GiveMitigationInput {
+  membership_id: string;
+  reason: string;
+  expected_head: string;
+}
+
+/** What taking a mitigation back sends. */
+export interface TakeBackMitigationInput {
+  reason: string;
+  expected_head: string;
+}
+
+/** A member's read of one mitigation they were given: nothing else of the file. */
+export interface MemberMitigation {
+  safety_file: { name: string; slug: string };
+  mitigation: Mitigation;
+  head_sha: string;
+}
+
+/** One mitigation the signed-in person has been given, for the inbox. */
+export interface MitigationGivenToMe {
+  slug: string;
+  file_name: string;
+  mitigation_id: string;
+  title: string;
+  status: string;
+}
+
 export interface MitigationDetail {
   safety_file: SafetyFile;
   can_edit: boolean;
+  /** Whether the reader is a CSO on the team, who may give this mitigation. */
+  can_give: boolean;
+  /** The members working on it. */
+  members: MitigationMember[];
+  /** Who could be given it, for a reader who may give it; otherwise empty. */
+  member_choices: MemberChoice[];
   mitigation: Mitigation;
   /**
    * The responsible person's name: the account's, as for `HazardDetail`, or

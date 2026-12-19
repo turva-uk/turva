@@ -23,9 +23,13 @@ import type {
   DecisionWrite,
   ExtractionDetail,
   ExtractionWrite,
+  GiveMitigationInput,
   HazardDetail,
   HazardOptions,
+  MemberMitigation,
   MitigationDetail,
+  MitigationGivenToMe,
+  MitigationMember,
   MitigationOptions,
   SafetyDocumentDetail,
   SafetyDocumentSave,
@@ -37,6 +41,7 @@ import type {
   SupplierSourceDetail,
   SupplierSourceList,
   SupplierSourceWrite,
+  TakeBackMitigationInput,
 } from "@/api/types";
 import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
@@ -217,6 +222,55 @@ export async function getMitigation(
     `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/`,
     signal,
   );
+}
+
+/** Gives a mitigation to a member of the file's organisation (ADR 0015). */
+export async function giveMitigation(
+  slug: string,
+  mitigationId: string,
+  input: GiveMitigationInput,
+): Promise<{ members: MitigationMember[]; head_sha: string }> {
+  return api.post(
+    `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/members/`,
+    input,
+  );
+}
+
+/** Takes a mitigation back from one member. The answer holds nothing of it. */
+export async function takeBackMitigation(
+  slug: string,
+  mitigationId: string,
+  membershipId: string,
+  input: TakeBackMitigationInput,
+): Promise<{ head_sha: string }> {
+  return api.post(
+    `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/members/${encodeURIComponent(membershipId)}/take-back/`,
+    input,
+  );
+}
+
+/** A member's read of one mitigation they were given, and nothing else of the file. */
+export async function getMemberMitigation(
+  slug: string,
+  mitigationId: string,
+  signal?: AbortSignal,
+): Promise<MemberMitigation> {
+  return api.get<MemberMitigation>(
+    `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/as-member/`,
+    signal,
+  );
+}
+
+/** Every mitigation the signed-in person has been given, for the inbox. */
+export async function mitigationsGivenToMe(
+  signal?: AbortSignal,
+): Promise<MitigationGivenToMe[]> {
+  const body = await api.get<{ mitigations: MitigationGivenToMe[] }>(
+    "/mitigations/given-to-me/",
+    signal,
+  );
+
+  return body.mitigations;
 }
 
 /** Saves a change to a mitigation. Fields left out stay as they are. */
