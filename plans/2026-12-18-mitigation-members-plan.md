@@ -94,16 +94,28 @@ Storage only: after this phase the team record can hold members, but nothing wri
 - [x] Tests in `app/api/tests/` for each route: allowed, refused for each kind of account, refused after taking back, and refused across files. Run `./s/test -k mitigation_member`.
 - [x] Built on 19 December 2026. Routes: `POST .../mitigations/<id>/members/` gives, `POST .../members/<membership_id>/take-back/` takes back, `GET .../mitigations/<id>/as-member/` is the member's read and `GET mitigations/given-to-me/` lists the inbox. Taking back is a POST, not a DELETE with a body, so every client sends it the same way. The members and choices are on the mitigation's own response, as `members`, `can_give` and `member_choices`, with `current` false for a member whose membership or tenure no longer matches. `SAFETY.md` records the routes, since they change who can read what. Ran `./s/test -k mitigation_member`: 31 passed.
 
-## Phase 7: give and read a mitigation in the app
+## Phase 7: give and take back a mitigation on its page
 
-- [ ] Wire `frontend/src/components/safety/AssignMitigationForm.tsx` onto the mitigation's page, offering the members from Phase 6. Label the people it is given to "Member working on it", or "Members working on it" when there are several, each with a way to take it back from that member. Replace its "Not yet in Turva's API" note and the matching types in `frontend/src/lib/safety/types.ts`.
+Split from the first Phase 7 on 19 December 2026, which covered four pages and was plainly more than one unit.
+
+- [x] Wire `frontend/src/components/safety/AssignMitigationForm.tsx` onto the mitigation's page, offering the members from Phase 6. The page knows its mitigation, so the form takes it fixed rather than offering a choice, and asks for the reason the service records. Label the people it is given to "Member working on it", or "Members working on it" when there are several, each with a way to take it back from that member. Replace its "Not yet in Turva's API" note and the matching types in `frontend/src/lib/safety/types.ts`.
+- [x] Tests beside each changed file, and its Storybook stories. Run them with `npx vitest run` on those paths. Render the CSO's mitigation page with `just render`, in light and dark.
+- [x] `SAFETY.md`: record the delivered interface control under TH-006.
+- [x] Built on 19 December 2026. The form now takes the page's mitigation fixed, the members working on it, the members it could go to and a reason, and drops the choice of mitigation, so its old "unknown status" and "assignment" integrity tests went with it; the keep-but-refuse test moved into the form's own tests. Taking back sends the reason "Taken back from (their name) on the mitigation's page.", since the commit already records who and when. Ran `npx vitest run --project unit src/components/safety/ src/lib/safety/ src/pages/`: 1006 passed. The Storybook stories were rendered in light and dark; the page itself could not be, because this worktree's demo file is refused until it is reseeded (Phase 4).
+
+## Phase 8: show members on the Clinical safety team page
+
 - [ ] Show the file's members on the Clinical safety team page, `frontend/src/pages/FileTeamPage.tsx`, beside the CSOs, each with the mitigations they hold, so the team page shows everyone the team record names. Let an administrator take a member off a mitigation here, since they cannot open the mitigation's page. Flag a member whose membership no longer matches as no longer giving access, in the same way the page already flags a CSO who no longer matches (around line 253).
+- [ ] Tests beside the page, run with `npx vitest run`. Render the page with `just render`, in light and dark.
+
+## Phase 9: the member's inbox and page
+
 - [ ] List the signed-in person's mitigations on `frontend/src/pages/InboxPage.tsx`, which today says "Nothing is waiting for you.", each one linking to the member's read of the mitigation.
 - [ ] Add the member's page for one mitigation, showing only that mitigation, with its trail in the side bar as the invariants require.
-- [ ] Tests beside each changed file, plus a workflow test: a CSO gives a mitigation, the member sees it in the inbox and opens it, the CSO takes it back and the member's next request is refused. Run them with `npx vitest run` on those paths. Render the CSO's and the member's pages with `just render`, at 320 and 1440 pixels wide, in light and dark.
+- [ ] Tests beside each changed file, plus a workflow test: a CSO gives a mitigation, the member sees it in the inbox and opens it, the CSO takes it back and the member's next request is refused. Run them with `npx vitest run` on those paths. Render the member's pages with `just render`, at 320 and 1440 pixels wide, in light and dark.
 - [ ] `SAFETY.md`: record the delivered interface controls under TH-006.
 
-## Phase 8: list everyone who touched the safety case in the PDF
+## Phase 10: list everyone who touched the safety case in the PDF
 
 - [ ] In `app/safetyfiles/pdf_worker.py`, in the "Clinical safety team at this source version" section, from line 287, list the team at the PDF's source version with members included, each with the mitigations they held, and then everyone who has made a commit to the file up to that version, from its Git history, by name. Label both as recorded history, not current access or professional verification, as the team section already is.
 - [ ] Tests for the PDF's team section with a member and with a commit author who is no longer on the team. Run `./s/test -k pdf`.
@@ -113,7 +125,7 @@ Storage only: after this phase the team record can hold members, but nothing wri
 
 On the plan's branch, with the stack up (`./s/up -d`) and the demo data reseeded (`./s/seed-demo`). The reseeded demo file has no clinical safety team, so first, signed in as the demo CSO, open its Clinical safety team page and save a team with the demo CSO accountable. You need a second account that is an ordinary member of the demo organisation, with a fictional name. About 10 minutes.
 
-1. [ ] Signed in as the demo CSO, open a mitigation's page. A way to give it to a member is there, and it offers the second account but no CSO on the team.
+1. [ ] Signed in as the demo CSO, open a mitigation's page. A "Give it to a member" form is there, asking for a member and a reason, and it offers the second account but no CSO on the team.
 2. [ ] Give the mitigation to the second account. The page shows "Member working on it" with their name, and the Clinical safety team page lists them as a member with that mitigation.
 3. [ ] Sign in as the second account and open the inbox. The mitigation is listed. Open it: only that mitigation is shown, and nothing else in the file can be opened.
 4. [ ] As the second account, change the address to another mitigation in the same file, then to the file's hazard log. Each says you cannot open it.

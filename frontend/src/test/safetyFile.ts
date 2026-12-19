@@ -42,6 +42,8 @@ import type {
 } from "@/lib/safety";
 import type {
   FileTeam,
+  MemberChoice,
+  MitigationMember,
   SupplierCell,
   SupplierDocument,
   SupplierParagraph,
@@ -681,6 +683,38 @@ export const SAMPLE_IT_LEAD: Member = {
 };
 
 export const SAMPLE_MEMBERS: Member[] = [SAMPLE_CSO, SAMPLE_IT_LEAD];
+
+/** Members working on a mitigation, as its page receives them (ADR 0015). Fictional. */
+export const SAMPLE_MITIGATION_MEMBERS: MitigationMember[] = [
+  {
+    membership_id: "3c8e1f4a-6b2d-4a9e-8f17-5d0c9b2e4a61",
+    name: "Sam Rivers",
+    email: "sam.rivers@riverbank.example.nhs.uk",
+    current: true,
+  },
+];
+
+/** A member who has left: still named, but with no access. Fictional. */
+export const SAMPLE_FORMER_MEMBER: MitigationMember = {
+  membership_id: "7a2d9c5e-1f4b-4e8a-b3c6-0e9f2d7a5b18",
+  name: "Joseph Okafor",
+  email: "joseph.okafor@riverbank.example.nhs.uk",
+  current: false,
+};
+
+/** Members a CSO could give a mitigation to. Fictional. */
+export const SAMPLE_MEMBER_CHOICES: MemberChoice[] = [
+  {
+    membership_id: "9b4f2e7c-3a1d-4c6e-a8b2-6f0d1e3c5a97",
+    name: "Priya Shah",
+    email: "priya.shah@riverbank.example.nhs.uk",
+  },
+  {
+    membership_id: "2e6a8d1f-5c3b-4f7a-9d2e-1b4c8f6a0e35",
+    name: "Tom Hughes",
+    email: "tom.hughes@supplier.example.com",
+  },
+];
 
 /** The first sample mitigation, named so stories need no index. */
 export const FLAGGING_MITIGATION: Mitigation = SAMPLE_MITIGATIONS[0] ?? {

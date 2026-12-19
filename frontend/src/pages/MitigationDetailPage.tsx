@@ -1,5 +1,5 @@
 import { Box, Stack } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
@@ -8,13 +8,33 @@ import IconTextButton from "../components/button/IconTextButton";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
+import AssignMitigationForm from "../components/safety/AssignMitigationForm";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import { usePageSublink } from "../components/navigation";
 import MitigationDetail from "../components/safety/MitigationDetail";
 import { BodyText, Heading, PageHeader } from "../components/typography";
-import { getMitigation, hazardVersion, isNotFound, narrativeReadingOf } from "../lib/safety";
+import {
+  getMitigation,
+  giveMitigation,
+  hazardVersion,
+  isConflict,
+  isNotFound,
+  narrativeReadingOf,
+  takeBackMitigation,
+} from "../lib/safety";
 
 const NOT_FOUND = "That mitigation does not exist, or you do not have access to it.";
+const CONFLICT =
+  "Somebody changed this safety file after you opened it. Nothing was saved. Reload the page and try again.";
+
+/** Why a give or take back failed, in words the CSO can act on. */
+function failureOf(reason: unknown): string {
+  if (isConflict(reason)) return CONFLICT;
+
+  return reason instanceof ApiError
+    ? reason.message
+    : "Something went wrong. Nothing was saved.";
+}
 
 export function MitigationDetailPage() {
   const { slug = "", mitigationId = "" } = useParams();
@@ -31,21 +51,26 @@ function OpenedMitigation({ slug, mitigationId }: { slug: string; mitigationId: 
   const [data, setData] = useState<MitigationDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const load = useCallback(
+    (signal?: AbortSignal) =>
+      getMitigation(slug, mitigationId, signal)
+        .then((loaded) => {
+          if (!signal?.aborted) setData(loaded);
+        })
+        .catch((reason: unknown) => {
+          if (signal?.aborted) return;
+          if (isNotFound(reason)) setError(NOT_FOUND);
+          else setError(reason instanceof ApiError ? reason.message : "Something went wrong.");
+        }),
+    [slug, mitigationId],
+  );
+
   useEffect(() => {
     const controller = new AbortController();
-
-    getMitigation(slug, mitigationId, controller.signal)
-      .then((loaded) => {
-        if (!controller.signal.aborted) setData(loaded);
-      })
-      .catch((reason: unknown) => {
-        if (controller.signal.aborted) return;
-        if (isNotFound(reason)) setError(NOT_FOUND);
-        else setError(reason instanceof ApiError ? reason.message : "Something went wrong.");
-      });
+    void load(controller.signal);
 
     return () => controller.abort();
-  }, [slug, mitigationId]);
+  }, [load]);
 
   if (error) {
     return (
@@ -64,12 +89,55 @@ function OpenedMitigation({ slug, mitigationId }: { slug: string; mitigationId: 
   }
   if (!data) return <PageSpinner label="Loading the mitigation" />;
 
-  return <Mitigation data={data} slug={slug} />;
+  return <Mitigation data={data} slug={slug} reload={load} />;
 }
 
-function Mitigation({ data, slug }: { data: MitigationDetailData; slug: string }) {
+function Mitigation({
+  data,
+  slug,
+  reload,
+}: {
+  data: MitigationDetailData;
+  slug: string;
+  reload: () => Promise<void>;
+}) {
   const navigate = useNavigate();
   const { mitigation, safety_file: file } = data;
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function change(write: () => Promise<unknown>) {
+    setSaving(true);
+    setFailure(null);
+    try {
+      await write();
+      await reload();
+    } catch (reason: unknown) {
+      setFailure(failureOf(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function give(membershipId: string, reason: string) {
+    void change(() =>
+      giveMitigation(slug, mitigation.id, {
+        membership_id: membershipId,
+        reason,
+        expected_head: data.head_sha,
+      }),
+    );
+  }
+
+  function takeBack(membershipId: string) {
+    const person = data.members.find((item) => item.membership_id === membershipId);
+    void change(() =>
+      takeBackMitigation(slug, mitigation.id, membershipId, {
+        reason: `Taken back from ${person?.name ?? "a member"} on the mitigation's page.`,
+        expected_head: data.head_sha,
+      }),
+    );
+  }
   const filePath = `/safety-files/${slug}`;
 
   // The side bar shows where the mitigation sits: its file, the file's
@@ -132,6 +200,19 @@ function Mitigation({ data, slug }: { data: MitigationDetailData; slug: string }
             void navigate(`/safety-files/${slug}/hazards/${hazard.id}`)
           }
         />
+
+        {(data.can_give || data.members.length > 0) && (
+          <AssignMitigationForm
+            mitigation={mitigation}
+            members={data.members}
+            choices={data.member_choices}
+            canGive={data.can_give}
+            onGive={give}
+            onTakeBack={takeBack}
+            saving={saving}
+            error={failure}
+          />
+        )}
 
         <Stack gap="xs">
           <Heading>Mitigation history</Heading>

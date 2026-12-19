@@ -170,6 +170,9 @@ function start({
       return json({
         safety_file: file,
         can_edit: canEdit,
+        can_give: false,
+        members: [],
+        member_choices: [],
         mitigation: recorded,
         owner_name: ownerName,
         hazards: [hazard],
