@@ -71,11 +71,12 @@ An ordinary member, neither administrator nor CSO, sees only their own entry and
 
 Storage only: after this phase the team record can hold members, but nothing writes one yet and no access check reads them, so it is safe on `main` by itself.
 
-- [ ] In `safety_file/team.py`, add a `TeamMember` with `user_id`, `membership_id`, `name`, `email` and `mitigations`, a tuple of mitigation IDs that is never empty. Give `FileTeam` a `members` tuple, read from and written to a `members` list in the YAML. There are no live safety files, so `members` is simply required from now on, written as `[]` when empty, with no new schema version. Extend the duplicate check so a person appears only once across `accountable`, `collaborators` and `members`. Keep `safety_file/` free of web framework imports.
-- [ ] In `safety_file/repository.py`, refuse a team save whose `members` names a mitigation ID the file does not have. Update the team YAML description in `specifications/safety-file-layout.md` (line 151) to add `members` and its fields. Add tests in `safety_file/tests/test_teams.py` and run `./s/test safety_file -k team`.
-- [ ] In `app/safetyfiles/teams.py`, keep `save_file_team` from dropping the `members` list when the CSOs are changed, with a test. Run `./s/test -k team` with the stack up (`./s/up -d`).
-- [ ] Recreate local test safety files. A team record without `members` will be refused, so the demo and any test files made before this change will not open. Run `./s/seed-demo` in this worktree only, as agreed in `/g`. Say in the pull request that `./s/seed-demo` rebuilds the demo, and that a reviewer reseeds only their own local data.
-- [ ] `SAFETY.md` needs no change in this phase, and the commit body says why: the record can hold members, but none can be added and no access reads them.
+- [x] In `safety_file/team.py`, add a `TeamMember` with `user_id`, `membership_id`, `name`, `email` and `mitigations`, a tuple of mitigation IDs that is never empty. Give `FileTeam` a `members` tuple, read from and written to a `members` list in the YAML. There are no live safety files, so `members` is simply required from now on, written as `[]` when empty, with no new schema version. Extend the duplicate check so a person appears only once across `accountable`, `collaborators` and `members`. Keep `safety_file/` free of web framework imports.
+- [x] In `safety_file/repository.py`, refuse a team save whose `members` names a mitigation ID the file does not have. Update the team YAML description in `specifications/safety-file-layout.md` (line 151) to add `members` and its fields. Add tests in `safety_file/tests/test_teams.py` and run `./s/test safety_file -k team`.
+- [x] In `app/safetyfiles/teams.py`, keep `save_file_team` from dropping the `members` list when the CSOs are changed, with a test. Run `./s/test -k team` with the stack up (`./s/up -d`).
+- [ ] Recreate local test safety files. A team record without `members` will be refused, so the demo and any test files made before this change will not open. Run `./s/seed-demo` in this worktree only, as agreed in `/g`. Say in the pull request that `./s/seed-demo` rebuilds the demo, and that a reviewer reseeds only their own local data. **Not done on 19 December 2026**: `./s/seed-demo` stopped because this worktree's host `.venv` has no `python-docx`, which `safety_file/sources/intake.py` imports. Nothing was installed. Until it is reseeded, this worktree's demo file, which had been adopted into a team by hand, is refused with "file team must contain exactly". Installing `app/requirements.dev.txt` into `.venv` and running `./s/seed-demo` finishes this step.
+- [x] `SAFETY.md` needs no change in this phase, and the commit body says why: the record can hold members, but none can be added and no access reads them.
+- [x] Built on 19 December 2026. `TeamMember` has no `appointment_id`, since a member works without CSO authority, and its mitigation IDs must match `MIT-001` and be unique. A CSO team save now carries the members across, and drops the entry of anyone just named as a CSO, as ADR 0015 says. Both are tested in `app/api/tests/test_organisations.py`.
 
 ## Phase 5: give, take back and check a member's access
 
@@ -108,7 +109,7 @@ Storage only: after this phase the team record can hold members, but nothing wri
 
 ## Human walk through
 
-On the plan's branch, with the stack up (`./s/up -d`) and the demo data reseeded (`./s/seed-demo`). You need a second account that is an ordinary member of the demo organisation, with a fictional name. About 10 minutes.
+On the plan's branch, with the stack up (`./s/up -d`) and the demo data reseeded (`./s/seed-demo`). The reseeded demo file has no clinical safety team, so first, signed in as the demo CSO, open its Clinical safety team page and save a team with the demo CSO accountable. You need a second account that is an ordinary member of the demo organisation, with a fictional name. About 10 minutes.
 
 1. [ ] Signed in as the demo CSO, open a mitigation's page. A way to give it to a member is there, and it offers the second account but no CSO on the team.
 2. [ ] Give the mitigation to the second account. The page shows "Member working on it" with their name, and the Clinical safety team page lists them as a member with that mitigation.

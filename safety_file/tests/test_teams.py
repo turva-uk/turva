@@ -10,8 +10,16 @@ import yaml
 
 from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import DirtyRepositoryError, GitError, StaleVersionError, ValidationError
-from safety_file.models import Hazard
-from safety_file.team import FileTeam, TeamPerson
+from safety_file.models import Hazard, Mitigation
+from safety_file.team import FileTeam, TeamMember, TeamPerson
+
+MEMBER: dict[str, Any] = {
+    "user_id": str(uuid4()),
+    "membership_id": str(uuid4()),
+    "name": "Fictional Sam Whitlock",
+    "email": "sam@supplier.example.com",
+    "mitigations": ["MIT-001"],
+}
 
 
 @pytest.fixture
@@ -27,6 +35,7 @@ def team() -> FileTeam:
             email="anita@riverbank.example.nhs.uk",
         ),
         collaborators=(),
+        members=(),
         reason="Explicit fictional adoption.",
     )
 
@@ -91,6 +100,17 @@ def test_team_saves_share_stale_and_dirty_guards(
         lambda data: data["accountable"].update(appointment_id="bad"),
         lambda data: data["accountable"].update(email="not an email"),
         lambda data: data["collaborators"].append(data["accountable"]),
+        lambda data: data.pop("members"),
+        lambda data: data.update(members="not a list"),
+        lambda data: data["members"].append({**MEMBER, "mitigations": []}),
+        lambda data: data["members"].append({**MEMBER, "mitigations": "MIT-001"}),
+        lambda data: data["members"].append({**MEMBER, "mitigations": ["HAZ-001"]}),
+        lambda data: data["members"].append({**MEMBER, "mitigations": ["MIT-001", "MIT-001"]}),
+        lambda data: data["members"].append({**MEMBER, "appointment_id": str(uuid4())}),
+        lambda data: data["members"].append({**MEMBER, "email": "not an email"}),
+        lambda data: data["members"].append({**MEMBER, "user_id": data["accountable"]["user_id"]}),
+        lambda data: data["members"].append({**MEMBER, "email": data["accountable"]["email"]}),
+        lambda data: data["members"].extend([MEMBER, MEMBER]),
     ],
 )
 def test_invalid_or_extended_team_data_is_rejected(
@@ -151,3 +171,43 @@ def test_missing_v2_team_and_stray_v1_team_are_never_empty_legacy_grants(
     git.commit_all(repo.root, "test: missing v2 team", author)
     with pytest.raises(ValidationError, match="requires"), repo.snapshot():
         pass
+
+
+def test_members_round_trip_through_the_team_record(
+    repo: SafetyFileRepository, team: FileTeam, mitigation: Mitigation, author: Author
+) -> None:
+    """ADR 0015: a member and the mitigations they hold survive export and index loss."""
+    repo.save_mitigation(mitigation, author)
+    member = TeamMember.from_dict(MEMBER)
+    with_member = replace(team, members=(member,))
+
+    repo.save_team(with_member, author)
+
+    assert repo.team() == with_member
+    recorded = yaml.safe_load(repo.version_at(repo.head_sha, ".turva/team.yaml"))
+    assert recorded["members"] == [MEMBER]
+
+
+def test_a_team_with_no_members_records_an_empty_list(
+    repo: SafetyFileRepository, team: FileTeam, author: Author
+) -> None:
+    repo.save_team(team, author)
+
+    recorded = yaml.safe_load(repo.version_at(repo.head_sha, ".turva/team.yaml"))
+
+    assert recorded["members"] == []
+
+
+def test_a_member_naming_a_mitigation_the_file_lacks_is_refused_before_writing(
+    repo: SafetyFileRepository, team: FileTeam, mitigation: Mitigation, author: Author
+) -> None:
+    repo.save_mitigation(mitigation, author)
+    before = repo.head_sha
+    member = TeamMember.from_dict({**MEMBER, "mitigations": ["MIT-001", "MIT-002"]})
+
+    with pytest.raises(ValidationError, match="MIT-002"):
+        repo.save_team(replace(team, members=(member,)), author)
+
+    assert repo.head_sha == before
+    assert repo.is_clean
+    assert repo.manifest.schema_version == 1

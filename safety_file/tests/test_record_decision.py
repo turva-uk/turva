@@ -48,6 +48,7 @@ def unread(repo: SafetyFileRepository, author: Author, tmp_path: Path) -> Safety
             organisation_name="Fictional Riverbank Federation",
             accountable=person,
             collaborators=(),
+            members=(),
             reason="Fictional adoption.",
         ),
         author,
