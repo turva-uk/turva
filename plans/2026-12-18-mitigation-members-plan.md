@@ -62,10 +62,10 @@ On 18 December 2026 the Clinical Safety Officer decided that the role is called 
 
 An ordinary member, neither administrator nor CSO, sees only their own entry and the administrators. This lands before anyone from outside can be given a mitigation.
 
-- [ ] In `OrganisationDetailView` in `app/api/organisations.py`, give a member who is neither an administrator nor a CSO only their own entry and the administrators' entries. Administrators keep the whole list, because they manage it, and CSOs keep it, because they choose who to give a mitigation to. This is a change to what one kind of account can see, so name it in the commit body.
-- [ ] Update `frontend/src/pages/OrganisationPage.tsx` so a member's view does not show an empty or broken list where other people were.
-- [ ] Add tests in `app/api/tests/` for a member and for an administrator, and in `frontend/src/pages/organisation-workflows.test.tsx`. Run `./s/test -k organisation` with the stack up (`./s/up -d`) and `npx vitest run src/pages/organisation-workflows.test.tsx`.
-- [ ] `SAFETY.md`: add a line to TH-005's notes, since this reduces what one account can learn about others.
+- [x] In `OrganisationDetailView` in `app/api/organisations.py`, give a member who is neither an administrator nor a CSO only their own entry and the administrators' entries. Administrators keep the whole list, because they manage it, and CSOs keep it, because they choose who to give a mitigation to. This is a change to what one kind of account can see, so name it in the commit body.
+- [x] Update `frontend/src/pages/OrganisationPage.tsx` so a member's view does not show an empty or broken list where other people were.
+- [x] Add tests in `app/api/tests/` for a member and for an administrator, and in `frontend/src/pages/organisation-workflows.test.tsx`. Run `./s/test -k organisation` with the stack up (`./s/up -d`) and `npx vitest run src/pages/organisation-workflows.test.tsx`.
+- [x] `SAFETY.md`: add a line to TH-005's notes, since this reduces what one account can learn about others. Done on 19 December 2026 as a paragraph in "Organisational collaboration and revocation evidence", which names TH-005, since the hazard table holds no notes. A member whose CSO appointment ends sees the shorter list too, and the page tells an ordinary member why the list is short.
 
 ## Phase 4: record members in the team record
 
@@ -114,7 +114,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data reseeded
 2. [ ] Give the mitigation to the second account. The page shows "Member working on it" with their name, and the Clinical safety team page lists them as a member with that mitigation.
 3. [ ] Sign in as the second account and open the inbox. The mitigation is listed. Open it: only that mitigation is shown, and nothing else in the file can be opened.
 4. [ ] As the second account, change the address to another mitigation in the same file, then to the file's hazard log. Each says you cannot open it.
-5. [ ] As the second account, open the organisation's page. It shows only your own entry and the administrators, with no other member's email.
+5. [ ] As the second account, open the organisation's page. It shows only your own entry and the administrators, with no other member's email, and says "You see yourself and the organisation's administrators. Ask an administrator about anyone else."
 6. [ ] Sign back in as the CSO and download the PDF. Its team section lists the second account as a member, and its contributors list everyone who has saved to the file.
 7. [ ] Take the mitigation back. Then, as the second account, reload the mitigation's page. It can no longer be opened, and the inbox is empty.
 
