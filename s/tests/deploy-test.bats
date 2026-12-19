@@ -2,10 +2,20 @@
 # Test manual source resolution and the fail-closed deployment sequence.
 # No command in this suite reaches GitHub, SSH, Kubernetes or Docker.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
 	root="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
 	export DEPLOY_ROOT="$root"
 	export DEPLOY_LOG="${BATS_TEST_TMPDIR}/deployment.log"
+	export SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SCANNER_ALERT_EMAILS SECRET_KEY'
+
+	# The server's installed copies, as the deploy script finds them.
+	export CHART_DIR="${BATS_TEST_TMPDIR}/chart"
+	export SCRIPT_COPY="${BATS_TEST_TMPDIR}/deploy"
+	export STATE_DIR="${BATS_TEST_TMPDIR}/state"
+	cp -r "${root}/helm/turva" "${CHART_DIR}"
+	cp "${root}/s/deployment/apply-test" "${SCRIPT_COPY}"
 	cat >"${BATS_TEST_TMPDIR}/resolve.py" <<'PY'
 import os, runpy, sys
 module = runpy.run_path(os.path.join(os.environ['DEPLOY_ROOT'], 's/deployment/resolve-test.py'))
@@ -28,9 +38,15 @@ PY
 #!/usr/bin/env bash
 set -euo pipefail
 source "$DEPLOY_ROOT/s/deployment/apply-test"
+TEST_CHART="$CHART_DIR"
+TEST_DEPLOY="$SCRIPT_COPY"
+TEST_STATE="$STATE_DIR"
 k3s() {
 	echo "k3s $*" >>"$DEPLOY_LOG"
-	if [[ "$*" == *"get deployment"* ]]; then
+	if [[ "$*" == *"get secret"* ]]; then
+		# shellcheck disable=SC2086
+		printf '%s\n' ${SECRET_KEYS}
+	elif [[ "$*" == *"get deployment"* ]]; then
 		if [ "${MODE:-}" = read-error ]; then return 1; fi
 		echo deployment/fake
 	elif [[ "$*" == *"get pods"* ]]; then
@@ -47,7 +63,8 @@ helm() {
 	echo "helm $*" >>"$DEPLOY_LOG"
 	if [[ "$*" == *"migrate=true"* ]] && [ "${MODE:-}" = migration-error ]; then return 1; fi
 }
-deploy_test aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+expected="${EXPECTED:-$(controls_hash "$TEST_CHART" "$TEST_DEPLOY")}"
+deploy_test aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "$expected" "${KIND:-main}"
 SH
 }
 
@@ -171,4 +188,133 @@ PY
 		run grep -q '^helm ' "$DEPLOY_LOG"
 		[ "$status" -eq 1 ]
 	done
+}
+
+@test "the controls hash is the same for the same files and changes with any of them" {
+	local first
+	local again
+
+	first=$(bash "$root/s/deployment/apply-test" controls-hash "${CHART_DIR}" "${SCRIPT_COPY}")
+	again=$(bash "$root/s/deployment/apply-test" controls-hash "${CHART_DIR}" "${SCRIPT_COPY}")
+	chmod -R go-w "${CHART_DIR}"
+
+	run bash "$root/s/deployment/apply-test" controls-hash "${CHART_DIR}" "${SCRIPT_COPY}"
+
+	[[ "$first" =~ ^[0-9a-f]{64}$ ]]
+	[ "$first" = "$again" ]
+	[ "$output" = "$first" ]
+	for changed in templates/web.yaml values.yaml files/clamd.conf; do
+		cp "${CHART_DIR}/${changed}" "${BATS_TEST_TMPDIR}/original"
+		echo '# changed' >>"${CHART_DIR}/${changed}"
+		run bash "$root/s/deployment/apply-test" controls-hash "${CHART_DIR}" "${SCRIPT_COPY}"
+		[ "$status" -eq 0 ]
+		[ "$output" != "$first" ]
+		cp "${BATS_TEST_TMPDIR}/original" "${CHART_DIR}/${changed}"
+	done
+	echo '# changed' >>"${SCRIPT_COPY}"
+	run bash "$root/s/deployment/apply-test" controls-hash "${CHART_DIR}" "${SCRIPT_COPY}"
+	[ "$output" != "$first" ]
+}
+
+@test "a new file in the chart changes the controls hash" {
+	local first
+
+	first=$(bash "$root/s/deployment/apply-test" controls-hash "${CHART_DIR}" "${SCRIPT_COPY}")
+	touch "${CHART_DIR}/templates/extra.yaml"
+
+	run bash "$root/s/deployment/apply-test" controls-hash "${CHART_DIR}" "${SCRIPT_COPY}"
+
+	[ "$status" -eq 0 ]
+	[ "$output" != "$first" ]
+}
+
+@test "a chart or deploy script that differs from main stops nothing" {
+	run env EXPECTED="$(printf '0%.0s' {1..64})" bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"differs from main"* ]]
+	run ! grep -qE 'scale|^helm ' "$DEPLOY_LOG"
+}
+
+@test "a Secret without a key the chart reads stops nothing" {
+	run env SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SECRET_KEY' bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"lacks SCANNER_ALERT_EMAILS"* ]]
+	[[ "$output" == *"Nothing was stopped."* ]]
+	run ! grep -qE 'scale|^helm ' "$DEPLOY_LOG"
+}
+
+@test "an unknown kind of deployment or a malformed hash stops nothing" {
+	for args in "$(printf 'a%.0s' {1..40}) $(printf 'b%.0s' {1..64}) nightly" "$(printf 'a%.0s' {1..40}) not-a-hash main" "$(printf 'a%.0s' {1..40})"; do
+		# shellcheck disable=SC2086
+		run bash "$root/s/deployment/apply-test" ${args}
+
+		[ "$status" -eq 2 ]
+		[[ "$output" == *"Usage: apply-test"* ]]
+	done
+}
+
+@test "the pause check answers 3 only for an automatic deployment while paused" {
+	mkdir -p "${STATE_DIR}"
+
+	run bash -c 'source "$1"; TEST_STATE="$2"; check_pause automatic' _ "$root/s/deployment/apply-test" "${STATE_DIR}"
+	[ "$status" -eq 0 ]
+
+	echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa >"${STATE_DIR}/paused"
+	run bash -c 'source "$1"; TEST_STATE="$2"; check_pause automatic' _ "$root/s/deployment/apply-test" "${STATE_DIR}"
+	[ "$status" -eq 3 ]
+	[[ "$output" == *"Automatic deploys are paused"* ]]
+
+	for kind in main other; do
+		run bash -c 'source "$1"; TEST_STATE="$2"; check_pause "$3"' _ "$root/s/deployment/apply-test" "${STATE_DIR}" "${kind}"
+		[ "$status" -eq 0 ]
+	done
+}
+
+@test "the pause-check mode refuses an unknown kind" {
+	run bash "$root/s/deployment/apply-test" pause-check nightly
+
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"Usage: apply-test pause-check"* ]]
+}
+
+@test "an automatic deployment while paused touches nothing" {
+	mkdir -p "${STATE_DIR}"
+	echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa >"${STATE_DIR}/paused"
+
+	run env KIND=automatic bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 3 ]
+	[ ! -e "$DEPLOY_LOG" ]
+}
+
+@test "a branch deployed by hand pauses automatic deployments before anything stops, even when it fails" {
+	run env KIND=other MODE=migration-error bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -ne 0 ]
+	[ "$(cat "${STATE_DIR}/paused")" = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ]
+	[ "$(stat -c %a "${STATE_DIR}")" = 700 ]
+}
+
+@test "main deployed by hand ends the pause and an automatic deployment then runs" {
+	mkdir -p "${STATE_DIR}"
+	echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa >"${STATE_DIR}/paused"
+
+	run env KIND=main bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 0 ]
+	[ ! -e "${STATE_DIR}/paused" ]
+
+	run env KIND=automatic bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"Turva test deployment ready"* ]]
+}
+
+@test "a refused deployment of a branch does not pause automatic deployments" {
+	run env KIND=other EXPECTED="$(printf '0%.0s' {1..64})" bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 1 ]
+	[ ! -e "${STATE_DIR}/paused" ]
 }
