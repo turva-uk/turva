@@ -17,6 +17,7 @@ from app.safetyfiles.models import Visibility
 from app.safetyfiles.pdf_contract import PDF_PAGES
 from app.safetyfiles.services import save_hazard
 from safety_file import Author, git
+from safety_file.render import render_hazard_log
 
 pytestmark = pytest.mark.django_db
 
@@ -113,6 +114,80 @@ def test_hazard_log_shows_derived_risk_and_cites_the_hazard_save(client, owner, 
         n["type"] == "anchor" and n["fragment"] == "haz-001"
         for n in walk(body["document"]["blocks"])
     )
+
+
+TYPED_HAZARD = {
+    **HAZARD,
+    "title": "Dose *must* be checked",
+    "owner": "j_okafor@riverbank.example.nhs.uk",
+}
+
+
+def a_log_with_typed_marks(owner):
+    """A safety file and a hazard whose name, title and owner hold marks."""
+    typed = a_safety_file(owner, name='BP "Home" *beta*')
+    save_hazard(typed, owner, TYPED_HAZARD, expected_head=typed.repository().head_sha)
+
+    return typed
+
+
+def initial_level(typed) -> int:
+    """The level the hazard's initial scores derive, from today's matrix."""
+    return typed.repository().hazards()[0].initial.risk_level
+
+
+def legacy_log(typed) -> str:
+    """The log as it was written before words were escaped."""
+    repository = typed.repository()
+
+    return render_hazard_log(
+        hazards=repository.hazards(),
+        mitigations=repository.mitigations(),
+        name=repository.manifest.name,
+        words="legacy",
+    )
+
+
+def test_hazard_log_shows_the_name_title_and_owner_as_typed(client, owner):
+    """TH-007: a typed `*` is a star in the log, not italics."""
+    typed = a_log_with_typed_marks(owner)
+    client.force_login(owner)
+    document = client.get(url(typed, "hazard-log")).json()["document"]
+    text = text_of(document["blocks"])
+    emphasised = [
+        n for n in walk(document["blocks"]) if n["type"] == "element" and n["tag"] == "em"
+    ]
+
+    assert document["available"] is True
+    assert 'Clinical safety hazards for BP "Home" *beta*.' in text
+    assert text.count("Dose *must* be checked") == 2
+    assert text.count("j_okafor@riverbank.example.nhs.uk") == 2
+    assert emphasised == []
+
+
+def test_a_hazard_log_written_before_escaping_is_still_shown(client, owner):
+    """TH-008's check accepts the older writing, from the same risk derivation."""
+    typed = a_log_with_typed_marks(owner)
+    head = commit_change(typed, "docs/hazards/index.md", legacy_log(typed))
+    client.force_login(owner)
+    body = client.get(url(typed, "hazard-log")).json()
+
+    assert body["document"]["available"] is True
+    assert body["document"]["source_commit"] == head
+    assert f"→ {initial_level(typed)}" in text_of(body["document"]["blocks"])
+
+
+def test_a_stale_hazard_log_written_before_escaping_is_refused(client, owner):
+    typed = a_log_with_typed_marks(owner)
+    level = initial_level(typed)
+    wrong = 1 if level != 1 else 2
+    stale = legacy_log(typed).replace(f"→ **{level}**", f"→ **{wrong}**")
+    commit_change(typed, "docs/hazards/index.md", stale)
+    client.force_login(owner)
+    document = client.get(url(typed, "hazard-log")).json()["document"]
+
+    assert document["available"] is False
+    assert document["reason"] == "hazard-log-out-of-date"
 
 
 def test_the_version_counts_only_this_documents_saved_changes(client, owner, file):

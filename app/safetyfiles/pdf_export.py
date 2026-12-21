@@ -22,7 +22,7 @@ import safety_file
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
 from safety_file import SafetyFileRepository
 from safety_file.errors import StaleVersionError
-from safety_file.render import render_hazard_log
+from safety_file.render import is_current_hazard_log
 
 
 @dataclass(frozen=True)
@@ -140,11 +140,8 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
         hazards = repository.hazards()
         mitigations = repository.mitigations()
         pages = {path: repository.version_at(head, f"docs/{path}") for path, _ in PDF_PAGES}
-        if (
-            pages["hazards/index.md"].rstrip()
-            != render_hazard_log(
-                hazards=hazards, mitigations=mitigations, name=manifest.name
-            ).rstrip()
+        if not is_current_hazard_log(
+            pages["hazards/index.md"], hazards=hazards, mitigations=mitigations, name=manifest.name
         ):
             raise PDFExportError(
                 "The committed hazard log does not match the current canonical assessments. Ask an administrator to inspect it and record a corrected version before exporting."

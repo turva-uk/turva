@@ -13,8 +13,8 @@ mypy-files 54  # 90% of 61, measured 2026-12-14
 cspell-files 101  # 90% of 113, measured 2026-12-14
 zizmor-files 5  # 90% of 6, measured 2026-12-10
 dev-details-files 972  # 90% of 1080, measured 2026-12-14
-safety-file-tests 158  # 90% of 176, measured 2026-12-08
-django-tests 616  # 90% of 685, measured 2026-12-08
-vitest-tests 1502  # 90% of 1669, measured 2026-12-08
+safety-file-tests 756  # 90% of 841, measured 2026-12-21
+django-tests 1819  # 90% of 2022, measured 2026-12-21
+vitest-tests 2271  # 90% of 2524, measured 2026-12-21
 bats-tests 278  # 90% of 309, measured 2026-12-09
 bandit-test-lines 16768  # 90% of 18632, measured 2026-12-14

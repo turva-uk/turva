@@ -29,7 +29,7 @@ from markdown.treeprocessors import Treeprocessor
 from app.safetyfiles.pdf_contract import PDF_PAGES, STRICT_EXTENSIONS
 from safety_file import SafetyFileRepository
 from safety_file.errors import DocumentIntegrityError, UnreadableSourceError
-from safety_file.render import render_hazard_log
+from safety_file.render import is_current_hazard_log
 
 #: Committed sources above this size are refused whole, never truncated.
 MAX_SOURCE_BYTES = 512 * 1024
@@ -1055,12 +1055,12 @@ def read_document(repository: SafetyFileRepository, document: SafetyDocument) ->
     payload["version"] = len(history) or None
 
     if document.key == "hazard-log":
-        canonical = render_hazard_log(
+        if not is_current_hazard_log(
+            source,
             hazards=repository.hazards(),
             mitigations=repository.mitigations(),
             name=repository.manifest.name,
-        )
-        if source.rstrip() != canonical.rstrip():
+        ):
             return payload | unavailable("hazard-log-out-of-date")
 
     try:
