@@ -29,11 +29,11 @@ import { SecondaryButton } from "@/components/button";
 import { ConfirmModal } from "@/components/confirm-modal";
 import Icon from "@/components/icons";
 import { IconAlertTriangle, IconTrash } from "@/components/icons/appIcons";
-import { BodyText, BodyTextBold, MarkdownView } from "@/components/typography";
+import { BodyText, BodyTextBold } from "@/components/typography";
 import { statusColours } from "@/styles/semanticColours";
 import { lostWords } from "./blocks";
 import classes from "./LockedPart.module.css";
-import LockedText, { LOCKED_NOTE } from "./LockedText";
+import LockedText, { LOCKED_NOTE, PartSource } from "./LockedText";
 import { useEditorMarks } from "./editorMarks";
 import type { StructureNode } from "./structure";
 import { UnlockConfirm } from "./UnlockedBlock";
@@ -84,7 +84,7 @@ export default function ProtectedPart({
             <LockedText
               note={readOnly ? LOCKED_NOTE : `${LOCKED_NOTE} You can leave the text as it is.`}
             >
-              <MarkdownView source={text} callouts marks={marks} />
+              <PartSource text={text} />
             </LockedText>
           </Stack>
           {!readOnly && (

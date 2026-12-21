@@ -7,8 +7,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { MarkdownView } from "@/components/typography";
-import LockedText, { LOCKED_NOTE } from "./LockedText";
+import LockedText, { LOCKED_NOTE, PartSource } from "./LockedText";
 
 const meta: Meta<typeof LockedText> = {
   title: "Forms/Markdown editor/Locked text",
@@ -17,8 +16,8 @@ const meta: Meta<typeof LockedText> = {
   args: {
     note: LOCKED_NOTE,
     children: (
-      <MarkdownView
-        source={'<div class="sign-off">Signed for the fictional Riverbank deployment.</div>'}
+      <PartSource
+        text={'<div class="sign-off">Signed for the fictional Riverbank deployment.</div>'}
       />
     ),
   },
@@ -30,4 +29,18 @@ type Story = StoryObj<typeof LockedText>;
 /** A part of raw HTML, shown as its characters. */
 export const RawHtml: Story = {};
 
+/** A callout, which nobody can make in the editor: its source, line for line, never drawn. */
+export const Callout: Story = {
+  args: {
+    children: (
+      <PartSource
+        text={
+          '!!! note "Check the dose"\n    Before every **fictional** clinic.\n\n    And after it.'
+        }
+      />
+    ),
+  },
+};
+
 export const DarkMode: Story = { globals: { colorScheme: "dark" } };
+export const DarkModeCallout: Story = { ...Callout, globals: { colorScheme: "dark" } };

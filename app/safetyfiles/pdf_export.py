@@ -19,6 +19,7 @@ from pathlib import Path
 from django.conf import settings
 
 import safety_file
+from app.safetyfiles.blocks import shown_source
 from app.safetyfiles.documents import site_reading_at
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
 from safety_file import SafetyFileRepository
@@ -37,7 +38,16 @@ def exporter_fingerprint() -> str:
     """Changes to code, CSS, scope or renderer versions invalidate old output."""
     source = Path(__file__).parent
     digest = hashlib.sha256()
-    for name in ("pdf_contract.py", "pdf_export.py", "pdf_worker.py", "pdf-print.css"):
+    # `blocks.py` and `documents.py` say which parts are locked, and so
+    # shown as raw text in the download.
+    for name in (
+        "blocks.py",
+        "documents.py",
+        "pdf_contract.py",
+        "pdf_export.py",
+        "pdf_worker.py",
+        "pdf-print.css",
+    ):
         digest.update((source / name).read_bytes())
     digest.update((source.parent / "requirements.txt").read_bytes())
     digest.update(sys.version.encode())
@@ -158,6 +168,10 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             raise PDFExportError(
                 "The committed hazard log does not match the current canonical assessments. Ask an administrator to inspect it and record a corrected version before exporting."
             )
+        # Turva draws only what a person can edit, so each part an editor
+        # would lock is built as its raw text, as the pages show it.
+        site = site_reading_at(repository, head)
+        pages = {path: shown_source(text, site) for path, text in pages.items()}
         job = {
             "name": manifest.name,
             "head": head,

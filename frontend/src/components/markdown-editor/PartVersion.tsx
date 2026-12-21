@@ -26,12 +26,12 @@ import type { JSONContent } from "@tiptap/core";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 
 import { QuotedText } from "@/components/text-panel";
-import { BodyText, MarkdownView } from "@/components/typography";
+import { BodyText } from "@/components/typography";
 import { cardContent } from "./blocks";
 import { drawnPart } from "./cardDrawing";
 import { useEditorMarks } from "./editorMarks";
 import type { DeletedParts } from "./conflictEditing";
-import LockedText, { LOCKED_NOTE } from "./LockedText";
+import LockedText, { LOCKED_NOTE, PartSource } from "./LockedText";
 import classes from "./PartVersion.module.css";
 
 export type PartVersionProps =
@@ -89,7 +89,7 @@ function Struck({ deleted, children }: { deleted: boolean; children: ReactNode }
   );
 }
 
-/** One part, as the editor draws it, or as a locked part when it would lock it. */
+/** One part, as the editor draws it, or as a locked part, its source, when it would lock it. */
 function EditorPart({ text, deleted }: { text: string; deleted: boolean }) {
   // Proven once for each text: it reads the part into an editor nobody sees.
   const marks = useEditorMarks();
@@ -99,7 +99,7 @@ function EditorPart({ text, deleted }: { text: string; deleted: boolean }) {
     return (
       <LockedText note={LOCKED_NOTE}>
         <Struck deleted={deleted}>
-          <MarkdownView source={text} callouts marks={marks} />
+          <PartSource text={text} />
         </Struck>
       </LockedText>
     );

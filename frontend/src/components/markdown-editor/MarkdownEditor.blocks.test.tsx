@@ -389,7 +389,12 @@ describe("a document opened block by block", () => {
         ),
       );
 
-      const shown = screen.getByRole("textbox", { name: sample }).textContent;
+      // A locked part shows its source on purpose, so only the parts a
+      // person can edit are read here.
+      const textbox = screen.getByRole("textbox", { name: sample }).cloneNode(true);
+      if (!(textbox instanceof HTMLElement)) throw new Error(sample);
+      textbox.querySelectorAll("[data-testid='part-source']").forEach((each) => each.remove());
+      const shown = textbox.textContent;
 
       // A hash escaped in the file is the document's own words.
       if (sample === ESCAPED_HASH) {
@@ -433,15 +438,15 @@ describe("a callout in a document", () => {
     readFileSync(path.join(CORPUS, "samples/callout.blocks.json"), "utf8"),
   ) as OpenedBlock[];
 
-  it("opens locked, drawn as a box with its title, since nobody can make one", async () => {
+  it("opens locked, showing its source, since nobody can make one", async () => {
     const editor = open(CALLOUT);
     const part = await lockedPart(1);
-    const box = part.querySelector<HTMLElement>("[data-callout='note']");
+    const source = within(part).getByTestId("part-source");
 
-    expect(box).not.toBeNull();
-    expect(box).toHaveTextContent("Check the dose");
-    expect(box).toHaveTextContent("Before every clinic.");
-    expect(part).not.toHaveTextContent("!!!");
+    // As it is in the file, line for line, never drawn as the site draws it.
+    expect(source.querySelector("code")?.textContent).toBe(CALLOUT[1]?.text);
+    expect(source).toHaveTextContent('!!! note "Check the dose"');
+    expect(part.querySelector("[data-callout]")).toBeNull();
     expect(part.querySelector("[contenteditable='true']")).toBeNull();
     expect(
       within(part)

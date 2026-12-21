@@ -29,10 +29,12 @@ from app.safetyfiles.blocks import (
     open_blocks,
     place,
     same_reading,
+    shown_source,
     splice,
     split_blocks,
     tiles,
 )
+from app.safetyfiles.documents import MARKED_SITE, STRICT_SITE
 from safety_file.errors import DocumentIntegrityError, DocumentTooLargeError
 
 PLAN = """# Clinical risk management plan
@@ -1000,3 +1002,46 @@ def _longest_common_run(before: list[str], after: list[str]) -> int:
         previous = current
 
     return previous[-1]
+
+
+# Turva draws only what a person can edit, and shows a locked part only as
+# its raw text: `shown_source()` is what a page and the PDF read.
+
+
+def test_a_locked_part_is_read_as_its_raw_text_and_the_rest_as_it_is():
+    source = (
+        "A paragraph with **bold** words.\n\n"
+        '!!! note "Check the dose"\n    Before every fictional clinic.\n\n'
+        '<div class="sign-off">Signed</div>\n\n'
+        "| Role | Name |\n| --- | --- |\n| Officer | Dr A. Example |\n"
+    )
+
+    shown = shown_source(source, MARKED_SITE)
+
+    assert shown == (
+        "A paragraph with **bold** words.\n\n"
+        '```\n!!! note "Check the dose"\n    Before every fictional clinic.\n```\n\n'
+        '```\n<div class="sign-off">Signed</div>\n```\n\n'
+        "| Role | Name |\n| --- | --- |\n| Officer | Dr A. Example |\n"
+    )
+
+
+def test_a_locked_code_sample_is_fenced_longer_than_any_run_of_backticks_in_it():
+    source = "Before.\n\n```python\nprint('````')\n```\n\nAfter.\n"
+
+    shown = shown_source(source, STRICT_SITE)
+
+    assert "`````\n```python\nprint('````')\n```\n`````" in shown
+    assert shown.startswith("Before.\n\n") and shown.endswith("\n\nAfter.\n")
+
+
+def test_a_document_whose_site_turva_cannot_read_is_shown_whole_as_raw_text():
+    source = "# Overview\n\nA paragraph.\n"
+
+    assert shown_source(source, None) == "```\n# Overview\n\nA paragraph.\n```\n"
+
+
+def test_a_document_with_nothing_locked_is_read_exactly_as_stored():
+    source = "# Overview\n\nA paragraph with a [link](index.md).\n\n- One\n- Two\n"
+
+    assert shown_source(source, MARKED_SITE) == source

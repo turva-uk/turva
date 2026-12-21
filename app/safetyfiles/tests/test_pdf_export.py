@@ -427,3 +427,28 @@ def test_worker_failures_never_return_a_download(tmp_path, monkeypatch, kind):
         run_pdf_worker({}, tmp_path)
     assert "Private build diagnostics" not in str(error.value)
     assert "No" in str(error.value)
+
+
+def test_the_download_shows_a_locked_part_as_its_raw_text(settings, monkeypatch):
+    """Turva draws only what a person can edit: a callout is built as its raw text."""
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
+    plan = repository.root / "docs" / "clinical-risk-management-plan.md"
+    callout = '!!! note "Check the dose"\n    Before every fictional clinic.'
+    plan.write_text(plan.read_text(encoding="utf-8") + f"\n{callout}\n", encoding="utf-8")
+    git.commit_all(
+        repository.root, "test: a callout", Author("Fictional tester", "tester@example.org")
+    )
+    jobs: list[dict] = []
+
+    def capture(job, directory):
+        jobs.append(job)
+        raise PDFExportError("Captured.")
+
+    monkeypatch.setattr("app.safetyfiles.pdf_export.run_pdf_worker", capture)
+
+    with pytest.raises(PDFExportError):
+        safety_file_pdf(repository, expected_head=repository.head_sha)
+
+    page = jobs[0]["pages"]["clinical-risk-management-plan.md"]
+    assert f"```\n{callout}\n```" in page
+    assert page.count("!!! note") == 1

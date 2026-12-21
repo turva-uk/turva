@@ -617,6 +617,65 @@ def open_blocks(data: bytes, *, site: SiteReading = DEFAULT_SITE) -> tuple[OpenB
     )
 
 
+def shown_source(source: str, site: SiteReading | None) -> str:
+    """The Markdown a page and the PDF read, with every locked part as raw text.
+
+    Turva draws only what a person can edit, and never draws a locked part:
+    it shows only its raw text. So each part an editor would lock, as
+    `open_blocks()` judges it, is written here as a code sample holding its
+    source, which every reader shows as it is. The parts a person can edit
+    are left exactly as they are, so they are read in place, with the rest
+    of the document round them.
+
+    A document that cannot be opened in parts, or whose site Turva cannot
+    read, opens locked whole, so the whole of it is shown as raw text.
+
+    Args:
+        source: The Markdown, already read within Turva's bounds.
+        site: How the file's own site reads Markdown, from
+            `site_reading_at()`, or None when Turva cannot tell.
+
+    Returns:
+        The Markdown to read in place of *source*.
+    """
+    data = source.encode("utf-8")
+
+    try:
+        if site is None:
+            raise DocumentIntegrityError("Turva cannot tell how the file's own site reads it.")
+        locked = [block for block in open_blocks(data, site=site) if not block.editable]
+    except DocumentIntegrityError:
+        return _whole_as_raw_text(data)
+
+    for block in reversed(locked):
+        data = data[: block.start] + _as_raw_text(block.text).encode("utf-8") + data[block.end :]
+
+    return data.decode("utf-8")
+
+
+def _whole_as_raw_text(data: bytes) -> str:
+    """The whole of a document, after its preamble, as one code sample."""
+    try:
+        preamble_end = split_blocks(data).preamble_end
+    except DocumentIntegrityError:
+        preamble_end = 0
+
+    body = data[preamble_end:].decode("utf-8", errors="replace")
+    if not body.strip():
+        return data.decode("utf-8", errors="replace")
+
+    return data[:preamble_end].decode("utf-8", errors="replace") + _as_raw_text(body) + "\n"
+
+
+def _as_raw_text(text: str) -> str:
+    """*text* as a fenced code sample, fenced longer than any run of backticks in it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    lines = "\n".join(text.splitlines())
+
+    return f"{fence}\n{lines}\n{fence}"
+
+
 def _shares(whole: list[dict], alone: Sequence[list[dict]]) -> list[list[dict]] | None:
     """Divide a reading of a whole document among its blocks, by position.
 

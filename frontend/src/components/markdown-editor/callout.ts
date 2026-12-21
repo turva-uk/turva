@@ -13,7 +13,7 @@
  * agrees with the server's.
  *
  * Nobody can make a callout in the editor, so the editor never holds one:
- * a part holding a callout opens locked, and is drawn as the site draws it.
+ * a part holding a callout opens locked, and shows its source.
  *
  * Only the form Python-Markdown itself reads is claimed. Anything else,
  * such as a body indented with a tab, is left to the parser as before,

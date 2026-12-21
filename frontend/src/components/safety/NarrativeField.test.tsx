@@ -70,7 +70,11 @@ describe("NarrativeField", () => {
     const shown = screen.getByTestId("narrative-unavailable");
     expect(shown).toHaveTextContent("Additional narrative");
     expect(shown).toHaveTextContent("This narrative is too large to edit here.");
-    expect(within(shown).getByRole("heading", { name: "Notes" })).toBeInTheDocument();
+    // Locked whole, so its raw text, never drawn.
+    expect(within(shown).getByTestId("part-source").querySelector("code")?.textContent).toBe(
+      "## Notes\n\nA **fictional** stored narrative.",
+    );
+    expect(within(shown).queryByRole("heading")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
   });
 

@@ -22,9 +22,9 @@
 import { Stack } from "@mantine/core";
 
 import type { NarrativeParts } from "@/api/types";
-import MarkdownEditor, { type DocumentDraft } from "@/components/markdown-editor";
+import MarkdownEditor, { type DocumentDraft, PartSource } from "@/components/markdown-editor";
 import type { DocumentConflict } from "@/components/markdown-editor/conflictEditing";
-import { BodyText, BodyTextBold, ErrorMessage, MarkdownView } from "@/components/typography";
+import { BodyText, BodyTextBold, ErrorMessage } from "@/components/typography";
 
 export interface NarrativeFieldProps {
   /** The narrative's parts as the form opened them, or why it cannot be edited */
@@ -59,7 +59,8 @@ export default function NarrativeField({
           <BodyTextBold>{label}</BodyTextBold>
           <BodyText>{parts.unavailable}</BodyText>
           {stored.trim() ? (
-            <MarkdownView source={stored} marks={parts.marks} />
+            // Locked whole, so shown as its raw text, never drawn.
+            <PartSource text={stored} />
           ) : (
             <BodyText>There is no narrative.</BodyText>
           )}

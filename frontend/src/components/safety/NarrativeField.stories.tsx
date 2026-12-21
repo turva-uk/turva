@@ -43,7 +43,7 @@ export const NewRecord: Story = {
   args: { parts: { blocks: [], unavailable: null } },
 };
 
-/** Turva cannot open it for editing: shown as stored, with the reason. */
+/** Turva cannot open it for editing: locked whole, shown as its raw text, with the reason. */
 export const CannotBeEdited: Story = {
   args: {
     parts: {
@@ -56,7 +56,9 @@ export const CannotBeEdited: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
-    await expect(canvas.getByRole("heading", { name: "Notes" })).toBeVisible();
+    // Locked whole, so shown only as its raw text, never drawn.
+    await expect(canvas.getByTestId("part-source")).toHaveTextContent("## Notes");
+    await expect(canvas.queryByRole("heading", { name: "Notes" })).toBeNull();
   },
 };
 

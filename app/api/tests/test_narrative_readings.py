@@ -28,6 +28,15 @@ LINKED = "See the [plan](../clinical-risk-management-plan.md) before release."
 CALLOUT = '!!! warning "Fictional check"\n    Check each reading twice.'
 
 
+def raw_texts(nodes: list[dict]) -> list[str]:
+    """The text of every code sample, which is how a page shows a locked part."""
+    return [
+        "".join(child.get("text", "") for child in node.get("children") or [])
+        for node in nodes_of_type(nodes, "element")
+        if node["tag"] == "code"
+    ]
+
+
 def nodes_of_type(nodes: list[dict], kind: str) -> list[dict]:
     """Every node of one type, at any depth."""
     found = []
@@ -61,8 +70,10 @@ def test_the_page_is_sent_the_reading_the_save_proved(client, owner, file, monke
 
     assert reading == {"available": True, **proved[-1]}
     assert nodes_of_type(reading["blocks"], "document")[0]["document"] == "risk-management-plan"
-    assert nodes_of_type(reading["blocks"], "admonition")[0]["title"] == "Fictional check"
-    assert nodes_of_type(reading["blocks"], "element")
+    # Nobody can make a callout in the editor, so it is locked, and the page
+    # shows it only as its raw text, never drawn.
+    assert nodes_of_type(reading["blocks"], "admonition") == []
+    assert CALLOUT in raw_texts(reading["blocks"])
 
 
 def test_the_reading_resolves_links_from_the_records_own_page(client, owner, file):
@@ -107,7 +118,7 @@ def test_a_mitigations_page_is_sent_its_reading(client, owner, file):
     assert nodes_of_type(reading["blocks"], "document")[0]["document"] == "risk-management-plan"
 
 
-def test_what_the_reader_leaves_out_is_counted(client, owner, file):
+def test_an_image_is_shown_as_its_raw_text_never_fetched(client, owner, file):
     repository = file.repository()
     path = repository.path_for(repository.hazard("HAZ-001"))
     source = (file.repository_path / path).read_text(encoding="utf-8")
@@ -116,27 +127,28 @@ def test_what_the_reader_leaves_out_is_counted(client, owner, file):
 
     reading = opened(client, file)["narrative_reading"]
 
+    # Nobody can add an image in the editor, so its part is locked.
     assert reading["available"] is True
-    assert reading["unsupported"] == 1
+    assert "![A fictional chart](chart.png)" in raw_texts(reading["blocks"])
+    assert reading["unsupported"] == 0
 
 
-def test_formatting_the_reader_cannot_show_is_given_as_text_in_a_narratives_words(
-    client, owner, file
-):
+def test_formatting_the_reader_cannot_show_is_given_as_its_raw_text(client, owner, file):
     repository = file.repository()
     path = repository.path_for(repository.hazard("HAZ-001"))
     source = (file.repository_path / path).read_text(encoding="utf-8")
     commit_change(file, path, source + '\n<div style="color: red">Fictional kept text</div>\n')
     client.force_login(owner)
-    stored = stored_narrative(file.repository().hazard("HAZ-001").body)
 
     reading = opened(client, file)["narrative_reading"]
 
-    assert reading["available"] is False
-    assert reading["reason"] == "unsupported-formatting"
-    assert reading["message"].startswith("Turva cannot faithfully display this narrative's")
-    assert reading["source"] == stored
-    assert reading["blocks"] == []
+    # The rest of the narrative is drawn; the raw HTML part, which nobody
+    # can make in the editor, is shown only as its raw text.
+    assert reading["available"] is True
+    assert '<div style="color: red">Fictional kept text</div>' in raw_texts(reading["blocks"])
+    assert not [
+        node for node in nodes_of_type(reading["blocks"], "element") if node["tag"] == "div"
+    ]
 
 
 def test_a_hazard_with_no_narrative_is_sent_an_empty_reading(client, owner, file):

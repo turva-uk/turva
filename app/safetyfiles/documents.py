@@ -1144,7 +1144,7 @@ def read_document(repository: SafetyFileRepository, document: SafetyDocument) ->
 
     # Source has already passed the committed-file, UTF-8 and byte bounds,
     # plus canonical hazard-log verification. It is never executed as HTML.
-    return payload | shown_reading(source, document.path, marks=payload["marks"])
+    return payload | shown_reading(source, document.path, site=site)
 
 
 def shown_reading(
@@ -1152,7 +1152,7 @@ def shown_reading(
     source_path: str,
     *,
     messages: Mapping[str, str] = UNAVAILABLE_MESSAGES,
-    marks: bool = False,
+    site: SiteReading | None,
 ) -> dict:
     """What a page draws for some Markdown: its nodes, or why they cannot be drawn.
 
@@ -1160,13 +1160,18 @@ def shown_reading(
     narrative's, and the one a save is proven against, so a page never
     shows what a save did not prove.
 
+    Turva draws only what a person can edit: each part an editor would
+    lock is shown as its raw text, never drawn, by `shown_source()`.
+
     Args:
         source: The Markdown, already read within Turva's bounds.
         source_path: Its page inside `docs/`, so links resolve as on the
             file's own site.
         messages: The words for each reason, by default a document's.
-        marks: Read underline and strikethrough, for a safety file whose
-            own site shows them.
+        site: How the file's own site reads Markdown, from
+            `site_reading_at()`, or None when Turva cannot tell. It says
+            which parts an editor would lock, and whether underline and
+            strikethrough are read.
 
     Returns:
         `available` True with `blocks` and `unsupported`, as
@@ -1174,8 +1179,13 @@ def shown_reading(
         reason and its message, and the source as text for formatting
         Turva cannot show.
     """
+    # Imported here: `blocks` reads documents with this module's readers.
+    from app.safetyfiles.blocks import shown_source
+
+    marks = site is not None and site.marks
+
     try:
-        rendered = render_document(source, source_path, marks=marks)
+        rendered = render_document(shown_source(source, site), source_path, marks=marks)
     except _UnrepresentedFormatting:
         return unavailable("unsupported-formatting", messages) | {"source": source}
     except _TooComplex, RecursionError:

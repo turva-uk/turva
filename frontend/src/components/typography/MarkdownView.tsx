@@ -34,12 +34,6 @@ type Props = {
   /** Hide actual HTML comments, but never comment-like text inside code. */
   hideComments?: boolean;
   /**
-   * Draw a callout, `!!! note "Title"` or `??? warning`, as the safety
-   * file's site does: a box with its title. Off by default, so other text
-   * shows the marks as typed.
-   */
-  callouts?: boolean;
-  /**
    * For a part of a safety file's document, whether the file's site shows
    * underline and strikethrough: true draws `^^words^^` underlined and
    * only `~~words~~` struck through, false shows both as typed. Left out,
@@ -91,7 +85,6 @@ export default function MarkdownView({
   icons,
   tables = false,
   hideComments = false,
-  callouts = false,
   marks,
 }: Props) {
   const rawHtml = useMemo(() => {
@@ -101,10 +94,9 @@ export default function MarkdownView({
       icons: icons === undefined ? undefined : new Set(Object.keys(icons)),
       tables,
       hideComments,
-      callouts,
       marks,
     });
-  }, [source, asPlainText, imageBase, icons, tables, hideComments, callouts, marks]);
+  }, [source, asPlainText, imageBase, icons, tables, hideComments, marks]);
 
   const sanitizedHtml = useMemo(() => {
     if (asPlainText) return rawHtml;
@@ -117,18 +109,16 @@ export default function MarkdownView({
         ...(imageBase === undefined ? [] : ["img"]),
         ...(icons === undefined ? [] : ["span"]),
         ...(tables ? ["table", "thead", "tbody", "tr", "th", "td"] : []),
-        ...(callouts ? ["aside"] : []),
         ...(marks ? ["ins"] : []),
       ],
       ALLOWED_ATTR: [
         ...ALLOWED_ATTR,
-        ...(callouts ? ["data-callout", "aria-label"] : []),
         ...(imageBase === undefined ? [] : ["src", "alt", "loading"]),
         ...(icons === undefined ? [] : ["data-icon", "data-button", "aria-hidden"]),
       ],
       ALLOW_DATA_ATTR: false,
     });
-  }, [rawHtml, asPlainText, imageBase, icons, tables, callouts, marks, source]);
+  }, [rawHtml, asPlainText, imageBase, icons, tables, marks, source]);
 
   // Replace a failed guide image with its alt text. `error` does not bubble,
   // so this listens in capture phase on the injected content's container.

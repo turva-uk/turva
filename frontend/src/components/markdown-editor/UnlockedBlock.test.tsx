@@ -48,10 +48,16 @@ describe("UnlockConfirm", () => {
 describe("OriginalCopy", () => {
   // The edited copy's label says what unlocking removed, and the pop-up
   // named the words before unlocking, so the card does not repeat them.
-  it("draws the stored part, and names no lost words", () => {
-    renderWithMantine(<OriginalCopy text="**Reviewed** in March." />);
+  it("shows the stored part's source, and names no lost words", () => {
+    renderWithMantine(
+      <OriginalCopy text={'!!! note "Check the dose"\n    **Before** a clinic.'} />,
+    );
 
-    expect(screen.getByText("Reviewed").tagName).toBe("STRONG");
+    // As it is in the file, as the locked part showed it, never drawn.
+    expect(screen.getByTestId("part-source").querySelector("code")?.textContent).toBe(
+      '!!! note "Check the dose"\n    **Before** a clinic.',
+    );
+    expect(screen.queryByRole("strong")).toBeNull();
     expect(screen.queryByTestId("lost-words")).toBeNull();
   });
 });

@@ -43,3 +43,25 @@
   flex-direction: column;
   gap: 0.25rem;
 }
+
+/* A locked part's source, as it is in the file: line for line, wrapped
+   at the box's edge, in the code font at the size of the words round it
+   and in their colour. Two classes, so the editor's own code-block style,
+   which sets Mantine's fill, colour and a smaller size, never reaches it
+   inside the writing area. */
+.source .lines {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 1em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.source .lines code {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}

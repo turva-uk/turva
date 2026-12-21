@@ -86,7 +86,7 @@ def narrative_reading(repository: SafetyFileRepository, record: Hazard | Mitigat
         stored_narrative(record.body),
         narrative_path(repository, record),
         messages=NARRATIVE_UNAVAILABLE_MESSAGES,
-        marks=site is not None and site.marks,
+        site=site,
     )
 
 

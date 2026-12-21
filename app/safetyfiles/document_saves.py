@@ -36,6 +36,7 @@ from app.safetyfiles.blocks import (
     open_blocks,
     place,
     same_reading,
+    shown_source,
     split_blocks,
     tiles,
 )
@@ -154,7 +155,7 @@ def checked_save(
     _check_site_divides(after)
     _check_written(after, parts, written_at, marks=site.marks)
     _check_kept_readings(base, spliced, parts, before=opened, after=after)
-    _check_display(spliced.data, source_path, marks=site.marks)
+    _check_display(spliced.data, source_path, site=site)
 
     return spliced.data
 
@@ -469,9 +470,14 @@ def _check_kept_readings(
     )
 
 
-def _check_display(data: bytes, source_path: str, *, marks: bool) -> None:
+def _check_display(data: bytes, source_path: str, *, site: SiteReading) -> None:
+    """Prove the page can draw the saved document, as `shown_reading()` will.
+
+    A page shows each locked part as its raw text, so the check reads the
+    same Markdown the page does, from `shown_source()`.
+    """
     try:
-        render_document(data.decode("utf-8"), source_path, marks=marks)
+        render_document(shown_source(data.decode("utf-8"), site), source_path, marks=site.marks)
     except (_UnrepresentedFormatting, _TooComplex, RecursionError) as error:
         raise SaveRefused(
             "Nothing was saved. Turva could not display the changed document faithfully."
