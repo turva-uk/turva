@@ -46,7 +46,7 @@ gunicorn
 # Controlled PDF export: build rendered pages, extract articles, then print.
 # Pin the reviewed 0.1 line: its real-engine PDF and documentation checks must
 # pass before changing this version. Repository configuration remains untrusted.
-zensical==0.1.5
+zensical==0.1.6
 beautifulsoup4
 weasyprint
 
