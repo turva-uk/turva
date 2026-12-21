@@ -77,6 +77,7 @@ class TestWrittenAsWords:
             (r"BP\Home", r"BP\\Home"),
             ("a | b", r"a \| b"),
             ("~small~", "&#126;small&#126;"),
+            ("^^big^^ 2^3", "&#94;&#94;big&#94;&#94; 2&#94;3"),
             ("C#", r"C\#"),
             ("BP #2 and 3. here", "BP #2 and 3. here"),
         ],

@@ -17,7 +17,7 @@ describe("OriginalTextPanel", () => {
 
     const group = screen.getByRole("group", { name: "Original text" });
 
-    expect(group).toHaveAttribute("data-variant", "filled");
+    expect(within(group).getByTestId("text-panel")).toHaveAttribute("data-variant", "filled");
     expect(within(group).getByText("Stored words.")).toBeInTheDocument();
   });
 

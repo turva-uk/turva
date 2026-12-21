@@ -1,3 +1,11 @@
+/* The label over the box, the gap a field's label has over its field, as
+   `TextAreaField` sets it. */
+.labelled {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
 /*
  * The box round one copy of a text. Radius and padding match BaseCard's,
  * so a panel sits well beside a card.

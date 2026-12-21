@@ -51,12 +51,37 @@ export {
 } from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
 export {
+  changedSinceText,
+  HAZARD_FORM_FIELDS,
+  MITIGATION_FORM_FIELDS,
+  narrativeChangedBy,
+  NEWER_VERSION_TITLE,
+  reopenedMessage,
+  settleFields,
+  type HazardFormField,
+  type MitigationFormField,
+  type Settlement,
+} from "./reopen";
+export {
+  hasNarrative,
+  narrativePartsOf,
+  narrativeReadingOf,
+  NEW_NARRATIVE,
+  UNREADABLE_NARRATIVE,
+  UNREADABLE_NARRATIVE_READING,
+} from "./narrative";
+export {
   blankMitigation,
   completeMitigation,
   mitigationInputFrom,
   mitigationProblems,
 } from "./mitigationInput";
 export { isRiskScore, RISK_SCORES } from "./risk";
+export {
+  NEWER_VERSION_CHECK_MS,
+  useNewerVersionCheck,
+  type NewerVersionCheck,
+} from "./useNewerVersionCheck";
 export {
   EXTRACTION_FIELDS,
   SUPPLIER_DOCUMENT_TYPES,
@@ -76,6 +101,7 @@ export type {
   Commit,
   ControlType,
   DocumentNode,
+  DocumentReading,
   DocumentRef,
   Extraction,
   ExtractionCandidate,
@@ -86,6 +112,7 @@ export type {
   ExtractionWrite,
   Hazard,
   HazardDetail,
+  NarrativeParts,
   HazardInput,
   HazardDraft,
   HazardOptions,
@@ -103,6 +130,7 @@ export type {
   MyAssignment,
   Post,
   ProcessStep,
+  RecordChanges,
   RiskScore,
   SafetyDocument,
   SafetyDocumentContent,

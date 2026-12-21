@@ -8,14 +8,23 @@ from io import BytesIO
 from uuid import uuid4
 
 import pytest
+import yaml
 from pypdf import PdfReader
 
-from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
-from app.safetyfiles.pdf_export import run_pdf_worker, safety_file_pdf
+from app.safetyfiles import pdf_worker
+from app.safetyfiles.pdf_contract import (
+    MARK_EXTENSION_CONFIGS,
+    PDF_PAGES,
+    PLAIN_EXTENSIONS,
+    STRICT_EXTENSIONS,
+    PDFExportError,
+)
+from app.safetyfiles.pdf_export import _site_shows_marks, run_pdf_worker, safety_file_pdf
 from app.safetyfiles.pdf_worker import (
     FAVICON,
     MADE_WITH,
     article_html,
+    build,
     built_path,
     deny_resources,
     document_html,
@@ -38,7 +47,11 @@ def test_real_demo_build_preserves_all_hazards_mitigation_evidence_and_source_ve
     """TH-001/007: exercise the shipped Zensical -> WeasyPrint pipeline."""
     repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
     # An invalid repository build config must not be read or executed by export.
-    (repository.root / "mkdocs.yml").write_text("hooks: [does-not-exist.py]\n")
+    # Its extensions are kept, since they say how the hazard log is written.
+    settings_path = repository.root / "mkdocs.yml"
+    settings_path.write_text(
+        settings_path.read_text(encoding="utf-8") + "hooks: [does-not-exist.py]\n"
+    )
     git.commit_all(
         repository.root,
         "test: repository config must not run",
@@ -205,13 +218,14 @@ def _typed_hazard_log_file(settings, folder):
 
 
 def _legacy_log(repository):
-    from safety_file.render import render_hazard_log
+    from safety_file.render import draws_callouts, render_hazard_log
 
     return render_hazard_log(
         hazards=repository.hazards(),
         mitigations=repository.mitigations(),
         name=repository.manifest.name,
         words="legacy",
+        callouts=draws_callouts(repository.site_settings_at(repository.head_sha)),
     )
 
 
@@ -276,6 +290,74 @@ def test_unsupported_active_or_embedded_content_blocks_export(site, markup):
     (site / "index.html").write_text(f'<article class="md-content__inner">{markup}</article>')
     with pytest.raises(PDFExportError):
         article_html(site, "index.md", 0)
+
+
+def test_underlined_and_struck_words_reach_the_download(site):
+    (site / "index.html").write_text(
+        '<article class="md-content__inner"><p><ins>Checked</ins> and <del>withdrawn</del></p></article>'
+    )
+
+    drawn = article_html(site, "index.md", 0)
+
+    assert "<ins>Checked</ins>" in drawn
+    assert "<del>withdrawn</del>" in drawn
+
+
+@pytest.mark.parametrize("marks", [True, False], ids=["site shows them", "site does not"])
+def test_the_download_reads_underline_and_strikethrough_only_where_the_site_does(
+    tmp_path, monkeypatch, marks
+):
+    named: list = []
+
+    def stop(command, **kwargs):
+        settings = yaml.safe_load((tmp_path / "mkdocs.yml").read_text(encoding="utf-8"))
+        named.extend(settings["markdown_extensions"])
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(pdf_worker.subprocess, "run", stop)
+    job = {"name": "Fictional", "pages": {source: "One.\n" for source, _ in PDF_PAGES}}
+
+    with pytest.raises(PDFExportError):
+        build({**job, "marks": marks}, tmp_path, tmp_path / "out.pdf")
+
+    marked = [{name: setting} for name, setting in MARK_EXTENSION_CONFIGS.items()]
+    assert named == [*STRICT_EXTENSIONS, *(marked if marks else [])]
+
+
+@pytest.mark.parametrize("callouts", [True, False], ids=["site draws them", "site does not"])
+def test_the_download_reads_callouts_only_where_the_site_does(tmp_path, monkeypatch, callouts):
+    named: list = []
+
+    def stop(command, **kwargs):
+        settings = yaml.safe_load((tmp_path / "mkdocs.yml").read_text(encoding="utf-8"))
+        named.extend(settings["markdown_extensions"])
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(pdf_worker.subprocess, "run", stop)
+    job = {"name": "Fictional", "pages": {source: "One.\n" for source, _ in PDF_PAGES}}
+
+    with pytest.raises(PDFExportError):
+        build({**job, "callouts": callouts}, tmp_path, tmp_path / "out.pdf")
+
+    assert named == list(STRICT_EXTENSIONS if callouts else PLAIN_EXTENSIONS)
+    assert ("admonition" in named) is callouts
+
+
+def test_a_new_files_download_reads_underline_and_strikethrough_and_an_older_ones_does_not(
+    settings,
+):
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
+
+    assert _site_shows_marks(repository, repository.head_sha) is True
+
+    (repository.root / "mkdocs.yml").write_text('site_name: "Older file"\n')
+    git.commit_all(
+        repository.root,
+        "test: an older file's settings",
+        Author("Fictional tester", "tester@example.org"),
+    )
+
+    assert _site_shows_marks(repository, repository.head_sha) is False
 
 
 def test_missing_articles_and_pages_are_not_silently_skipped(site):
@@ -370,3 +452,52 @@ def test_worker_failures_never_return_a_download(tmp_path, monkeypatch, kind):
         run_pdf_worker({}, tmp_path)
     assert "Private build diagnostics" not in str(error.value)
     assert "No" in str(error.value)
+
+
+def _captured_job(repository, monkeypatch) -> dict:
+    """The job a download would build, captured before the build runs."""
+    jobs: list[dict] = []
+
+    def capture(job, directory):
+        jobs.append(job)
+        raise PDFExportError("Captured.")
+
+    monkeypatch.setattr("app.safetyfiles.pdf_export.run_pdf_worker", capture)
+
+    with pytest.raises(PDFExportError):
+        safety_file_pdf(repository, expected_head=repository.head_sha)
+
+    return jobs[0]
+
+
+def _add_to_plan(repository, text: str) -> None:
+    plan = repository.root / "docs" / "clinical-risk-management-plan.md"
+    plan.write_text(plan.read_text(encoding="utf-8") + f"\n{text}\n", encoding="utf-8")
+    git.commit_all(
+        repository.root, "test: add to the plan", Author("Fictional tester", "tester@example.org")
+    )
+
+
+def test_the_download_shows_a_locked_part_as_its_raw_text(settings, monkeypatch):
+    """Turva draws only what a person can edit: raw HTML is built as its raw text."""
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
+    html = '<div class="fictional">Before every fictional clinic.</div>'
+    _add_to_plan(repository, html)
+
+    page = _captured_job(repository, monkeypatch)["pages"]["clinical-risk-management-plan.md"]
+
+    assert f"```\n{html}\n```" in page
+    assert page.count("<div") == 1
+
+
+def test_a_new_files_download_shows_a_callout_as_the_words_typed(settings, monkeypatch):
+    """A new file's site draws no callout, so neither does its download."""
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "demo")
+    callout = '!!! note "Check the dose"\n    Before every fictional clinic.'
+    _add_to_plan(repository, callout)
+
+    job = _captured_job(repository, monkeypatch)
+
+    assert job["callouts"] is False
+    assert f"\n{callout}\n" in job["pages"]["clinical-risk-management-plan.md"]
+    assert "```" not in job["pages"]["clinical-risk-management-plan.md"]

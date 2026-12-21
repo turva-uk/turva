@@ -13,6 +13,34 @@ import { IconUserPlus } from "@/components/icons/appIcons";
 import MarkdownView from "./MarkdownView";
 
 describe("MarkdownView", () => {
+  describe("Underline and strikethrough, as a safety file's site shows them", () => {
+    const TEXT = "^^Checked^^, ~~withdrawn~~ and ~one~.";
+
+    it("underlines ^^words^^ and strikes only ~~words~~ where the site shows both", () => {
+      const { container } = renderWithMantine(<MarkdownView source={TEXT} marks />);
+
+      expect(container.querySelector("ins")).toHaveTextContent("Checked");
+      expect([...container.querySelectorAll("del")].map((each) => each.textContent)).toEqual([
+        "withdrawn",
+      ]);
+      expect(container).toHaveTextContent("~one~");
+    });
+
+    it("shows both as typed where the site shows neither", () => {
+      const { container } = renderWithMantine(<MarkdownView source={TEXT} marks={false} />);
+
+      expect(container.querySelector("ins, del")).toBeNull();
+      expect(container).toHaveTextContent(TEXT);
+    });
+
+    it("reads other text as GitHub does", () => {
+      const { container } = renderWithMantine(<MarkdownView source={TEXT} />);
+
+      expect(container.querySelector("ins")).toBeNull();
+      expect(container.querySelectorAll("del")).toHaveLength(2);
+    });
+  });
+
   describe("Basic markdown rendering", () => {
     it("renders plain text", () => {
       renderWithMantine(<MarkdownView source="Hello world" />);
@@ -620,6 +648,19 @@ Another paragraph.`;
 
       expect(container.querySelector("span[data-icon]")).toBeNull();
       expect(container.querySelector("[onclick]")).toBeNull();
+    });
+  });
+
+  describe("Callouts", () => {
+    // Nobody can make a callout in the editor, so no caller draws one: a
+    // locked part shows its source instead.
+    it("shows a callout's marks as typed", () => {
+      const { container } = renderWithMantine(
+        <MarkdownView source={'!!! note "Check the dose"\n    Before every clinic.'} />,
+      );
+
+      expect(container.querySelector("aside")).toBeNull();
+      expect(container).toHaveTextContent("!!! note");
     });
   });
 

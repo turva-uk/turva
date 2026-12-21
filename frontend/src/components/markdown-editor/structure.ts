@@ -13,6 +13,7 @@
 
 import { Marked } from "marked";
 import { calloutMarkedExtension } from "./callout";
+import { marksMarkedExtension } from "./siteMarks";
 import { commentBody } from "./htmlComment";
 
 /** One node of a reading. The same shape as the server's JSON. */
@@ -42,6 +43,55 @@ export const fidelityParser = new Marked({
 
 // Callouts, read as the site reads them rather than as code samples.
 fidelityParser.use(calloutMarkedExtension);
+
+/**
+ * The comparison reader for a safety file whose site shows underline and
+ * strikethrough: `fidelityParser`, and the two add-ons' readings.
+ */
+export const markedFidelityParser = new Marked({
+  async: false,
+  gfm: true,
+  renderer: {
+    html({ text }) {
+      const body = commentBody(text);
+
+      return body === null ? text : `<!--${body}-->\n`;
+    },
+  },
+});
+
+markedFidelityParser.use(calloutMarkedExtension, marksMarkedExtension);
+
+/**
+ * The comparison readers for a safety file whose site draws no callout, as
+ * one made since 21 December 2026: `!!! note` is the words typed, as the
+ * server's reader and the site read it there.
+ */
+const plainFidelityParser = new Marked({
+  async: false,
+  gfm: true,
+  renderer: {
+    html({ text }) {
+      const body = commentBody(text);
+
+      return body === null ? text : `<!--${body}-->\n`;
+    },
+  },
+});
+
+const plainMarkedFidelityParser = new Marked({
+  async: false,
+  gfm: true,
+  renderer: {
+    html({ text }) {
+      const body = commentBody(text);
+
+      return body === null ? text : `<!--${body}-->\n`;
+    },
+  },
+});
+
+plainMarkedFidelityParser.use(marksMarkedExtension);
 
 /** Node types that sit inside a line of text. Every other type is a block. */
 const INLINE_TYPES = new Set([
@@ -94,12 +144,20 @@ const MAX_DEPTH = 40;
  * The source is parsed to HTML that is held in an inert template: nothing
  * in it runs, loads or is shown. Throws when the source is too large or
  * too deeply nested to read, so a caller locks what it cannot read.
+ * `marks` reads underline and strikethrough, for a safety file whose own
+ * site shows them. `callouts` reads `!!! note` as a callout, for a safety
+ * file whose own site draws one; elsewhere it is the words typed.
  */
-export function structureOf(markdown: string): StructureNode[] {
-  return new Reading().content(
-    inertContent(fidelityParser.parse(markdown, { async: false })),
-    -1,
-  );
+export function structureOf(markdown: string, marks = false, callouts = true): StructureNode[] {
+  const parser = callouts
+    ? marks
+      ? markedFidelityParser
+      : fidelityParser
+    : marks
+      ? plainMarkedFidelityParser
+      : plainFidelityParser;
+
+  return new Reading().content(inertContent(parser.parse(markdown, { async: false })), -1);
 }
 
 /**
@@ -538,6 +596,11 @@ function isInlineElement(node: StructureNode): boolean {
   return node.type === "element" && !BLOCK_TAGS.has(String(node["tag"]));
 }
 
+/** Whether a node sits inside a line of text, rather than being a block of its own. */
+export function isInlineNode(node: StructureNode): boolean {
+  return INLINE_TYPES.has(node.type) || isInlineElement(node);
+}
+
 function normalisedBlock(node: StructureNode): StructureNode {
   const children = (field: string): StructureNode[] => normalised(nodesIn(node[field]));
 
@@ -597,15 +660,46 @@ function collect(node: StructureNode, marks: string[], runs: Run[]): void {
       inside(`link ${JSON.stringify([node["href"], node["title"] ?? null])}`);
       break;
     case "element":
-      runs.push({
-        ...node,
-        children: normalised(nodesIn(node["children"])),
-        marks: sorted(carried),
-      });
+      if (isFormatting(node)) {
+        inside(String(node["tag"]));
+      } else {
+        runs.push({
+          ...node,
+          children: normalised(nodesIn(node["children"])),
+          marks: sorted(carried),
+        });
+      }
       break;
     default:
       runs.push({ ...node, marks: sorted(carried) });
   }
+}
+
+/**
+ * The elements the editor makes as formatting: underline and
+ * strikethrough, with no attribute. Each becomes formatting on the words
+ * inside it, as bold does, so they compare the same however the Markdown
+ * nests them with bold, italic, a link or each other, and however it
+ * splits them. An editor cannot record either. One holding a block, as
+ * raw HTML can, stays an element.
+ */
+const FORMATTING_TAGS = new Set(["ins", "del"]);
+
+function isFormatting(node: StructureNode): boolean {
+  const attrs = node["attrs"];
+
+  return (
+    FORMATTING_TAGS.has(String(node["tag"])) &&
+    typeof attrs === "object" &&
+    attrs !== null &&
+    !Array.isArray(attrs) &&
+    Object.keys(attrs).length === 0 &&
+    // An HTML block such as `<del>` around paragraphs stays an element.
+    nodesIn(node["children"]).every(
+      (child: unknown) =>
+        typeof child === "object" && child !== null && isInlineNode(child as StructureNode),
+    )
+  );
 }
 
 function sorted(marks: string[]): string[] {
@@ -681,14 +775,33 @@ export function stable(value: unknown): string {
   );
 }
 
-/** Every node type a reading holds, at any depth. */
+/**
+ * Underlined and struck words, as a reading keeps them: an element with no
+ * attribute, named for the type the editor makes. The server's `MARK_TAGS`.
+ */
+const MARK_TAGS: Readonly<Record<string, string>> = { ins: "underline", del: "strike" };
+
+/**
+ * Every node type a reading holds, at any depth. Underlined and struck
+ * words are named by `MARK_TAGS`, as the server names them.
+ */
 export function typesIn(value: unknown, found = new Set<string>()): Set<string> {
   if (Array.isArray(value)) {
     for (const inner of value) typesIn(inner, found);
   } else if (value !== null && typeof value === "object") {
-    const type = (value as { type?: unknown }).type;
+    const node = value as { type?: unknown; tag?: unknown; attrs?: unknown };
+    const type = node.type;
+    const bare =
+      type === "element" &&
+      typeof node.attrs === "object" &&
+      node.attrs !== null &&
+      Object.keys(node.attrs).length === 0;
 
-    if (typeof type === "string") found.add(type);
+    if (bare && typeof node.tag === "string" && node.tag in MARK_TAGS) {
+      found.add(MARK_TAGS[node.tag] ?? "element");
+    } else if (typeof type === "string") {
+      found.add(type);
+    }
     for (const inner of Object.values(value)) typesIn(inner, found);
   }
 

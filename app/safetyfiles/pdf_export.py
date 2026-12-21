@@ -19,10 +19,12 @@ from pathlib import Path
 from django.conf import settings
 
 import safety_file
+from app.safetyfiles.blocks import shown_source
+from app.safetyfiles.documents import site_reading_at
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
 from safety_file import SafetyFileRepository
 from safety_file.errors import StaleVersionError
-from safety_file.render import is_current_hazard_log
+from safety_file.render import draws_callouts, is_current_hazard_log
 
 
 @dataclass(frozen=True)
@@ -36,7 +38,16 @@ def exporter_fingerprint() -> str:
     """Changes to code, CSS, scope or renderer versions invalidate old output."""
     source = Path(__file__).parent
     digest = hashlib.sha256()
-    for name in ("pdf_contract.py", "pdf_export.py", "pdf_worker.py", "pdf-print.css"):
+    # `blocks.py` and `documents.py` say which parts are locked, and so
+    # shown as raw text in the download.
+    for name in (
+        "blocks.py",
+        "documents.py",
+        "pdf_contract.py",
+        "pdf_export.py",
+        "pdf_worker.py",
+        "pdf-print.css",
+    ):
         digest.update((source / name).read_bytes())
     digest.update((source.parent / "requirements.txt").read_bytes())
     digest.update(sys.version.encode())
@@ -103,6 +114,17 @@ def run_pdf_worker(job: dict, directory: Path) -> Path:
     return output_path
 
 
+def _site_shows_marks(repository: SafetyFileRepository, head: str) -> bool:
+    """Whether the file's site at *head* shows underline and strikethrough.
+
+    Settings Turva cannot read count as no: the download is then built with
+    `STRICT_EXTENSIONS` alone, as before underline and strikethrough.
+    """
+    site = site_reading_at(repository, head)
+
+    return site is not None and site.marks
+
+
 def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> PDFDownload:
     """Return a PDF of the opened committed version, never a newer guessed state.
 
@@ -141,11 +163,19 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
         mitigations = repository.mitigations()
         pages = {path: repository.version_at(head, f"docs/{path}") for path, _ in PDF_PAGES}
         if not is_current_hazard_log(
-            pages["hazards/index.md"], hazards=hazards, mitigations=mitigations, name=manifest.name
+            pages["hazards/index.md"],
+            hazards=hazards,
+            mitigations=mitigations,
+            name=manifest.name,
+            callouts=draws_callouts(repository.site_settings_at(head)),
         ):
             raise PDFExportError(
                 "The committed hazard log does not match the current canonical assessments. Ask an administrator to inspect it and record a corrected version before exporting."
             )
+        # Turva draws only what a person can edit, so each part an editor
+        # would lock is built as its raw text, as the pages show it.
+        site = site_reading_at(repository, head)
+        pages = {path: shown_source(text, site) for path, text in pages.items()}
         job = {
             "name": manifest.name,
             "head": head,
@@ -153,6 +183,12 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             "author_name": commit.author_name,
             "author_email": commit.author_email,
             "pages": pages,
+            # Whether the file's own site shows underline and strikethrough at
+            # this version, so the download reads its pages as the site does.
+            "marks": _site_shows_marks(repository, head),
+            # Whether it draws a callout as a box. Where it does not, the
+            # download reads `!!! note` as the words typed, as the site does.
+            "callouts": site is None or site.callouts,
             "hazards": [{**h.to_frontmatter(), "body": h.body} for h in hazards],
             "mitigations": [{**m.to_frontmatter(), "body": m.body} for m in mitigations],
             "team": repository.team().to_dict() if repository.team() else None,

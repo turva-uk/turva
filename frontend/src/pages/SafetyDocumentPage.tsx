@@ -1,5 +1,5 @@
 import { Box, Group, Stack } from "@mantine/core";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
@@ -9,7 +9,7 @@ import {
   conflictOpening,
   type DocumentConflict,
 } from "../components/markdown-editor/conflictEditing";
-import type { Commit, SafetyDocumentDetail } from "../api/types";
+import type { Commit, SafetyDocumentDetail, SavedChange } from "../api/types";
 import { IconTextButton } from "../components/button";
 import { FormStatus } from "../components/form/Form";
 import { IconAlertCircle } from "../components/icons/appIcons";
@@ -20,8 +20,15 @@ import DocumentNodes from "../components/safety/DocumentNodes";
 import SafetyDocumentEditor from "../components/safety/SafetyDocumentEditor";
 import { hasVersion, savedAt, versionText } from "../components/safety/documentSaves";
 import { useReplaceableMessage } from "../components/page-message";
+import NewerSaveNotice from "../components/safety/NewerSaveNotice";
 import { BodyText, BodyTextBold, BodyTextInline, PageHeader } from "../components/typography";
-import { documentPath, getDocument, isNotFound, saveDocument } from "../lib/safety";
+import {
+  documentPath,
+  getDocument,
+  isNotFound,
+  saveDocument,
+  useNewerVersionCheck,
+} from "../lib/safety";
 
 /** The document Turva writes from the hazards themselves: never edited here. */
 const GENERATED = new Set(["hazard-log"]);
@@ -52,8 +59,38 @@ function saveKey(commit: Commit | null): string {
   return commit ? `${commit.short_sha} ${commit.committed_at}` : "";
 }
 
-/** How often an open editor asks whether somebody saved a newer version. */
-const NEWER_VERSION_CHECK_MS = 60_000;
+/**
+ * The newest save to this document in `latest`, read with the version the
+ * page opened as `since`, so the server says whether the person made it.
+ * Without that answer, the document's last change, not marked as theirs.
+ */
+function newestSave(latest: SafetyDocumentDetail): SavedChange | null {
+  const commits = latest.changed_since?.commits ?? [];
+  const named = commits[commits.length - 1];
+
+  if (named) return named;
+
+  return latest.last_changed ? { ...latest.last_changed, by_you: false } : null;
+}
+
+/**
+ * The newest save to a document that changed since `opened`, asked for
+ * again with `since` so the server says whether the person made it. If that
+ * ask fails, the document's last change, not marked as theirs: it only
+ * names who saved, and the editor still opens.
+ */
+async function newestSaveSince(
+  slug: string,
+  key: string,
+  opened: string,
+  latest: SafetyDocumentDetail,
+): Promise<SavedChange | null> {
+  try {
+    return newestSave(await getDocument(slug, key, undefined, opened));
+  } catch {
+    return newestSave(latest);
+  }
+}
 
 const NOT_FOUND =
   "That document does not exist in this safety file, or you do not have access to it.";
@@ -113,10 +150,10 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
     showOutcome({ variant: "error", title: "The editor did not open", description: why });
   // The save to this document found as Edit was pressed, newer than the
   // page had shown: the editor opened on it, and says so.
-  const [changedOnOpen, setChangedOnOpen] = useState<Commit | null>(null);
+  const [changedOnOpen, setChangedOnOpen] = useState<SavedChange | null>(null);
   // A save to this document made while the editor is open. Said, and never
   // put into the draft: the person decides each difference when they save.
-  const [newer, setNewer] = useState<Commit | null>(null);
+  const [newer, setNewer] = useState<SavedChange | null>(null);
   // The save whose notice the person dismissed: a later check finding the
   // same save stays quiet, and a save after it speaks again. The line
   // beside Save stays either way.
@@ -158,47 +195,21 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
   }, [slug, documentKey]);
 
   // While the editor is open, ask now and then, and whenever the person
-  // comes back to the tab, whether somebody saved a newer version. A check
-  // that fails says nothing: the save is still checked against the version
-  // opened, so nothing is lost by missing one.
-  useEffect(() => {
-    const opened = data;
+  // comes back to the tab, whether somebody saved a newer version of this
+  // document. A new version held, as after a conflict reopens the editor
+  // on a newer one, starts the check again.
+  const askNewer = useCallback(
+    async (signal: AbortSignal): Promise<SavedChange | null> => {
+      if (!data) return null;
 
-    if (!editing || !opened) return;
+      const latest = await getDocument(slug, documentKey, signal, data.head_sha);
 
-    let controller: AbortController | null = null;
+      return documentChanged(data, latest) ? newestSave(latest) : null;
+    },
+    [data, slug, documentKey],
+  );
 
-    const check = () => {
-      if (document.visibilityState === "hidden") return;
-
-      controller?.abort();
-      controller = new AbortController();
-      const { signal } = controller;
-
-      getDocument(slug, documentKey, signal)
-        .then((latest) => {
-          if (signal.aborted || !documentChanged(opened, latest)) return;
-          setNewer(latest.last_changed);
-        })
-        .catch(() => undefined);
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") check();
-    };
-    const timer = setInterval(check, NEWER_VERSION_CHECK_MS);
-
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", check);
-
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", check);
-      controller?.abort();
-    };
-    // Started again whenever the version the page holds changes, as after
-    // a conflict reopens the editor on a newer one.
-  }, [editing, data, slug, documentKey]);
+  useNewerVersionCheck({ enabled: editing && data !== null, ask: askNewer, onNewer: setNewer });
 
   // A link to a section in another document arrives before that document
   // has loaded, so the browser cannot scroll to it by itself.
@@ -335,7 +346,14 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
       };
       // Opened here first, so a comparison the editor cannot show falls
       // back with the draft still on screen, rather than in place of it.
-      conflictOpening(classifyBlocks(newerBlocks), next);
+      conflictOpening(
+        classifyBlocks(
+          newerBlocks,
+          newer.document.marks ?? false,
+          newer.document.callouts ?? true,
+        ),
+        next,
+      );
     } catch (reason) {
       throw new Error(
         `Turva could not compare your changes with the newer version${reason instanceof Error ? `: ${reason.message}` : "."}`,
@@ -365,7 +383,11 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
 
       if (!mounted.current) return;
 
-      const changed = documentChanged(data, latest);
+      const changedBy = documentChanged(data, latest)
+        ? await newestSaveSince(file.slug, doc.key, data.head_sha, latest)
+        : null;
+
+      if (!mounted.current) return;
 
       setData(latest);
       if (!editableBlocks(latest)) {
@@ -378,7 +400,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
         return;
       }
 
-      setChangedOnOpen(changed ? latest.last_changed : null);
+      setChangedOnOpen(changedBy);
       setNewer(null);
       setEditing(true);
     } catch (reason) {
@@ -394,19 +416,12 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
 
   const notice =
     newer && saveKey(newer) !== dismissedNewer ? (
-      <FormStatus
-        variant="partial_success"
-        title="Somebody saved a newer version while you are editing"
-        description={
-          <>
-            {newer.author_name || "Somebody"} saved the {doc.title} on {savedAt(newer)}. Your
-            changes are still here, and none of theirs have been put into them. When you save,
-            Turva shows you each difference to decide.
-          </>
-        }
-        action={{ label: "Open the latest version", href: here }}
+      <NewerSaveNotice
+        save={newer}
+        what={`the ${doc.title}`}
+        onSave="document"
+        latestHref={here}
         onDismiss={() => setDismissedNewer(saveKey(newer))}
-        stayPut
       />
     ) : changedOnOpen ? (
       <FormStatus
@@ -415,7 +430,8 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
         description={
           <>
             You are editing the latest version, saved by{" "}
-            {changedOnOpen.author_name || "somebody"} on {savedAt(changedOnOpen)}.
+            {changedOnOpen.by_you ? "you" : changedOnOpen.author_name || "somebody"} on{" "}
+            {savedAt(changedOnOpen)}.
           </>
         }
         onDismiss={() => setChangedOnOpen(null)}
@@ -432,6 +448,8 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
             key={`${doc.key}:${data.head_sha}`}
             title={doc.title}
             blocks={blocks}
+            marks={doc.marks ?? false}
+            callouts={doc.callouts ?? true}
             headSha={data.head_sha}
             latestHref={here}
             onSave={save}

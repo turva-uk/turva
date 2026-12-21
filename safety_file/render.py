@@ -15,6 +15,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Literal
 
+import yaml
+
 from .models import Hazard, Mitigation
 from .risk import LIKELIHOOD_LABELS, SEVERITY_LABELS, risk_level_label
 from .words import as_words
@@ -31,6 +33,52 @@ WORD_WRITINGS: tuple[WordWriting, ...] = ("words", "legacy")
 GENERATED_BANNER = """<!-- GENERATED FILE - do not edit by hand.
      Produced from the individual hazard files in this directory.
      Edits here will be overwritten the next time a hazard is saved. -->"""
+
+
+class _SettingsLoader(yaml.SafeLoader):
+    """Reads `mkdocs.yml`, building nothing a tag in it names."""
+
+
+def _ignore_tag(loader: yaml.SafeLoader, suffix: str, node: yaml.Node) -> None:
+    return None
+
+
+_SettingsLoader.add_multi_constructor("!", _ignore_tag)
+_SettingsLoader.add_multi_constructor("tag:yaml.org,2002:python/", _ignore_tag)
+
+
+def draws_callouts(settings: str | None) -> bool:
+    """Whether a safety file's site, with these `mkdocs.yml` settings, draws a callout.
+
+    A callout, such as `!!! danger "..."`, is drawn as a box only where the
+    site reads it with the `admonition` extension: with Zensical's defaults,
+    when the settings name no extensions, or where they name it. A safety
+    file made since 21 December 2026 names neither, so its hazard log writes
+    each warning as words. Settings that cannot be read count as drawing
+    one, as the older files' do.
+
+    Args:
+        settings: The text of `mkdocs.yml`, or None when the file has none.
+
+    Returns:
+        True when the site draws a callout as a box.
+    """
+    if settings is None:
+        return True
+
+    try:
+        data = yaml.load(settings, Loader=_SettingsLoader)  # noqa: S506  # nosec B506 - a safe loader that builds nothing from tags
+    except yaml.YAMLError:
+        return True
+
+    if not isinstance(data, dict) or not isinstance(data.get("markdown_extensions"), list):
+        return True
+
+    for entry in data["markdown_extensions"]:
+        if entry == "admonition" or (isinstance(entry, dict) and "admonition" in entry):
+            return True
+
+    return False
 
 
 def _legacy_cell(text: str) -> str:
@@ -64,6 +112,7 @@ def render_hazard_log(
     mitigations: list[Mitigation],
     name: str,
     words: WordWriting = "words",
+    callouts: bool = True,
 ) -> str:
     """Render `docs/hazards/index.md`.
 
@@ -75,6 +124,10 @@ def render_hazard_log(
             `"words"`. `"legacy"` is only for recognising a log committed
             before words were escaped: risk levels and counts come from the
             same derivation either way, so a stale one fails both.
+        callouts: Whether the file's own site draws a callout as a box, from
+            `draws_callouts()`. Where it does not, each warning is a
+            paragraph whose first sentence is bold, so Turva, the PDF and
+            the site all show the same words.
 
     Returns:
         The hazard log's Markdown.
@@ -132,18 +185,20 @@ def render_hazard_log(
                 "residual assessment yet, so "
                 f"{'it counts' if len(unassessed) == 1 else 'they count'} as the highest risk."
             )
-        lines += [
-            f'!!! danger "Residual risk requires elimination before go-live: {identifiers}"',
-            "",
-            f"    {' '.join(reasons)} The clinical risk management plan does not "
+        lines += _warning(
+            "danger",
+            f"Residual risk requires elimination before go-live: {identifiers}",
+            f"{' '.join(reasons)} The clinical risk management plan does not "
             "permit go-live while they remain open.",
-            "",
-        ]
+            callouts=callouts,
+        )
     else:
-        lines += [
-            '!!! success "No open hazard has a residual risk level requiring elimination"',
-            "",
-        ]
+        lines += _warning(
+            "success",
+            "No open hazard has a residual risk level requiring elimination",
+            None,
+            callouts=callouts,
+        )
 
     lines += [
         "## Hazards",
@@ -213,13 +268,13 @@ def render_hazard_log(
         ]
 
         if hazard.residual_above_initial:
-            lines += [
-                '!!! warning "Residual risk higher than initial"',
-                "",
-                "    The residual assessment scores this hazard higher than the initial "
+            lines += _warning(
+                "warning",
+                "Residual risk higher than initial",
+                "The residual assessment scores this hazard higher than the initial "
                 "one. The justification below records why.",
-                "",
-            ]
+                callouts=callouts,
+            )
 
         if hazard.mitigations:
             lines += ["**Mitigations**", ""]
@@ -246,6 +301,7 @@ def is_current_hazard_log(
     hazards: list[Hazard],
     mitigations: list[Mitigation],
     name: str,
+    callouts: bool,
 ) -> bool:
     """Whether a committed hazard log says what the hazards say now.
 
@@ -260,6 +316,8 @@ def is_current_hazard_log(
         hazards: Every hazard in the safety file, as committed.
         mitigations: Every mitigation in the safety file, as committed.
         name: The safety file's name.
+        callouts: Whether the file's own site draws a callout as a box, from
+            `draws_callouts()`.
 
     Returns:
         True when *text* is today's log, written either way.
@@ -269,7 +327,30 @@ def is_current_hazard_log(
     return any(
         committed
         == render_hazard_log(
-            hazards=hazards, mitigations=mitigations, name=name, words=words
+            hazards=hazards, mitigations=mitigations, name=name, words=words, callouts=callouts
         ).rstrip()
         for words in WORD_WRITINGS
     )
+
+
+def _warning(kind: str, title: str, body: str | None, *, callouts: bool) -> list[str]:
+    """A warning in the hazard log: a callout box, or a paragraph opening in bold.
+
+    Args:
+        kind: The callout's type, such as "danger".
+        title: Its title, a sentence with no full stop.
+        body: What follows the title, or None.
+        callouts: Whether the file's own site draws a callout as a box.
+
+    Returns:
+        The warning's lines, each followed by a blank line.
+    """
+    if callouts:
+        lines = [f'!!! {kind} "{title}"', ""]
+        if body is not None:
+            lines += [f"    {body}", ""]
+        return lines
+
+    words = f"**{title}.**" if body is None else f"**{title}.** {body}"
+
+    return [words, ""]

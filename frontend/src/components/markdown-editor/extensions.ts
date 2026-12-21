@@ -20,15 +20,15 @@ import {
   Node as EditorNode,
   wrappingInputRule,
 } from "@tiptap/core";
-import CodeBlock from "@tiptap/extension-code-block";
 import { BulletList, OrderedList } from "@tiptap/extension-list";
 import Paragraph from "@tiptap/extension-paragraph";
+import Strike from "@tiptap/extension-strike";
 import { Table, TableKit } from "@tiptap/extension-table";
+import Underline from "@tiptap/extension-underline";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
-import { Callout } from "./callout";
-import { HtmlComment } from "./htmlComment";
 import { SourceLineEndings } from "./sourceLineEndings";
+import { StorableFormatting } from "./storableFormatting";
 
 /**
  * The one written form. The editor reads Markdown the way GitHub does,
@@ -252,6 +252,16 @@ export function tildesAsReferences(text: string): string {
   return text.replace(/\\~/g, "&#126;");
 }
 
+/**
+ * Write each caret typed as words, `^`, as the character reference `&#94;`,
+ * for a safety file whose site shows underline: there `^^words^^` is
+ * underlined, so a caret typed as words must never pair with another.
+ * Every reader shows `&#94;` as the caret alone.
+ */
+export function caretsAsReferences(text: string): string {
+  return text.replace(/\^/g, "&#94;");
+}
+
 /** The Markdown writer's escape for the words of a text, which code never reaches. */
 interface TextEscape {
   escapeMarkdownSyntax: (text: string) => string;
@@ -280,8 +290,12 @@ function hasTextEscape(manager: unknown): manager is TextEscape {
  * escape for words only, never for code, so code is stored as typed. This
  * comes after `Markdown`, whose set-up makes the writer.
  */
-const EscapedForEveryReader = Extension.create({
+const EscapedForEveryReader = Extension.create<{ marks: boolean }>({
   name: "escapedForEveryReader",
+
+  addOptions() {
+    return { marks: false };
+  },
 
   onBeforeCreate() {
     const manager: unknown = this.editor.markdown;
@@ -290,20 +304,70 @@ const EscapedForEveryReader = Extension.create({
     }
 
     const escapeWords = manager.escapeMarkdownSyntax.bind(manager);
+    const carets = this.options.marks ? caretsAsReferences : (text: string) => text;
+
     manager.escapeMarkdownSyntax = (text: string) =>
-      escapeBraces(tildesAsReferences(escapeWords(text)));
+      carets(escapeBraces(tildesAsReferences(escapeWords(text))));
   },
 });
 
-/**
- * Prose, tables and the notes left as HTML comments. A table's columns
- * are not resizable: a width set by dragging could not be written to
- * Markdown, so it would be lost on the next save.
- */
-/** The shortcut that turns a line into a code sample. */
-const CREATES_A_CODE_SAMPLE = "Mod-Alt-c";
+/** An underlined run of words in the editor's own reading, `^^words^^`. */
+const UNDERLINED = /^\^\^(?=[^\s^])((?:\\[\s\S]|[^\\])*?[^\s\\])\^\^(?!\^)/;
 
-export function markdownEditorExtensions(): Extensions {
+/**
+ * Underline, written `^^words^^` as `pymdownx.caret` reads it, never the
+ * library's own `<u>`, which is HTML. Ctrl+U makes it.
+ *
+ * Its priority puts it ahead of a link in the schema, so an underlined
+ * link is written `^^[words](address)^^`. Inside the link, `[^^words` would
+ * open with `[^`, which a site can read as a footnote.
+ */
+const CaretUnderline = Underline.extend({
+  priority: 1001,
+  renderMarkdown(node, helpers) {
+    return `^^${helpers.renderChildren(node)}^^`;
+  },
+  markdownTokenizer: {
+    name: "underline",
+    level: "inline",
+    start(source: string) {
+      return source.indexOf("^^");
+    },
+    tokenize(source, _tokens, lexer) {
+      const found = UNDERLINED.exec(source);
+
+      if (!found?.[1]) return undefined;
+
+      return {
+        type: "underline",
+        raw: found[0],
+        text: found[1],
+        tokens: lexer.inlineTokens(found[1]),
+      };
+    },
+  },
+});
+
+/** What the editor can make, beyond prose and tables. */
+export interface EditorMarks {
+  /**
+   * Underline and strikethrough, for a safety file whose own site shows
+   * them. Elsewhere neither exists in the editor, so no button, shortcut
+   * or typed `~~words~~` can make one.
+   */
+  marks?: boolean;
+}
+
+/**
+ * Prose and tables: only what a person can make, with a toolbar button or
+ * a typing shortcut, and underline and strikethrough where the safety
+ * file's own site shows them. A callout, a code sample or a note left as an HTML
+ * comment has no node here, so the editor never holds one: a part holding
+ * one opens locked. A table's columns are not resizable: a width set by
+ * dragging could not be written to Markdown, so it would be lost on the
+ * next save.
+ */
+export function markdownEditorExtensions({ marks = false }: EditorMarks = {}): Extensions {
   return [
     StarterKit.configure({
       link: false,
@@ -311,23 +375,15 @@ export function markdownEditorExtensions(): Extensions {
       orderedList: false,
       paragraph: false,
       codeBlock: false,
+      underline: false,
+      strike: false,
     }),
-    // A code sample a document already holds opens and saves as it is,
-    // but nobody makes a new one: three backticks and a space, or
-    // Ctrl+Alt+C, turned a paragraph into one by accident, and a safety
-    // document has no need of one.
-    CodeBlock.extend({
-      addInputRules() {
-        return [];
-      },
-      addKeyboardShortcuts() {
-        const shortcuts = this.parent?.() ?? {};
-
-        return Object.fromEntries(
-          Object.entries(shortcuts).filter(([keys]) => keys !== CREATES_A_CODE_SAMPLE),
-        );
-      },
-    }),
+    // Underline as `^^words^^` and strikethrough as `~~words~~`, with
+    // Ctrl+U, Ctrl+Shift+S and typed `~~words~~`, only where the site
+    // shows them.
+    ...(marks ? [CaretUnderline, Strike] : []),
+    // Formatting moves, as it is made, to where Markdown can store it.
+    StorableFormatting.configure({ marks }),
     // Words typed at the start of a line, such as `1) Check the dose` or
     // `#1 priority`, are stored as typed rather than read back as a list
     // or a heading.
@@ -397,10 +453,8 @@ export function markdownEditorExtensions(): Extensions {
         return this.parent(node, helpers, context).replace(/^\n+|\n+$/g, "");
       },
     }).configure({ resizable: false }),
-    HtmlComment,
-    Callout,
     SourceLineEndings,
     Markdown.configure({ indentation: { style: "space", size: INDENT.length } }),
-    EscapedForEveryReader,
+    EscapedForEveryReader.configure({ marks }),
   ];
 }

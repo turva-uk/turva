@@ -14,18 +14,18 @@
  * newer version's parts. Only "Edit" puts the change back into the editor.
  *
  * A clash, a part both people changed differently, is decided the same
- * way, as a carried-over change with `clash` set: "Use mine" keeps the
- * person's version, "Use newer" the newer one, and "Edit" opens the newer
- * version's text to edit, with the person's version above it.
+ * way, as a carried-over change with `clash` set, by choosing one of
+ * three: keep the person's version, keep the newer one, or edit the
+ * person's version, which opens it in the editor as "Edit" does.
  *
  * No editor or React import: it is tested on its own.
  */
 
 import type { JSONContent } from "@tiptap/core";
 
-import type { Commit, SafetyDocumentChanges } from "@/api/types";
+import type { Commit, SafetyDocumentChanges, SavedChange } from "@/api/types";
 import { DocumentIntegrityError, type ClassifiedBlock, type SaveEntry } from "./blocks";
-import type { ClashSide } from "./clashChanges";
+import type { StructureNode } from "./structure";
 import type { Stretch } from "./conflict";
 
 /** What the editor needs to open a conflict: the comparison, and who changed what. */
@@ -37,6 +37,16 @@ export interface DocumentConflict {
 }
 
 /** What the person decided for one carried-over change. */
+/** One block of either side of a clash, as the clash card shows it. */
+export interface ClashSide {
+  /** The block's Markdown, for drawing it as the reader does */
+  text: string;
+  /** What a reader sees, or null when only the server can say */
+  structure: readonly StructureNode[] | null;
+  /** True for a locked part */
+  locked: boolean;
+}
+
 export type Decision = "undecided" | "kept" | "dropped" | "edited";
 
 /** One of the person's own changes, carried over onto the newer version. */
@@ -66,17 +76,31 @@ export interface Clash {
   newer: ClashSide[];
   /** The person's parts, as they sent them */
   mine: ClashSide[];
+  /**
+   * The parts as the person opened them, when one side deleted them, so
+   * that side shows what it deleted. Null when neither side deleted.
+   */
+  deleted: DeletedParts | null;
 }
 
+/** At least one part's text, so a deletion always shows what went. */
+export type DeletedParts = readonly [string, ...string[]];
+
 /** Somebody else's change, labelled with who made it. */
-export interface TheirChange {
+export type TheirChange = {
   /** Its number, from 0, in document order */
   id: number;
   /** The index in `changes.commits` of the save that last changed it, or null */
   author: number | null;
-  /** True when the change only deleted parts, so there is no text to show */
-  deletion: boolean;
-}
+} & (
+  | { deletion: false }
+  | {
+      /** The change only deleted parts, so nothing of it is left */
+      deletion: true;
+      /** The parts deleted, as Markdown from the version the person opened */
+      deleted: DeletedParts;
+    }
+);
 
 /** The newer version, opened with the person's changes carried over. */
 export interface ConflictOpening {
@@ -98,6 +122,12 @@ export class UndecidedChangesError extends DocumentIntegrityError {
   }
 }
 
+/**
+ * Said on each decision card still undecided once a save was tried, as a
+ * form's field clash says it.
+ */
+export const CHOOSE_WHICH_TO_KEEP = "Choose which to keep.";
+
 /** "1 part still needs your decision", or "3 parts still need your decision". */
 export function undecidedText(count: number): string {
   return count === 1
@@ -112,7 +142,8 @@ export function undecidedText(count: number): string {
  * @param conflict - `compareVersions()`'s stretches, whose `theirs` blocks
  *   are those of `latest`, in order, and who changed what.
  * @throws DocumentIntegrityError - The stretches do not cover `latest`
- *   exactly, or a carried-over change does not fit the newer version.
+ *   exactly, a carried-over change does not fit the newer version, or a
+ *   deletion deleted no part the person opened.
  */
 export function conflictOpening(
   latest: readonly ClassifiedBlock[],
@@ -156,12 +187,15 @@ export function conflictOpening(
       continue;
     }
 
-    const deletion = nodes.length === 0;
-    const change: TheirChange = {
-      id: theirs.length,
-      author: deletion ? deletedBy(stretch, changes) : lastAuthor(stretch.authors),
-      deletion,
-    };
+    const change: TheirChange =
+      nodes.length === 0
+        ? {
+            id: theirs.length,
+            author: deletedBy(stretch, changes),
+            deletion: true,
+            deleted: deletedParts(stretch),
+          }
+        : { id: theirs.length, author: lastAuthor(stretch.authors), deletion: false };
 
     theirs.push(change);
     content.push(
@@ -208,6 +242,32 @@ export function editableContent(
 
   // An edited change is never empty: the person writes into it.
   return content.length > 0 ? content : [{ type: "paragraph" }];
+}
+
+/**
+ * The text of the opened parts somebody deleted, so the card shows what
+ * went. A deletion with nothing deleted cannot be shown, so it stops the
+ * document opening rather than showing a deletion card with no text.
+ *
+ * @throws DocumentIntegrityError - The stretch deleted no opened part.
+ */
+function deletedParts(stretch: Stretch): DeletedParts {
+  const parts = someParts(stretch.opened.map((block) => block.text));
+
+  if (parts === null) {
+    throw new DocumentIntegrityError(
+      "Turva cannot show the newer version: the comparison does not match it.",
+    );
+  }
+
+  return parts;
+}
+
+/** The parts as `DeletedParts`, or null when there are none. */
+export function someParts(texts: readonly string[]): DeletedParts | null {
+  const [first, ...rest] = texts;
+
+  return first === undefined ? null : [first, ...rest];
 }
 
 /**
@@ -319,31 +379,29 @@ function clashChange(
       : { text: block.text, markdown: true };
   });
 
+  const newer = covers.map(({ block, editable }) => ({
+    text: block.text,
+    structure: block.structure,
+    locked: !editable,
+  }));
+  // A side that deleted the part shows the text it deleted.
+  const deleted = newer.length === 0 || mine.length === 0 ? deletedParts(stretch) : null;
+
   return {
     id,
     entries,
     covers: [...covers],
-    editable: true,
+    // Editing opens the person's own version. A locked part of theirs the
+    // newer version no longer holds cannot be opened as a locked part, so
+    // a clash holding one is decided by keeping a version.
+    editable: entries.every((entry) => !("markdown" in entry)),
     clash: {
       author: covers.length > 0 ? lastAuthor(stretch.authors) : deletedBy(stretch, changes),
-      newer: covers.map(({ block, editable }) => ({
-        text: block.text,
-        structure: block.structure,
-        locked: !editable,
-      })),
+      newer,
       mine,
+      deleted,
     },
   };
-}
-
-/**
- * The parts "Edit" puts in the editor for a clash: the newer version's,
- * each by its id, so a part left as it is stays kept.
- */
-export function clashEditContent(change: CarriedChange): JSONContent[] {
-  const content = change.covers.map(nodeOf);
-
-  return content.length > 0 ? content : [{ type: "paragraph" }];
 }
 
 /** The editor's node for a block of the newer version, carrying its id. */
@@ -360,11 +418,22 @@ function lastAuthor(authors: readonly (number | null)[]): number | null {
   return named.length > 0 ? Math.max(...named) : null;
 }
 
-/** "Joseph Okafor saved a newer version while you were editing." */
-export function whoSaved(commits: readonly Commit[]): string {
-  const names = [...new Set(commits.map((commit) => commit.author_name))];
+/**
+ * "Joseph Okafor saved a newer version while you were editing." The
+ * person's own saves, such as from another tab, are "you", named last.
+ */
+export function whoSaved(commits: readonly SavedChange[]): string {
+  const others = [
+    ...new Set(commits.filter((commit) => !commit.by_you).map((commit) => commit.author_name)),
+  ];
+  const names = commits.some((commit) => commit.by_you) ? [...others, "you"] : others;
 
   if (names.length === 0) return "Somebody saved a newer version while you were editing.";
+  if (others.length === 0) {
+    return commits.length === 1
+      ? "You saved a newer version elsewhere while you were editing."
+      : "You saved newer versions elsewhere while you were editing.";
+  }
 
   const last = names.pop() ?? "";
   const who = names.length > 0 ? `${names.join(", ")} and ${last}` : last;
@@ -373,22 +442,6 @@ export function whoSaved(commits: readonly Commit[]): string {
     ? `${who} saved a newer version while you were editing.`
     : `${who} saved newer versions while you were editing.`;
 }
-
-/** The label above the change, for each decision. */
-export const CARRIED_LABELS: Readonly<Record<Decision, string>> = {
-  undecided: "Your change, carried over",
-  kept: "Your change, carried over: kept",
-  dropped: "Your change, carried over: dropped",
-  edited: "Your change, carried over: you are editing it",
-};
-
-/** The label above a clash, for each decision. */
-export const CLASH_LABELS: Readonly<Record<Decision, string>> = {
-  undecided: "You both changed this: decide before saving",
-  kept: "You both changed this: your version is used",
-  dropped: "You both changed this: the newer version is used",
-  edited: "You both changed this: you are editing it",
-};
 
 /** When a save was made, as "7 Dec 2026, 14:20". */
 export function savedAt(commit: Commit): string {

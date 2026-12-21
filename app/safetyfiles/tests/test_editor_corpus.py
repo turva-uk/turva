@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -47,6 +48,8 @@ from app.safetyfiles.documents import (
     site_structure_of,
     structure_of,
 )
+from app.safetyfiles.narratives import stored_narrative
+from app.safetyfiles.normal_form import normalised
 from app.safetyfiles.services import SafetyFileDetails, template_values
 from app.safetyfiles.tests.test_blocks import stored_files
 from demo.build import build
@@ -132,10 +135,25 @@ def site_reading(markdown: str) -> list[dict] | None:
 
 
 def demo_narratives(repository: SafetyFileRepository) -> list[dict]:
-    """Each hazard's and mitigation's narrative in the demo, as it is stored."""
+    """Each hazard's and mitigation's narrative in the demo, with the parts it opens as.
+
+    The parts are the blocks the server gives for the narrative as Turva
+    writes it, as for a document, so the browser's tests classify what the
+    server really sends.
+    """
     records = [*repository.hazards(), *repository.mitigations()]
 
-    return [{"id": record.id, "body": record.body} for record in records]
+    return [
+        {
+            "id": record.id,
+            "body": record.body,
+            "blocks": [
+                as_recorded(block)
+                for block in open_blocks(stored_narrative(record.body).encode("utf-8"))
+            ],
+        }
+        for record in records
+    ]
 
 
 @pytest.fixture(scope="module")
@@ -583,15 +601,67 @@ def test_a_block_the_editor_cannot_be_trusted_with_is_locked(source: str, locked
         pytest.param('!!! note "Check the dose"\n    Before every clinic.\n', id="an admonition"),
         pytest.param("??? warning\n    Hidden until opened.\n", id="a details block"),
         pytest.param('???+ tip "Open"\n    One.\n\n    - two\n', id="an open details block"),
+        pytest.param("```\nnpm run check\n```\n", id="a fenced code sample"),
+        pytest.param("    indented code\n", id="an indented code sample"),
+        pytest.param(
+            "<!-- To be completed at approval. -->\n", id="a note left as an HTML comment"
+        ),
+        pytest.param("Words <!-- and a note --> together.\n", id="a note inside a paragraph"),
+        pytest.param("- One\n\n        code in a list\n", id="a code sample inside a list"),
     ],
 )
-def test_a_callout_opens_for_editing_as_formatted_text(source: str) -> None:
-    # A callout is proven by its reading, like any other block. The browser
-    # still locks one whose title holds formatting it would have to show.
+def test_what_nobody_can_make_in_the_editor_opens_locked(source: str) -> None:
+    # A person must be able to make what they edit: the editor has no way to
+    # make a callout, a code sample or a note left as an HTML comment, so a
+    # block holding one opens locked, however the readers agree on it.
     (block,) = open_blocks(source.encode())
 
-    assert block.editable
-    assert block.structure[0]["type"] == "admonition"
+    assert not block.editable
+
+
+def test_the_server_and_the_browser_list_the_same_editor_types() -> None:
+    # Each side decides on its own what opens as formatted text, so the two
+    # lists must agree, or a block could open locked on one side only.
+    source = (CORPUS.parent / "blocks.ts").read_text(encoding="utf-8")
+
+    for name, server in (("EDITOR_TYPES", blocks.EDITOR_TYPES), ("MARK_TYPES", blocks.MARK_TYPES)):
+        listed = re.search(rf"const {name} = new Set\(\[(.*?)\]\);", source, re.DOTALL)
+
+        assert listed is not None, name
+        assert set(re.findall(r'"([a-z_]+)"', listed.group(1))) == server, name
+
+
+def test_the_record_of_underline_and_strikethrough_readings_is_current() -> None:
+    # `marks.test.ts` holds the browser to these readings, for a file whose
+    # site shows underline and strikethrough.
+    records = json.loads((CORPUS / "marks.json").read_text(encoding="utf-8"))
+
+    assert records, "the record is empty"
+    for record in records:
+        reading = normalised(structure_of(record["source"], marks=record["marks"]))
+        assert reading == record["reading"], record["source"]
+
+
+def test_the_record_of_callout_readings_is_current() -> None:
+    # `callouts.test.ts` holds the browser to these readings, for a file
+    # whose site draws callouts and for one, made since 21 December 2026,
+    # whose site does not.
+    records = json.loads((CORPUS / "callouts.json").read_text(encoding="utf-8"))
+
+    assert {record["callouts"] for record in records} == {True, False}
+    for record in records:
+        reading = normalised(
+            structure_of(record["source"], marks=True, callouts=record["callouts"])
+        )
+        assert reading == record["reading"], record["source"]
+
+
+def test_the_server_and_the_browser_name_underline_and_strike_alike() -> None:
+    source = (CORPUS.parent / "structure.ts").read_text(encoding="utf-8")
+    listed = re.search(r"const MARK_TAGS[^=]*= \{(.*?)\};", source, re.DOTALL)
+
+    assert listed is not None
+    assert dict(re.findall(r'(\w+): "(\w+)"', listed.group(1))) == blocks.MARK_TAGS
 
 
 @pytest.mark.parametrize(
@@ -658,7 +728,6 @@ def test_a_template_placeholder_is_not_taken_for_an_attribute_list() -> None:
         ),
         pytest.param(b"## Scope \\{#scope}\n", id="escaped in a heading"),
         pytest.param(b"Use `{: .hidden }` to hide a line.\n", id="in code"),
-        pytest.param(b"```\n{: .hidden }\n```\n", id="in a code sample"),
     ],
 )
 def test_an_attribute_list_escaped_or_in_code_leaves_the_block_editable(source: bytes) -> None:

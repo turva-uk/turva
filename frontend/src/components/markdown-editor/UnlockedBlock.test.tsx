@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithMantine } from "@/test/test-utils";
-import { focusUncheckedNarrative } from "./lockedParts";
 import { OriginalCopy, UnlockConfirm } from "./UnlockedBlock";
 
 describe("UnlockConfirm", () => {
@@ -47,27 +46,18 @@ describe("UnlockConfirm", () => {
 });
 
 describe("OriginalCopy", () => {
-  it("draws the stored part, and names the words the editor's copy lost", () => {
-    renderWithMantine(<OriginalCopy text="**Reviewed** in March." lost={["Signed"]} />);
-
-    expect(screen.getByText("Reviewed").tagName).toBe("STRONG");
-    expect(screen.getByTestId("lost-words")).toHaveTextContent("Signed");
-  });
-});
-
-describe("focusUncheckedNarrative", () => {
-  it("moves to the tick box of the unlocked narrative inside the container", () => {
-    const { container } = renderWithMantine(
-      <div>
-        <input type="checkbox" aria-label="Elsewhere" />
-        <div data-unlocked-narrative="">
-          <input type="checkbox" aria-label="I have checked this part" />
-        </div>
-      </div>,
+  // The edited copy's label says what unlocking removed, and the pop-up
+  // named the words before unlocking, so the card does not repeat them.
+  it("shows the stored part's source, and names no lost words", () => {
+    renderWithMantine(
+      <OriginalCopy text={'!!! note "Check the dose"\n    **Before** a clinic.'} />,
     );
 
-    focusUncheckedNarrative(container);
-
-    expect(screen.getByRole("checkbox", { name: "I have checked this part" })).toHaveFocus();
+    // As it is in the file, as the locked part showed it, never drawn.
+    expect(screen.getByTestId("part-source").querySelector("code")?.textContent).toBe(
+      '!!! note "Check the dose"\n    **Before** a clinic.',
+    );
+    expect(screen.queryByRole("strong")).toBeNull();
+    expect(screen.queryByTestId("lost-words")).toBeNull();
   });
 });

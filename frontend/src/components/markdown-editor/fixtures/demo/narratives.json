@@ -1,54 +1,1043 @@
 [
   {
     "id": "HAZ-001",
-    "body": "## How this was identified\n\nRaised during the pathway walkthrough on 2026-02-11, when the clinical\ngroup compared the proposed weekly review cycle against the 24-hour\nrequirement in the existing hypertension pathway. The supplier's DCB0129\nsafety case assumes \"timely clinical review\" without defining it, so the\ndeployment carries this hazard.\n\n## Discussion\n\nThe group considered restricting the service to patients with well\ncontrolled hypertension, which would have reduced the likelihood of a\nsevere reading. This was rejected because it would have excluded the\npatients most likely to benefit from closer monitoring.\n"
+    "body": "## How this was identified\n\nRaised during the pathway walkthrough on 2026-02-11, when the clinical\ngroup compared the proposed weekly review cycle against the 24-hour\nrequirement in the existing hypertension pathway. The supplier's DCB0129\nsafety case assumes \"timely clinical review\" without defining it, so the\ndeployment carries this hazard.\n\n## Discussion\n\nThe group considered restricting the service to patients with well\ncontrolled hypertension, which would have reduced the likelihood of a\nsevere reading. This was rejected because it would have excluded the\npatients most likely to benefit from closer monitoring.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## How this was identified",
+        "sha256": "5c502bb5e52fb5c7770dbbf84a55e12d663224846fafe7f69b8d1462fedeca24",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "how-this-was-identified",
+            "children": [
+              {
+                "type": "text",
+                "text": "How this was identified"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Raised during the pathway walkthrough on 2026-02-11, when the clinical\ngroup compared the proposed weekly review cycle against the 24-hour\nrequirement in the existing hypertension pathway. The supplier's DCB0129\nsafety case assumes \"timely clinical review\" without defining it, so the\ndeployment carries this hazard.",
+        "sha256": "3ad43d63fb6bf04acedca60c7923170b74263e96aea9a97be8113e15a01c98f4",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Raised during the pathway walkthrough on 2026-02-11, when the clinical group compared the proposed weekly review cycle against the 24-hour requirement in the existing hypertension pathway. The supplier's DCB0129 safety case assumes \"timely clinical review\" without defining it, so the deployment carries this hazard."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Discussion",
+        "sha256": "bfb9f15c85bc6a86f945cd94715ba896364e04167edab9c6aad203105f101ee6",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "discussion",
+            "children": [
+              {
+                "type": "text",
+                "text": "Discussion"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "The group considered restricting the service to patients with well\ncontrolled hypertension, which would have reduced the likelihood of a\nsevere reading. This was rejected because it would have excluded the\npatients most likely to benefit from closer monitoring.",
+        "sha256": "3ed59920a2c003f376d8e06a25ae0287295e93e82ea81e7b084ebd66630af727",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "The group considered restricting the service to patients with well controlled hypertension, which would have reduced the likelihood of a severe reading. This was rejected because it would have excluded the patients most likely to benefit from closer monitoring."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "HAZ-002",
-    "body": "## How this was identified\n\nIdentified from a published incident at another federation, where a couple\nshared a single monitor and account for eleven months.\n"
+    "body": "## How this was identified\n\nIdentified from a published incident at another federation, where a couple\nshared a single monitor and account for eleven months.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## How this was identified",
+        "sha256": "5c502bb5e52fb5c7770dbbf84a55e12d663224846fafe7f69b8d1462fedeca24",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "how-this-was-identified",
+            "children": [
+              {
+                "type": "text",
+                "text": "How this was identified"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Identified from a published incident at another federation, where a couple\nshared a single monitor and account for eleven months.",
+        "sha256": "75db0e6a59ad3209166d75d99cb83a0d423658cf60f9ed0de95e1610fbdf84e7",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Identified from a published incident at another federation, where a couple shared a single monitor and account for eleven months."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "HAZ-003",
-    "body": "## How this was identified\n\nRaised by the Federation pharmacist on review of the device procurement\nspecification, which originally permitted patients to use their own\nmonitors.\n"
+    "body": "## How this was identified\n\nRaised by the Federation pharmacist on review of the device procurement\nspecification, which originally permitted patients to use their own\nmonitors.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## How this was identified",
+        "sha256": "5c502bb5e52fb5c7770dbbf84a55e12d663224846fafe7f69b8d1462fedeca24",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "how-this-was-identified",
+            "children": [
+              {
+                "type": "text",
+                "text": "How this was identified"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Raised by the Federation pharmacist on review of the device procurement\nspecification, which originally permitted patients to use their own\nmonitors.",
+        "sha256": "2f78e5e590f6452fa2ae3572ac8e4556ac603cca968a9ff80d28a7c6435966ec",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Raised by the Federation pharmacist on review of the device procurement specification, which originally permitted patients to use their own monitors."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "HAZ-004",
-    "body": "## How this was identified\n\nRaised by the patient participation group rather than by the clinical or\ntechnical teams, which is itself worth recording: the hazard is created by\nthe deployment's success rather than its failure, and was not visible from\na review of the supplier's documentation.\n\n## Equity note\n\nThis hazard is the reason the deployment is not described as replacing\nin-practice checks entirely.\n\n## Weakness of the control\n\nMIT-005 is a procedural control and is the only mitigation for this\nhazard. That is a recognised weakness of this part of the safety argument.\nNo technical control was identified: the system cannot detect a patient who\nnever enrolled, and automating the register would not change the fact that\nit depends on practice staff acting on it. The alternative considered was to\nrequire every eligible patient to be either enrolled or explicitly recorded\nas declining before the practice could go live, which was rejected as\nunworkable across twelve practices within the deployment timescale. It\nshould be revisited at the first annual review.\n"
+    "body": "## How this was identified\n\nRaised by the patient participation group rather than by the clinical or\ntechnical teams, which is itself worth recording: the hazard is created by\nthe deployment's success rather than its failure, and was not visible from\na review of the supplier's documentation.\n\n## Equity note\n\nThis hazard is the reason the deployment is not described as replacing\nin-practice checks entirely.\n\n## Weakness of the control\n\nMIT-005 is a procedural control and is the only mitigation for this\nhazard. That is a recognised weakness of this part of the safety argument.\nNo technical control was identified: the system cannot detect a patient who\nnever enrolled, and automating the register would not change the fact that\nit depends on practice staff acting on it. The alternative considered was to\nrequire every eligible patient to be either enrolled or explicitly recorded\nas declining before the practice could go live, which was rejected as\nunworkable across twelve practices within the deployment timescale. It\nshould be revisited at the first annual review.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## How this was identified",
+        "sha256": "5c502bb5e52fb5c7770dbbf84a55e12d663224846fafe7f69b8d1462fedeca24",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "how-this-was-identified",
+            "children": [
+              {
+                "type": "text",
+                "text": "How this was identified"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Raised by the patient participation group rather than by the clinical or\ntechnical teams, which is itself worth recording: the hazard is created by\nthe deployment's success rather than its failure, and was not visible from\na review of the supplier's documentation.",
+        "sha256": "e27f4c62ddb5f026e6e188902bda88fe8b511f514b25571b04d832906d9fd593",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Raised by the patient participation group rather than by the clinical or technical teams, which is itself worth recording: the hazard is created by the deployment's success rather than its failure, and was not visible from a review of the supplier's documentation."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Equity note",
+        "sha256": "bd0b6861d0f813c442aa11a61e7f1a138361b2d88c0366bf1cfaa14b765cd2d6",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "equity-note",
+            "children": [
+              {
+                "type": "text",
+                "text": "Equity note"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "This hazard is the reason the deployment is not described as replacing\nin-practice checks entirely.",
+        "sha256": "0f6557c7e6e54916eb83e7bd41d1f368451920604af1b41e4bc2e0528d913086",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "This hazard is the reason the deployment is not described as replacing in-practice checks entirely."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 4,
+        "kind": "heading",
+        "text": "## Weakness of the control",
+        "sha256": "09c1ad939cc4836531dec44177f72702c00270327763fb5f240c58f83855ae9b",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "weakness-of-the-control",
+            "children": [
+              {
+                "type": "text",
+                "text": "Weakness of the control"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 5,
+        "kind": "paragraph",
+        "text": "MIT-005 is a procedural control and is the only mitigation for this\nhazard. That is a recognised weakness of this part of the safety argument.\nNo technical control was identified: the system cannot detect a patient who\nnever enrolled, and automating the register would not change the fact that\nit depends on practice staff acting on it. The alternative considered was to\nrequire every eligible patient to be either enrolled or explicitly recorded\nas declining before the practice could go live, which was rejected as\nunworkable across twelve practices within the deployment timescale. It\nshould be revisited at the first annual review.",
+        "sha256": "37ee80a48fc52235568cdd5c9c1e0e440772fa60641f880ac833de9f48104868",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "MIT-005 is a procedural control and is the only mitigation for this hazard. That is a recognised weakness of this part of the safety argument. No technical control was identified: the system cannot detect a patient who never enrolled, and automating the register would not change the fact that it depends on practice staff acting on it. The alternative considered was to require every eligible patient to be either enrolled or explicitly recorded as declining before the practice could go live, which was rejected as unworkable across twelve practices within the deployment timescale. It should be revisited at the first annual review."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "HAZ-005",
-    "body": "## How this was identified\n\nIdentified during integration testing, when a deliberately malformed\nreading was accepted by the portal and silently dropped before reaching the\nrecord.\n"
+    "body": "## How this was identified\n\nIdentified during integration testing, when a deliberately malformed\nreading was accepted by the portal and silently dropped before reaching the\nrecord.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## How this was identified",
+        "sha256": "5c502bb5e52fb5c7770dbbf84a55e12d663224846fafe7f69b8d1462fedeca24",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "how-this-was-identified",
+            "children": [
+              {
+                "type": "text",
+                "text": "How this was identified"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Identified during integration testing, when a deliberately malformed\nreading was accepted by the portal and silently dropped before reaching the\nrecord.",
+        "sha256": "45ea1d0b920cfef9879146091fe1bc79df292c094a209aa266804937e041a9e2",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Identified during integration testing, when a deliberately malformed reading was accepted by the portal and silently dropped before reaching the record."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "HAZ-006",
-    "body": "## How this was identified\n\nRaised by the Clinical Safety Officer on considering what patients would\nreasonably infer from the service name and the enrolment conversation,\nrather than from what the documentation says.\n\n## Why this hazard is retained as open with Major severity\n\nIt would be possible to present this as closed on the grounds that the\ninformation is clear. That would be a misrepresentation: the control is a\nwarning, warnings are weak, and the potential harm is severe. Recording it\nas an accepted residual risk with a named justification is the honest\nposition and the one a reviewer can challenge.\n"
+    "body": "## How this was identified\n\nRaised by the Clinical Safety Officer on considering what patients would\nreasonably infer from the service name and the enrolment conversation,\nrather than from what the documentation says.\n\n## Why this hazard is retained as open with Major severity\n\nIt would be possible to present this as closed on the grounds that the\ninformation is clear. That would be a misrepresentation: the control is a\nwarning, warnings are weak, and the potential harm is severe. Recording it\nas an accepted residual risk with a named justification is the honest\nposition and the one a reviewer can challenge.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## How this was identified",
+        "sha256": "5c502bb5e52fb5c7770dbbf84a55e12d663224846fafe7f69b8d1462fedeca24",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "how-this-was-identified",
+            "children": [
+              {
+                "type": "text",
+                "text": "How this was identified"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Raised by the Clinical Safety Officer on considering what patients would\nreasonably infer from the service name and the enrolment conversation,\nrather than from what the documentation says.",
+        "sha256": "d2e827c3f3b71e5a5c03e709acd1638b64002273d293e8038ebc5b9802cf11d1",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Raised by the Clinical Safety Officer on considering what patients would reasonably infer from the service name and the enrolment conversation, rather than from what the documentation says."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Why this hazard is retained as open with Major severity",
+        "sha256": "25a7c3f3e2c7d432406da724a911a31457987b3eceea9213409f5a0f1bb286c6",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "why-this-hazard-is-retained-as-open-with-major-severity",
+            "children": [
+              {
+                "type": "text",
+                "text": "Why this hazard is retained as open with Major severity"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "It would be possible to present this as closed on the grounds that the\ninformation is clear. That would be a misrepresentation: the control is a\nwarning, warnings are weak, and the potential harm is severe. Recording it\nas an accepted residual risk with a named justification is the honest\nposition and the one a reviewer can challenge.",
+        "sha256": "cd86a1099f197e371f2b4b726e456860ef7d8269c2a6dcf09c843e05c36ec65b",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "It would be possible to present this as closed on the grounds that the information is clear. That would be a misrepresentation: the control is a warning, warnings are weak, and the potential harm is severe. Recording it as an accepted residual risk with a named justification is the honest position and the one a reviewer can challenge."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "MIT-001",
-    "body": "## Description\n\nAny systolic reading of 180 mmHg or above, or diastolic of 120 mmHg or\nabove, raises a high-priority task in the patient's own practice workflow\non the day the reading is submitted. The task cannot be closed without\nrecording an outcome.\n\n## Implementation\n\nConfigured in the supplier portal at Federation level so that individual\npractices cannot weaken the threshold. Thresholds follow the NICE\nhypertension guideline values used in the Federation's existing pathway.\n\n## Limitations\n\nDepends on the patient submitting the reading. It does not detect a patient\nwho takes a dangerously high reading and does not submit it, which is\ncovered separately by MIT-007.\n"
+    "body": "## Description\n\nAny systolic reading of 180 mmHg or above, or diastolic of 120 mmHg or\nabove, raises a high-priority task in the patient's own practice workflow\non the day the reading is submitted. The task cannot be closed without\nrecording an outcome.\n\n## Implementation\n\nConfigured in the supplier portal at Federation level so that individual\npractices cannot weaken the threshold. Thresholds follow the NICE\nhypertension guideline values used in the Federation's existing pathway.\n\n## Limitations\n\nDepends on the patient submitting the reading. It does not detect a patient\nwho takes a dangerously high reading and does not submit it, which is\ncovered separately by MIT-007.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## Description",
+        "sha256": "2b45dd41be9c3d1d97627e3f5ebdc62e5885ec2a3ada16d94e5527649b19d819",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "description",
+            "children": [
+              {
+                "type": "text",
+                "text": "Description"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Any systolic reading of 180 mmHg or above, or diastolic of 120 mmHg or\nabove, raises a high-priority task in the patient's own practice workflow\non the day the reading is submitted. The task cannot be closed without\nrecording an outcome.",
+        "sha256": "2a62e94506334dc2d79c2bcea6eb9794a8ceefe35c6cedcd8fc2323606fbb27c",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Any systolic reading of 180 mmHg or above, or diastolic of 120 mmHg or above, raises a high-priority task in the patient's own practice workflow on the day the reading is submitted. The task cannot be closed without recording an outcome."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Implementation",
+        "sha256": "50c313341b980c0f861db01385155da7ac362302c5a3c801b6aec6838064699d",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "implementation",
+            "children": [
+              {
+                "type": "text",
+                "text": "Implementation"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "Configured in the supplier portal at Federation level so that individual\npractices cannot weaken the threshold. Thresholds follow the NICE\nhypertension guideline values used in the Federation's existing pathway.",
+        "sha256": "3f1c34944166b724eb1dc7d9d82f1b4d5d17581bd77be6b75ce0c3cc853b4ddc",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Configured in the supplier portal at Federation level so that individual practices cannot weaken the threshold. Thresholds follow the NICE hypertension guideline values used in the Federation's existing pathway."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 4,
+        "kind": "heading",
+        "text": "## Limitations",
+        "sha256": "639d5ea4c0ebc26cff8d87ece75a70c8e899a2690feafaa3debe78c91fccbe9e",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "limitations",
+            "children": [
+              {
+                "type": "text",
+                "text": "Limitations"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 5,
+        "kind": "paragraph",
+        "text": "Depends on the patient submitting the reading. It does not detect a patient\nwho takes a dangerously high reading and does not submit it, which is\ncovered separately by MIT-007.",
+        "sha256": "f416955e39185ff726139e175c25f451b0d016ec48508fec6ee93a309b4bf655",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Depends on the patient submitting the reading. It does not detect a patient who takes a dangerously high reading and does not submit it, which is covered separately by MIT-007."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "MIT-002",
-    "body": "## Description\n\nEach practice's duty clinician reviews a daily report of readings flagged\nin the previous 24 hours and of patients with readings submitted but not\nyet filed to the record.\n\n## Why a procedural control is needed here\n\nThis is a weaker control than automation and is deliberately a backstop\nrather than the primary defence. It exists because MIT-001 depends on the\nsupplier's integration continuing to work, and a silent integration failure\nwould otherwise be invisible until a patient came to harm.\n"
+    "body": "## Description\n\nEach practice's duty clinician reviews a daily report of readings flagged\nin the previous 24 hours and of patients with readings submitted but not\nyet filed to the record.\n\n## Why a procedural control is needed here\n\nThis is a weaker control than automation and is deliberately a backstop\nrather than the primary defence. It exists because MIT-001 depends on the\nsupplier's integration continuing to work, and a silent integration failure\nwould otherwise be invisible until a patient came to harm.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## Description",
+        "sha256": "2b45dd41be9c3d1d97627e3f5ebdc62e5885ec2a3ada16d94e5527649b19d819",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "description",
+            "children": [
+              {
+                "type": "text",
+                "text": "Description"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Each practice's duty clinician reviews a daily report of readings flagged\nin the previous 24 hours and of patients with readings submitted but not\nyet filed to the record.",
+        "sha256": "ea4d5e344b9db7f5c1ec1c2a6b4a272c63c037dc5213609e1a73178c95aa5d83",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Each practice's duty clinician reviews a daily report of readings flagged in the previous 24 hours and of patients with readings submitted but not yet filed to the record."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Why a procedural control is needed here",
+        "sha256": "e7ee503f914b23bceb52d7430d82dfc355fa502ca5fb108c7187d867a11b01a3",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "why-a-procedural-control-is-needed-here",
+            "children": [
+              {
+                "type": "text",
+                "text": "Why a procedural control is needed here"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "This is a weaker control than automation and is deliberately a backstop\nrather than the primary defence. It exists because MIT-001 depends on the\nsupplier's integration continuing to work, and a silent integration failure\nwould otherwise be invisible until a patient came to harm.",
+        "sha256": "6c09b814bc9962978400036955272c8eff5bc8a8c25abf8ee54389813064cf9d",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "This is a weaker control than automation and is deliberately a backstop rather than the primary defence. It exists because MIT-001 depends on the supplier's integration continuing to work, and a silent integration failure would otherwise be invisible until a patient came to harm."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "MIT-003",
-    "body": "## Description\n\nAccounts are created by practice staff from the GP record rather than\nself-registered, and each monitor is issued against a single account.\n\n## Residual concern\n\nTwo members of the same household may still physically share a monitor and\nsubmit readings through the wrong account. The patient information\naddresses this explicitly, and a reading that is clinically inconsistent\nwith the patient's history is flagged for review at the next routine\nappointment rather than silently accepted.\n"
+    "body": "## Description\n\nAccounts are created by practice staff from the GP record rather than\nself-registered, and each monitor is issued against a single account.\n\n## Residual concern\n\nTwo members of the same household may still physically share a monitor and\nsubmit readings through the wrong account. The patient information\naddresses this explicitly, and a reading that is clinically inconsistent\nwith the patient's history is flagged for review at the next routine\nappointment rather than silently accepted.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## Description",
+        "sha256": "2b45dd41be9c3d1d97627e3f5ebdc62e5885ec2a3ada16d94e5527649b19d819",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "description",
+            "children": [
+              {
+                "type": "text",
+                "text": "Description"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Accounts are created by practice staff from the GP record rather than\nself-registered, and each monitor is issued against a single account.",
+        "sha256": "789daf3efb8ffecad44dc63b2bf7aac9dc189b422929860df9f2dd6653ba5a06",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Accounts are created by practice staff from the GP record rather than self-registered, and each monitor is issued against a single account."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Residual concern",
+        "sha256": "a6217c0d460725e0e5fbdb2d01bcc66d3a40a78d082e46953969ec7736436ce0",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "residual-concern",
+            "children": [
+              {
+                "type": "text",
+                "text": "Residual concern"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "Two members of the same household may still physically share a monitor and\nsubmit readings through the wrong account. The patient information\naddresses this explicitly, and a reading that is clinically inconsistent\nwith the patient's history is flagged for review at the next routine\nappointment rather than silently accepted.",
+        "sha256": "930a62e2967cf25968713b63d43edefc5f9a24bab40ec6a784a657d06585ca43",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Two members of the same household may still physically share a monitor and submit readings through the wrong account. The patient information addresses this explicitly, and a reading that is clinically inconsistent with the patient's history is flagged for review at the next routine appointment rather than silently accepted."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "MIT-004",
-    "body": "## Description\n\nThe Federation issues a single validated upper-arm monitor model. Patients\nare shown how to use it at enrolment, including cuff positioning and\nresting before measurement.\n\n## Why patient-owned devices are excluded\n\nAllowing patients to use their own monitors would remove any assurance of\naccuracy, and wrist and finger devices in particular are unreliable. The\nrestriction is a design decision that eliminates a class of hazard rather\nthan mitigating it.\n"
+    "body": "## Description\n\nThe Federation issues a single validated upper-arm monitor model. Patients\nare shown how to use it at enrolment, including cuff positioning and\nresting before measurement.\n\n## Why patient-owned devices are excluded\n\nAllowing patients to use their own monitors would remove any assurance of\naccuracy, and wrist and finger devices in particular are unreliable. The\nrestriction is a design decision that eliminates a class of hazard rather\nthan mitigating it.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## Description",
+        "sha256": "2b45dd41be9c3d1d97627e3f5ebdc62e5885ec2a3ada16d94e5527649b19d819",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "description",
+            "children": [
+              {
+                "type": "text",
+                "text": "Description"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "The Federation issues a single validated upper-arm monitor model. Patients\nare shown how to use it at enrolment, including cuff positioning and\nresting before measurement.",
+        "sha256": "7ba076dfbdadb5e3192435dc87c75e12c189804098e657bc2c1b52e0270ec43a",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "The Federation issues a single validated upper-arm monitor model. Patients are shown how to use it at enrolment, including cuff positioning and resting before measurement."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Why patient-owned devices are excluded",
+        "sha256": "e34a8cb6f7ec73de5ea2e51868aad3bb622fd80f5a2f72a428bcb940ae994b0a",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "why-patient-owned-devices-are-excluded",
+            "children": [
+              {
+                "type": "text",
+                "text": "Why patient-owned devices are excluded"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "Allowing patients to use their own monitors would remove any assurance of\naccuracy, and wrist and finger devices in particular are unreliable. The\nrestriction is a design decision that eliminates a class of hazard rather\nthan mitigating it.",
+        "sha256": "cfe027a6362b72c22ec927ab8d1b059b92f0d2d134a0952eabeeab8041716448",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Allowing patients to use their own monitors would remove any assurance of accuracy, and wrist and finger devices in particular are unreliable. The restriction is a design decision that eliminates a class of hazard rather than mitigating it."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "MIT-005",
-    "body": "## Description\n\nPatients who decline, withdraw, or are unable to use BP@Home are recorded\nand remain on the practice's standard hypertension recall, with in-practice\nblood pressure checks.\n\n## Rationale\n\nThe hazard this addresses is created by the deployment itself: offering a\ndigital route risks the assumption that everyone is using it. Monitoring\nwho is *not* using it is what prevents those patients becoming invisible.\n"
+    "body": "## Description\n\nPatients who decline, withdraw, or are unable to use BP@Home are recorded\nand remain on the practice's standard hypertension recall, with in-practice\nblood pressure checks.\n\n## Rationale\n\nThe hazard this addresses is created by the deployment itself: offering a\ndigital route risks the assumption that everyone is using it. Monitoring\nwho is *not* using it is what prevents those patients becoming invisible.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## Description",
+        "sha256": "2b45dd41be9c3d1d97627e3f5ebdc62e5885ec2a3ada16d94e5527649b19d819",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "description",
+            "children": [
+              {
+                "type": "text",
+                "text": "Description"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Patients who decline, withdraw, or are unable to use BP@Home are recorded\nand remain on the practice's standard hypertension recall, with in-practice\nblood pressure checks.",
+        "sha256": "e3168feebfa2ed85c1a7a5b34dc29d1b93f6c9d60b7a199d7a1dc57d5ec407b3",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Patients who decline, withdraw, or are unable to use BP@Home are recorded and remain on the practice's standard hypertension recall, with in-practice blood pressure checks."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Rationale",
+        "sha256": "e0682f7fa92faabf4e7019619e38e5c354daf233cff6ff3f9b1890a8982bb2db",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "rationale",
+            "children": [
+              {
+                "type": "text",
+                "text": "Rationale"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "The hazard this addresses is created by the deployment itself: offering a\ndigital route risks the assumption that everyone is using it. Monitoring\nwho is *not* using it is what prevents those patients becoming invisible.",
+        "sha256": "c9f3cf011977fdd928ae82a9a69e94d2d3e767b4042f844f5198a1c084334ace",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "The hazard this addresses is created by the deployment itself: offering a digital route risks the assumption that everyone is using it. Monitoring who is "
+              },
+              {
+                "type": "emphasis",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "not"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " using it is what prevents those patients becoming invisible."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "MIT-006",
-    "body": "## Description\n\nReadings reach the GP record automatically as coded entries, so a clinician\nreviewing the record sees the same data as the portal.\n\n## Why reconciliation matters\n\nA one-way integration that fails quietly is worse than no integration,\nbecause clinicians come to rely on it. The reconciliation report makes\nfailure visible the next day rather than at the next audit.\n"
+    "body": "## Description\n\nReadings reach the GP record automatically as coded entries, so a clinician\nreviewing the record sees the same data as the portal.\n\n## Why reconciliation matters\n\nA one-way integration that fails quietly is worse than no integration,\nbecause clinicians come to rely on it. The reconciliation report makes\nfailure visible the next day rather than at the next audit.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## Description",
+        "sha256": "2b45dd41be9c3d1d97627e3f5ebdc62e5885ec2a3ada16d94e5527649b19d819",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "description",
+            "children": [
+              {
+                "type": "text",
+                "text": "Description"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Readings reach the GP record automatically as coded entries, so a clinician\nreviewing the record sees the same data as the portal.",
+        "sha256": "318a2cf9a2d224bfa25687a28e796250511fba6314eacebbf7236373fe7d85d4",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Readings reach the GP record automatically as coded entries, so a clinician reviewing the record sees the same data as the portal."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Why reconciliation matters",
+        "sha256": "b99f7fb21ee94ff9fcf6d02e33e8e8d7c9a7d0c000808d6ae79c13c4ab76c33e",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "why-reconciliation-matters",
+            "children": [
+              {
+                "type": "text",
+                "text": "Why reconciliation matters"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "A one-way integration that fails quietly is worse than no integration,\nbecause clinicians come to rely on it. The reconciliation report makes\nfailure visible the next day rather than at the next audit.",
+        "sha256": "b4fdf897831c0c9171a1cbdf209885ed5bb9836aeab0acc6888c767e6b560025",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "A one-way integration that fails quietly is worse than no integration, because clinicians come to rely on it. The reconciliation report makes failure visible the next day rather than at the next audit."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   },
   {
     "id": "MIT-007",
-    "body": "## Description\n\nPatients are told, at enrolment and on every portal screen where a reading\nis submitted, that BP@Home is for routine monitoring, that readings are not\nwatched in real time, and that they should seek urgent help in the normal\nway if they feel unwell.\n\n## Why this is only a warning\n\nWarnings are near the bottom of the hierarchy of controls because they\ndepend on the patient reading, understanding and remembering them. It is\nrecorded as a warning rather than dressed up as something stronger. The\npatient participation group's view was that the wording mattered more than\nits placement, which is why the leaflet was rewritten.\n"
+    "body": "## Description\n\nPatients are told, at enrolment and on every portal screen where a reading\nis submitted, that BP@Home is for routine monitoring, that readings are not\nwatched in real time, and that they should seek urgent help in the normal\nway if they feel unwell.\n\n## Why this is only a warning\n\nWarnings are near the bottom of the hierarchy of controls because they\ndepend on the patient reading, understanding and remembering them. It is\nrecorded as a warning rather than dressed up as something stronger. The\npatient participation group's view was that the wording mattered more than\nits placement, which is why the leaflet was rewritten.\n",
+    "blocks": [
+      {
+        "id": 0,
+        "kind": "heading",
+        "text": "## Description",
+        "sha256": "2b45dd41be9c3d1d97627e3f5ebdc62e5885ec2a3ada16d94e5527649b19d819",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "description",
+            "children": [
+              {
+                "type": "text",
+                "text": "Description"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 1,
+        "kind": "paragraph",
+        "text": "Patients are told, at enrolment and on every portal screen where a reading\nis submitted, that BP@Home is for routine monitoring, that readings are not\nwatched in real time, and that they should seek urgent help in the normal\nway if they feel unwell.",
+        "sha256": "8a5f550401d0902960ed646efb519d48be7279c9125b5e9ce515d98791fd8606",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Patients are told, at enrolment and on every portal screen where a reading is submitted, that BP@Home is for routine monitoring, that readings are not watched in real time, and that they should seek urgent help in the normal way if they feel unwell."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 2,
+        "kind": "heading",
+        "text": "## Why this is only a warning",
+        "sha256": "fca6d6187f3c8bf9f94a68a437419714dfc7499adda868e8ef2f9eee5c9ec333",
+        "structure": [
+          {
+            "type": "heading",
+            "level": 2,
+            "id": "why-this-is-only-a-warning",
+            "children": [
+              {
+                "type": "text",
+                "text": "Why this is only a warning"
+              }
+            ]
+          }
+        ],
+        "editable": true
+      },
+      {
+        "id": 3,
+        "kind": "paragraph",
+        "text": "Warnings are near the bottom of the hierarchy of controls because they\ndepend on the patient reading, understanding and remembering them. It is\nrecorded as a warning rather than dressed up as something stronger. The\npatient participation group's view was that the wording mattered more than\nits placement, which is why the leaflet was rewritten.",
+        "sha256": "3d7a9458957ca1641e8c0269fb487307a31b63a0c41e45d5954913a9d2d07996",
+        "structure": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Warnings are near the bottom of the hierarchy of controls because they depend on the patient reading, understanding and remembering them. It is recorded as a warning rather than dressed up as something stronger. The patient participation group's view was that the wording mattered more than its placement, which is why the leaflet was rewritten."
+              }
+            ]
+          }
+        ],
+        "editable": true
+      }
+    ]
   }
 ]

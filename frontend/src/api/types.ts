@@ -279,6 +279,40 @@ export interface HazardDetail {
   history: Commit[];
   problems: string[];
   head_sha: string;
+  /**
+   * The narrative's parts, for the editor, read at `head_sha`. Sent only to
+   * somebody who may edit; null for a reader.
+   */
+  narrative: NarrativeParts | null;
+  /**
+   * The narrative as the page draws it, read by the same reader its save is
+   * proven with. Sent to everyone who may read the hazard.
+   */
+  narrative_reading: DocumentReading;
+  /**
+   * Who changed the hazard after the version given as `?since=`, for
+   * somebody who may edit. Null without `since`, and for a reader.
+   */
+  changed_since: RecordChanges | null;
+}
+
+/** A hazard's or mitigation's narrative, opened for an editor part by part. */
+export interface NarrativeParts {
+  /** The parts, or null when Turva cannot open the narrative for editing */
+  blocks: OpenedBlock[] | null;
+  /** Why the narrative cannot be edited, when `blocks` is null; otherwise null */
+  unavailable: string | null;
+  /**
+   * Whether the safety file's own site shows underline and strikethrough,
+   * so the editor may make them. Always sent; absent reads as false.
+   */
+  marks?: boolean;
+  /**
+   * Whether the safety file's own site draws a callout, such as
+   * `!!! note`, as a box. Where it does not, `!!! note` is the words typed.
+   * Always sent; absent reads as true, as for an older file.
+   */
+  callouts?: boolean;
 }
 
 export interface HazardOptions {
@@ -301,6 +335,12 @@ export interface MitigationDetail {
   history: Commit[];
   problems: string[];
   head_sha: string;
+  /** The narrative's parts, as for `HazardDetail` */
+  narrative: NarrativeParts | null;
+  /** The narrative as the page draws it, as for `HazardDetail` */
+  narrative_reading: DocumentReading;
+  /** Who changed the mitigation after `?since=`, as for `HazardDetail` */
+  changed_since: RecordChanges | null;
 }
 
 export interface MitigationOptions {
@@ -355,15 +395,11 @@ export type DocumentNode =
   | { type: "reference"; text: string }
   | { type: "unsupported"; description: string };
 
-export interface SafetyDocumentContent {
-  key: string;
-  title: string;
-  path: string;
-  /** The full commit the document was read at. */
-  source_commit: string;
-  /** How many saved changes this document has had, not an approval. Null when
-   *  the document cannot be read. */
-  version: number | null;
+/**
+ * Saved Markdown as Turva's server reads it: the nodes a page draws, or why
+ * they cannot be drawn. A document and a narrative are both sent this way.
+ */
+export interface DocumentReading {
   available: boolean;
   reason?: string;
   message?: string;
@@ -373,6 +409,28 @@ export interface SafetyDocumentContent {
   blocks: DocumentNode[];
   /** How many items in the source are not displayed. */
   unsupported: number;
+}
+
+export interface SafetyDocumentContent extends DocumentReading {
+  key: string;
+  title: string;
+  path: string;
+  /** The full commit the document was read at. */
+  source_commit: string;
+  /**
+   * Whether the safety file's own site shows underline and strikethrough,
+   * so the editor may make them. Always sent; absent reads as false.
+   */
+  marks?: boolean;
+  /**
+   * Whether the safety file's own site draws a callout, such as
+   * `!!! note`, as a box. Where it does not, `!!! note` is the words typed.
+   * Always sent; absent reads as true, as for an older file.
+   */
+  callouts?: boolean;
+  /** How many saved changes this document has had, not an approval. Null when
+   *  the document cannot be read. */
+  version: number | null;
 }
 
 export interface SafetyDocumentDetail {
@@ -401,9 +459,15 @@ export interface SafetyDocumentDetail {
 }
 
 /** The saves after the version an editor opened, and who last changed each part. */
+/** A save made after a version was opened, as `changed_since` names it. */
+export interface SavedChange extends Commit {
+  /** Whether the person asking made it themselves, such as in another tab */
+  by_you: boolean;
+}
+
 export interface SafetyDocumentChanges {
   /** The saves that changed the document after it was opened, oldest first */
-  commits: Commit[];
+  commits: SavedChange[];
   /**
    * For each of the latest version's blocks, the index in `commits` of the
    * save that last changed it, or null where it is as opened. Null when
@@ -414,6 +478,19 @@ export interface SafetyDocumentChanges {
   deleted: { id: number; commit: number }[] | null;
   /** Why `blocks` and `deleted` are null, or null */
   unavailable: string | null;
+}
+
+/**
+ * The saves after the version an editor opened a hazard or mitigation at,
+ * and who last changed each narrative part, as for a document, and each field.
+ */
+export interface RecordChanges extends SafetyDocumentChanges {
+  /**
+   * For each form field whose value differs from the opened version, the
+   * index in `commits` of the save that last changed it. Null when Turva
+   * cannot say, and `unavailable` says why.
+   */
+  fields: Record<string, number> | null;
 }
 
 /** A save of a document's parts, checked against the version that was opened. */

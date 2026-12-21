@@ -47,10 +47,11 @@ import {
   undecidedText,
   type DocumentConflict,
 } from "@/components/markdown-editor/conflictEditing";
-import { BodyText, ErrorMessage } from "@/components/typography";
+import { ErrorMessage } from "@/components/typography";
 import { isConflict } from "@/lib/safety";
 import { useDirtyFormNavigation } from "@/components/warnings";
 
+import NewerVersionNote from "./NewerVersionNote";
 import {
   BEHIND,
   CONFLICT,
@@ -68,6 +69,10 @@ export interface SafetyDocumentEditorProps {
   title: string;
   /** The blocks the server sent, or null when it cannot open the document for editing */
   blocks: readonly OpenedBlock[] | null;
+  /** Whether the safety file's own site shows underline and strikethrough */
+  marks?: boolean;
+  /** Whether the safety file's own site draws a callout as a box */
+  callouts?: boolean;
   /** The version the blocks were read at: every save is checked against it */
   headSha: string;
   /** The document's own page, opened in a new tab after a conflict */
@@ -122,6 +127,8 @@ export interface SafetyDocumentEditorProps {
 export default function SafetyDocumentEditor({
   title,
   blocks,
+  marks = false,
+  callouts = true,
   headSha,
   latestHref,
   onSave,
@@ -283,6 +290,8 @@ export default function SafetyDocumentEditor({
         // The page's title already names the document.
         hideLabel
         blocks={blocks}
+        marks={marks}
+        callouts={callouts}
         readOnly={locked}
         onDraftChange={draftChanged}
         // After a conflict, the message above takes focus, so it is heard.
@@ -296,10 +305,10 @@ export default function SafetyDocumentEditor({
           <ErrorMessage>{undecidedText(draft?.undecided ?? 0)}</ErrorMessage>
         </Group>
       )}
-      {!readOnly && newerVersionSaved && !frozen && (
-        <Group justify="flex-end">
-          <BodyText>{NEWER_BESIDE_SAVE}</BodyText>
-        </Group>
+      {!readOnly && (
+        <NewerVersionNote
+          message={newerVersionSaved && !frozen ? NEWER_BESIDE_SAVE : undefined}
+        />
       )}
       {!readOnly && (
         <ButtonPair

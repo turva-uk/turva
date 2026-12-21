@@ -11,7 +11,11 @@ import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
 import { statusColours, type StatusColourName } from "@/styles/semanticColours";
 import GuidanceNote from "./GuidanceNote";
 
-const css = fs.readFileSync(path.join(import.meta.dirname, "GuidanceNote.module.css"), "utf-8");
+// The stripe is `BaseCard`'s, shared with every card that has one.
+const css = fs.readFileSync(
+  path.join(import.meta.dirname, "..", "base-card", "BaseCard.module.css"),
+  "utf-8",
+);
 
 function renderNote(colour?: "warning" | "info") {
   return renderWithMantine(
@@ -122,10 +126,10 @@ describe("GuidanceNote", () => {
   it("draws a stripe down its left edge", () => {
     renderNote("warning");
 
-    expect(screen.getByTestId("guidance-note").getAttribute("class")).toMatch(/note/);
-    expect(css).toMatch(/\.note::before\s*{[^}]*inset-inline-start:\s*0;/);
+    expect(screen.getByTestId("guidance-note")).toHaveAttribute("data-stripe", "warning");
+    expect(css).toMatch(/\.card\[data-stripe\]::before\s*{[^}]*inset-inline-start:\s*0;/);
     expect(css).toMatch(
-      /\.note::before\s*{[^}]*background-color:\s*var\(--guidance-note-stripe\);/,
+      /\.card\[data-stripe\]::before\s*{[^}]*background-color:\s*var\(--base-card-stripe\);/,
     );
   });
 
@@ -145,9 +149,9 @@ describe("GuidanceNote", () => {
 
       const { fg, bg } = statusColours[colour];
 
-      expect(styleOf("guidance-note")).toContain(`--guidance-note-stripe: ${fg}`);
+      expect(styleOf("guidance-note")).toContain(`--base-card-stripe: ${fg}`);
       expect(styleOf("guidance-note-icon")).toContain(`color: ${fg}`);
-      expect(styleOf("guidance-note")).not.toContain(`--guidance-note-stripe: ${bg}`);
+      expect(styleOf("guidance-note")).not.toContain(`--base-card-stripe: ${bg}`);
       expect(styleOf("guidance-note-icon")).not.toContain(`color: ${bg}`);
     },
   );
@@ -155,9 +159,7 @@ describe("GuidanceNote", () => {
   it("uses the info colour when none is given", () => {
     renderNote();
 
-    expect(styleOf("guidance-note")).toContain(
-      `--guidance-note-stripe: ${statusColours.info.fg}`,
-    );
+    expect(styleOf("guidance-note")).toContain(`--base-card-stripe: ${statusColours.info.fg}`);
   });
 
   it("hides its icon from screen readers, as the title says what it means", () => {

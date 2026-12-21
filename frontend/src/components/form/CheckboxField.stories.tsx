@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Stack } from "@mantine/core";
+import { Stack, Typography } from "@mantine/core";
 import { useState } from "react";
+import { expect, within } from "storybook/test";
 import CheckboxField from "./CheckboxField";
 import { StoryNote } from "@/stories/variants";
 
@@ -76,5 +77,38 @@ export const AsAnAttestation: Story = {
         </StoryNote>
       </Stack>
     );
+  },
+};
+
+/**
+ * Ticked inside written text, as in an unlocked part of a narrative.
+ * Mantine's `Typography`, which the editor's text sits in, takes the
+ * bottom margin off every last child, the tick among them. The tick
+ * stays centred in its box all the same.
+ */
+export const TickedInsideWrittenText: Story = {
+  render: () => (
+    <Stack gap="sm">
+      <Typography>
+        <CheckboxField label="I have checked this part" checked onChange={() => undefined} />
+      </Typography>
+      <StoryNote>The tick sits in the middle of its box.</StoryNote>
+    </Stack>
+  ),
+  play: async ({ canvasElement }) => {
+    const box = within(canvasElement).getByRole("checkbox", {
+      name: "I have checked this part",
+    });
+    const inner = box.parentElement;
+    const tick = inner?.querySelector("svg");
+
+    await expect(tick).toBeTruthy();
+
+    const outside = inner?.getBoundingClientRect();
+    const inside = tick?.getBoundingClientRect();
+    const above = (inside?.top ?? 0) - (outside?.top ?? 0);
+    const below = (outside?.bottom ?? 0) - (inside?.bottom ?? 0);
+
+    await expect(Math.abs(above - below)).toBeLessThan(1);
   },
 };

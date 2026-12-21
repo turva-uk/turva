@@ -2,14 +2,16 @@
  * CarriedChangePart Component Stories
  *
  * One of the person's own changes, carried over onto a newer version, in
- * each state of its decision.
+ * each state of its decision, drawn as the clash card is.
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, within } from "storybook/test";
 
 import { BodyText } from "@/components/typography";
 import CarriedChangePart from "./CarriedChangePart";
+import type { Decision } from "./conflictEditing";
 
 const meta: Meta<typeof CarriedChangePart> = {
   title: "Forms/Markdown editor/Carried change part",
@@ -25,35 +27,56 @@ const meta: Meta<typeof CarriedChangePart> = {
     onKeep: fn(),
     onDrop: fn(),
     onEdit: fn(),
-    onChangeDecision: fn(),
+  },
+  // The story keeps the decision, as the editor does, so choosing selects it.
+  render: function Render(args) {
+    const [decision, setDecision] = useState<Decision>(args.decision);
+
+    return (
+      <CarriedChangePart
+        {...args}
+        decision={decision}
+        onKeep={() => {
+          setDecision("kept");
+          args.onKeep();
+        }}
+        onDrop={() => {
+          setDecision("dropped");
+          args.onDrop();
+        }}
+        onEdit={() => {
+          setDecision("edited");
+          args.onEdit();
+        }}
+      >
+        {args.children ?? <BodyText>The editor holds the change here.</BodyText>}
+      </CarriedChangePart>
+    );
   },
 };
 export default meta;
 
 type Story = StoryObj<typeof CarriedChangePart>;
 
-/** Still to decide: Keep, Drop or Edit. */
+/** Still to decide: three choices, each version in a grey box, and no buttons. */
 export const Undecided: Story = {
-  play: async ({ canvasElement, args }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Keep" }));
-    await expect(args.onKeep).toHaveBeenCalledOnce();
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button")).toBeNull();
   },
 };
 
+/** Kept: the person's change is chosen. */
 export const Kept: Story = { args: { decision: "kept" } };
 
-/** Dropped: the newer version's text is shown, and kept. */
+/** Undone: the text the person opened is chosen. */
 export const Dropped: Story = { args: { decision: "dropped" } };
 
-/** Being edited: the text it replaces above, read-only, and the editor's copy below. */
+/** Being edited: the editor's copy of the change, under the choices. */
 export const Editing: Story = {
-  args: {
-    decision: "edited",
-    children: <BodyText>The editor holds the change here.</BodyText>,
-  },
+  args: { decision: "edited" },
 };
 
-/** A deletion: what was deleted is shown, and there is nothing to edit. */
+/** A deletion: keep it, its text struck through, or undo it; there is nothing to edit. */
 export const Deletion: Story = {
   args: {
     texts: [],
@@ -61,6 +84,9 @@ export const Deletion: Story = {
     canEdit: false,
   },
 };
+
+/** A new part of the person's: the newer version has nothing here. */
+export const Addition: Story = { args: { replaced: [] } };
 
 /** Read-only, after editing rights were taken away: nothing is offered. */
 export const ReadOnly: Story = { args: { readOnly: true } };
@@ -70,3 +96,4 @@ export const DarkModeKept: Story = { ...Kept, globals: { colorScheme: "dark" } }
 export const DarkModeDropped: Story = { ...Dropped, globals: { colorScheme: "dark" } };
 export const DarkModeEditing: Story = { ...Editing, globals: { colorScheme: "dark" } };
 export const DarkModeDeletion: Story = { ...Deletion, globals: { colorScheme: "dark" } };
+export const DarkModeReadOnly: Story = { ...ReadOnly, globals: { colorScheme: "dark" } };

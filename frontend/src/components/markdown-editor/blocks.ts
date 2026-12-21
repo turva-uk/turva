@@ -7,8 +7,6 @@
  *
  * - `classifyBlocks` decides, as a document opens, which blocks open as
  *   formatted text. The rest are locked and kept exactly as they are.
- * - `classifyField` does the same for a hazard or mitigation narrative,
- *   which is one whole field with no blocks.
  * - `buildSave` turns what the editor holds into the entries a save sends:
  *   the blocks left alone, by name, and the text of the ones that changed.
  * - `unlockedContent` and `lostWords` open a locked block in the editor
@@ -21,11 +19,11 @@
 
 import { decodeHtmlEntities, Editor, type JSONContent } from "@tiptap/core";
 
-import { readCallout, shownTitle } from "./callout";
 import { isLooseList, markdownEditorExtensions, startOf } from "./extensions";
 import { commentBody } from "./htmlComment";
 import {
   fidelityParser,
+  isInlineNode,
   normalised,
   sameReading,
   stable,
@@ -120,18 +118,6 @@ export interface ClassifiedBlock {
   content: JSONContent | null;
 }
 
-/** The browser's verdict on one whole narrative. */
-export interface ClassifiedField {
-  editable: boolean;
-  /** Why the whole narrative is locked, or null when it is editable. */
-  reason:
-    | LockReason
-    | "it holds formatting the two dialects read differently"
-    /** Saved untouched, its text would change, though nobody could see how. */
-    | "it is not written as the editor writes it"
-    | null;
-}
-
 /** One top-level part of the document, as the editor now holds it. */
 export type EditedPart =
   /**
@@ -162,6 +148,17 @@ export interface Edited {
   parts: EditedPart[];
   /** The ids of the locked blocks the person deleted on purpose. */
   deleted?: readonly number[];
+  /**
+   * Whether the safety file's own site shows underline and strikethrough,
+   * so a changed part is read as it is there.
+   */
+  marks?: boolean;
+  /**
+   * Whether the safety file's own site draws a callout as a box, so a
+   * changed part holding `!!! note` is read as it is there. True when not
+   * said, as for every file made before 21 December 2026.
+   */
+  callouts?: boolean;
 }
 
 /** One entry of a save request. */
@@ -183,18 +180,19 @@ export type SaveEntry =
   | { text: string; markdown: true };
 
 /**
- * The node types a formatted block may hold. The same list as
- * `EDITOR_TYPES` in `app/safetyfiles/blocks.py`: anything else, such as
- * raw HTML or an image, is never loaded into the editor.
+ * The node types a formatted block may hold: what a person can make in
+ * the editor, with a toolbar button or a typing shortcut. The same list as
+ * `EDITOR_TYPES` in `app/safetyfiles/blocks.py`, and a server test fails
+ * when the two differ. Anything else, such as a callout, a code sample, a
+ * note left as an HTML comment, raw HTML or an image, is never loaded into
+ * the editor: a person only edits what they could have made.
  */
 const EDITOR_TYPES = new Set([
   "paragraph",
-  "admonition",
   "heading",
   "list",
   "table",
   "quote",
-  "code",
   "rule",
   "text",
   "emphasis",
@@ -202,8 +200,14 @@ const EDITOR_TYPES = new Set([
   "link",
   "inline_code",
   "break",
-  "comment",
 ]);
+
+/**
+ * What the editor also makes where the safety file's own site shows
+ * underline and strikethrough, and only there. The same list as
+ * `MARK_TYPES` in `app/safetyfiles/blocks.py`.
+ */
+const MARK_TYPES = new Set(["underline", "strike"]);
 
 /**
  * Formatting a narrative may not hold if it is to open as formatted text.
@@ -216,10 +220,10 @@ const EDITOR_TYPES = new Set([
  * far. `dialect.test.ts` measures what it still lets through.
  */
 /**
- * A callout's marker. A narrative has no server reading to prove one
- * against, so a narrative holding one stays locked. A document's block is
- * proven against the server's reading, and a changed callout block is
- * checked by its body.
+ * A callout's marker. Nobody can make a callout in the editor, so a part
+ * holding one opens locked, and a changed part never holds one: the editor
+ * stores three marks typed at the start of a line as typed. This is the
+ * last check, should one ever reach a save.
  */
 const CALLOUT = /^ *(!!!|\?\?\?)/m;
 
@@ -261,8 +265,7 @@ const READ_DIFFERENTLY: SitePattern[] = [
   { pattern: /\t/ },
   // A content tab.
   { pattern: /^ *===/m },
-  // A callout, or a collapsible one. A document's callout is proven
-  // against the server's reading instead; see `CALLOUT`.
+  // A callout, or a collapsible one. See `CALLOUT`.
   { pattern: CALLOUT, cause: "callout" },
   // An attribute list, such as `{: .wide }` or `{ #scope }`. A bracket
   // after an odd number of backslashes is escaped, and every reader shows
@@ -487,8 +490,12 @@ const TABLE_RULE = /^ *\|?(?: *:?-+:? *\|)+ *(?::?-+:? *)?$/;
  * The browser can only lock a block, never unlock one the server locked.
  * Classifying changes no byte: every block keeps the text it came with.
  */
-export function classifyBlocks(blocks: readonly OpenedBlock[]): ClassifiedBlock[] {
-  const scribe = new Scribe();
+export function classifyBlocks(
+  blocks: readonly OpenedBlock[],
+  marks = false,
+  callouts = true,
+): ClassifiedBlock[] {
+  const scribe = new Scribe(marks, callouts);
 
   try {
     return blocks.map((block) => {
@@ -500,50 +507,6 @@ export function classifyBlocks(blocks: readonly OpenedBlock[]): ClassifiedBlock[
         ? locked(block, verdict)
         : { block, editable: true, reason: null, content: verdict };
     });
-  } finally {
-    scribe.destroy();
-  }
-}
-
-/**
- * Decide whether a hazard or mitigation narrative opens as formatted text.
- *
- * A narrative is saved as one whole field, so the server sends no blocks
- * for it and the browser decides alone. It answers for the whole field at
- * once, never part of it. The field is editable only when it holds none of
- * the formatting the two dialects read differently, and it passes the same
- * proof as a block against the editor's own reading of it.
- */
-export function classifyField(text: string): ClassifiedField {
-  // An empty narrative holds nothing to lose.
-  if (text.trim() === "") return { editable: true, reason: null };
-  if (differenceOnTheSite(text) !== null) {
-    return { editable: false, reason: "it holds formatting the two dialects read differently" };
-  }
-  // Before any reading of it: raw HTML and images never build an element.
-  if (htmlOrImagesIn(text).length > 0) {
-    return { editable: false, reason: "the two dialects read it differently" };
-  }
-
-  const scribe = new Scribe();
-
-  try {
-    const verdict = proven(text, structureOf(text), scribe, { anyNumberOfBlocks: true });
-
-    if (typeof verdict === "string") return { editable: false, reason: verdict };
-
-    // The last check, and the strictest. No server reads a narrative
-    // before it opens, so it opens as formatted text only when it is
-    // already, character for character, what the editor writes. Saving it
-    // untouched then changes nothing at all, seen or unseen.
-    scribe.read(text);
-    if (scribe.write().trimEnd() !== text.trimEnd()) {
-      return { editable: false, reason: "it is not written as the editor writes it" };
-    }
-
-    return { editable: true, reason: null };
-  } catch {
-    return { editable: false, reason: "it could not be read" };
   } finally {
     scribe.destroy();
   }
@@ -577,7 +540,7 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
   const unchecked = edited.parts.flatMap((part) =>
     "unlocked" in part && !part.unlocked.checked ? [part.id] : [],
   );
-  const scribe = new Scribe();
+  const scribe = new Scribe(edited.marks ?? false, edited.callouts ?? true);
   let lastKept = -1;
 
   // Checked first, and for every part at once, so the person is told of
@@ -686,19 +649,61 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
 }
 
 /**
- * What the editor holds for a locked block once it is unlocked: its text
- * read by the editor, with any raw HTML and images taken out first, since
- * reading them would build browser elements. What is taken out, and
- * anything else the editor cannot show, is named by `lostWords`.
+ * The editor's own node for one part, as a card draws it beside the
+ * document, or null when the editor would lock the part.
+ *
+ * Proven as a document's part is when it opens, against the reading the
+ * editor's dialect gives the text, since a card shows the person's own
+ * draft, which the server has never read. Raw HTML and images are found on
+ * the text alone first, and never read. A part this returns null for is
+ * shown as its source, never half drawn.
+ */
+export function cardContent(text: string, marks = false, callouts = true): JSONContent | null {
+  if (htmlOrImagesIn(text).length > 0) return null;
+
+  const scribe = new Scribe(marks, callouts);
+
+  try {
+    const verdict = proven(text, scribe.reading(text), scribe);
+
+    return typeof verdict === "string" ? null : verdict;
+  } catch {
+    // A text that cannot be read is shown as its source, never guessed at.
+    return null;
+  } finally {
+    scribe.destroy();
+  }
+}
+
+/**
+ * What the editor holds for a locked block once it is unlocked.
+ *
+ * Usually its text read by the editor, with any raw HTML and images taken
+ * out first, since reading them would build browser elements. When that
+ * loses words and `reading`, the server's reading of the block, is given,
+ * its words are copied from the reading instead, as plain paragraphs,
+ * wherever that keeps more of them: so a `<div>` round a sentence opens
+ * as the sentence. Anything still lost is named by `lostWords`.
+ *
+ * A block holding something nobody can make in the editor, such as a
+ * callout, a code sample or a note left as an HTML comment, always opens
+ * as the words copied from its reading, so the person only ever edits
+ * what they could have made. A note's words are not copied, since the
+ * published page never shows them, so `lostWords` names them.
  *
  * Never empty: a block the editor shows nothing of opens as one empty
  * paragraph, for the person to write in.
  */
-export function unlockedContent(text: string): JSONContent[] {
-  const scribe = new Scribe();
+export function unlockedContent(
+  text: string,
+  reading?: readonly StructureNode[],
+  marks = false,
+  callouts = true,
+): JSONContent[] {
+  const scribe = new Scribe(marks, callouts);
 
   try {
-    const content = scribe.read(withoutHtmlOrImages(text));
+    const { content } = unlockedOpening(text, reading, scribe);
 
     return content.length > 0 ? content : [{ type: "paragraph" }];
   } finally {
@@ -707,37 +712,178 @@ export function unlockedContent(text: string): JSONContent[] {
 }
 
 /**
- * The Markdown the editor would write for a locked narrative once it is
+ * The Markdown the editor would write for a locked block once it is
  * unlocked: `unlockedContent`, written out.
  */
-export function unlockedMarkdown(text: string): string {
-  const scribe = new Scribe();
+export function unlockedMarkdown(
+  text: string,
+  reading?: readonly StructureNode[],
+  marks = false,
+  callouts = true,
+): string {
+  const scribe = new Scribe(marks, callouts);
 
   try {
-    scribe.read(withoutHtmlOrImages(text));
-
-    return scribe.write();
+    return unlockedOpening(text, reading, scribe).markdown;
   } finally {
     scribe.destroy();
   }
 }
 
+/** What unlocking a block opens, and the Markdown the editor writes for it. */
+function unlockedOpening(
+  text: string,
+  reading: readonly StructureNode[] | undefined,
+  scribe: Scribe,
+): { content: JSONContent[]; markdown: string } {
+  if (reading !== undefined && holdsWhatNobodyMakes(text, reading)) {
+    const words = copiedWords(reading);
+
+    return { content: words, markdown: scribe.writeContent(words) };
+  }
+
+  const content = scribe.read(withoutHtmlOrImages(text));
+  const read = { content, markdown: scribe.write() };
+
+  // Only raw HTML and images are taken out before reading, so only they
+  // can leave words that a copy from the reading would keep.
+  if (reading === undefined || htmlOrImagesIn(text).length === 0) return read;
+
+  const copied = copiedWords(reading);
+
+  if (copied.length === 0) return read;
+
+  const copy = { content: copied, markdown: scribe.writeContent(copied) };
+
+  // The editor's own reading keeps formatting too, so it wins a tie.
+  return wordsMissing(copy.markdown, reading, scribe.marks, scribe.callouts).length <
+    wordsMissing(read.markdown, reading, scribe.marks, scribe.callouts).length
+    ? copy
+    : read;
+}
+
+/** Elements whose text a browser never shows on the page. */
+const UNSHOWN_TAGS = new Set(["noscript", "script", "style", "template"]);
+
+/** Whether a browser shows an element's text: not a script's, nor a hidden element's. */
+function shownElement(node: StructureNode): boolean {
+  const attrs = node["attrs"];
+  const hidden = attrs !== null && typeof attrs === "object" && "hidden" in attrs;
+
+  return !UNSHOWN_TAGS.has(String(node["tag"])) && !hidden;
+}
+
+/**
+ * The words of a reading as plain paragraphs, one for each block of text
+ * it holds, and one for each line of a code sample, with no formatting. Only text is copied, as data, never as
+ * HTML: never an attribute, an image's description, a note left as an
+ * HTML comment, the text of a script or a style, or a hidden element's.
+ */
+function copiedWords(reading: readonly StructureNode[]): JSONContent[] {
+  const paragraphs: string[] = [];
+  let line = "";
+
+  const finishLine = (): void => {
+    const words = line.replace(/\s+/g, " ").trim();
+
+    if (words) paragraphs.push(words);
+    line = "";
+  };
+
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      // An array inside an array is a table's row or cell: each is a line.
+      for (const each of value) {
+        visit(each);
+        if (Array.isArray(each)) finishLine();
+      }
+
+      return;
+    }
+    if (value === null || typeof value !== "object") return;
+
+    const node = value as StructureNode;
+
+    if (node.type === "text" || node.type === "inline_code") {
+      line += String(node["text"] ?? "");
+
+      return;
+    }
+    if (node.type === "break") {
+      line += " ";
+
+      return;
+    }
+    if (node.type === "code") {
+      // A code sample's words are kept, each of its lines as a line.
+      finishLine();
+      for (const each of String(node["text"] ?? "").split("\n")) {
+        line = each;
+        finishLine();
+      }
+
+      return;
+    }
+    if (["image", "comment", "raw"].includes(node.type)) return;
+    if (node.type === "element" && !shownElement(node)) return;
+
+    const block = !isInlineNode(node);
+
+    if (block) finishLine();
+    for (const [field, child] of Object.entries(node)) {
+      if (field !== "attrs") visit(child);
+    }
+    if (block) finishLine();
+  };
+
+  visit(reading);
+  finishLine();
+
+  return paragraphs.map((words) => ({
+    type: "paragraph",
+    content: [{ type: "text", text: words }],
+  }));
+}
+
 /**
  * The words a locked block would lose if it were unlocked.
  *
- * The block's text is read into the editor and written out, and each word
+ * The block is opened as unlocking opens it, and written out, and each word
  * of `reading`, the server's reading of the block, that the result no
  * longer holds is named once, in the order it first appears. Formatting
  * is left aside: a word that loses its bold is not lost. A word that
  * appears twice and survives once is lost once, and named.
  */
-export function lostWords(text: string, reading: readonly StructureNode[]): string[] {
+export function lostWords(
+  text: string,
+  reading: readonly StructureNode[],
+  marks = false,
+  callouts = true,
+): string[] {
+  let written: string | null;
+
+  try {
+    written = unlockedMarkdown(text, reading, marks, callouts);
+  } catch {
+    // Nothing could be written out, so every word would be lost.
+    written = null;
+  }
+
+  return wordsMissing(written, reading, marks, callouts);
+}
+
+/** The words of `reading` that `written`, read again, no longer holds. */
+function wordsMissing(
+  written: string | null,
+  reading: readonly StructureNode[],
+  marks: boolean,
+  callouts: boolean,
+): string[] {
   let after: StructureNode[];
 
   try {
-    after = structureOf(unlockedMarkdown(text));
+    after = written === null ? [] : structureOf(written, marks, callouts);
   } catch {
-    // Nothing could be written out, so every word would be lost.
     after = [];
   }
 
@@ -774,14 +920,39 @@ const WORD = /[\p{L}\p{N}]+(?:['\u2019][\p{L}\p{N}]+)*/gu;
 
 /**
  * The text with its raw HTML and images taken out, so they never reach
- * the editor's reader. A note left as an HTML comment is kept: the editor
- * holds it as text, never as an element.
+ * the editor's reader. A note left as an HTML comment is not raw HTML: a
+ * text holding one never reaches the editor's reader either, as
+ * `holdsWhatNobodyMakes` finds it first.
  */
 function withoutHtmlOrImages(text: string): string {
   return htmlOrImagesIn(text).reduce(
     (left, each) => (each ? left.split(each).join("") : left),
     text,
   );
+}
+
+/** What the server's reading calls what nobody can make in the editor. */
+const NOBODY_MAKES = ["admonition", "code", "comment"];
+
+/**
+ * Whether a text holds something nobody can make in the editor: a callout,
+ * a code sample or a note left as an HTML comment. Found in the server's
+ * reading of it, or by the comparison parser's lexer, which reads text only
+ * and builds no browser element, so one that either reader finds counts.
+ */
+function holdsWhatNobodyMakes(text: string, reading: readonly StructureNode[]): boolean {
+  const types = typesIn(reading);
+
+  if (NOBODY_MAKES.some((type) => types.has(type))) return true;
+
+  let found = false;
+
+  void fidelityParser.walkTokens(fidelityParser.lexer(text), (token) => {
+    if (token.type === "callout" || token.type === "code") found = true;
+    if (token.type === "html" && commentBody(token.raw) !== null) found = true;
+  });
+
+  return found;
 }
 
 /**
@@ -824,7 +995,6 @@ function proven(
   text: string,
   expected: StructureNode[],
   scribe: Scribe,
-  options: { anyNumberOfBlocks?: boolean } = {},
 ): JSONContent | LockReason {
   try {
     // Checked first, on the text alone: raw HTML and images are never
@@ -832,9 +1002,12 @@ function proven(
     // builds browser elements.
     if (htmlOrImagesIn(text).length > 0) return "the two dialects read it differently";
 
-    const reading = structureOf(text);
+    const reading = scribe.reading(text);
 
-    if (!holdsOnlyEditorTypes(reading) || !holdsOnlyEditorTypes(expected)) {
+    if (
+      !holdsOnlyEditorTypes(reading, scribe.marks) ||
+      !holdsOnlyEditorTypes(expected, scribe.marks)
+    ) {
       return "the two dialects read it differently";
     }
     if (!sameReading(reading, expected)) return "the two dialects read it differently";
@@ -842,28 +1015,30 @@ function proven(
     const content = scribe.read(text);
     const [only] = content;
 
-    if (!options.anyNumberOfBlocks && (content.length !== 1 || !only)) {
-      return "the editor shows it differently";
-    }
+    if (content.length !== 1 || !only) return "the editor shows it differently";
     if (!sameReading(shownStructure(content), expected))
       return "the editor shows it differently";
 
     const written = scribe.write();
 
-    if (!sameReading(structureOf(written), expected)) return "the editor writes it differently";
+    if (!sameReading(scribe.reading(written), expected)) {
+      return "the editor writes it differently";
+    }
 
     scribe.read(written);
     if (scribe.write() !== written) return "the editor's writing of it does not settle";
 
-    return only ?? { type: "doc", content };
+    return only;
   } catch {
     // A text that cannot be read is locked, never guessed at.
     return "it could not be read";
   }
 }
 
-function holdsOnlyEditorTypes(reading: StructureNode[]): boolean {
-  return [...typesIn(reading)].every((type) => EDITOR_TYPES.has(type));
+function holdsOnlyEditorTypes(reading: StructureNode[], marks: boolean): boolean {
+  return [...typesIn(reading)].every(
+    (type) => EDITOR_TYPES.has(type) || (marks && MARK_TYPES.has(type)),
+  );
 }
 
 function differenceOnTheSite(text: string): SiteDifference | null {
@@ -1017,14 +1192,14 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
 
   if (isEmptyParagraph(edited)) return null;
 
-  // An empty line inside a box or a quote is spacing, as it is between
-  // blocks: nothing is stored for it. A box or quote left with nothing
-  // in it cannot be stored as it is shown.
+  // An empty line inside a quote is spacing, as it is between blocks:
+  // nothing is stored for it. A quote left with nothing in it cannot be
+  // stored as it is shown.
   const content = withoutSpacing(edited);
 
   if (holdsAnEmptyContainer(content)) {
     throw new DocumentIntegrityError(
-      "Nothing was saved. A box or quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
+      "Nothing was saved. A quote has nothing in it, which cannot be stored as you see it. Type in it or remove it, then save again.",
       concerned,
       SAYS_WHAT_TO_DO,
     );
@@ -1039,7 +1214,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
       SAYS_WHAT_TO_DO,
     );
   }
-  if (!holdsOnlyEditorTypes(shown)) {
+  if (!holdsOnlyEditorTypes(shown, scribe.marks)) {
     throw new DocumentIntegrityError(
       `Nothing was saved. ${thePart(content)} holds formatting Turva cannot store as you see it.`,
       concerned,
@@ -1057,7 +1232,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
 
   try {
     text = scribe.writeBlock(content);
-    readBack = structureOf(text);
+    readBack = scribe.reading(text);
   } catch {
     throw new DocumentIntegrityError(
       "Nothing was saved. A part you changed could not be written out and checked.",
@@ -1072,11 +1247,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
   }
   // The browser's own reading agrees. The file's readers are known to
   // read some forms differently, and a changed block is never sent in one.
-  // A callout's first line is the editor's own, so its body is checked.
-  const callout = content.type === "callout" ? readCallout(text) : null;
-  const checked = callout?.raw === text ? callout.body : text;
-
-  const difference = differenceOnTheSite(checked);
+  const difference = differenceOnTheSite(text);
 
   if (difference !== null) {
     const { message, saysWhatToDo } = siteDifferenceMessage(difference);
@@ -1088,7 +1259,7 @@ function writtenBlock(edited: JSONContent, scribe: Scribe, from?: number): SaveE
 }
 
 /** Where spaces at the start of a line are kept, or never shown at all. */
-const UNINDENTED = new Set(["codeBlock", "tableCell", "tableHeader"]);
+const UNINDENTED = new Set(["tableCell", "tableHeader"]);
 
 /** The most of a line the message quotes, so it stays short. */
 const QUOTED_LENGTH = 40;
@@ -1143,7 +1314,7 @@ function theLine(words: string): string {
  * The PDF would not show the spaces, so they are not allowed.
  */
 function indentedLineMessage(line: string): string {
-  return `Nothing was saved. ${theLine(line)} starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote, a callout box or a table.`;
+  return `Nothing was saved. ${theLine(line)} starts with spaces or a tab. Safety files do not allow this. To indent or set text apart, use a list, a quote or a table.`;
 }
 
 /**
@@ -1241,13 +1412,13 @@ function thePart(node: JSONContent): string {
 }
 
 /** The containers whose empty paragraphs are spacing, never stored. */
-const SPACED_CONTAINERS = new Set(["callout", "blockquote"]);
+const SPACED_CONTAINERS = new Set(["blockquote"]);
 
 function isEmptyParagraph(node: JSONContent): boolean {
   return node.type === "paragraph" && (node.content ?? []).length === 0;
 }
 
-/** A node with the empty paragraphs inside its boxes and quotes taken out. */
+/** A node with the empty paragraphs inside its quotes taken out. */
 function withoutSpacing(node: JSONContent): JSONContent {
   if (!node.content) return node;
 
@@ -1324,35 +1495,8 @@ function shownBlock(node: JSONContent): StructureNode {
       return shownList(node);
     case "blockquote":
       return { type: "quote", children: blocks() };
-    case "codeBlock": {
-      const language: unknown = node.attrs?.["language"];
-
-      return {
-        type: "code",
-        language: typeof language === "string" && language !== "" ? language : null,
-        text: (node.content ?? []).map((child) => child.text ?? "").join(""),
-      };
-    }
     case "horizontalRule":
       return { type: "rule" };
-    case "htmlComment":
-      return { type: "comment", text: String(node.attrs?.["body"] ?? "") };
-    case "callout": {
-      const kind = String(node.attrs?.["kind"] ?? "note");
-      const collapsible = node.attrs?.["collapsible"] === true;
-      const title: unknown = node.attrs?.["title"];
-
-      return {
-        type: "admonition",
-        kind: kind.toLowerCase(),
-        collapsible,
-        open: collapsible && node.attrs?.["open"] === true,
-        title: [
-          { type: "text", text: shownTitle(kind, typeof title === "string" ? title : null) },
-        ],
-        children: blocks(),
-      };
-    }
     case "table":
       return shownTable(node);
     default:
@@ -1446,6 +1590,11 @@ function shownInline(content: JSONContent[] | undefined): StructureNode[] {
         shown = { type: "inline_code", text: node.text ?? "" };
       } else if (mark.type === "italic" || mark.type === "bold") {
         shown = { type: mark.type === "italic" ? "emphasis" : "strong", children: [shown] };
+      } else if (mark.type === "underline" || mark.type === "strike") {
+        // As the readers keep them: a plain element with no attribute.
+        const tag = mark.type === "underline" ? "ins" : "del";
+
+        shown = { type: "element", tag, attrs: {}, children: [shown] };
       } else if (mark.type === "link") {
         const title: unknown = mark.attrs?.["title"];
 
@@ -1456,7 +1605,7 @@ function shownInline(content: JSONContent[] | undefined): StructureNode[] {
           ...(typeof title === "string" && title !== "" ? { title } : {}),
         };
       } else {
-        // Formatting with no plain form, such as struck-through text.
+        // Formatting with no plain form.
         shown = { type: "unknown", name: mark.type, children: [shown] };
       }
     }
@@ -1471,6 +1620,22 @@ function shownInline(content: JSONContent[] | undefined): StructureNode[] {
  */
 class Scribe {
   private editor: Editor | null = null;
+
+  /** Underline and strikethrough, where the file's site shows them. */
+  readonly marks: boolean;
+
+  /** Callouts, where the file's site draws them. */
+  readonly callouts: boolean;
+
+  constructor(marks = false, callouts = true) {
+    this.marks = marks;
+    this.callouts = callouts;
+  }
+
+  /** The comparison reading of Markdown, as this file's readers read it. */
+  reading(markdown: string): StructureNode[] {
+    return structureOf(markdown, this.marks, this.callouts);
+  }
 
   /** Read Markdown into the editor, and return the blocks it now holds. */
   read(markdown: string): JSONContent[] {
@@ -1488,7 +1653,12 @@ class Scribe {
 
   /** Write one block of the editor's document out as Markdown. */
   writeBlock(content: JSONContent): string {
-    this.open({ type: "doc", content: [content] }, "json");
+    return this.writeContent([content]);
+  }
+
+  /** Write blocks of the editor's document out as Markdown. */
+  writeContent(content: JSONContent[]): string {
+    this.open({ type: "doc", content }, "json");
 
     return this.write();
   }
@@ -1502,7 +1672,7 @@ class Scribe {
     // A fresh editor each time: nothing of one block can leak into the next.
     this.destroy();
     this.editor = new Editor({
-      extensions: markdownEditorExtensions(),
+      extensions: markdownEditorExtensions({ marks: this.marks }),
       content,
       contentType,
     });

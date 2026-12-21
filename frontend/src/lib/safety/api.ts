@@ -163,14 +163,33 @@ export async function addHazard(
   });
 }
 
-/** One hazard, with its mitigations and its own history. */
+/**
+ * `?since=` for a version the person opened, checked to be a full commit
+ * reference, or nothing when no version is given.
+ */
+function sinceQuery(since: string | undefined): string {
+  if (since === undefined) return "";
+  if (!/^[a-f0-9]{40}$/.test(since)) {
+    throw new Error("The version to compare from is not a full commit reference.");
+  }
+
+  return `?since=${since}`;
+}
+
+/**
+ * One hazard, with its mitigations and its own history. With `since`, the
+ * version a form opened, it also says who changed what after it.
+ */
 export async function getHazard(
   slug: string,
   hazardId: string,
   signal?: AbortSignal,
+  since?: string,
 ): Promise<HazardDetail> {
+  const query = sinceQuery(since);
+
   return api.get<HazardDetail>(
-    `${filePath(slug)}hazards/${routeIdentifier(hazardId, "hazard")}/`,
+    `${filePath(slug)}hazards/${routeIdentifier(hazardId, "hazard")}/${query}`,
     signal,
   );
 }
@@ -207,14 +226,17 @@ export async function addMitigation(
   });
 }
 
-/** One mitigation, with the hazards it controls and its own history. */
+/** One mitigation, with the hazards it controls and its own history, and `since` as for `getHazard`. */
 export async function getMitigation(
   slug: string,
   mitigationId: string,
   signal?: AbortSignal,
+  since?: string,
 ): Promise<MitigationDetail> {
+  const query = sinceQuery(since);
+
   return api.get<MitigationDetail>(
-    `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/`,
+    `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/${query}`,
     signal,
   );
 }

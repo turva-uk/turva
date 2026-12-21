@@ -1,0 +1,953 @@
+[
+  {
+    "source": "^^Checked^^ twice.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Checked",
+            "marks": [
+              "ins"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " twice.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "^^Checked^^ twice.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "^^Checked^^ twice.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "~~Withdrawn~~ control.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Withdrawn",
+            "marks": [
+              "del"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " control.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "~~Withdrawn~~ control.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "~~Withdrawn~~ control.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "^^~~Both~~^^ at once.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Both",
+            "marks": [
+              "del",
+              "ins"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " at once.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "^^~~Both~~^^ at once.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "^^~~Both~~^^ at once.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "~~**Bold and struck**~~ and ^^*italic underlined*^^.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Bold and struck",
+            "marks": [
+              "del",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " and ",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "italic underlined",
+            "marks": [
+              "emphasis",
+              "ins"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "~~**Bold and struck**~~ and ^^*italic underlined*^^.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "~~",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "Bold and struck",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "~~ and ^^",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "italic underlined",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "^^.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "A single ~ and ^ stay: 2^3 and H~2~O.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A single ~ and ^ stay: 2^3 and H~2~O.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "A single ~ and ^ stay: 2^3 and H~2~O.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "A single ~ and ^ stay: 2^3 and H~2~O.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Escaped: \\^\\^not underlined\\^\\^ and \\~\\~not struck\\~\\~.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Escaped: ^^not underlined^^ and ~~not struck~~.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Escaped: \\^\\^not underlined\\^\\^ and \\~\\~not struck\\~\\~.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Escaped: \\^\\^not underlined\\^\\^ and \\~\\~not struck\\~\\~.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "References: &#94;&#94;not underlined&#94;&#94; and &#126;&#126;not struck&#126;&#126;.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "References: ^^not underlined^^ and ~~not struck~~.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "References: &#94;&#94;not underlined&#94;&#94; and &#126;&#126;not struck&#126;&#126;.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "References: ^^not underlined^^ and ~~not struck~~.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Spaced ~~ not struck ~~ and ^^ not underlined ^^.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Spaced ~~ not struck ~~ and ^^ not underlined ^^.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Spaced ~~ not struck ~~ and ^^ not underlined ^^.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Spaced ~~ not struck ~~ and ^^ not underlined ^^.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "- ^^One^^\n- ~~Two~~",
+    "marks": true,
+    "reading": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "One",
+                "marks": [
+                  "ins"
+                ]
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "Two",
+                "marks": [
+                  "del"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "- ^^One^^\n- ~~Two~~",
+    "marks": false,
+    "reading": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "^^One^^",
+                "marks": []
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "~~Two~~",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "| Control | State |\n| --- | --- |\n| ^^Daily^^ | ~~Retired~~ |",
+    "marks": true,
+    "reading": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [
+            {
+              "type": "text",
+              "text": "Control",
+              "marks": []
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "State",
+              "marks": []
+            }
+          ]
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "Daily",
+                "marks": [
+                  "ins"
+                ]
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Retired",
+                "marks": [
+                  "del"
+                ]
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "source": "| Control | State |\n| --- | --- |\n| ^^Daily^^ | ~~Retired~~ |",
+    "marks": false,
+    "reading": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [
+            {
+              "type": "text",
+              "text": "Control",
+              "marks": []
+            }
+          ],
+          [
+            {
+              "type": "text",
+              "text": "State",
+              "marks": []
+            }
+          ]
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "^^Daily^^",
+                "marks": []
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "~~Retired~~",
+                "marks": []
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Three ~~~ tildes ~~~ and four ^^^^ carets.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Three ~~~ tildes ~~~ and four ^^^^ carets.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Three ~~~ tildes ~~~ and four ^^^^ carets.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Three ~~~ tildes ~~~ and four ^^^^ carets.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "`~~code~~` and `^^code^^` stay as typed.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "inline_code",
+            "text": "~~code~~",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": " and ",
+            "marks": []
+          },
+          {
+            "type": "inline_code",
+            "text": "^^code^^",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": " stay as typed.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "`~~code~~` and `^^code^^` stay as typed.",
+    "marks": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "inline_code",
+            "text": "~~code~~",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": " and ",
+            "marks": []
+          },
+          {
+            "type": "inline_code",
+            "text": "^^code^^",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": " stay as typed.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "**Walk-through ^^check^^ fictional**, deployed.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Walk-through ",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "check",
+            "marks": [
+              "ins",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " fictional",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", deployed.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "^^**Checked**^^ twice.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Checked",
+            "marks": [
+              "ins",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " twice.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Not *~~withdrawn~~ yet*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Not ",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "withdrawn",
+            "marks": [
+              "del",
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " yet",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "^^[the plan](https://example.org/plan)^^.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "the plan",
+            "marks": [
+              "ins",
+              "link [\"https://example.org/plan\",null]"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Not *~~**withdrawn**~~ yet*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Not ",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "~~",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "withdrawn",
+            "marks": [
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "~~ yet",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "*^^**Checked**^^ daily*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "^^",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Checked",
+            "marks": [
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "^^ daily",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "**~~*Withdrawn*~~ weekly**.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "~~",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Withdrawn",
+            "marks": [
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "~~ weekly",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "*Not ~~**withdrawn**~~ yet*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Not ~~",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "withdrawn",
+            "marks": [
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "~~ yet",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "*[~~**the plan**~~](https://example.org/plan)*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "the plan",
+            "marks": [
+              "del",
+              "emphasis",
+              "link [\"https://example.org/plan\",null]",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "~~*^^**Dose**^^*~~ checked.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "^^",
+            "marks": [
+              "del",
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Dose",
+            "marks": [
+              "del",
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "^^",
+            "marks": [
+              "del",
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " checked.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "*~~[**the plan**](https://example.org/plan)~~*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "the plan",
+            "marks": [
+              "del",
+              "emphasis",
+              "link [\"https://example.org/plan\",null]",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  }
+]

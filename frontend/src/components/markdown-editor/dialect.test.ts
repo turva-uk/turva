@@ -17,7 +17,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { classifyBlocks, classifyField, type OpenedBlock } from "./blocks";
+import { classifyBlocks, type OpenedBlock } from "./blocks";
 import { normalised, sameReading, structureOf, type StructureNode } from "./structure";
 
 const DIALECT = path.resolve(__dirname, "fixtures", "dialect");
@@ -149,38 +149,14 @@ describe.each(SETS)("the %s examples", (name) => {
     expect(opened).toBeGreaterThanOrEqual(FLOORS[name]?.blocks ?? Infinity);
     expect(wholeExamples).toBeGreaterThanOrEqual(FLOORS[name]?.examples ?? Infinity);
   }, 300_000);
-
-  it("open as a formatted narrative only where every reader agrees", () => {
-    // A narrative has no server reading to be held to as it opens, so the
-    // browser decides alone. Here its verdicts are held to both of the
-    // file's readers, over every example: Turva's own, and the site's.
-    let opened = 0;
-
-    examples.forEach((example, index) => {
-      if (!classifyField(example.markdown).editable) return;
-      opened += 1;
-
-      const browser = structureOf(example.markdown);
-      const where = `${name} example ${String(example.example)}`;
-
-      expect(sameReading(browser, server[index]?.structure ?? []), `${where}, in Turva`).toBe(
-        true,
-      );
-      expect(sameReading(browser, site[index]?.structure ?? []), `${where}, on the site`).toBe(
-        true,
-      );
-    });
-
-    expect(opened).toBeGreaterThanOrEqual(FLOORS[name]?.narratives ?? Infinity);
-  }, 300_000);
 });
 
 /**
  * The least each set must open, so a check that locks everything fails.
- * Each is a little under what opens today: 334 blocks, 275 whole examples
- * and 68 narratives of CommonMark's, and 8, 5 and 1 of GitHub's.
+ * Each is a little under what opens today: 334 blocks and 275 whole
+ * examples of CommonMark's, and 8 and 5 of GitHub's.
  */
-const FLOORS: Record<string, { blocks: number; examples: number; narratives: number }> = {
-  commonmark: { blocks: 300, examples: 250, narratives: 60 },
-  gfm: { blocks: 6, examples: 4, narratives: 1 },
+const FLOORS: Record<string, { blocks: number; examples: number }> = {
+  commonmark: { blocks: 300, examples: 250 },
+  gfm: { blocks: 6, examples: 4 },
 };

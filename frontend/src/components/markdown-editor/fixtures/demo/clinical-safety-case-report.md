@@ -34,9 +34,7 @@ Six hazards were identified. All six have been reduced to a derived residual ris
 
 ## 6. Conclusion and sign-off
 
-<!-- This section is completed by the Clinical Safety Officer at approval. It is
-     deliberately left incomplete in a new safety file: an unsigned safety case
-     should look unsigned. -->
+To be completed by the Clinical Safety Officer at approval.
 
 |                           |     |
 | ------------------------- | --- |

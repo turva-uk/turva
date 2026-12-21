@@ -45,8 +45,15 @@ from .errors import (
 )
 from .git import Author, Commit
 from .locking import RepositoryLock
-from .models import Hazard, Manifest, Mitigation, SupplierReference
-from .render import render_hazard_log
+from .models import (
+    HAZARD_ID_PATTERN,
+    MITIGATION_ID_PATTERN,
+    Hazard,
+    Manifest,
+    Mitigation,
+    SupplierReference,
+)
+from .render import draws_callouts, render_hazard_log
 from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
 from .sources.models import Candidate, Decision, Original
 from .sources.originals import original_name, sha256_of
@@ -62,6 +69,8 @@ DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
 HAZARD_LOG_PATH = HAZARDS_DIR / "index.md"
+#: The most of a site's `mkdocs.yml` that is read, for its extensions.
+MAX_SITE_SETTINGS_BYTES = 64 * 1024
 #: Supplier sources, outside docs/ so the site and the PDF never publish them.
 SOURCES_DIR = Path("sources")
 #: The entries a source directory holds beside its original, which is named by
@@ -78,6 +87,20 @@ _NOT_DOCUMENTS = (HAZARDS_DIR, MITIGATIONS_DIR)
 
 _SLUG_STRIP = re.compile(r"[^a-z0-9]+")
 _FULL_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+def _record_directory(identifier: str) -> Path:
+    """The directory a hazard's or mitigation's file is in, from its identifier.
+
+    Raises:
+        ValueError: The identifier is not a hazard's or mitigation's.
+    """
+    if HAZARD_ID_PATTERN.fullmatch(identifier):
+        return HAZARDS_DIR
+    if MITIGATION_ID_PATTERN.fullmatch(identifier):
+        return MITIGATIONS_DIR
+
+    raise ValueError(f"{identifier!r} is not a hazard's or mitigation's identifier.")
 
 
 def _require_full_sha(revision: str) -> None:
@@ -464,6 +487,34 @@ class SafetyFileRepository:
                 else f"feat(confidentiality): this safety file is no longer under an NDA: {_one_line(reason)}",
                 author=author,
             )
+
+    def save_site_settings(self, settings: str, author: Author, *, message: str) -> str | None:
+        """Commit new site settings, with the hazard log rewritten to match, in one commit.
+
+        The hazard log is written in the form the new settings call for, so
+        the committed log is current as soon as the settings are. Which
+        settings are allowed is the application's decision.
+
+        Args:
+            settings: The new text of `mkdocs.yml`.
+            author: Who the change is attributed to.
+            message: The commit message.
+
+        Returns:
+            The commit SHA, or None when nothing changed.
+        """
+        message = _commit_message(message)
+
+        with self.edit():
+            self._refuse_invalid("changing the site settings")
+            path = self.root / "mkdocs.yml"
+            if path.is_symlink():
+                raise ValidationError("mkdocs.yml must not be a symbolic link")
+            self._refuse_ignored(Path("mkdocs.yml"))
+            path.write_text(settings, encoding="utf-8")
+            self._write_hazard_log()
+
+            return git.commit_all(self.root, message, author=author)
 
     @property
     def supports_sources(self) -> bool:
@@ -1035,8 +1086,8 @@ class SafetyFileRepository:
         self._write_hazard_log()
 
         named = f" as {', '.join(entry.named_hazards)}" if entry.named_hazards else ""
-        git.commit_all(
-            self.root,
+        self._commit_read_back(
+            [path.as_posix(), *hazard_paths, str(HAZARD_LOG_PATH)],
             f"feat({source_id}): {entry.decision} {extraction_id}/{entry.item}{named}",
             author=author,
         )
@@ -1251,7 +1302,60 @@ class SafetyFileRepository:
         for item in pending:
             self._write_artefact(item)
         self._write_hazard_log()
-        return git.commit_all(self.root, message, author=author)
+        return self._commit_read_back(paths, message, author=author)
+
+    def _commit_read_back(self, written: list[str], message: str, *, author: Author) -> str | None:
+        """Commit everything, then prove Git holds each written file exactly as written.
+
+        A hazard's or mitigation's narrative is saved as a document is, so it
+        is read back as a document is (ADR 0014). Git can change what it
+        stores, through a line-ending rule or a filter in `.gitattributes`,
+        so each file in `written` is read back from the new commit and
+        compared, byte for byte, with what was put on disk.
+
+        Returns the commit SHA, or None, with no commit, when nothing changed.
+
+        Raises:
+            DocumentReadBackError: Git holds different bytes from what was
+                written. The commit is named, and left in place for an
+                administrator: never reset, and never followed by a second
+                commit that would bury it.
+            DocumentIntegrityError: Nothing was committed, but only because
+                a rule made Git store the change as no change.
+        """
+        meant = {relative: (self.root / relative).read_bytes() for relative in written}
+
+        sha = git.commit_all(self.root, message, author=author)
+
+        # Read back even when nothing was committed: Git may have stored the
+        # files as unchanged only because a rule rewrote them.
+        for relative, data in meant.items():
+            if self._stored_bytes(sha or "HEAD", relative, size=len(data)) == data:
+                continue
+            if sha is None:
+                raise DocumentIntegrityError(
+                    f"Nothing was committed: Git would store {relative} differently from what "
+                    "was saved, because of a rule in the safety file's .gitattributes. Ask an "
+                    "administrator to inspect it before anything else is saved."
+                )
+            raise DocumentReadBackError(
+                f"{relative} was committed as {sha}, but Git holds different text from what "
+                "was saved. The commit has not been undone. Ask an administrator to inspect "
+                "it, and the safety file's .gitattributes, before anything else is saved.",
+                commit=sha,
+            )
+
+        return sha
+
+    def _stored_bytes(self, revision: str, relative: str, *, size: int) -> bytes | None:
+        """What Git holds for `relative` at `revision`, or None if it cannot be read.
+
+        Read with a limit of the size that was written, so a blob that grew
+        is unreadable, and so different.
+        """
+        text = self._stored_text(revision, relative, size=size)
+
+        return None if text is None else text.encode("utf-8")
 
     def _write_artefact(self, item: Hazard | Mitigation) -> None:
         """Write one artefact to its file, named from its title.
@@ -1381,9 +1485,41 @@ class SafetyFileRepository:
                 hazards=self.hazards(),
                 mitigations=self.mitigations(),
                 name=self.manifest.name,
+                callouts=draws_callouts(self._site_settings_on_disk()),
             ),
             encoding="utf-8",
         )
+
+    def _site_settings_on_disk(self) -> str | None:
+        """The site's `mkdocs.yml` as it will be committed with the log, or None.
+
+        Read from the working tree, since a new safety file's log is written
+        before its first commit. A link, or a file too large or not text,
+        counts as none, as in `site_settings_at()`.
+        """
+        path = self.root / "mkdocs.yml"
+        if path.is_symlink() or not path.is_file():
+            return None
+
+        data = path.read_bytes()
+        if len(data) > MAX_SITE_SETTINGS_BYTES or b"\0" in data:
+            return None
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+
+    def site_settings_at(self, revision: str) -> str | None:
+        """The site's `mkdocs.yml` as committed at `revision`, or None.
+
+        None when the file has none, or it cannot be read as text within
+        `MAX_SITE_SETTINGS_BYTES`. `draws_callouts()` counts either as a
+        site that draws callouts, as the older files' sites do.
+        """
+        try:
+            return self.committed_text(revision, "mkdocs.yml", max_bytes=MAX_SITE_SETTINGS_BYTES)
+        except UnreadableSourceError:
+            return None
 
     # -------------------------------------------------------------- validation
 
@@ -1708,6 +1844,49 @@ class SafetyFileRepository:
             return False
 
         return git.is_ancestor(self.root, ancestor, descendant)
+
+    def record_history_between(self, identifier: str, since: str, until: str) -> list[Commit]:
+        """The commits after `since`, up to `until`, that changed one hazard or mitigation.
+
+        Oldest first. A retitle moves the record's file, so this follows it
+        by identifier, under any of its names.
+
+        Raises:
+            ValueError: A version is not a full commit reference, or the
+                identifier is not a hazard's or mitigation's.
+        """
+        _require_full_sha(since)
+        _require_full_sha(until)
+
+        return git.record_history_between(
+            self.root, since, until, _record_directory(identifier).as_posix(), identifier
+        )
+
+    def record_path_at(self, revision: str, identifier: str) -> str | None:
+        """Where a hazard or mitigation was committed at `revision`, or None if it was not.
+
+        Found by its identifier, so a retitle in between does not lose it.
+
+        Raises:
+            ValueError: The version is not a full commit reference, or the
+                identifier is not a hazard's or mitigation's.
+            ValidationError: Two files at that version name the record.
+        """
+        _require_full_sha(revision)
+        directory = _record_directory(identifier)
+        names = [
+            name
+            for name in git.tree_names(self.root, revision, directory.as_posix())
+            if name.startswith(f"{identifier}-") and name.endswith(".md")
+        ]
+
+        if len(names) > 1:
+            raise ValidationError(
+                f"{identifier} has more than one file at {revision}, so Turva cannot tell "
+                "which is the record."
+            )
+
+        return (directory / names[0]).as_posix() if names else None
 
     def hazard_history(self, hazard_id: str, limit: int | None = 50) -> list[Commit]:
         """Every recorded decision about one hazard."""

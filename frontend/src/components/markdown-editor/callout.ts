@@ -8,19 +8,19 @@
  *
  * The site reads each as a box with a type, a title and a body of ordinary
  * blocks, each body line indented four spaces. The editor's dialect reads
- * those four spaces as code instead, so the readers here claim a callout
- * before it does: `readCallout` for both the comparison parser and the
- * editor, so the two can never read one differently.
+ * those four spaces as code instead, so the comparison reader claims a
+ * callout before it does, with `readCallout`, and its reading of a callout
+ * agrees with the server's.
+ *
+ * Nobody can make a callout in the editor, so the editor never holds one:
+ * a part holding a callout opens locked, and shows its source.
  *
  * Only the form Python-Markdown itself reads is claimed. Anything else,
  * such as a body indented with a tab, is left to the parser as before,
- * reads differently from the server's reading, and is locked.
+ * and reads differently from the server's reading.
  */
 
-import { Node, type JSONContent, type MarkdownToken } from "@tiptap/core";
 import type { MarkedExtension, Tokens } from "marked";
-
-import classes from "./MarkdownEditor.module.css";
 
 /** Four spaces: the indentation of a callout's body. */
 const INDENT = "    ";
@@ -120,16 +120,6 @@ export function shownTitle(kind: string, title: string | null): string {
   return `${kind.charAt(0).toUpperCase()}${kind.slice(1).toLowerCase()}`;
 }
 
-/** Write a callout's first line, as `readCallout` reads it. */
-export function calloutHeader(attrs: Record<string, unknown> | undefined): string {
-  const kind = String(attrs?.["kind"] ?? "note");
-  const collapsible = attrs?.["collapsible"] === true;
-  const marker = collapsible ? (attrs?.["open"] === true ? "???+" : "???") : "!!!";
-  const title = attrs?.["title"];
-
-  return typeof title === "string" ? `${marker} ${kind} "${title}"` : `${marker} ${kind}`;
-}
-
 interface CalloutToken extends Tokens.Generic {
   kind: string;
   collapsible: boolean;
@@ -183,103 +173,3 @@ export const calloutMarkedExtension: MarkedExtension = {
     },
   ],
 };
-
-/** What the site does with a details block, which the editor always shows open. */
-function calloutLabel(collapsible: boolean, open: boolean): string {
-  if (!collapsible) return "";
-
-  return open ? " (open on the published page)" : " (folded on the published page)";
-}
-
-/**
- * A callout in the editor: a box with its type and title above a body
- * the person edits like any other text. The type and title are shown,
- * not edited, and written back as they were read.
- */
-export const Callout = Node.create({
-  name: "callout",
-  group: "block",
-  content: "block+",
-  defining: true,
-
-  addAttributes() {
-    return {
-      kind: { default: "note", rendered: false },
-      title: { default: null, rendered: false },
-      collapsible: { default: false, rendered: false },
-      open: { default: false, rendered: false },
-    };
-  },
-
-  parseHTML() {
-    // Never made from pasted HTML: only from a document's Markdown.
-    return [];
-  },
-
-  renderHTML({ node }) {
-    const kind = String(node.attrs["kind"] ?? "note");
-    const title = shownTitle(kind, (node.attrs["title"] as string | null) ?? null);
-    const label = calloutLabel(node.attrs["collapsible"] === true, node.attrs["open"] === true);
-
-    return [
-      "div",
-      { "data-callout": kind.toLowerCase(), class: classes.callout },
-      ["div", { class: classes.calloutTitle, contenteditable: "false" }, `${title}${label}`],
-      ["div", { class: classes.calloutBody }, 0],
-    ];
-  },
-
-  markdownTokenizer: {
-    name: "callout",
-    level: "block",
-    start: calloutStart,
-    tokenize: (source, _tokens, lexer) => {
-      const callout = readCallout(source);
-
-      if (!callout) return undefined;
-
-      return {
-        type: "callout",
-        raw: callout.raw,
-        kind: callout.kind,
-        collapsible: callout.collapsible,
-        open: callout.open,
-        title: callout.title,
-        tokens: lexer.blockTokens(callout.body),
-      };
-    },
-  },
-
-  parseMarkdown: (token: MarkdownToken, helpers) => {
-    const node: JSONContent = {
-      type: "callout",
-      attrs: {
-        kind: token["kind"],
-        title: token["title"] ?? null,
-        collapsible: token["collapsible"] === true,
-        open: token["open"] === true,
-      },
-      content: helpers.parseChildren(token.tokens ?? []),
-    };
-
-    return node;
-  },
-
-  renderMarkdown: (node: JSONContent, helpers) => {
-    const body = (node.content ?? [])
-      .map((block) => {
-        const text = helpers.renderChildren([block]).replace(/^\n+|\n+$/g, "");
-
-        // As in a list item: up to three spaces carried in a paragraph's
-        // text from an indented source are not written back, or they
-        // would grow on every save.
-        return block.type === "paragraph" ? text.replace(/^ {1,3}(?=[^ \t\n])/gm, "") : text;
-      })
-      .join("\n\n")
-      .split("\n")
-      .map((line) => (line ? `${INDENT}${line}` : line))
-      .join("\n");
-
-    return `${calloutHeader(node.attrs)}\n${body}`;
-  },
-});

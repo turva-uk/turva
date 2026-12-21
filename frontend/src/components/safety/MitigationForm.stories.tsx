@@ -15,8 +15,10 @@ import {
   FLAGGING_MITIGATION,
   SAMPLE_HAZARDS,
   SAMPLE_MITIGATION_OPTIONS,
+  SAMPLE_NARRATIVE,
 } from "@/test/safetyFile";
 
+import { NEWER_BESIDE_RECORD_SAVE } from "./documentSaveOutcome";
 import MitigationForm from "./MitigationForm";
 
 const meta: Meta<typeof MitigationForm> = {
@@ -70,7 +72,7 @@ export const NewMitigation: Story = {
 };
 
 export const Editing: Story = {
-  args: { initial: FLAGGING_MITIGATION },
+  args: { initial: FLAGGING_MITIGATION, narrative: SAMPLE_NARRATIVE },
 };
 
 /** An implemented control needs its evidence before it saves. */
@@ -115,5 +117,24 @@ export const Saving: Story = {
 
 export const DarkMode: Story = {
   args: { initial: FLAGGING_MITIGATION },
+  globals: { colorScheme: "dark" },
+};
+
+/**
+ * A check in the background found that somebody saved a newer version of
+ * this mitigation while the form is open: said beside Save, as a status
+ * message. The draft is untouched, and the save is still checked.
+ */
+export const NewerVersionSaved: Story = {
+  args: { ...Editing.args, newerVersionSaved: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("status")).toHaveTextContent(
+      NEWER_BESIDE_RECORD_SAVE,
+    );
+  },
+};
+
+export const NewerVersionSavedDarkMode: Story = {
+  ...NewerVersionSaved,
   globals: { colorScheme: "dark" },
 };

@@ -10,6 +10,7 @@ import {
   SAMPLE_MITIGATIONS,
   assessment,
   samplePreview,
+  SAMPLE_NARRATIVE_READING,
 } from "@/test/safetyFile";
 import RiskScoreBadge from "./RiskScoreBadge";
 import HazardDetail from "./HazardDetail";
@@ -17,6 +18,8 @@ import HazardForm from "./HazardForm";
 import HazardTable from "./HazardTable";
 import SafetyCaseTable from "./SafetyCaseTable";
 import { hazardDraftFrom, hazardInputFrom } from "@/lib/safety";
+import { opened, SAMPLE_HTML_PART } from "@/components/markdown-editor/sampleDocument";
+import { lockedPart, SAMPLE_NARRATIVE } from "@/test/narrativeParts";
 
 describe("safety presentation integrity (TH-001/TH-008)", () => {
   it.each(["hazards", "files"])(
@@ -59,7 +62,12 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     "does not let a %s status hide a recorded high residual assessment",
     (status) => {
       renderWithMantine(
-        <HazardDetail hazard={{ ...BLOCKING_HAZARD, status }} mitigations={[]} />,
+        <HazardDetail
+          narrative={SAMPLE_NARRATIVE_READING}
+          slug="bp-at-home"
+          hazard={{ ...BLOCKING_HAZARD, status }}
+          mitigations={[]}
+        />,
       );
       expect(screen.getByText(/residual risk requires elimination/i)).toBeInTheDocument();
       expect(screen.getByText(/does not.*reduce.*assessment/i)).toBeInTheDocument();
@@ -67,7 +75,14 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   );
 
   it("distinguishes an unavailable linked mitigation from no recorded mitigation", () => {
-    renderWithMantine(<HazardDetail hazard={MITIGATED_HAZARD} mitigations={[]} />);
+    renderWithMantine(
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={MITIGATED_HAZARD}
+        mitigations={[]}
+      />,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent(/MIT-001/);
     expect(screen.queryByText("No mitigation is recorded against it.")).not.toBeInTheDocument();
   });
@@ -75,7 +90,12 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   it("keeps mitigation ownership in the named control's own row", () => {
     // The evidence itself is on the mitigation's page, which the row opens.
     renderWithMantine(
-      <HazardDetail hazard={MITIGATED_HAZARD} mitigations={SAMPLE_MITIGATIONS} />,
+      <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
+        hazard={MITIGATED_HAZARD}
+        mitigations={SAMPLE_MITIGATIONS}
+      />,
     );
     const control = screen.getByText("MIT-001").closest("tr");
     expect(control).not.toBeNull();
@@ -87,6 +107,8 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   it("keeps the hazard identity, recorded responsibility and missing fields visible", () => {
     renderWithMantine(
       <HazardDetail
+        narrative={SAMPLE_NARRATIVE_READING}
+        slug="bp-at-home"
         hazard={{ ...MITIGATED_HAZARD, cause: "" }}
         mitigations={SAMPLE_MITIGATIONS}
       />,
@@ -198,24 +220,26 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     });
   }, 20_000);
 
-  it("keeps a narrative the editor cannot hold locked through an unrelated title edit", async () => {
-    const body = "Before <!-- >= --> 5 mg.\n\n![Reviewed diagram](evidence/diagram.png)";
+  it("keeps a narrative part the editor cannot hold locked through an unrelated title edit", async () => {
     const onSubmit = vi.fn();
     renderWithMantine(
       <HazardForm
-        initial={{ ...MITIGATED_HAZARD, body }}
+        initial={MITIGATED_HAZARD}
+        narrative={SAMPLE_NARRATIVE}
         options={SAMPLE_HAZARD_OPTIONS}
         previewAssessment={samplePreview}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
       />,
     );
-    expect(screen.getByText("This part is locked")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
-    expect(screen.getByTestId("protected-part").querySelector("img")).toBeNull();
+    const part = await lockedPart(SAMPLE_HTML_PART);
+    expect(part).toHaveTextContent("This part is locked");
+    expect(part.querySelector("div.sign-off, img, iframe")).toBeNull();
     await userEvent.type(screen.getByRole("textbox", { name: "Hazard title" }), " edited");
     await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
-    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ body });
+    // The narrative is left out, so the server keeps every part as stored.
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("narrative");
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty("body");
   });
 
   it("projects an API hazard to write fields before submitting", async () => {
@@ -307,8 +331,13 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       onSubmit: vi.fn(),
       onCancel: vi.fn(),
     };
+    const narrative = (text: string) => ({ blocks: [opened(0, text)], unavailable: null });
     const { rerender } = renderWithMantine(
-      <HazardForm {...props} initial={MITIGATED_HAZARD} />,
+      <HazardForm
+        {...props}
+        initial={MITIGATED_HAZARD}
+        narrative={narrative("Opened notes")}
+      />,
     );
     await userEvent.type(
       screen.getByRole("textbox", { name: "Hazard title" }),
@@ -318,6 +347,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       <HazardForm
         {...props}
         initial={{ ...MITIGATED_HAZARD, title: "Incoming version", body: "Incoming notes" }}
+        narrative={narrative("Incoming notes")}
       />,
     );
     expect(screen.getByRole("textbox", { name: "Hazard title" })).toHaveValue(
@@ -331,6 +361,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
         {...props}
         key="deliberately-opened-version"
         initial={{ ...MITIGATED_HAZARD, title: "Incoming version", body: "Incoming notes" }}
+        narrative={narrative("Incoming notes")}
       />,
     );
     expect(screen.getByRole("textbox", { name: "Hazard title" })).toHaveValue(

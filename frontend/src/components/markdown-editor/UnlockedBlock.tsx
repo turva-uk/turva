@@ -22,7 +22,8 @@ import { Stack } from "@mantine/core";
 
 import { ConfirmModal } from "@/components/confirm-modal";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
-import { BodyText, BodyTextBold, MarkdownView } from "@/components/typography";
+import { BodyText, BodyTextBold } from "@/components/typography";
+import { PartSource } from "./LockedText";
 
 export interface UnlockConfirmProps {
   /** Whether the pop-up is open */
@@ -62,21 +63,15 @@ export function UnlockConfirm({ opened, lost, onClose, onAccept }: UnlockConfirm
 export interface OriginalCopyProps {
   /** The part's stored text */
   text: string;
-  /** The words the editor's copy has lost, from `lostWords` */
-  lost: readonly string[];
 }
 
 /**
- * The part as it is stored, drawn as a reader would show it, with any
- * words the editor's copy has lost named beneath it.
+ * The part as it is stored, its source, as a locked part shows it. The edited
+ * copy's label says what unlocking removed, so the words lost are named
+ * only in the pop-up before unlocking, never again here.
  */
-export function OriginalCopy({ text, lost }: OriginalCopyProps) {
-  return (
-    <Stack gap="sm">
-      <MarkdownView source={text} />
-      <LostWords lost={lost} />
-    </Stack>
-  );
+export function OriginalCopy({ text }: OriginalCopyProps) {
+  return <PartSource text={text} />;
 }
 
 function LostWords({ lost }: { lost: readonly string[] }) {

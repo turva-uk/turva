@@ -107,7 +107,6 @@ const MITIGATION: MitigationInput = {
   control_type: "technical",
   hazards: ["HAZ-001"],
   evidence: "",
-  body: "",
 };
 
 beforeEach(() => {

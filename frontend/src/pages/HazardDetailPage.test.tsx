@@ -50,6 +50,15 @@ function detail(overrides: Record<string, unknown> = {}) {
       problems: [],
       history: [],
       head_sha: "abc123",
+      // The server's reader refuses raw HTML, and sends the narrative as text.
+      narrative_reading: {
+        available: false,
+        reason: "unsupported-formatting",
+        message: "Turva cannot faithfully display this narrative's formatting.",
+        source: '<script>alert("untrusted evidence")</script>\n',
+        blocks: [],
+        unsupported: 0,
+      },
     },
     ...overrides,
   };
@@ -81,6 +90,20 @@ it("shows cause, harm and linked evidence as text, never executable HTML", async
     // The narrative is rendered, but raw HTML in it stays text and never runs.
     expect(await screen.findByText(/<script>alert/)).toBeInTheDocument();
     expect(document.querySelector("main script, pre script")).toBeNull();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("says a narrative it cannot read is not shown, rather than showing none", async () => {
+  const base = detail();
+  const spy = vi.spyOn(api, "get").mockResolvedValue({ ...base, narrative_reading: undefined });
+  try {
+    show();
+    const narrative = await screen.findByRole("region", { name: "Recorded narrative" });
+    expect(
+      within(narrative).getByText(/Turva could not read this narrative/),
+    ).toBeInTheDocument();
   } finally {
     spy.mockRestore();
   }
@@ -137,7 +160,10 @@ it("does not carry a previous route's failure into a successfully loaded hazard"
   try {
     const router = show();
     await screen.findByRole("alert");
-    spy.mockResolvedValue(detail());
+    // A narrative the reader can draw, so the only alert there could be is a stale one.
+    spy.mockResolvedValue(
+      detail({ narrative_reading: { available: true, blocks: [], unsupported: 0 } }),
+    );
     await act(() => router.navigate("/safety-files/another-file/hazards/HAZ-001"));
     expect(await screen.findByText("Avoidable stroke")).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

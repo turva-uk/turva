@@ -444,3 +444,56 @@ class TestAHazardCanWaitForItsResidualAssessment:
 
         assert "HAZ-002 has a derived residual risk level of 4 or 5." in log
         assert "HAZ-001 has no residual assessment yet" in log
+
+
+class TestTheLogWritesItsWarningsAsTheSiteShowsThem:
+    """A site that draws no callout gets each warning as words, the same everywhere.
+
+    Turva shows a callout only as its raw text, so a safety file made since
+    21 December 2026 names no callout extension, and its hazard log writes
+    each warning as a paragraph whose first sentence is bold.
+    """
+
+    def test_a_go_live_block_is_bold_words(self, hazard: Hazard) -> None:
+        hazard.residual = None
+
+        log = render_hazard_log(
+            hazards=[hazard], mitigations=[], name="Fictional file", callouts=False
+        )
+
+        assert "!!!" not in log
+        assert (
+            "**Residual risk requires elimination before go-live: HAZ-001.** HAZ-001 has no "
+            "residual assessment yet, so it counts as the highest risk." in log
+        )
+
+    def test_no_go_live_block_is_bold_words(self, hazard: Hazard) -> None:
+        hazard.residual = Assessment(severity=1, likelihood=1)
+
+        log = render_hazard_log(
+            hazards=[hazard], mitigations=[], name="Fictional file", callouts=False
+        )
+
+        assert "\n**No open hazard has a residual risk level requiring elimination.**\n" in log
+        assert "!!!" not in log
+
+    def test_a_higher_residual_is_bold_words(self, hazard: Hazard) -> None:
+        hazard.residual = Assessment(severity=5, likelihood=1)
+        hazard.justification = "The workaround delays the ward round."
+
+        log = render_hazard_log(
+            hazards=[hazard], mitigations=[], name="Fictional file", callouts=False
+        )
+
+        assert (
+            "**Residual risk higher than initial.** The residual assessment scores this "
+            "hazard higher than the initial one." in log
+        )
+
+    def test_a_site_that_draws_callouts_keeps_its_boxes(self, hazard: Hazard) -> None:
+        hazard.residual = None
+
+        log = render_hazard_log(hazards=[hazard], mitigations=[], name="Fictional file")
+
+        assert '!!! danger "Residual risk requires elimination before go-live: HAZ-001"' in log
+        assert "**Residual risk requires" not in log

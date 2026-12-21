@@ -219,8 +219,13 @@
     ]
   },
   {
-    "type": "comment",
-    "text": " This section is completed by the Clinical Safety Officer at approval. It is\n     deliberately left incomplete in a new safety file: an unsigned safety case\n     should look unsigned. "
+    "type": "paragraph",
+    "children": [
+      {
+        "type": "text",
+        "text": "To be completed by the Clinical Safety Officer at approval."
+      }
+    ]
   },
   {
     "type": "table",

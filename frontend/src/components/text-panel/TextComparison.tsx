@@ -3,7 +3,10 @@
  *
  * The original of a part above the copy being edited, then the tick box a
  * person must tick before the part is saved, and a button that puts the
- * original back. It is used where a part was unlocked to be edited, so
+ * original back, all in one card, so they read as belonging together.
+ * The card has the info stripe down its left edge, as `FieldClash` and the
+ * locked part's card do, since each shows something to deal with and how.
+ * It is used where a part was unlocked to be edited, so
  * Turva cannot be sure the editor kept its layout: the person checks the
  * two copies against each other, and says so.
  *
@@ -15,7 +18,7 @@
  * ```tsx
  * <TextComparison
  *   original={<MarkdownView>{stored}</MarkdownView>}
- *   edited={<MarkdownEditor label="Part 3" value={draft} onChange={setDraft} />}
+ *   edited={<NodeViewContent />}
  *   checked={checked}
  *   onCheckedChange={setChecked}
  *   error={tried && !checked ? "Check this part, then tick the box" : undefined}
@@ -27,6 +30,7 @@
 import { Box, Group, Stack } from "@mantine/core";
 import type { ReactNode } from "react";
 
+import { BaseCard } from "@/components/base-card";
 import { SecondaryButton } from "@/components/button";
 import { CheckboxField } from "@/components/form";
 import EditedTextPanel from "./EditedTextPanel";
@@ -67,24 +71,26 @@ export default function TextComparison({
   // Inside an editor, only the edited copy can be typed in: everything
   // round it is marked as not editable, which changes nothing elsewhere.
   return (
-    <Stack gap="md">
-      <Box contentEditable={false}>
-        <OriginalTextPanel>{original}</OriginalTextPanel>
-      </Box>
-      <EditedTextPanel>{edited}</EditedTextPanel>
-      <Group justify="space-between" align="flex-start" gap="md" contentEditable={false}>
-        <CheckboxField
-          label="I have checked this part"
-          checked={checked}
-          required={required}
-          disabled={readOnly}
-          onChange={(event) => onCheckedChange(event.currentTarget.checked)}
-          error={error}
-        />
-        {!readOnly && (
-          <SecondaryButton onClick={onPutBack}>Put back the original</SecondaryButton>
-        )}
-      </Group>
-    </Stack>
+    <BaseCard stripe="info">
+      <Stack gap="md">
+        <Box contentEditable={false}>
+          <OriginalTextPanel>{original}</OriginalTextPanel>
+        </Box>
+        <EditedTextPanel>{edited}</EditedTextPanel>
+        <Group justify="space-between" align="flex-start" gap="md" contentEditable={false}>
+          <CheckboxField
+            label="I have checked this part"
+            checked={checked}
+            required={required}
+            disabled={readOnly}
+            onChange={(event) => onCheckedChange(event.currentTarget.checked)}
+            error={error}
+          />
+          {!readOnly && (
+            <SecondaryButton onClick={onPutBack}>Put back the original</SecondaryButton>
+          )}
+        </Group>
+      </Stack>
+    </BaseCard>
   );
 }

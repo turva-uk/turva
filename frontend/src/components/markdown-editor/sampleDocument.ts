@@ -1,15 +1,20 @@
 /**
  * A short fictional document, as the server would send its blocks, for
  * stories. It holds editable text, a note the template leaves as an HTML
- * comment, and two parts the editor keeps locked: one of raw HTML, whose
- * words the editor cannot show, and one the server locked whose words all
- * survive unlocking.
+ * comment, and two parts the editor keeps locked: one of raw HTML, holding
+ * an image whose description unlocking loses, and one the server locked
+ * whose words all survive unlocking.
  */
 
 import type { OpenedBlock } from "./blocks";
 import { structureOf } from "./structure";
 
-function opened(id: number, text: string, overrides: Partial<OpenedBlock> = {}): OpenedBlock {
+/** One part as the server would send it, editable unless told otherwise. */
+export function opened(
+  id: number,
+  text: string,
+  overrides: Partial<OpenedBlock> = {},
+): OpenedBlock {
   return {
     id,
     kind: "paragraph",
@@ -23,28 +28,35 @@ function opened(id: number, text: string, overrides: Partial<OpenedBlock> = {}):
 
 export const SAMPLE_DOCUMENT_BLOCKS: readonly OpenedBlock[] = [
   opened(0, "## 6. Conclusion and sign-off", { kind: "heading" }),
-  opened(1, "<!-- This section is completed by the Clinical Safety Officer at approval. -->", {
-    kind: "html",
-  }),
+  opened(1, "To be completed by the Clinical Safety Officer at approval."),
   opened(
     2,
     "The residual risk of every fictional hazard is **acceptable**, subject to the controls in section 5.",
   ),
-  opened(3, '<div class="sign-off">Signed for the fictional Riverbank deployment.</div>', {
-    kind: "html",
-    editable: false,
-  }),
+  opened(
+    3,
+    '<div class="sign-off"><img alt="Officer\'s signature"> Signed for the fictional Riverbank deployment.</div>',
+    {
+      kind: "html",
+      editable: false,
+    },
+  ),
   opened(4, "Reviewed at the fictional safety board in March.", { editable: false }),
 ];
 
-/** The locked part whose words the editor cannot show. */
+/**
+ * The locked part of raw HTML, with an image whose description unlocking
+ * loses. Nobody can type HTML in Turva: a part like this comes from the
+ * file being written outside it, which is what unlocking is for.
+ */
 export const SAMPLE_HTML_PART = 3;
 /** The locked part whose words all survive unlocking. */
 export const SAMPLE_PLAIN_PART = 4;
 
 /**
  * One callout of each type a safety file's site draws, as the server would
- * send them: each opens as a box with its title, its body edited as text.
+ * send them. Nobody can make a callout in the editor, so each opens as a
+ * locked part, drawn as a box with its title.
  */
 export const SAMPLE_CALLOUT_BLOCKS: readonly OpenedBlock[] = [
   opened(0, '!!! note "Before you sign"\n    Check every fictional hazard has an owner.', {
@@ -70,6 +82,15 @@ export const SAMPLE_CALLOUT_BLOCKS: readonly OpenedBlock[] = [
     kind: "details",
   }),
 ];
+
+/**
+ * The same callouts in a safety file made since 21 December 2026, whose
+ * site draws no callout: each is the words typed, read as the server reads
+ * them there, and opens for editing as words.
+ */
+export const SAMPLE_PLAIN_CALLOUT_BLOCKS: readonly OpenedBlock[] = SAMPLE_CALLOUT_BLOCKS.map(
+  (block) => ({ ...block, structure: structureOf(block.text, true, false) }),
+);
 
 /**
  * What Word on the desktop puts on the clipboard for a short fictional

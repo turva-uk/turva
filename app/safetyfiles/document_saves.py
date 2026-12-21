@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from app.safetyfiles.blocks import (
+    MARK_TAGS,
     Kept,
     OpenBlock,
     Spliced,
@@ -35,6 +36,7 @@ from app.safetyfiles.blocks import (
     open_blocks,
     place,
     same_reading,
+    shown_source,
     split_blocks,
     tiles,
 )
@@ -151,9 +153,9 @@ def checked_save(
     written_at = _check_split_again(opened, spliced, parts)
     after = _open_result(spliced.data, written_at, site)
     _check_site_divides(after)
-    _check_written(after, parts, written_at)
+    _check_written(after, parts, written_at, marks=site.marks)
     _check_kept_readings(base, spliced, parts, before=opened, after=after)
-    _check_display(spliced.data, source_path)
+    _check_display(spliced.data, source_path, site=site)
 
     return spliced.data
 
@@ -195,13 +197,24 @@ def _check_parts(opened: Sequence[OpenBlock], parts: Sequence[Part]) -> None:
         _check_written_text(part, position)
 
 
-#: Why a document the site reads as a whole cannot be changed. Shared with
-#: the API, which says so before a person starts editing.
-SITE_READS_WHOLE = (
-    "This document is arranged as a whole, for example with its footnotes gathered at the "
-    "end of the page, so Turva cannot check that the parts you did not edit would still read "
-    "as they did."
-)
+def site_reads_whole(what: str) -> str:
+    """Why text the site reads as a whole cannot be changed, naming what it is.
+
+    Shared with `editing_parts()`, which says so before a person starts
+    editing.
+
+    Args:
+        what: What the text is, as a person would name it, such as "document".
+    """
+    return (
+        f"This {what} is arranged as a whole, for example with its footnotes gathered at the "
+        "end of the page, so Turva cannot check that the parts you did not edit would still "
+        "read as they did."
+    )
+
+
+#: Why a document the site reads as a whole cannot be changed.
+SITE_READS_WHOLE = site_reads_whole("document")
 
 #: Why nothing in a safety file can be changed when its website settings are
 #: not ones Turva knows. Shared with the API, which says so before editing.
@@ -346,7 +359,11 @@ def _open_result(
 
 
 def _check_written(
-    after: Sequence[OpenBlock], parts: Sequence[Part], written_at: dict[int, range]
+    after: Sequence[OpenBlock],
+    parts: Sequence[Part],
+    written_at: dict[int, range],
+    *,
+    marks: bool,
 ) -> None:
     """Prove each changed part shows what the person saw, and nothing Turva hides."""
     for position, part in _written(parts):
@@ -363,7 +380,7 @@ def _check_written(
                 entries=[position],
             )
 
-        hidden = _not_displayed(reading) or _not_displayed(site_reading)
+        hidden = _not_displayed(reading, marks=marks) or _not_displayed(site_reading, marks=marks)
         if hidden:
             raise SaveRefused(
                 f"Nothing was saved. A part you changed holds {hidden}, which Turva does not "
@@ -372,10 +389,17 @@ def _check_written(
             )
 
 
-def _not_displayed(reading: object) -> str | None:
-    """Name the first thing in a reading that Turva will not display, if any."""
+def _not_displayed(reading: object, *, marks: bool) -> str | None:
+    """Name the first thing in a reading that Turva will not display, if any.
+
+    Underlined and struck words are displayed where the file's own site
+    shows them (`marks`), and are HTML anywhere else.
+    """
     for node in _walk(reading):
         kind = node.get("type")
+        if marks and kind == "element" and node.get("attrs") == {}:
+            if node.get("tag") in MARK_TAGS:
+                continue
         if kind in _NOT_DISPLAYED:
             return _NOT_DISPLAYED[str(kind)]
         if kind == "link" and not _is_followed(node.get("href")):
@@ -446,9 +470,19 @@ def _check_kept_readings(
     )
 
 
-def _check_display(data: bytes, source_path: str) -> None:
+def _check_display(data: bytes, source_path: str, *, site: SiteReading) -> None:
+    """Prove the page can draw the saved document, as `shown_reading()` will.
+
+    A page shows each locked part as its raw text, so the check reads the
+    same Markdown the page does, from `shown_source()`.
+    """
     try:
-        render_document(data.decode("utf-8"), source_path)
+        render_document(
+            shown_source(data.decode("utf-8"), site),
+            source_path,
+            marks=site.marks,
+            callouts=site.callouts,
+        )
     except (_UnrepresentedFormatting, _TooComplex, RecursionError) as error:
         raise SaveRefused(
             "Nothing was saved. Turva could not display the changed document faithfully."

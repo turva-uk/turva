@@ -1,0 +1,436 @@
+[
+  {
+    "source": "!!! note \"Check the dose\"\n    Before every fictional clinic.",
+    "callouts": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "!!! note \"Check the dose\" Before every fictional clinic.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "!!! note \"Check the dose\"\n    Before every fictional clinic.",
+    "callouts": true,
+    "reading": [
+      {
+        "type": "admonition",
+        "kind": "note",
+        "collapsible": false,
+        "open": false,
+        "title": [
+          {
+            "type": "text",
+            "text": "Check the dose",
+            "marks": []
+          }
+        ],
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Before every fictional clinic.",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "!!! warning\n    Two fictional hazards remain at level 3.",
+    "callouts": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "!!! warning Two fictional hazards remain at level 3.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "!!! warning\n    Two fictional hazards remain at level 3.",
+    "callouts": true,
+    "reading": [
+      {
+        "type": "admonition",
+        "kind": "warning",
+        "collapsible": false,
+        "open": false,
+        "title": [
+          {
+            "type": "text",
+            "text": "Warning",
+            "marks": []
+          }
+        ],
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Two fictional hazards remain at level 3.",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "??? info \"How risk is derived\"\n    From severity and likelihood, never entered.",
+    "callouts": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "??? info \"How risk is derived\" From severity and likelihood, never entered.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "??? info \"How risk is derived\"\n    From severity and likelihood, never entered.",
+    "callouts": true,
+    "reading": [
+      {
+        "type": "admonition",
+        "kind": "info",
+        "collapsible": true,
+        "open": false,
+        "title": [
+          {
+            "type": "text",
+            "text": "How risk is derived",
+            "marks": []
+          }
+        ],
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "From severity and likelihood, never entered.",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "???+ success \"Reviewed\"\n    Reviewed at the fictional safety board in March.",
+    "callouts": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "???+ success \"Reviewed\" Reviewed at the fictional safety board in March.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "???+ success \"Reviewed\"\n    Reviewed at the fictional safety board in March.",
+    "callouts": true,
+    "reading": [
+      {
+        "type": "admonition",
+        "kind": "success",
+        "collapsible": true,
+        "open": true,
+        "title": [
+          {
+            "type": "text",
+            "text": "Reviewed",
+            "marks": []
+          }
+        ],
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Reviewed at the fictional safety board in March.",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "!!! danger \"Not for deployment\"\n    This **fictional** system is not yet ^^approved^^.",
+    "callouts": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "!!! danger \"Not for deployment\" This ",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "fictional",
+            "marks": ["strong"]
+          },
+          {
+            "type": "text",
+            "text": " system is not yet ",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "approved",
+            "marks": ["ins"]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "!!! danger \"Not for deployment\"\n    This **fictional** system is not yet ^^approved^^.",
+    "callouts": true,
+    "reading": [
+      {
+        "type": "admonition",
+        "kind": "danger",
+        "collapsible": false,
+        "open": false,
+        "title": [
+          {
+            "type": "text",
+            "text": "Not for deployment",
+            "marks": []
+          }
+        ],
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "This ",
+                "marks": []
+              },
+              {
+                "type": "text",
+                "text": "fictional",
+                "marks": ["strong"]
+              },
+              {
+                "type": "text",
+                "text": " system is not yet ",
+                "marks": []
+              },
+              {
+                "type": "text",
+                "text": "approved",
+                "marks": ["ins"]
+              },
+              {
+                "type": "text",
+                "text": ".",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "!!! note\n    First paragraph.\n\n    Second paragraph.",
+    "callouts": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "!!! note First paragraph.",
+            "marks": []
+          }
+        ]
+      },
+      {
+        "type": "code",
+        "language": null,
+        "text": "Second paragraph."
+      }
+    ]
+  },
+  {
+    "source": "!!! note\n    First paragraph.\n\n    Second paragraph.",
+    "callouts": true,
+    "reading": [
+      {
+        "type": "admonition",
+        "kind": "note",
+        "collapsible": false,
+        "open": false,
+        "title": [
+          {
+            "type": "text",
+            "text": "Note",
+            "marks": []
+          }
+        ],
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "First paragraph.",
+                "marks": []
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "text": "Second paragraph.",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "The board met.\n!!! note \"Inside a paragraph\"",
+    "callouts": false,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "The board met. !!! note \"Inside a paragraph\"",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "The board met.\n!!! note \"Inside a paragraph\"",
+    "callouts": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "The board met.",
+            "marks": []
+          }
+        ]
+      },
+      {
+        "type": "admonition",
+        "kind": "note",
+        "collapsible": false,
+        "open": false,
+        "title": [
+          {
+            "type": "text",
+            "text": "Inside a paragraph",
+            "marks": []
+          }
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "source": "- !!! note \"In a list\"",
+    "callouts": false,
+    "reading": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "text": "!!! note \"In a list\"",
+                "marks": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "- !!! note \"In a list\"",
+    "callouts": true,
+    "reading": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "admonition",
+                "kind": "note",
+                "collapsible": false,
+                "open": false,
+                "title": [
+                  {
+                    "type": "text",
+                    "text": "In a list",
+                    "marks": []
+                  }
+                ],
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

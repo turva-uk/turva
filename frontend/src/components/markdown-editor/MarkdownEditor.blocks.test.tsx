@@ -214,8 +214,18 @@ describe("a document opened block by block", () => {
     expect(editor.save()).toEqual([KEPT(0), KEPT_LOCKED(1), KEPT(2), KEPT_LOCKED(3), KEPT(4)]);
   });
 
-  it("names, in the pop-up and under the old copy, each word unlocking would lose", async () => {
-    open();
+  it("names, in the pop-up only, each word unlocking would lose", async () => {
+    // An image's description cannot be copied as words; the rest can.
+    open(
+      DOCUMENT.map((each) =>
+        each.id === 1
+          ? block(1, '<div><img alt="A chart"> Kept as it is.</div>', {
+              kind: "html",
+              editable: false,
+            })
+          : each,
+      ),
+    );
 
     await userEvent.click(
       within(await lockedPart(1)).getByRole("button", { name: "Unlock to edit" }),
@@ -224,15 +234,42 @@ describe("a document opened block by block", () => {
     const dialog = await screen.findByRole("dialog", { name: "Unlock this part?" });
 
     expect(within(dialog).getByTestId("lost-words")).toHaveTextContent(
-      "These words cannot be shown in the editor and will be removed:Kept, as, it, is",
+      "These words cannot be shown in the editor and will be removed:A, chart",
     );
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
     await waitFor(() => within(unlockedPart(1)).getByRole("group", { name: "Original text" }));
 
-    const original = within(unlockedPart(1)).getByRole("group", { name: "Original text" });
+    // Named in the pop-up only: the edited copy's label says text was removed.
+    expect(within(unlockedPart(1)).queryByTestId("lost-words")).toBeNull();
+    expect(
+      within(unlockedPart(1)).getByRole("group", {
+        name: "Edited text (text causing formatting issues removed)",
+      }),
+    ).toHaveTextContent("Kept as it is.");
+  });
 
-    expect(within(original).getByTestId("lost-words")).toHaveTextContent("Kept, as, it, is");
+  it("copies the words of a raw HTML part into its edited copy, and names none lost", async () => {
+    open();
+
+    await userEvent.click(
+      within(await lockedPart(1)).getByRole("button", { name: "Unlock to edit" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Unlock this part?" });
+
+    expect(within(dialog).queryByTestId("lost-words")).toBeNull();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unlock and edit" }));
+
+    const edited = await waitFor(() =>
+      within(unlockedPart(1)).getByRole("group", {
+        name: "Edited text (text causing formatting issues removed)",
+      }),
+    );
+
+    expect(edited).toHaveTextContent("Kept as it is.");
+    expect(edited).not.toHaveTextContent("<div>");
   });
 
   it("shows the old copy above the new one, and changes only that part", async () => {
@@ -242,7 +279,9 @@ describe("a document opened block by block", () => {
 
     const part = unlockedPart(3);
     const original = within(part).getByRole("group", { name: "Original text" });
-    const edited = within(part).getByRole("group", { name: "Edited text" });
+    const edited = within(part).getByRole("group", {
+      name: "Edited text (text causing formatting issues removed)",
+    });
 
     expect(
       original.compareDocumentPosition(edited) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -350,7 +389,12 @@ describe("a document opened block by block", () => {
         ),
       );
 
-      const shown = screen.getByRole("textbox", { name: sample }).textContent;
+      // A locked part shows its source on purpose, so only the parts a
+      // person can edit are read here.
+      const textbox = screen.getByRole("textbox", { name: sample }).cloneNode(true);
+      if (!(textbox instanceof HTMLElement)) throw new Error(sample);
+      textbox.querySelectorAll("[data-testid='part-source']").forEach((each) => each.remove());
+      const shown = textbox.textContent;
 
       // A hash escaped in the file is the document's own words.
       if (sample === ESCAPED_HASH) {
@@ -394,19 +438,21 @@ describe("a callout in a document", () => {
     readFileSync(path.join(CORPUS, "samples/callout.blocks.json"), "utf8"),
   ) as OpenedBlock[];
 
-  it("is drawn as a box with its title, and its body is edited like any text", async () => {
+  it("opens locked, showing its source, since nobody can make one", async () => {
     const editor = open(CALLOUT);
-    const box = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>("[data-callout='note']");
+    const part = await lockedPart(1);
+    const source = within(part).getByTestId("part-source");
 
-      if (!found) throw new Error("No callout drawn");
-
-      return found;
-    });
-
-    expect(box).toHaveTextContent("Check the dose");
-    expect(box).toHaveTextContent("Before every clinic.");
-    expect(screen.queryByText("This part is locked")).toBeNull();
+    // As it is in the file, line for line, never drawn as the site draws it.
+    expect(source.querySelector("code")?.textContent).toBe(CALLOUT[1]?.text);
+    expect(source).toHaveTextContent('!!! note "Check the dose"');
+    expect(part.querySelector("[data-callout]")).toBeNull();
+    expect(part.querySelector("[contenteditable='true']")).toBeNull();
+    expect(
+      within(part)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Unlock to edit", "Delete this part"]);
     expect(editor.save().every((entry) => "kept" in entry)).toBe(true);
   });
 });

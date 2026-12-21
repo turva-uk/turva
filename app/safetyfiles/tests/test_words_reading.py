@@ -8,7 +8,8 @@ shares, and in the reading a new safety file's own site has.
 The site's older, default settings are left out on purpose. They read
 `$x$` as maths and more besides, and no reader escapes those marks, so the
 editor cannot write them as words there either. A new safety file's
-`mkdocs.yml` names the strict reading, which the first test here checks.
+`mkdocs.yml` names a strict reading that shows underline and strikethrough
+and draws no callout, which the first test here checks.
 """
 
 from __future__ import annotations
@@ -24,8 +25,8 @@ from hypothesis import strategies as st
 
 from app.safetyfiles.documents import (
     MARKDOWN_EXTENSIONS,
+    PLAIN_MARKED_SITE,
     READER_EXTENSION_CONFIGS,
-    STRICT_SITE,
     site_reading_of,
 )
 from safety_file.words import as_paragraphs, as_words
@@ -37,7 +38,7 @@ SITE_SETTINGS = REPO_ROOT / "safety-file-templates" / "dcb0160-deployment" / "mk
 #: Turva's reader, which the PDF shares, then a new safety file's own site.
 READERS = {
     "turva": (list(MARKDOWN_EXTENSIONS), READER_EXTENSION_CONFIGS),
-    "site": (list(STRICT_SITE.extensions), STRICT_SITE.configs),
+    "site": (list(PLAIN_MARKED_SITE.extensions), PLAIN_MARKED_SITE.configs),
 }
 
 #: Any character a person could type on one line. Control characters and
@@ -73,8 +74,8 @@ def _read_as(source: str, reader: str, element: str) -> list[str]:
     return [tag.get_text() for tag in found]
 
 
-def test_a_new_safety_file_site_reads_with_the_strict_settings() -> None:
-    assert site_reading_of(SITE_SETTINGS.read_text(encoding="utf-8")) == STRICT_SITE
+def test_a_new_safety_file_site_reads_with_underline_and_strikethrough() -> None:
+    assert site_reading_of(SITE_SETTINGS.read_text(encoding="utf-8")) == PLAIN_MARKED_SITE
 
 
 @pytest.mark.parametrize("reader", list(READERS))
@@ -82,6 +83,14 @@ def test_a_new_safety_file_site_reads_with_the_strict_settings() -> None:
 @given(typed=ONE_LINE)
 def test_one_line_reads_as_typed_in_a_paragraph(reader: str, typed: str) -> None:
     assert _read_as(as_words(typed), reader, "p") == [typed.strip()]
+
+
+@pytest.mark.parametrize("reader", list(READERS))
+@pytest.mark.parametrize("typed", ["a ^^b^^ c", "x ~~y~~ z", "^^", "2^3"])
+def test_underline_and_strikethrough_marks_read_as_typed(reader: str, typed: str) -> None:
+    # A new safety file's site reads ^^words^^ as underlined and ~~words~~
+    # as struck through, so a typed caret or tilde must never pair.
+    assert _read_as(as_words(typed), reader, "p") == [typed]
 
 
 @pytest.mark.parametrize("reader", list(READERS))

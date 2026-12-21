@@ -5,9 +5,20 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { App } from "../App";
-import type { Hazard, HazardDetail, SafetyFile, User } from "../api/types";
+import type {
+  Hazard,
+  HazardDetail,
+  RecordChanges,
+  SafetyFile,
+  SavedChange,
+  User,
+} from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
+import { opened, SAMPLE_HTML_PART } from "../components/markdown-editor/sampleDocument";
+import { structureOf } from "../components/markdown-editor/structure";
+import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutcome";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
+import { deletePart, lockedPart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
@@ -65,6 +76,38 @@ const hazard: Hazard = {
   requires_elimination: false,
 };
 
+/** Somebody else's save, after the form opened. */
+const theirSave: SavedChange = {
+  short_sha: "cccccccc",
+  subject: "feat(HAZ-001): update hazard - Fictional delayed review",
+  author_name: "Sam Okafor",
+  author_email: "s.okafor@riverbank.example.nhs.uk",
+  committed_at: "2026-12-14T10:30:00Z",
+  by_you: false,
+};
+
+/** A newer version the form reopens on: the hazard's changed values, and who changed which. */
+interface Newer {
+  hazard: Partial<Hazard>;
+  head: string;
+  fields: Record<string, number>;
+  /** The newer narrative's parts, and who last changed each, when they changed it */
+  narrative?: { parts: HazardDetail["narrative"]; blocks: (number | null)[] };
+  /** The saves of this hazard since the version asked about; by default, theirs */
+  commits?: SavedChange[];
+}
+
+/** The server's `changed_since` for one save by somebody else. */
+function changedSince(
+  fields: Record<string, number>,
+  blocks: (number | null)[] = [null],
+  commits: SavedChange[] = [theirSave],
+): RecordChanges {
+  const deleted = blocks.flatMap((commit, id) => (commit === null ? [] : [{ id, commit }]));
+
+  return { commits, blocks, deleted, unavailable: null, fields };
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -84,6 +127,8 @@ function start({
   write,
   route,
   changes = 0,
+  narrative,
+  newer = [],
 }: {
   editing?: boolean;
   canEdit?: boolean;
@@ -92,8 +137,15 @@ function start({
   route?: string;
   /** How many changes the hazard's history holds */
   changes?: number;
+  /** The narrative's parts as the server sends them; by default, the stored narrative's one part */
+  narrative?: HazardDetail["narrative"];
+  /** The newer versions a `?since=` request answers with, in turn */
+  newer?: Newer[];
 } = {}) {
   let recorded = hazard;
+  let current = head;
+  let parts = narrative;
+  const versions = [...newer];
   const detail = (): HazardDetail => ({
     safety_file: file,
     can_edit: canEdit,
@@ -107,7 +159,16 @@ function start({
     })),
     problems: [],
     mitigations: [],
-    head_sha: head,
+    head_sha: current,
+    narrative: parts ?? { blocks: [opened(0, recorded.body.trim())], unavailable: null },
+    changed_since: null,
+    narrative_reading: {
+      available: true,
+      unsupported: 0,
+      blocks: [
+        { type: "element", tag: "p", children: [{ type: "text", text: recorded.body.trim() }] },
+      ],
+    },
   });
   const writes: Record<string, unknown>[] = [];
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
@@ -136,6 +197,17 @@ function start({
       return json(
         selected.searchParams.get("likelihood") === "1" ? hazard.residual : hazard.initial,
       );
+    }
+    if (url.includes("/hazards/HAZ-001/?since=")) {
+      const next = versions.shift();
+      if (!next) throw new Error("No newer version to fetch.");
+      recorded = { ...recorded, ...next.hazard };
+      current = next.head;
+      parts = next.narrative?.parts ?? parts;
+      return json({
+        ...detail(),
+        changed_since: changedSince(next.fields, next.narrative?.blocks, next.commits),
+      });
     }
     if (url.endsWith("/hazards/HAZ-001/")) return json(detail());
     if (url.endsWith("/safety-files/demo/"))
@@ -235,17 +307,276 @@ it("does not assume a low risk and saves only after a deliberate whole-form acti
   expect(writes[0]).not.toHaveProperty("risk_level");
 }, 20_000);
 
-it("keeps a stale draft and its original precondition, with a separate-tab comparison link", async () => {
+/** Answers the first `refusals` saves with a 409, then saves. */
+function refusing(refusals: number) {
+  let count = 0;
+
+  return (body: Record<string, unknown>) => {
+    count += 1;
+    if (count <= refusals) {
+      return json(
+        { detail: "This safety file changed after you opened it. Nothing was saved." },
+        409,
+      );
+    }
+
+    return json({ hazard: { ...hazard, ...body }, head_sha: "f".repeat(40) });
+  };
+}
+
+it("reopens on the newer version after a 409, keeping the draft and taking a field only they changed", async () => {
+  const later = "c".repeat(40);
   const { actor, writes } = start({
     editing: true,
-    write: () =>
-      json({ detail: "This safety file changed after you opened it. Nothing was saved." }, 409),
+    write: refusing(1),
+    newer: [{ hazard: { cause: "Overnight batch review" }, head: later, fields: { cause: 0 } }],
   });
   const title = await screen.findByRole("textbox", { name: "Hazard title" });
   await actor.clear(title);
   await actor.type(title, "Unsaved stale judgement");
   await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+
+  const reopened = await screen.findByText("A newer version was saved while you were editing");
+  expect(reopened).toBeVisible();
+  expect(screen.getByText(/Nothing has been saved yet/)).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Hazard title" })).toHaveValue(
+    "Unsaved stale judgement",
+  );
+  expect(screen.getByRole("textbox", { name: "Cause" })).toHaveValue("Overnight batch review");
+  expect(screen.getByText(/^Cause: changed by Sam Okafor on 14 Dec 2026/)).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.expected_head).toBe(head);
+
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({
+    expected_head: later,
+    title: "Unsaved stale judgement",
+    cause: "Overnight batch review",
+  });
+  expect(writes[1]).not.toHaveProperty("risk_level");
+});
+
+it("will not save a field both changed until the person picks one", async () => {
+  const later = "c".repeat(40);
+  const { actor, writes } = start({
+    editing: true,
+    write: refusing(1),
+    newer: [{ hazard: { cause: "Overnight batch review" }, head: later, fields: { cause: 0 } }],
+  });
+  const cause = await screen.findByRole("textbox", { name: "Cause" });
+  await actor.clear(cause);
+  await actor.type(cause, "My fictional cause");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await screen.findByRole("radiogroup", { name: /Cause: choose which to keep/i });
+  // The choice stands in the field's place.
+  expect(screen.queryByRole("textbox", { name: "Cause" })).toBeNull();
+
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  expect(await screen.findByText("Cause: choose which to keep.")).toBeVisible();
+  expect(writes).toHaveLength(1);
+
+  await actor.click(screen.getByRole("radio", { name: /Keep Sam Okafor's version/ }));
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({ expected_head: later, cause: "Overnight batch review" });
+});
+
+/** Reopens the form on a clash over the cause: the person's "My fictional cause" against Sam Okafor's. */
+async function reopenOnACauseClash() {
+  const started = start({
+    editing: true,
+    write: refusing(1),
+    newer: [
+      {
+        hazard: { cause: "Overnight batch review" },
+        head: "c".repeat(40),
+        fields: { cause: 0 },
+      },
+    ],
+  });
+  const cause = await screen.findByRole("textbox", { name: "Cause" });
+  await started.actor.clear(cause);
+  await started.actor.type(cause, "My fictional cause");
+  await started.actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await screen.findByRole("radiogroup", { name: /Cause: choose which to keep/i });
+
+  return started;
+}
+
+it("shows only the choice in place of a field both changed, until the form is saved", async () => {
+  const { actor, writes } = await reopenOnACauseClash();
+
+  // No box to type in, before or after the choice: what is saved is the version chosen.
+  expect(screen.queryByRole("textbox", { name: "Cause" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Hazard title" })).toBeVisible();
+  await actor.click(screen.getByRole("radio", { name: /Keep Sam Okafor's version/ }));
+  expect(screen.queryByRole("textbox", { name: "Cause" })).toBeNull();
+  expect(
+    screen.getByRole("radiogroup", { name: /Cause: choose which to keep/i }),
+  ).toBeVisible();
+
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({ cause: "Overnight batch review" });
+});
+
+it("saves the version chosen last when the person changes their mind", async () => {
+  const { actor, writes } = await reopenOnACauseClash();
+
+  await actor.click(screen.getByRole("radio", { name: /Keep Sam Okafor's version/ }));
+  await actor.click(screen.getByRole("radio", { name: /Keep your version/ }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({ cause: "My fictional cause" });
+});
+
+it("saves the person's own version as they edited it, when neither fits", async () => {
+  const { actor, writes } = await reopenOnACauseClash();
+
+  expect(screen.queryByRole("textbox", { name: "Cause" })).toBeNull();
+  await actor.click(screen.getByRole("radio", { name: "Edit your version" }));
+
+  const field = screen.getByRole("textbox", { name: "Cause" });
+  expect(field).toHaveValue("My fictional cause");
+  await actor.clear(field);
+  await actor.type(field, "A cause neither of us wrote");
+
+  // Switching away and back keeps what was typed.
+  await actor.click(screen.getByRole("radio", { name: /Keep Sam Okafor's version/ }));
+  await actor.click(screen.getByRole("radio", { name: "Edit your version" }));
+  expect(screen.getByRole("textbox", { name: "Cause" })).toHaveValue(
+    "A cause neither of us wrote",
+  );
+
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({ cause: "A cause neither of us wrote" });
+});
+
+it("settles scores both changed as any field, with the level only from the server", async () => {
+  const later = "c".repeat(40);
+  const { actor, writes } = start({
+    editing: true,
+    write: refusing(1),
+    newer: [
+      {
+        hazard: { initial: { ...hazard.initial, likelihood: 1 } },
+        head: later,
+        fields: { initial: 0 },
+      },
+    ],
+  });
+  await screen.findByRole("textbox", { name: "Hazard title" });
+  await choose(actor, "Severity - initial", "5 - Catastrophic");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+
+  const clash = await screen.findByRole("radiogroup", {
+    name: /Your initial assessment: choose which to keep/i,
+  });
+  expect(
+    within(clash).getByText("Severity 5 - Catastrophic, likelihood 3 - Medium"),
+  ).toBeVisible();
+  expect(within(clash).getByText("Severity 4 - Major, likelihood 1 - Very low")).toBeVisible();
+  expect(within(clash).queryByRole("img", { name: /^Risk level/ })).toBeNull();
+
+  await actor.click(within(clash).getByRole("radio", { name: /Keep your version/ }));
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({
+    expected_head: later,
+    initial: { severity: 5, likelihood: 3 },
+  });
+  expect(writes[1]?.initial).not.toHaveProperty("risk_level");
+}, 20_000);
+
+it("carries the person's narrative parts over onto theirs, and will not save until each is decided", async () => {
+  const blocks = SAMPLE_NARRATIVE.blocks ?? [];
+  const theirs = blocks.map((block) =>
+    block.id === 2 ? opened(2, "Their fictional conclusion.", { sha256: "their hash" }) : block,
+  );
+  const { actor, writes } = start({
+    editing: true,
+    write: refusing(1),
+    narrative: SAMPLE_NARRATIVE,
+    newer: [
+      {
+        hazard: { body: "Their fictional narrative." },
+        head: "c".repeat(40),
+        fields: {},
+        narrative: {
+          parts: { blocks: theirs, unavailable: null },
+          blocks: theirs.map((block) => (block.id === 2 ? 0 : null)),
+        },
+      },
+    ],
+  });
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  await deletePart(SAMPLE_HTML_PART);
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await screen.findByText("A newer version was saved while you were editing");
+  // The narrative's clash asks as a field's does, with its own choices.
+  expect(await screen.findByRole("radiogroup", { name: "Choose which to keep" })).toBeVisible();
+
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  expect(
+    await screen.findByRole("alert", { name: "Hazard validation problems" }),
+  ).toHaveTextContent(/Additional narrative: \d+ parts? still needs? your decision\./);
+  expect(writes).toHaveLength(1);
+});
+
+it("reopens again when somebody else saves first a second time", async () => {
+  const later = "c".repeat(40);
+  const latest = "d".repeat(40);
+  const { actor, writes } = start({
+    editing: true,
+    write: refusing(2),
+    newer: [
+      { hazard: { cause: "Overnight batch review" }, head: later, fields: { cause: 0 } },
+      { hazard: { harm: "Fictional serious harm" }, head: latest, fields: { harm: 0 } },
+    ],
+  });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  await actor.clear(title);
+  await actor.type(title, "Unsaved stale judgement");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Cause" })).toHaveValue(
+      "Overnight batch review",
+    ),
+  );
+
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Potential harm" })).toHaveValue(
+      "Fictional serious harm",
+    ),
+  );
+  expect(screen.getByRole("textbox", { name: "Hazard title" })).toHaveValue(
+    "Unsaved stale judgement",
+  );
+  expect(screen.getByRole("textbox", { name: "Cause" })).toHaveValue("Overnight batch review");
+  expect(writes.map((write) => write.expected_head)).toEqual([head, later]);
+
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(3));
+  expect(writes[2]).toMatchObject({
+    expected_head: latest,
+    title: "Unsaved stale judgement",
+    harm: "Fictional serious harm",
+  });
+});
+
+it("keeps the draft and the version it opened when the newer version cannot be fetched", async () => {
+  const { actor, writes } = start({ editing: true, write: refusing(2) });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  await actor.clear(title);
+  await actor.type(title, "Unsaved stale judgement");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
   const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("could not reopen the form on it");
   expect(alert).toHaveTextContent("Nothing was saved");
   expect(alert).toHaveFocus();
   expectDirectlyBelowTitle(alert);
@@ -253,10 +584,93 @@ it("keeps a stale draft and its original precondition, with a separate-tab compa
   const compare = screen.getByRole("link", { name: /Open the latest recorded version/ });
   expect(compare).toHaveAttribute("href", "/safety-files/demo/hazards/HAZ-001");
   expect(compare).toHaveAttribute("target", "_blank");
-  expect(writes[0]?.expected_head).toBe(head);
   await actor.click(screen.getByRole("button", { name: "Save hazard" }));
   await waitFor(() => expect(writes).toHaveLength(2));
-  expect(writes[1]?.expected_head).toBe(head);
+  expect(writes.map((write) => write.expected_head)).toEqual([head, head]);
+});
+
+it("says directly below the title when Turva cannot prove the narrative's save, and keeps the draft", async () => {
+  const { actor, writes } = start({
+    editing: true,
+    write: () =>
+      json(
+        {
+          detail: "Nothing was saved, because part 1 no longer matches what you opened.",
+          entries: [0],
+        },
+        422,
+      ),
+  });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  await actor.clear(title);
+  await actor.type(title, "Unsaved judgement");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("part 1 no longer matches what you opened");
+  expectDirectlyBelowTitle(alert);
+  expect(title).toHaveValue("Unsaved judgement");
+  expect(writes).toHaveLength(1);
+});
+
+it("edits a narrative as its file's site shows it, with underline, strikethrough and callouts as words", async () => {
+  // Found in the walk through on 21 December 2026: the form dropped the
+  // file's site settings, so a new file's narrative had neither button and
+  // opened `!!! note` locked, as an older file's does.
+  const callout = '!!! note "Check the dose"\n    Before every fictional clinic.';
+  start({
+    editing: true,
+    narrative: {
+      blocks: [
+        opened(0, callout, {
+          kind: "admonition",
+          structure: structureOf(callout, true, false),
+        }),
+      ],
+      unavailable: null,
+      marks: true,
+      callouts: false,
+    },
+  });
+
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  expect(await screen.findByLabelText("Underline")).toBeInTheDocument();
+  expect(screen.getByLabelText("Strikethrough")).toBeInTheDocument();
+  expect(document.querySelector("[data-locked-part]")).toBeNull();
+  expect(screen.getByText(/Check the dose/)).toBeInTheDocument();
+});
+
+it("edits a narrative as an older file's site shows it when Turva sends no settings", async () => {
+  const callout = '!!! note "Check the dose"\n    Before every fictional clinic.';
+  start({
+    editing: true,
+    narrative: {
+      blocks: [
+        opened(0, callout, { kind: "admonition", structure: structureOf(callout, true) }),
+      ],
+      unavailable: null,
+    },
+  });
+
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  expect(screen.queryByLabelText("Underline")).toBeNull();
+  expect(screen.queryByLabelText("Strikethrough")).toBeNull();
+  expect(await lockedPart(0)).toBeInTheDocument();
+});
+
+it("shows a narrative Turva cannot open read-only, with why, and saves the other fields", async () => {
+  const { actor, writes } = start({
+    editing: true,
+    narrative: { blocks: null, unavailable: "This narrative is too large to edit here." },
+  });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  expect(screen.getByText("This narrative is too large to edit here.")).toBeInTheDocument();
+  expect(screen.getByText("Fictional narrative.")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Additional narrative" })).toBeNull();
+  await actor.type(title, " edited");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).not.toHaveProperty("narrative");
+  expect(writes[0]).not.toHaveProperty("body");
 });
 
 it("associates nested validation errors with the score and retains the draft", async () => {
@@ -292,11 +706,14 @@ it("preserves both assessments and narrative on edit, and makes closure explicit
   expect(writes[0]).toEqual(
     expect.objectContaining({
       status: "closed",
-      body: hazard.body,
       initial: { severity: 4, likelihood: 3 },
       residual: { severity: 4, likelihood: 1 },
     }),
   );
+  // The narrative nobody touched is left out, so Turva keeps it exactly as
+  // stored; its text is never sent back (ADR 0014).
+  expect(writes[0]).not.toHaveProperty("body");
+  expect(writes[0]).not.toHaveProperty("narrative");
 });
 
 it.each([
@@ -480,6 +897,20 @@ it("asks before the back button leaves a changed hazard, and Leave page leaves",
   await waitFor(() => expect(router.state.location.pathname).toBe("/safety-files/demo"));
 });
 
+it("asks before a side bar link leaves a hazard whose narrative alone was changed", async () => {
+  const { actor, router } = start({ editing: true, narrative: SAMPLE_NARRATIVE });
+
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  await deletePart(SAMPLE_HTML_PART);
+  await actor.click(await fileLink());
+
+  const dialog = await screen.findByRole("dialog", { name: "Leave this page?" });
+
+  await actor.click(within(dialog).getByRole("button", { name: "Stay" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(router.state.location.pathname).toMatch(/\/edit$/);
+});
+
 it("leaves at once when an edit was typed and then deleted again", async () => {
   const { actor, router } = start({ editing: true });
   const title = await screen.findByRole("textbox", { name: "Hazard title" });
@@ -601,4 +1032,127 @@ it("moves to the saved hazard, without asking, when nothing was typed during the
     expect(router.state.location.pathname).toBe("/safety-files/demo/hazards/HAZ-001"),
   );
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+/* A check in the background for a newer save of the open hazard */
+
+/** Whether the page has asked the server what changed since `version`. */
+function askedSince(fetcher: ReturnType<typeof vi.fn>, version: string): boolean {
+  return fetcher.mock.calls.some(([url]) => String(url).includes(`?since=${version}`));
+}
+
+/** The person comes back to the window, which starts a check. */
+function comeBack() {
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+}
+
+it("says beside Save, a minute after the form opened, that somebody saved a newer version", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { fetcher } = start({
+      editing: true,
+      newer: [
+        {
+          hazard: { cause: "Their fictional cause" },
+          head: "c".repeat(40),
+          fields: { cause: 0 },
+        },
+      ],
+    });
+    await screen.findByRole("textbox", { name: "Cause" });
+    expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    const line = await screen.findByText(NEWER_BESIDE_RECORD_SAVE);
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    expect(askedSince(fetcher, head)).toBe(true);
+    // The same message below the title as a safety document shows, naming who.
+    expect(
+      screen
+        .getByText("A newer version was saved while you are editing")
+        .closest('[role="status"]'),
+    ).toHaveTextContent(/Sam Okafor saved the hazard on 14 Dec 2026/);
+    // A warning only: the draft is untouched, and nothing is saved.
+    expect(screen.getByRole("textbox", { name: "Cause" })).toHaveValue(hazard.cause);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("says you, not your own name, when the newer save was yours from another tab", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    start({
+      editing: true,
+      newer: [
+        {
+          hazard: { cause: "Their fictional cause" },
+          head: "c".repeat(40),
+          fields: { cause: 0 },
+          commits: [{ ...theirSave, author_name: "Dr Anita Patel", by_you: true }],
+        },
+      ],
+    });
+    await screen.findByRole("textbox", { name: "Cause" });
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(
+      await screen.findByText(/^You saved the hazard elsewhere, such as in another tab/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Dr Anita Patel/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("says nothing when the only newer saves were to other records in the file", async () => {
+  const { fetcher } = start({
+    editing: true,
+    newer: [{ hazard: {}, head: "c".repeat(40), fields: {}, commits: [] }],
+  });
+  await screen.findByRole("textbox", { name: "Cause" });
+
+  comeBack();
+
+  await waitFor(() => expect(askedSince(fetcher, head)).toBe(true));
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+});
+
+it("drops the line once a refused save reopens the form on the newer version", async () => {
+  const later = "c".repeat(40);
+  const theirs = {
+    hazard: { cause: "Their fictional cause" },
+    head: later,
+    fields: { cause: 0 },
+  };
+  const { actor } = start({ editing: true, write: refusing(1), newer: [theirs, theirs] });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+
+  comeBack();
+  expect(await screen.findByText(NEWER_BESIDE_RECORD_SAVE)).toBeVisible();
+
+  await actor.clear(title);
+  await actor.type(title, "My fictional title");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+
+  await screen.findByText("A newer version was saved while you were editing");
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+});
+
+it("makes no check while recording a new hazard, which nobody else can have saved", async () => {
+  const { fetcher } = start();
+  await screen.findByRole("textbox", { name: "Hazard title" });
+
+  comeBack();
+
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes("?since="))).toBe(false);
+  expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
 });

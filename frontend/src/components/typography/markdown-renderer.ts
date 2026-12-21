@@ -1,10 +1,23 @@
 import { Marked, Renderer } from "marked";
+import {
+  marksMarkedExtension,
+  noMarksMarkedExtension,
+} from "@/components/markdown-editor/siteMarks";
 
 interface RenderOptions {
   imageBase?: string;
   icons?: ReadonlySet<string>;
   tables?: boolean;
   hideComments?: boolean;
+  /**
+   * How the safety file's own site reads underline and strikethrough, for
+   * a part of one of its documents: true where it names both add-ons, so
+   * `^^words^^` is underlined and only `~~words~~` is struck through, and
+   * false where it names neither, so both are shown as typed. Left out,
+   * for guidance and other text that is not a safety file's, the text is
+   * read as GitHub reads it.
+   */
+  marks?: boolean;
 }
 
 const ICON = /^:(icon|button)-([a-z0-9]+(?:-[a-z0-9]+)*):/;
@@ -51,7 +64,7 @@ function withoutComments(text: string): string {
  */
 export function renderMarkdown(
   source: string,
-  { imageBase, icons, tables = false, hideComments = false }: RenderOptions = {},
+  { imageBase, icons, tables = false, hideComments = false, marks }: RenderOptions = {},
 ): string {
   const marked = new Marked({
     async: false,
@@ -98,6 +111,8 @@ export function renderMarkdown(
       },
     },
   });
+
+  if (marks !== undefined) marked.use(marks ? marksMarkedExtension : noMarksMarkedExtension);
 
   if (icons !== undefined) {
     marked.use({

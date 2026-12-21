@@ -16,6 +16,7 @@ and the bounded committed source is returned for display as escaped text.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from posixpath import normpath
 from urllib.parse import unquote, urlsplit
@@ -26,10 +27,16 @@ from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 from markdown.extensions import Extension
 from markdown.treeprocessors import Treeprocessor
 
-from app.safetyfiles.pdf_contract import PDF_PAGES, STRICT_EXTENSIONS
+from app.safetyfiles.pdf_contract import (
+    CALLOUT_EXTENSIONS,
+    MARK_EXTENSION_CONFIGS,
+    PDF_PAGES,
+    PLAIN_EXTENSIONS,
+    STRICT_EXTENSIONS,
+)
 from safety_file import SafetyFileRepository
 from safety_file.errors import DocumentIntegrityError, UnreadableSourceError
-from safety_file.render import is_current_hazard_log
+from safety_file.render import draws_callouts, is_current_hazard_log
 
 #: Committed sources above this size are refused whole, never truncated.
 MAX_SOURCE_BYTES = 512 * 1024
@@ -104,6 +111,7 @@ ELEMENTS = {
             "strong",
             "em",
             "del",
+            "ins",
             "sup",
             "sub",
             "dl",
@@ -498,6 +506,11 @@ SITE_EXTENSION_CONFIGS = {
 
 READER_EXTENSION_CONFIGS = {"pymdownx.highlight": {"use_pygments": False}}
 
+#: Turva's reader for a safety file whose site shows underline and
+#: strikethrough: `MARKDOWN_EXTENSIONS` and the two add-ons that read them.
+MARKED_READER_EXTENSIONS = [*MARKDOWN_EXTENSIONS, *MARK_EXTENSION_CONFIGS]
+MARKED_READER_EXTENSION_CONFIGS = {**READER_EXTENSION_CONFIGS, **MARK_EXTENSION_CONFIGS}
+
 #: The most of a safety file's `mkdocs.yml` that is read, for its extensions.
 MAX_SETTINGS_BYTES = 64 * 1024
 
@@ -512,10 +525,18 @@ class SiteReading:
     Attributes:
         extensions: The Python-Markdown extensions the site is built with.
         configs: Their settings, as Zensical gives them.
+        marks: Whether the site shows underline, `^^words^^`, and
+            strikethrough, `~~words~~`. Turva's reader, the page and the
+            PDF read both only where it does.
+        callouts: Whether the site draws a callout, such as `!!! note`, as
+            a box. Where it does not, Turva's reader, the page and the PDF
+            read one as the words typed, which a person can edit.
     """
 
     extensions: tuple[str, ...]
     configs: dict[str, dict]
+    marks: bool = False
+    callouts: bool = True
 
     __hash__ = None  # type: ignore[assignment] - holds a dict
 
@@ -524,8 +545,8 @@ class SiteReading:
 #: safety files are built this way.
 DEFAULT_SITE = SiteReading(tuple(SITE_EXTENSIONS), SITE_EXTENSION_CONFIGS)
 
-#: A site whose settings name `STRICT_EXTENSIONS`, as a new safety file's
-#: do. It reads as the PDF download does. Syntax colouring is left out, as
+#: A site whose settings name `STRICT_EXTENSIONS`, as some safety files
+#: made before 18 December 2026 do. It reads as the PDF download does. Syntax colouring is left out, as
 #: in `SITE_EXTENSION_CONFIGS`: it decorates a code sample without changing
 #: what it says.
 STRICT_SITE = SiteReading(
@@ -535,6 +556,36 @@ STRICT_SITE = SiteReading(
         "pymdownx.highlight",
     ),
     {"pymdownx.highlight": {"use_pygments": False}},
+)
+
+
+#: A site whose settings name `STRICT_EXTENSIONS` and the two add-ons that
+#: read underline and strikethrough, with exactly `MARK_EXTENSION_CONFIGS`,
+#: as a safety file made from 18 to 21 December 2026 does. Turva reads it with
+#: the same two add-ons, so it too reads as the PDF download does.
+MARKED_SITE = SiteReading(
+    (*STRICT_SITE.extensions, *MARK_EXTENSION_CONFIGS),
+    {**STRICT_SITE.configs, **MARK_EXTENSION_CONFIGS},
+    marks=True,
+)
+
+#: A site whose settings name `PLAIN_EXTENSIONS` and the two add-ons that
+#: read underline and strikethrough, as a safety file made since 21 December
+#: 2026 does. It draws no callout, so `!!! note` is the words typed, in
+#: Turva, its PDF and on the site.
+PLAIN_MARKED_SITE = SiteReading(
+    tuple(name for name in MARKED_SITE.extensions if name not in CALLOUT_EXTENSIONS),
+    MARKED_SITE.configs,
+    marks=True,
+    callouts=False,
+)
+
+#: A site whose settings name `PLAIN_EXTENSIONS` alone: no callouts, and
+#: no underline or strikethrough.
+PLAIN_SITE = SiteReading(
+    tuple(name for name in STRICT_SITE.extensions if name not in CALLOUT_EXTENSIONS),
+    STRICT_SITE.configs,
+    callouts=False,
 )
 
 
@@ -558,10 +609,13 @@ _SettingsLoader.add_multi_constructor("tag:yaml.org,2002:python/", _ignore_tag)
 def site_reading_of(settings: str | None) -> SiteReading | None:
     """How a site with these `mkdocs.yml` settings reads Markdown.
 
-    Only two kinds are known: settings that name no extensions, read with
-    Zensical's defaults, and settings that name exactly `STRICT_EXTENSIONS`,
-    in any order. Anything else, such as one more extension or an option, is
-    a reading Turva cannot check, and no extension it names is ever loaded.
+    Settings that name no extensions are read with Zensical's defaults.
+    Otherwise the settings must name exactly `STRICT_EXTENSIONS`, or
+    exactly `PLAIN_EXTENSIONS`, which draws no callout, in any order, with
+    or without the two add-ons for underline and strikethrough, each with
+    exactly its setting in `MARK_EXTENSION_CONFIGS`. Anything else, such as
+    one more extension or another option, is a reading Turva cannot check,
+    and no extension it names is ever loaded.
 
     Args:
         settings: The text of `mkdocs.yml`, or None when the file has none.
@@ -582,13 +636,52 @@ def site_reading_of(settings: str | None) -> SiteReading | None:
     if "markdown_extensions" not in data:
         return DEFAULT_SITE
 
-    named = data["markdown_extensions"]
-    if not isinstance(named, list) or not all(isinstance(name, str) for name in named):
-        return None
-    if set(named) | set(ALWAYS_ADDED) != set(STRICT_EXTENSIONS) | set(ALWAYS_ADDED):
+    named = _named_extensions(data["markdown_extensions"])
+    if named is None:
         return None
 
-    return STRICT_SITE
+    plain = {name for name, setting in named.items() if setting is None} | set(ALWAYS_ADDED)
+    if plain == set(STRICT_EXTENSIONS) | set(ALWAYS_ADDED):
+        unmarked, marked = STRICT_SITE, MARKED_SITE
+    elif plain == set(PLAIN_EXTENSIONS) | set(ALWAYS_ADDED):
+        unmarked, marked = PLAIN_SITE, PLAIN_MARKED_SITE
+    else:
+        return None
+
+    marks = {name: setting for name, setting in named.items() if setting is not None}
+    if not marks:
+        return unmarked
+    if marks == MARK_EXTENSION_CONFIGS:
+        return marked
+
+    return None
+
+
+def _named_extensions(named: object) -> dict[str, dict | None] | None:
+    """Each extension a site's settings name, with its setting where it has one.
+
+    A name stands alone, or is the one key of a mapping holding its setting.
+    None when the list is not one of those, or names an extension twice.
+    """
+    if not isinstance(named, list):
+        return None
+
+    found: dict[str, dict | None] = {}
+
+    for entry in named:
+        if isinstance(entry, str):
+            name, setting = entry, None
+        elif isinstance(entry, dict) and len(entry) == 1:
+            ((name, setting),) = entry.items()
+            if not isinstance(name, str) or not isinstance(setting, dict):
+                return None
+        else:
+            return None
+        if name in found:
+            return None
+        found[name] = setting
+
+    return found
 
 
 def site_reading_at(repository: SafetyFileRepository, commit: str) -> SiteReading | None:
@@ -628,10 +721,17 @@ def _parsed(
     return BeautifulSoup(html, "html.parser")
 
 
-def render_document(source: str, source_path: str) -> dict:
-    """Markdown to an allowlisted node tree, with a count of what is not shown."""
+def render_document(
+    source: str, source_path: str, *, marks: bool = False, callouts: bool = True
+) -> dict:
+    """Markdown to an allowlisted node tree, with a count of what is not shown.
+
+    `marks` reads underline and strikethrough, for a safety file whose own
+    site shows them. `callouts` reads `!!! note` as a callout, for a safety
+    file whose own site draws one; elsewhere it is the words typed.
+    """
     converter = _Converter(source_path)
-    soup = _parsed(source)
+    soup = _parsed(source, *_reader(marks, callouts))
     return {"blocks": converter.children(soup, -1), "unsupported": converter.unsupported}
 
 
@@ -932,7 +1032,7 @@ def _shows_a_space_beside(node: dict) -> bool:
     return node["type"] in INLINE_TYPES
 
 
-def structure_of(source: str) -> list[dict]:
+def structure_of(source: str, *, marks: bool = False, callouts: bool = True) -> list[dict]:
     """The plain tree of what a reader sees in Turva and in the PDF download.
 
     This is what "the same document" means when a save is checked: two
@@ -950,6 +1050,12 @@ def structure_of(source: str) -> list[dict]:
 
     Args:
         source: The Markdown source of a document, or of one block of it.
+        marks: Read underline, `^^words^^`, and strikethrough, `~~words~~`,
+            as a safety file whose own site shows them is read
+            (`SiteReading.marks`).
+        callouts: Read `!!! note` as a callout, as a safety file whose own
+            site draws one is read (`SiteReading.callouts`). Elsewhere it
+            is the words typed.
 
     Returns:
         The top-level nodes, in order. Each is a JSON-ready dict.
@@ -958,7 +1064,7 @@ def structure_of(source: str) -> list[dict]:
         DocumentIntegrityError: The source is too large or too deeply nested
             to read safely.
     """
-    return _structure(source, MARKDOWN_EXTENSIONS, READER_EXTENSION_CONFIGS)
+    return _structure(source, *_reader(marks, callouts))
 
 
 def site_structure_of(source: str, site: SiteReading = DEFAULT_SITE) -> list[dict]:
@@ -970,7 +1076,8 @@ def site_structure_of(source: str, site: SiteReading = DEFAULT_SITE) -> list[dic
     and symbols such as "1st" and "(c)". The same source can therefore mean
     one thing in Turva and another on the site. A block is safe to edit only
     where `structure_of()` and this agree on it. A new safety file's site
-    names `STRICT_EXTENSIONS`, and then reads as Turva does.
+    names `PLAIN_EXTENSIONS` and the two add-ons for underline and
+    strikethrough, and then reads as Turva does.
 
     Args:
         source: The Markdown source of a document, or of one block of it.
@@ -985,6 +1092,19 @@ def site_structure_of(source: str, site: SiteReading = DEFAULT_SITE) -> list[dic
             to read safely.
     """
     return _structure(source, list(site.extensions), site.configs)
+
+
+def _reader(marks: bool, callouts: bool = True) -> tuple[list[str], dict[str, dict]]:
+    """Turva's reader: its extensions and their settings."""
+    extensions, configs = (
+        (MARKED_READER_EXTENSIONS, MARKED_READER_EXTENSION_CONFIGS)
+        if marks
+        else (MARKDOWN_EXTENSIONS, READER_EXTENSION_CONFIGS)
+    )
+    if not callouts:
+        extensions = [name for name in extensions if name not in CALLOUT_EXTENSIONS]
+
+    return extensions, configs
 
 
 def _structure(source: str, extensions: list[str], configs: dict[str, dict]) -> list[dict]:
@@ -1038,11 +1158,18 @@ def read_document(repository: SafetyFileRepository, document: SafetyDocument) ->
     path = f"docs/{document.path}"
     # All of it: a limit would stop the count and lose the first save.
     history = repository.history(path, limit=None)
+    site = site_reading_at(repository, head)
     payload = {
         "key": document.key,
         "title": document.title,
         "path": path,
         "source_commit": head,
+        # Whether the file's own site shows underline and strikethrough, so
+        # the page reads them, and an editor offers them, only there.
+        "marks": site is not None and site.marks,
+        # Whether it draws a callout as a box. Where it does not, a callout
+        # is the words typed, and an editor reads it so.
+        "callouts": site is None or site.callouts,
         "version": None,
         "first_saved": history[-1] if history else None,
         "last_changed": history[0] if history else None,
@@ -1060,25 +1187,70 @@ def read_document(repository: SafetyFileRepository, document: SafetyDocument) ->
             hazards=repository.hazards(),
             mitigations=repository.mitigations(),
             name=repository.manifest.name,
+            callouts=draws_callouts(repository.site_settings_at(head)),
         ):
             return payload | unavailable("hazard-log-out-of-date")
 
+    # Source has already passed the committed-file, UTF-8 and byte bounds,
+    # plus canonical hazard-log verification. It is never executed as HTML.
+    return payload | shown_reading(source, document.path, site=site)
+
+
+def shown_reading(
+    source: str,
+    source_path: str,
+    *,
+    messages: Mapping[str, str] = UNAVAILABLE_MESSAGES,
+    site: SiteReading | None,
+) -> dict:
+    """What a page draws for some Markdown: its nodes, or why they cannot be drawn.
+
+    One reader for every page that shows saved text, a document's or a
+    narrative's, and the one a save is proven against, so a page never
+    shows what a save did not prove.
+
+    Turva draws only what a person can edit: each part an editor would
+    lock is shown as its raw text, never drawn, by `shown_source()`.
+
+    Args:
+        source: The Markdown, already read within Turva's bounds.
+        source_path: Its page inside `docs/`, so links resolve as on the
+            file's own site.
+        messages: The words for each reason, by default a document's.
+        site: How the file's own site reads Markdown, from
+            `site_reading_at()`, or None when Turva cannot tell. It says
+            which parts an editor would lock, and whether underline and
+            strikethrough are read.
+
+    Returns:
+        `available` True with `blocks` and `unsupported`, as
+        `render_document()` gives them; or `available` False with the
+        reason and its message, and the source as text for formatting
+        Turva cannot show.
+    """
+    # Imported here: `blocks` reads documents with this module's readers.
+    from app.safetyfiles.blocks import shown_source
+
+    marks = site is not None and site.marks
+    callouts = site is None or site.callouts
+
     try:
-        rendered = render_document(source, document.path)
+        rendered = render_document(
+            shown_source(source, site), source_path, marks=marks, callouts=callouts
+        )
     except _UnrepresentedFormatting:
-        # Source has already passed the committed-file, UTF-8 and byte bounds,
-        # plus canonical hazard-log verification. It is never executed as HTML.
-        return payload | unavailable("unsupported-formatting") | {"source": source}
+        return unavailable("unsupported-formatting", messages) | {"source": source}
     except _TooComplex, RecursionError:
-        return payload | unavailable("too-complex")
-    return payload | {"available": True, **rendered}
+        return unavailable("too-complex", messages)
+
+    return {"available": True, **rendered}
 
 
-def unavailable(reason: str) -> dict:
+def unavailable(reason: str, messages: Mapping[str, str] = UNAVAILABLE_MESSAGES) -> dict:
     return {
         "available": False,
         "reason": reason,
-        "message": UNAVAILABLE_MESSAGES[reason],
+        "message": messages[reason],
         "blocks": [],
         "unsupported": 0,
     }

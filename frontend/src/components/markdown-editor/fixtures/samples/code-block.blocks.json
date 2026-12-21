@@ -29,7 +29,7 @@
         "text": "./s/test safety_file\n\n./s/lint"
       }
     ],
-    "editable": true
+    "editable": false
   },
   {
     "id": 2,
@@ -61,6 +61,6 @@
         "text": "plain text,  with two spaces\n    and an indented line"
       }
     ],
-    "editable": true
+    "editable": false
   }
 ]

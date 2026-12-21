@@ -15,3 +15,23 @@
 .card[data-wrap-long-words] {
   overflow-wrap: anywhere;
 }
+
+/*
+ * A thin stripe in a status colour down the left edge, from `stripe`.
+ * Drawn inside the card rather than as a border, so the card's own border
+ * colour cannot cover it.
+ */
+.card[data-stripe] {
+  position: relative;
+}
+
+.card[data-stripe]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 0.25rem;
+  border-start-start-radius: var(--mantine-radius-md);
+  border-end-start-radius: var(--mantine-radius-md);
+  background-color: var(--base-card-stripe);
+}

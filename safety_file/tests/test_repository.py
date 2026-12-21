@@ -20,7 +20,12 @@ import yaml
 from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import NotASafetyFileError, SchemaVersionError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
-from safety_file.render import WordWriting, is_current_hazard_log, render_hazard_log
+from safety_file.render import (
+    WordWriting,
+    draws_callouts,
+    is_current_hazard_log,
+    render_hazard_log,
+)
 from safety_file.repository import slugify
 
 from .conftest import TEMPLATE_DIR
@@ -687,6 +692,7 @@ class TestTheHazardLogShowsTheWordsTyped:
             mitigations=repository.mitigations(),
             name=repository.manifest.name,
             words=words,
+            callouts=draws_callouts(repository.site_settings_at(repository.head_sha)),
         )
 
     @staticmethod
@@ -696,6 +702,7 @@ class TestTheHazardLogShowsTheWordsTyped:
             hazards=repository.hazards(),
             mitigations=repository.mitigations(),
             name=repository.manifest.name,
+            callouts=draws_callouts(repository.site_settings_at(repository.head_sha)),
         )
 
     def test_a_save_writes_the_name_titles_and_owners_as_words(
@@ -717,6 +724,26 @@ class TestTheHazardLogShowsTheWordsTyped:
         assert "**Dose *must* be checked**" in legacy
         assert self._current(typed, self._log(typed))
         assert self._current(typed, legacy)
+
+    def test_a_log_written_for_another_site_is_not_current(
+        self, typed: SafetyFileRepository
+    ) -> None:
+        settings = typed.site_settings_at(typed.head_sha)
+        boxed = render_hazard_log(
+            hazards=typed.hazards(),
+            mitigations=typed.mitigations(),
+            name=typed.manifest.name,
+            callouts=True,
+        )
+
+        assert not draws_callouts(settings)
+        assert not is_current_hazard_log(
+            boxed,
+            hazards=typed.hazards(),
+            mitigations=typed.mitigations(),
+            name=typed.manifest.name,
+            callouts=False,
+        )
 
     @pytest.mark.parametrize("words", ["words", "legacy"])
     def test_a_stale_risk_level_is_not_current_either_way(
@@ -810,3 +837,89 @@ class TestAHazardWaitingForItsResidualAssessment:
                 author,
             )
         assert repo.head_sha == head
+
+
+class TestTheHazardLogFollowsTheSiteSettings:
+    """The log writes a warning as its own site shows it: as words, or as a callout box."""
+
+    def test_a_new_files_log_writes_its_warnings_as_words(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        hazard.residual = None
+        repo.save_hazard(hazard, author)
+
+        log = (repo.root / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
+
+        assert "!!!" not in log
+        assert "**Residual risk requires elimination before go-live: HAZ-001.**" in log
+
+    def test_an_older_files_log_keeps_its_callout_boxes(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        (repo.root / "mkdocs.yml").write_text('site_name: "Older file"\n', encoding="utf-8")
+        git.commit_all(repo.root, "test: an older file's settings", author)
+        hazard.residual = None
+        repo.save_hazard(hazard, author)
+
+        log = (repo.root / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
+
+        assert '!!! danger "Residual risk requires elimination before go-live: HAZ-001"' in log
+
+    def test_the_settings_are_read_as_committed(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
+        first = repo.head_sha
+        (repo.root / "mkdocs.yml").write_text('site_name: "Older file"\n', encoding="utf-8")
+        git.commit_all(repo.root, "test: an older file's settings", author)
+
+        assert "pymdownx.superfences" in (repo.site_settings_at(first) or "")
+        assert repo.site_settings_at(repo.head_sha) == 'site_name: "Older file"\n'
+
+
+class TestNewSiteSettingsAreCommittedWithTheirLog:
+    """New site settings and the hazard log they call for land in one commit."""
+
+    def test_the_settings_and_the_log_are_one_commit(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        older = 'site_name: "Older file"\n'
+        (repo.root / "mkdocs.yml").write_text(older, encoding="utf-8")
+        git.commit_all(repo.root, "test: an older file's settings", author)
+        hazard.residual = None
+        repo.save_hazard(hazard, author)
+        before = repo.head_sha
+        new = 'site_name: "Older file"\nmarkdown_extensions:\n  - tables\n'
+
+        commit = repo.save_site_settings(new, author, message="feat(site): new settings")
+
+        assert commit == repo.head_sha
+        assert git.run(["rev-parse", f"{commit}^"], cwd=repo.root).strip() == before
+        assert repo.site_settings_at(commit) == new
+        log = (repo.root / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
+        assert "!!!" not in log
+        assert "**Residual risk requires elimination before go-live: HAZ-001.**" in log
+        assert repo.is_clean
+
+    def test_the_same_settings_commit_nothing(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
+        head = repo.head_sha
+        settings = repo.site_settings_at(head) or ""
+
+        assert repo.save_site_settings(settings, author, message="feat(site): same") is None
+        assert repo.head_sha == head
+
+    def test_a_linked_settings_file_is_refused(
+        self, repo: SafetyFileRepository, author: Author, tmp_path: Path
+    ) -> None:
+        elsewhere = tmp_path / "elsewhere.yml"
+        elsewhere.write_text('site_name: "Elsewhere"\n', encoding="utf-8")
+        (repo.root / "mkdocs.yml").unlink()
+        (repo.root / "mkdocs.yml").symlink_to(elsewhere)
+        git.commit_all(repo.root, "test: a linked settings file", author)
+        head = repo.head_sha
+
+        with pytest.raises(ValidationError, match="symbolic link"):
+            repo.save_site_settings('site_name: "New"\n', author, message="feat(site): new")
+        assert repo.head_sha == head
+        assert elsewhere.read_text(encoding="utf-8") == 'site_name: "Elsewhere"\n'

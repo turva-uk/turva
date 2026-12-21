@@ -9,6 +9,7 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
+from app.api.tests.parts import written
 from app.api.tests.test_safety_files import a_safety_file, make_user
 from app.safetyfiles.models import Visibility
 from app.safetyfiles.services import save_hazard
@@ -28,8 +29,11 @@ VALUES = {
     "initial": {"severity": 4, "likelihood": 3},
     "residual": {"severity": 4, "likelihood": 1},
     "justification": "Fictional daily review and safety-netting.",
-    "body": "## Notes\n\nFictional test only.\n",
 }
+
+#: The narrative a create sends, as its parts, and as Turva stores it.
+NARRATIVE = [written("## Notes"), written("Fictional test only.")]
+STORED_NARRATIVE = "## Notes\n\nFictional test only.\n"
 
 
 @pytest.fixture
@@ -52,7 +56,12 @@ def url(file, identifier=None):
 def create(client, file, **overrides):
     return client.post(
         url(file),
-        {**VALUES, "expected_head": file.repository().head_sha, **overrides},
+        {
+            **VALUES,
+            "narrative": NARRATIVE,
+            "expected_head": file.repository().head_sha,
+            **overrides,
+        },
         content_type="application/json",
     )
 
@@ -89,7 +98,7 @@ def test_edit_preserves_identity_creation_and_attribution_across_a_rename(client
     updated = file.repository().hazard("HAZ-001")
     assert updated.id == original.id
     assert updated.created == original.created
-    assert updated.body == original.body
+    assert updated.body == original.body == STORED_NARRATIVE
     assert updated.mitigations == original.mitigations
     assert len(file.repository().hazard_history(updated.id)) == 2
     assert file.repository().is_clean
