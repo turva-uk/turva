@@ -1,6 +1,6 @@
 # ADR 0015: Mitigation members are recorded in the clinical safety team
 
-- **Status**: Accepted; implementation in progress under [#60](https://github.com/turva-uk/turva/issues/60)
+- **Status**: Accepted; implementation in progress under [#60](https://github.com/turva-uk/turva/issues/60). Where a member's mitigations are recorded is superseded by [ADR 0016](0016-delegations-in-their-own-file.md)
 - **Date**: 2026-12-19
 - **Decision-maker**: Mark, in [the mitigation members plan](../../plans/2026-12-18-mitigation-members-plan.md)
 - **Supersedes**: two points of [ADR 0006](0006-named-file-teams-and-live-appointments.md): that `.turva/team.yaml` records only CSOs, and that a clinical safety team grant is not used for R13. It also replaces the delegate line of [the port decisions](../quill-port.md), which said invitations are scoped to a mitigation. That document records the port and is left as it is; this ADR replaces that one line

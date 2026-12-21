@@ -28,6 +28,7 @@ import yaml
 
 from . import frontmatter, git
 from .confidentiality import Confidentiality
+from .delegation import Delegations
 from .errors import (
     DirtyRepositoryError,
     DocumentIntegrityError,
@@ -65,6 +66,7 @@ MANIFEST_PATH = Path(".turva") / "manifest.yaml"
 TEAM_PATH = Path(".turva") / "team.yaml"
 #: The NDA setting (ADR 0011). Absent until a CSO first sets it.
 CONFIDENTIALITY_PATH = Path(".turva") / "confidentiality.yaml"
+DELEGATION_PATH = Path(".turva") / "delegation.yaml"
 DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
@@ -283,6 +285,7 @@ class SafetyFileRepository:
                     f"{MITIGATIONS_DIR}/MIT-*.md",
                     str(TEAM_PATH),
                     str(CONFIDENTIALITY_PATH),
+                    str(DELEGATION_PATH),
                     str(MANIFEST_PATH),
                 ],
                 cwd=self.root,
@@ -445,6 +448,142 @@ class SafetyFileRepository:
                 encoding="utf-8",
             )
             return git.commit_all(self.root, message, author=author)
+
+    def delegations(self) -> Delegations:
+        """Every delegation recorded in the file, removed ones included (ADR 0016).
+
+        A file that has never delegated a mitigation has no
+        `.turva/delegation.yaml`, and so has none. A version-1 file has no
+        team, so it cannot hold one.
+        """
+        self._check_schema_version()
+        path = self.root / DELEGATION_PATH
+        if not path.exists() and not path.is_symlink():
+            return Delegations()
+        if self.manifest.schema_version == 1:
+            raise ValidationError("A version-1 file cannot record delegations")
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(".turva/delegation.yaml must be a file")
+        try:
+            return Delegations.from_dict(yaml.safe_load(path.read_text(encoding="utf-8")))
+        except yaml.YAMLError as exc:
+            raise ValidationError("The delegation YAML could not be read") from exc
+
+    def save_delegations(
+        self,
+        delegations: Delegations,
+        author: Author,
+        *,
+        message: str,
+        team: FileTeam | None = None,
+    ) -> str | None:
+        """Record the file's delegations, and the team when it changes too, in one commit.
+
+        A first delegation to someone adds them to the team's members, so
+        the two files change together and the history never shows one
+        without the other. Who may delegate is the application's decision.
+
+        Args:
+            delegations: Every delegation the file now records, removed ones
+                included.
+            author: The CSO who made the change.
+            message: The commit message, saying what was delegated or
+                removed.
+            team: The team to record with it, or None to keep the team as
+                it is.
+
+        Returns:
+            The new version.
+
+        Raises:
+            ValidationError: The file has no team, the file does not
+                validate, an active delegation names a mitigation the file
+                does not have or a person not among the team's members, or
+                Git ignores a path to be written.
+        """
+        delegations = Delegations.from_dict(delegations.to_dict())
+        with self.edit():
+            if self.manifest.schema_version == 1:
+                raise ValidationError(
+                    "Adopt this safety file into an organisation with a file team before "
+                    "delegating a mitigation."
+                )
+            self._refuse_invalid("delegating a mitigation")
+            current = self.team()
+            if team is not None:
+                team = FileTeam.from_dict(team.to_dict())
+                if current is not None and current.organisation_id != team.organisation_id:
+                    raise ValidationError(
+                        "A file team cannot transfer a file to another organisation"
+                    )
+            recorded = team or current
+            if recorded is None:
+                raise ValidationError("A safety file needs a team before it can delegate")
+            if problems := self._delegation_problems(recorded, delegations):
+                raise ValidationError("; ".join(problems))
+            self._refuse_rewritten_delegations(self.delegations(), delegations)
+
+            paths = [DELEGATION_PATH, TEAM_PATH] if team is not None else [DELEGATION_PATH]
+            for path in paths:
+                self._refuse_ignored(path)
+            if team is not None:
+                (self.root / TEAM_PATH).write_text(
+                    yaml.safe_dump(team.to_dict(), sort_keys=False, allow_unicode=True),
+                    encoding="utf-8",
+                )
+            (self.root / DELEGATION_PATH).write_text(
+                yaml.safe_dump(delegations.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+
+            return git.commit_all(self.root, _commit_message(message), author=author)
+
+    @staticmethod
+    def _refuse_rewritten_delegations(previous: Delegations, delegations: Delegations) -> None:
+        """A recorded delegation is never deleted or changed, except to remove access.
+
+        Removing access fills in an active delegation's removal and leaves
+        the rest of it as it was. A removed delegation never changes again.
+        """
+        saved = {value.id: value for value in delegations.delegations}
+
+        for before in previous.delegations:
+            after = saved.get(before.id)
+            removal_only = (
+                after is not None
+                and before.active
+                and not after.active
+                and replace(after, removed=None) == before
+            )
+            if after != before and not removal_only:
+                raise ValidationError(
+                    f"A recorded delegation of {before.mitigation_id} to {before.person.name} "
+                    "is never deleted or changed, except to remove access; nothing was written"
+                )
+
+    def _delegation_problems(self, team: FileTeam, delegations: Delegations) -> list[str]:
+        """What is wrong between the team, the mitigations and the delegations.
+
+        Only an active delegation is checked against the team: a removed one
+        is history, and may name someone no longer among the members.
+        """
+        known = {mitigation.id for mitigation in self.mitigations()}
+        members = {member.user_id for member in team.members}
+        problems: list[str] = []
+
+        for delegation in delegations.delegations:
+            if delegation.mitigation_id not in known:
+                problems.append(
+                    f"A delegation names a mitigation this file does not have: "
+                    f"{delegation.mitigation_id}"
+                )
+            if delegation.active and delegation.person.user_id not in members:
+                problems.append(
+                    f"{delegation.person.name} holds {delegation.mitigation_id} but is not "
+                    "among the team's members"
+                )
+
+        return problems
 
     def confidentiality(self) -> Confidentiality | None:
         """The file's NDA setting, or None when it has never been set (ADR 0011).
@@ -1617,7 +1756,22 @@ class SafetyFileRepository:
             self.confidentiality()
         except ValidationError as exc:
             problems.append(str(exc))
+        problems.extend(self._validate_delegations())
         return problems
+
+    def _validate_delegations(self) -> list[str]:
+        """The delegation record reads, and agrees with the team and mitigations."""
+        try:
+            delegations = self.delegations()
+            if not delegations.delegations:
+                return []
+            team = self.team()
+        except (ValidationError, SchemaVersionError) as exc:
+            return [str(exc)]
+        if team is None:
+            return ["Delegations are recorded, but the file has no team"]
+
+        return self._delegation_problems(team, delegations)
 
     def _validate_sources(self, hazards: list[Hazard]) -> list[str]:
         """Layout rules 9 to 13, for supplier sources, extractions and decisions."""

@@ -18,7 +18,8 @@ One file per decision, numbered, never rewritten once accepted. A decision that 
 - [0012: A supplier's PDF pages are shown in place, drawn sealed](0012-supplier-pdf-pages-shown-in-place.md) - Accepted; implemented on the reading pages, 2026-12-09
 - [0013: Scan supplier uploads with ClamAV](0013-scan-supplier-uploads-with-clamav.md) - Accepted; implemented for uploads and downloads, 2026-12-14
 - [0014: Safety documents are edited as formatted text, block by block](0014-documents-edited-as-formatted-text.md) - Accepted; implementation in progress, 2026-12-06
-- [0015: Mitigation members are recorded in the clinical safety team](0015-mitigation-members.md) - Accepted; implementation in progress, 2026-12-19
+- [0015: Mitigation members are recorded in the clinical safety team](0015-mitigation-members.md) - Accepted; implementation in progress; where mitigations are recorded superseded by 0016, 2026-12-19
+- [0016: Delegations are recorded in their own file](0016-delegations-in-their-own-file.md) - Accepted; implementation in progress, 2026-12-21
 
 0002 and 0003 are a matched pair, and reading them together is more use than reading either alone: 0002 withdrew the API and named the condition under which it should come back, and 0003 is that condition being met. The constraint 0002 offered as reassurance - that an HTTP layer over the core cannot weaken the safety rules, because the core holds them - is the main design instruction in 0003.
 
