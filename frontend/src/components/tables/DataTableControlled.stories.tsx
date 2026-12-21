@@ -7,8 +7,10 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Box, Container } from "@mantine/core";
-import { expect, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
+import ActionCard from "@/components/action-card";
 import ExtraButton from "@/components/button/ExtraButton";
+import { IconTrianglePlus2 } from "@/components/icons/appIcons";
 import { StoryNote } from "@/stories/variants";
 import DataTableControlled from "./DataTableControlled";
 import type { Column } from "./DataTable";
@@ -132,6 +134,40 @@ export const WithActionNarrow: Story = {
       </StoryNote>
     </Container>
   ),
+};
+
+/**
+ * A list with nothing in it, for someone who may add: the card takes the
+ * place of the table and its bar. A search that matches nothing keeps the
+ * table, so it can be cleared.
+ */
+export const EmptyWithAnAction: Story = {
+  render: () => (
+    <Container size="lg" py="md">
+      <DataTableControlled<HazardRow>
+        data={[]}
+        columns={columns}
+        getRowKey={(h) => h.id}
+        searchFields={(h) => [h.id, h.title, h.owner, h.status]}
+        action={<ExtraButton aria-label="Add hazard" />}
+        emptyMessage="No hazards recorded yet."
+        emptyAction={
+          <ActionCard
+            icon={<IconTrianglePlus2 />}
+            title="No hazards recorded yet"
+            buttonLabel="Record a hazard"
+            onClick={fn()}
+          />
+        }
+      />
+    </Container>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.getByRole("button", { name: "Record a hazard" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Add hazard" })).toBeNull();
+  },
 };
 
 /**

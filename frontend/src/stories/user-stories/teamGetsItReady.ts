@@ -30,7 +30,7 @@ export const TEAM_GETS_IT_READY: readonly Step[] = [
   {
     title: "Record a new hazard",
     caption:
-      "To add a hazard, the CSO presses Record hazard, the button with a triangle and a plus beside the log's search and filter.",
+      "To add a hazard, the CSO presses Record a hazard, the button with a triangle and a plus beside the log's search and filter.",
     image: `${HAZARD}/05-press-record-hazard.png`,
     highlight: { label: "Press this" },
   },

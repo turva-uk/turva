@@ -62,7 +62,7 @@ describe("DataTableControlled", () => {
     expect(screen.queryByText("Gamma")).not.toBeInTheDocument();
   });
 
-  it("shows empty message when no results match", async () => {
+  it("says nothing matches, never the list's empty message, when a search matches nothing", async () => {
     const user = userEvent.setup();
 
     renderWithRouter(
@@ -79,7 +79,70 @@ describe("DataTableControlled", () => {
     await user.click(screen.getByLabelText("Open search"));
     await user.type(screen.getByLabelText("Search"), "zzz");
 
+    expect(screen.getByText("Nothing matches your search or filter.")).toBeInTheDocument();
+    // The list is not empty, so its empty message would be untrue.
+    expect(screen.queryByText("No items found")).not.toBeInTheDocument();
+  });
+
+  it("says nothing matches when a filter matches nothing", async () => {
+    const user = userEvent.setup();
+
+    renderWithRouter(
+      <DataTableControlled
+        data={items}
+        columns={columns}
+        getRowKey={(r) => r.id}
+        emptyMessage="No items found"
+        searchFields={(r) => [r.name, r.category]}
+        filterData={["Group A", "Group C"]}
+        filterLabel="Filter items"
+        filterAriaLabel="Filter items"
+        filterPredicate={(filters) => (r) => filters.includes(r.category)}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Filter items" }));
+    await user.click(screen.getByLabelText("Filter items", { selector: "input" }));
+    await user.click(await screen.findByRole("option", { name: "Group C" }));
+
+    expect(screen.getByText("Nothing matches your search or filter.")).toBeInTheDocument();
+    expect(screen.queryByText("No items found")).not.toBeInTheDocument();
+  });
+
+  it("keeps the list's empty message for a list with nothing in it", () => {
+    renderWithRouter(
+      <DataTableControlled<Item>
+        data={[]}
+        columns={columns}
+        getRowKey={(r) => r.id}
+        emptyMessage="No items found"
+        searchFields={(r) => [r.name, r.category]}
+      />,
+    );
+
     expect(screen.getByText("No items found")).toBeInTheDocument();
+  });
+
+  it("says nothing matches when a list with nothing in it is searched", async () => {
+    const user = userEvent.setup();
+
+    renderWithRouter(
+      <DataTableControlled<Item>
+        data={[]}
+        columns={columns}
+        getRowKey={(r) => r.id}
+        emptyMessage="No items found"
+        searchFields={(r) => [r.name, r.category]}
+      />,
+    );
+
+    await user.click(screen.getByLabelText("Open search"));
+    await user.type(screen.getByLabelText("Search"), "zzz");
+
+    // A searched table answers the search, whether or not the list had
+    // anything in it.
+    expect(screen.getByText("Nothing matches your search or filter.")).toBeInTheDocument();
+    expect(screen.queryByText("No items found")).not.toBeInTheDocument();
   });
 
   it("shows search, and no filter when there is nothing to filter by", () => {
@@ -124,6 +187,75 @@ describe("DataTableControlled", () => {
     );
 
     expect(screen.queryByLabelText("Filter")).not.toBeInTheDocument();
+  });
+
+  describe("An empty action", () => {
+    const emptyAction = <button type="button">Add the first item</button>;
+
+    it("draws the action, with no table, search or action, for a list with nothing in it", () => {
+      renderWithRouter(
+        <DataTableControlled<Item>
+          data={[]}
+          columns={columns}
+          getRowKey={(r) => r.id}
+          emptyMessage="No items found"
+          emptyAction={emptyAction}
+          searchFields={(r) => [r.name, r.category]}
+          action={<button type="button">Add item</button>}
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "Add the first item" })).toBeInTheDocument();
+      expect(screen.queryByText("No items found")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Open search")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Add item" })).not.toBeInTheDocument();
+    });
+
+    it("draws the table, not the action, once there is a row", () => {
+      renderWithRouter(
+        <DataTableControlled
+          data={items}
+          columns={columns}
+          getRowKey={(r) => r.id}
+          emptyAction={emptyAction}
+          searchFields={(r) => [r.name, r.category]}
+        />,
+      );
+
+      expect(screen.getByText("Alpha")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Add the first item" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("keeps the table and its search when a search matches nothing", async () => {
+      const user = userEvent.setup();
+
+      renderWithRouter(
+        <DataTableControlled
+          data={items}
+          columns={columns}
+          getRowKey={(r) => r.id}
+          emptyMessage="No items found"
+          emptyAction={emptyAction}
+          searchFields={(r) => [r.name, r.category]}
+        />,
+      );
+
+      await user.click(screen.getByLabelText("Open search"));
+      const search = screen.getByLabelText("Search");
+      await user.type(search, "zzz");
+
+      expect(screen.getByText("Nothing matches your search or filter.")).toBeInTheDocument();
+      expect(search).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Add the first item" }),
+      ).not.toBeInTheDocument();
+
+      await user.clear(search);
+
+      expect(screen.getByText("Alpha")).toBeInTheDocument();
+    });
   });
 
   it("shows an action in the same row as search and filter", () => {

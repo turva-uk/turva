@@ -51,7 +51,7 @@ test("CSO adds a hazard", async ({ page }) => {
   });
 
   // They add a hazard, from the button beside the log's search and filter
-  const recordHazard = page.getByRole("button", { name: "Record hazard" });
+  const recordHazard = page.getByRole("button", { name: "Record a hazard" });
   await shot(page, `${STORY}/05-press-record-hazard`, { highlight: recordHazard });
 
   await recordHazard.click();

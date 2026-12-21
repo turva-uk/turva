@@ -457,11 +457,11 @@ describe("a safety file's part views", () => {
     ).toEqual(titles);
   });
 
-  it("shows the hazards, with Record hazard in the table's bar for somebody who may edit", async () => {
+  it("shows the hazards, with Record a hazard in the table's bar for somebody who may edit", async () => {
     show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/hazards`);
 
     await screen.findByRole("table", { name: "Hazards recorded in this safety file" });
-    const record = screen.getByRole("button", { name: "Record hazard" });
+    const record = screen.getByRole("button", { name: "Record a hazard" });
 
     expect(record.closest(".mantine-Group-root")).toContainElement(
       screen.getByRole("button", { name: /Filter/ }),
@@ -474,13 +474,13 @@ describe("a safety file's part views", () => {
     ).toBeVisible();
   });
 
-  it("shows the mitigations, with Record mitigation for somebody who may edit", async () => {
+  it("shows the mitigations, with Record a mitigation for somebody who may edit", async () => {
     show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/mitigations`);
 
     expect(
       await screen.findByRole("table", { name: "Mitigations and their linked hazards" }),
     ).toBeInTheDocument();
-    const record = screen.getByRole("button", { name: "Record mitigation" });
+    const record = screen.getByRole("button", { name: "Record a mitigation" });
     expect(record).toHaveTextContent("");
     expect(record.querySelector("svg.tabler-icon-shield-plus")).not.toBeNull();
   });
@@ -532,7 +532,7 @@ describe("a safety file's part views", () => {
   it("puts the record mitigation button in the mitigations table's bar", async () => {
     show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/mitigations`);
 
-    const record = await screen.findByRole("button", { name: "Record mitigation" });
+    const record = await screen.findByRole("button", { name: "Record a mitigation" });
     const bar = record.closest(".mantine-Group-root");
 
     expect(bar).toContainElement(screen.getByRole("button", { name: "Filter mitigations" }));
@@ -565,7 +565,77 @@ describe("a safety file's part views", () => {
     show({ ...SAMPLE_FILE_DETAIL, can_edit: false }, `/safety-files/${slug}/hazards`);
 
     await screen.findByRole("table", { name: "Hazards recorded in this safety file" });
-    expect(screen.queryByRole("button", { name: "Record hazard" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Record a hazard" })).not.toBeInTheDocument();
+  });
+
+  describe("an empty list, for somebody who may edit", () => {
+    const EMPTY: SafetyFileDetail = { ...SAMPLE_FILE_DETAIL, hazards: [], mitigations: [] };
+
+    it("offers a card to record the first hazard", async () => {
+      const { actor, router } = show(EMPTY, `/safety-files/${slug}/hazards`);
+
+      const record = await screen.findByRole("button", { name: "Record a hazard" });
+
+      expect(screen.getByRole("heading", { name: "No hazards recorded yet" })).toBeVisible();
+      expect(
+        screen.queryByRole("table", { name: "Hazards recorded in this safety file" }),
+      ).not.toBeInTheDocument();
+      // The card's button is the only one: the icon in the table's bar has gone.
+      expect(screen.getAllByRole("button", { name: "Record a hazard" })).toEqual([record]);
+      expect(record).toHaveTextContent("Record a hazard");
+
+      await actor.click(record);
+
+      expect(router.state.location.pathname).toBe(`/safety-files/${slug}/hazards/new`);
+    });
+
+    it("offers a card to record the first mitigation", async () => {
+      const { actor, router } = show(EMPTY, `/safety-files/${slug}/mitigations`);
+
+      const record = await screen.findByRole("button", { name: "Record a mitigation" });
+
+      expect(
+        screen.getByRole("heading", { name: "No mitigations recorded yet" }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("table", { name: "Mitigations and their linked hazards" }),
+      ).not.toBeInTheDocument();
+      // The card's button is the only one: the icon in the table's bar has gone.
+      expect(screen.getAllByRole("button", { name: "Record a mitigation" })).toEqual([record]);
+      expect(record).toHaveTextContent("Record a mitigation");
+
+      await actor.click(record);
+
+      expect(router.state.location.pathname).toBe(`/safety-files/${slug}/mitigations/new`);
+    });
+
+    it.each([
+      ["hazards", "No hazards recorded yet."],
+      ["mitigations", "No mitigations recorded yet."],
+    ])(
+      "shows the empty %s table, with no card, to somebody who may not edit",
+      async (part, message) => {
+        show({ ...EMPTY, can_edit: false }, `/safety-files/${slug}/${part}`);
+
+        expect(await screen.findByText(message)).toBeVisible();
+        expect(screen.queryByRole("button", { name: /^Record a/ })).not.toBeInTheDocument();
+      },
+    );
+  });
+
+  it("says nothing matches a search of the hazard log, never that the log is empty", async () => {
+    const { actor } = show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}/hazards`);
+
+    await screen.findByRole("table", { name: "Hazards recorded in this safety file" });
+    await actor.click(screen.getByRole("button", { name: "Open search" }));
+    await actor.type(screen.getByLabelText("Search"), "zzz");
+
+    expect(screen.getByText("Nothing matches your search or filter.")).toBeVisible();
+    expect(screen.queryByText(/No hazards recorded yet/)).not.toBeInTheDocument();
+    // The only record button is the icon in the table's bar, never the card's.
+    const [record, ...others] = screen.getAllByRole("button", { name: "Record a hazard" });
+    expect(others).toEqual([]);
+    expect(record).toHaveTextContent("");
   });
 
   it("shows the audit trail", async () => {
@@ -605,7 +675,7 @@ describe("evidence identity and validation (TH-001)", () => {
       expect(screen.queryByText(name)).not.toBeInTheDocument();
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: /Record hazard|Download draft/ }),
+        screen.queryByRole("button", { name: /Record a hazard|Download draft/ }),
       ).not.toBeInTheDocument();
       await act(async () =>
         resolve(new Response(JSON.stringify({ detail: "Not found." }), { status: 404 })),

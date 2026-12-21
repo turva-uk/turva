@@ -8,7 +8,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { Container } from "@mantine/core";
+import ActionCard from "@/components/action-card";
 import BaseCard from "@/components/base-card/BaseCard";
+import { IconTrianglePlus2 } from "@/components/icons/appIcons";
 import { StoryNote } from "@/stories/variants";
 import DataTable, { type Column } from "./DataTable";
 
@@ -369,6 +371,35 @@ export const SevenColumnsAtFullWidth: StoryObj<typeof DataTable<MitigationRow>> 
       </StoryNote>
     </div>
   ),
+};
+
+/**
+ * Empty, with an action
+ *
+ * A list with nothing in it, shown to someone who may add to it: the card
+ * that adds the first item takes the table's place.
+ */
+export const EmptyWithAnAction: Story = {
+  args: {
+    data: [],
+    columns: userColumns,
+    getRowKey: (user) => user.id,
+    emptyMessage: "No hazards recorded yet.",
+    emptyAction: (
+      <ActionCard
+        icon={<IconTrianglePlus2 />}
+        title="No hazards recorded yet"
+        buttonLabel="Record a hazard"
+        onClick={fn()}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.getByRole("button", { name: "Record a hazard" })).toBeVisible();
+    await expect(canvas.queryByRole("table")).toBeNull();
+  },
 };
 
 /**

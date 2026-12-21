@@ -9,7 +9,7 @@
  */
 
 import { Stack } from "@mantine/core";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { BodyText, FieldDescription } from "@/components/typography";
 import { type Column } from "@/components/tables/DataTable";
@@ -90,6 +90,12 @@ export interface HazardTableProps {
    * search and filter. See `DataTableControlled`.
    */
   action?: ReactNode;
+  /**
+   * Drawn in place of the table when there are no hazards at all, usually
+   * an `ActionCard` that adds the first one. Pass it only to someone who
+   * may add. See `DataTableControlled`.
+   */
+  emptyAction?: ReactElement;
   hazards: Hazard[];
   /** Keep unavailable evidence distinct from a successful empty log. */
   error?: string | null;
@@ -112,12 +118,13 @@ function statusLabel(hazard: Hazard): string {
 
 export default function HazardTable({
   action,
+  emptyAction,
   hazards,
   onSelect,
   error,
   loading,
   label,
-  emptyMessage = "No hazards in the log. An empty hazard log is not evidence of a safe system.",
+  emptyMessage = "No hazards recorded yet.",
 }: HazardTableProps) {
   return (
     <DataTableControlled
@@ -137,6 +144,7 @@ export default function HazardTable({
       onRowClick={onSelect}
       label={label}
       emptyMessage={emptyMessage}
+      emptyAction={emptyAction}
     />
   );
 }

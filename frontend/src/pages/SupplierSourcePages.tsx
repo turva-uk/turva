@@ -553,28 +553,27 @@ function Source({ data, slug }: { data: SupplierSourceDetail; slug: string }) {
                 : `Review of ${data.review.extraction}: ${data.review.outstanding.length} of its items still to decide.`}
             </BodyText>
           )}
-          {canRead && data.extractions.length === 0 ? (
-            // Nothing read yet: the first reading is the next step, so it is
-            // a card to press, not an icon in an empty table's bar.
-            <ActionCard
-              icon={<IconTablePlus />}
-              title="Review the hazard extraction"
-              subtitle="Each row of the supplier's hazard table is copied for you to check against the document. Nothing enters the hazard log until you decide."
-              buttonLabel="Review the hazard extraction"
-              onClick={() => void navigate(readPath)}
-            />
-          ) : (
-            <DataTable
-              data={data.extractions}
-              columns={readingColumns}
-              getRowKey={(reading) => reading.id}
-              onRowClick={(reading) =>
-                void navigate(`${filePath}/sources/${source.id}/extractions/${reading.id}`)
-              }
-              emptyMessage="Nothing has been extracted from this document yet."
-              label="Extractions of this document"
-            />
-          )}
+          <DataTable
+            data={data.extractions}
+            columns={readingColumns}
+            getRowKey={(reading) => reading.id}
+            onRowClick={(reading) =>
+              void navigate(`${filePath}/sources/${source.id}/extractions/${reading.id}`)
+            }
+            emptyMessage="Nothing has been extracted from this document yet."
+            emptyAction={
+              canRead ? (
+                <ActionCard
+                  icon={<IconTablePlus />}
+                  title="Review the hazard extraction"
+                  subtitle="Each row of the supplier's hazard table is copied for you to check against the document. Nothing enters the hazard log until you decide."
+                  buttonLabel="Review the hazard extraction"
+                  onClick={() => void navigate(readPath)}
+                />
+              ) : undefined
+            }
+            label="Extractions of this document"
+          />
           {canRead && data.extractions.length > 0 && (
             <>
               <BodyText>

@@ -22,7 +22,7 @@
  * ```
  */
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import LiveStatus from "@/components/live-status";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -85,6 +85,17 @@ export interface DataTableProps<T> {
   error?: string | null;
   /** Empty state message (default: "No data found") */
   emptyMessage?: string;
+  /**
+   * What to draw in place of the table when it has no rows, usually an
+   * `ActionCard` that adds the first one. The first item is the next
+   * step, so it is a card to press, not an icon in an empty table's bar.
+   * It replaces the control row too: an empty list has nothing to search,
+   * and the card does what the row's action did. While loading, or after
+   * an error, the table draws as usual. Pass it only to someone who may
+   * add, and leave it out of a list that is empty because it was filtered:
+   * `DataTableControlled` does that for you.
+   */
+  emptyAction?: ReactElement;
   /** Unique key extractor from row data */
   getRowKey: (row: T) => string | number;
   /** Initial rows per page. When set, pagination is shown below the table. */
@@ -203,6 +214,7 @@ function DataTableView<T>({
   loading = false,
   error = null,
   emptyMessage = "No data found",
+  emptyAction,
   getRowKey,
   pageSize: initialPageSize,
   fullControls = false,
@@ -417,6 +429,8 @@ function DataTableView<T>({
 
   // Empty state
   if (sortedData.length === 0) {
+    if (emptyAction) return emptyAction;
+
     return (
       <Stack gap="md" ref={measureRef}>
         {controlRow}

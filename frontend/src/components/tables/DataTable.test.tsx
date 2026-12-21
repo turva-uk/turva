@@ -362,6 +362,84 @@ describe("DataTable", () => {
     });
   });
 
+  describe("An empty action", () => {
+    const columns: Column<TestUser>[] = [{ header: "Name", render: (u) => u.name }];
+    const emptyAction = <button type="button">Add the first user</button>;
+    const controls = <button type="button">Add user</button>;
+
+    it("draws the action in place of an empty table and its controls", () => {
+      renderWithMantine(
+        <DataTable
+          data={[]}
+          columns={columns}
+          getRowKey={(u) => u.id}
+          emptyMessage="No users found"
+          emptyAction={emptyAction}
+          controls={controls}
+          label="Users"
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "Add the first user" })).toBeInTheDocument();
+      expect(screen.queryByText("No users found")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Add user" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
+
+    it("draws the table, not the action, once there is a row", () => {
+      renderWithMantine(
+        <DataTable
+          data={[{ id: 1, name: "Alice", email: "alice@example.com" }]}
+          columns={columns}
+          getRowKey={(u) => u.id}
+          emptyAction={emptyAction}
+          controls={controls}
+        />,
+      );
+
+      expect(screen.getByText("Alice")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add user" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Add the first user" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("does not draw the action while the rows load", () => {
+      renderWithMantine(
+        <DataTable
+          data={[]}
+          columns={columns}
+          getRowKey={(u) => u.id}
+          emptyAction={emptyAction}
+          controls={controls}
+          loading
+        />,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: "Add the first user" }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add user" })).toBeInTheDocument();
+    });
+
+    it("does not draw the action when the rows fail to load", () => {
+      renderWithMantine(
+        <DataTable
+          data={[]}
+          columns={columns}
+          getRowKey={(u) => u.id}
+          emptyAction={emptyAction}
+          error="Failed to load data"
+        />,
+      );
+
+      expect(screen.getByText("Failed to load data")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Add the first user" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   describe("Column configuration", () => {
     it("applies custom column width", () => {
       const users: TestUser[] = [{ id: 1, name: "Alice", email: "alice@example.com" }];

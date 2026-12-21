@@ -36,7 +36,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
         ),
       );
       expect(
-        screen.queryByText(/No hazards in the log|No safety files yet/),
+        screen.queryByText(/No hazards recorded yet|No safety files yet/),
       ).not.toBeInTheDocument();
     },
   );
