@@ -186,8 +186,8 @@ describe("HazardForm", () => {
       const { preview } = renderForm();
 
       expect(
-        await screen.findByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-      ).toHaveTextContent(/^4\s*Mandatory elimination$/);
+        await screen.findByRole("img", { name: /^Risk level 3, Undesirable/ }),
+      ).toHaveTextContent(/^3\s*Undesirable$/);
       // The scores are in the boxes above, so the preview does not repeat them.
       expect(screen.queryByText(/^S\d L\d$/)).toBeNull();
       expect(
@@ -202,7 +202,7 @@ describe("HazardForm", () => {
     it("is asked for again when a score changes", async () => {
       const user = userEvent.setup();
       const { preview } = renderForm();
-      await screen.findByRole("img", { name: /^Risk level 4,/ });
+      await screen.findByRole("img", { name: /^Risk level 3,/ });
 
       await user.click(initialLikelihood());
       await user.click(await screen.findByRole("option", { name: "1 - Very low" }));
@@ -248,7 +248,7 @@ describe("HazardForm", () => {
       answerTheFirst(assessment(4, 3));
       await Promise.resolve();
 
-      expect(screen.queryByRole("img", { name: /^Risk level 4,/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("img", { name: /^Risk level 3,/ })).not.toBeInTheDocument();
     });
 
     it("says so when the server cannot be asked", async () => {

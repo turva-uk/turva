@@ -309,15 +309,15 @@
   {
     "id": 12,
     "kind": "paragraph",
-    "text": "Six hazards were identified. Four have been reduced to a derived residual risk level of 2. Two remain at level 3 - HAZ-003, inaccurate readings from an unsuitable or faulty monitor, and HAZ-004, patients unable to use the service being left without monitoring - each with a documented justification and the explicit acceptance of the Clinical Safety Officer as the risk acceptability criteria require. No hazard remains at a level requiring mandatory elimination. The residual risks are considered acceptable in the context of the clinical benefit of improved hypertension control and reduced need for patients to attend the practice.",
-    "sha256": "e44dd85214f8581f1ac1e28622eb53c0c8af2f24bc1e8621bdd2a71f9ecf321d",
+    "text": "Six hazards were identified. All six have been reduced to a derived residual risk level of 2. No hazard remains at a level requiring mandatory elimination. The residual risks are considered acceptable in the context of the clinical benefit of improved hypertension control and reduced need for patients to attend the practice.",
+    "sha256": "4422bcee2fcafc164ecb00bea3649ac03c167281d0c5cabe20d80f9f3f8609f2",
     "structure": [
       {
         "type": "paragraph",
         "children": [
           {
             "type": "text",
-            "text": "Six hazards were identified. Four have been reduced to a derived residual risk level of 2. Two remain at level 3 - HAZ-003, inaccurate readings from an unsuitable or faulty monitor, and HAZ-004, patients unable to use the service being left without monitoring - each with a documented justification and the explicit acceptance of the Clinical Safety Officer as the risk acceptability criteria require. No hazard remains at a level requiring mandatory elimination. The residual risks are considered acceptable in the context of the clinical benefit of improved hypertension control and reduced need for patients to attend the practice."
+            "text": "Six hazards were identified. All six have been reduced to a derived residual risk level of 2. No hazard remains at a level requiring mandatory elimination. The residual risks are considered acceptable in the context of the clinical benefit of improved hypertension control and reduced need for patients to attend the practice."
           }
         ]
       }

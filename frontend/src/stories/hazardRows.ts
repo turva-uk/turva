@@ -22,9 +22,9 @@ export interface HazardRow {
 
 /** Severity, likelihood and the level the server's matrix gives them. */
 const ASSESSMENTS = [
-  { severity: 4, likelihood: 3, riskLabel: "Mandatory elimination" },
+  { severity: 4, likelihood: 3, riskLabel: "Undesirable" },
   { severity: 4, likelihood: 1, riskLabel: "Acceptable if cost of reduction exceeds benefit" },
-  { severity: 3, likelihood: 2, riskLabel: "Undesirable" },
+  { severity: 3, likelihood: 2, riskLabel: "Acceptable if cost of reduction exceeds benefit" },
   { severity: 2, likelihood: 2, riskLabel: "Acceptable if cost of reduction exceeds benefit" },
   { severity: 5, likelihood: 1, riskLabel: "Undesirable" },
   { severity: 1, likelihood: 1, riskLabel: "Acceptable" },

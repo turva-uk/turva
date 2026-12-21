@@ -19,7 +19,7 @@ from safety_file.render import render_hazard_log
 
 class TestAssessment:
     def test_risk_level_is_derived(self) -> None:
-        assert Assessment(severity=4, likelihood=3).risk_level == 4
+        assert Assessment(severity=4, likelihood=3).risk_level == 3
 
     def test_risk_level_is_not_serialised(self) -> None:
         """Rule: risk level is derived, never stored."""
@@ -228,7 +228,11 @@ class TestHazardRoundTrip:
         assert hazard.requires_elimination is False
 
         blocking = Hazard.from_frontmatter(
-            {**hazard.to_frontmatter(), "residual": {"severity": 4, "likelihood": 3}}
+            {
+                **hazard.to_frontmatter(),
+                "initial": {"severity": 4, "likelihood": 4},
+                "residual": {"severity": 4, "likelihood": 4},
+            }
         )
         assert blocking.requires_elimination is True
 
@@ -430,7 +434,8 @@ class TestAHazardCanWaitForItsResidualAssessment:
             {
                 **hazard.to_frontmatter(),
                 "id": "HAZ-002",
-                "residual": {"severity": 4, "likelihood": 3},
+                "initial": {"severity": 4, "likelihood": 4},
+                "residual": {"severity": 4, "likelihood": 4},
             }
         )
         hazard.residual = None

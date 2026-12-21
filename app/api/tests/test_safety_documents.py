@@ -107,7 +107,7 @@ def test_hazard_log_shows_derived_risk_and_cites_the_hazard_save(client, owner, 
     body = client.get(url(file, "hazard-log")).json()
     text = text_of(body["document"]["blocks"])
     assert "HAZ-001" in text and HAZARD["title"] in text
-    assert "→ 4" in text  # derived initial risk level, computed by the generator
+    assert "→ 3" in text  # derived initial risk level, computed by the generator
     assert body["last_changed"]["short_sha"] == head[:8]
     assert any(
         n["type"] == "anchor" and n["fragment"] == "haz-001"
@@ -393,7 +393,7 @@ def test_uncommitted_changes_are_not_presented_as_committed_evidence(client, own
 def test_a_stale_generated_hazard_log_is_refused_not_shown(client, owner, file):
     save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
     log = (file.repository_path / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
-    commit_change(file, "docs/hazards/index.md", log.replace("→ **4**", "→ **1**"))
+    commit_change(file, "docs/hazards/index.md", log.replace("→ **3**", "→ **1**"))
     client.force_login(owner)
     document = client.get(url(file, "hazard-log")).json()["document"]
     assert document["available"] is False

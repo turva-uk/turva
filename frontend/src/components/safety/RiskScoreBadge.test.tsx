@@ -4,7 +4,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { screen } from "@testing-library/react";
-import { renderWithMantine } from "@/test/test-utils";
+import { expectInlineStyle, renderWithMantine } from "@/test/test-utils";
 import type { RiskScore } from "@/lib/safety";
 import { assessment } from "@/test/safetyFile";
 import RiskScoreBadge from "./RiskScoreBadge";
@@ -17,7 +17,7 @@ const AT_LEVEL = {
   1: assessment(1, 1),
   2: assessment(3, 1),
   3: assessment(3, 3),
-  4: assessment(4, 3),
+  4: assessment(4, 4),
   5: assessment(5, 5),
 } as const;
 
@@ -83,6 +83,19 @@ describe("RiskScoreBadge", () => {
     ).toBeVisible();
   });
 
+  it.each([false, true])(
+    "wraps the level's words between words, never inside one, with scores %s",
+    (withScores) => {
+      // A table cell may set `overflow-wrap: anywhere`, which split
+      // "Undesirable" in the hazard log's narrow risk columns.
+      renderWithMantine(<RiskScoreBadge assessment={AT_LEVEL[3]} withScores={withScores} />);
+
+      expectInlineStyle(screen.getByRole("img", { name: /^Risk level 3,/ }), {
+        overflowWrap: "normal",
+      });
+    },
+  );
+
   it("draws no border on any level", () => {
     // The go-live border on levels 4 and 5 was removed on 15 December 2026.
     for (const level of LEVELS) {
@@ -104,9 +117,9 @@ describe("RiskScoreBadge", () => {
 
   it("shows the derived level's number and word together", () => {
     renderWithMantine(<RiskScoreBadge assessment={assessment(4, 3)} />);
-    expect(
-      screen.getByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-    ).toHaveTextContent(/^4\s*Mandatory elimination$/);
+    expect(screen.getByRole("img", { name: /^Risk level 3, Undesirable/ })).toHaveTextContent(
+      /^3\s*Undesirable$/,
+    );
   });
 
   it("puts the words beside the badge as text, so a long one wraps", () => {
@@ -146,8 +159,8 @@ describe("RiskScoreBadge", () => {
   it("shows the severity and likelihood in front, with withScores", () => {
     renderWithMantine(<RiskScoreBadge assessment={assessment(4, 3)} withScores />);
 
-    expect(
-      screen.getByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-    ).toHaveTextContent(/^S4 L3\s*4\s*Mandatory elimination$/);
+    expect(screen.getByRole("img", { name: /^Risk level 3, Undesirable/ })).toHaveTextContent(
+      /^S4 L3\s*3\s*Undesirable$/,
+    );
   });
 });

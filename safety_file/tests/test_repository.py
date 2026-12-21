@@ -476,14 +476,15 @@ class TestHazardLogGeneration:
     ) -> None:
         repo.save_hazard(hazard, author)
         log = (repo.root / "docs" / "hazards" / "index.md").read_text()
-        # initial S4 L3 -> 4, residual S4 L1 -> 2
-        assert "S4 L3 → **4**" in log
+        # initial S4 L3 -> 3, residual S4 L1 -> 2
+        assert "S4 L3 → **3**" in log
         assert "S4 L1 → **2**" in log
 
     def test_log_warns_when_residual_risk_blocks_go_live(
         self, repo: SafetyFileRepository, hazard: Hazard, author: Author
     ) -> None:
-        hazard.residual = Assessment(severity=4, likelihood=3)
+        hazard.initial = Assessment(severity=4, likelihood=4)
+        hazard.residual = Assessment(severity=4, likelihood=4)
         repo.save_hazard(hazard, author)
         log = (repo.root / "docs" / "hazards" / "index.md").read_text()
         assert "requires elimination" in log.lower()

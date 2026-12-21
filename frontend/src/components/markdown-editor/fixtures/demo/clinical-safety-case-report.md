@@ -29,7 +29,7 @@ See the [hazard log](hazards/index.md) for the complete record.
 
 ## 5. Residual risk
 
-Six hazards were identified. Four have been reduced to a derived residual risk level of 2. Two remain at level 3 - HAZ-003, inaccurate readings from an unsuitable or faulty monitor, and HAZ-004, patients unable to use the service being left without monitoring - each with a documented justification and the explicit acceptance of the Clinical Safety Officer as the risk acceptability criteria require. No hazard remains at a level requiring mandatory elimination. The residual risks are considered acceptable in the context of the clinical benefit of improved hypertension control and reduced need for patients to attend the practice.
+Six hazards were identified. All six have been reduced to a derived residual risk level of 2. No hazard remains at a level requiring mandatory elimination. The residual risks are considered acceptable in the context of the clinical benefit of improved hypertension control and reduced need for patients to attend the practice.
 
 
 ## 6. Conclusion and sign-off

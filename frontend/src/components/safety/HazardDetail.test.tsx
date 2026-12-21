@@ -48,9 +48,9 @@ describe("HazardDetail", () => {
     expect(within(residual).getByTestId("hazard-score-likelihood")).toHaveTextContent(
       /^Likelihood:\s*1\s*Very low$/,
     );
-    expect(
-      screen.getByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-    ).toHaveTextContent(/^4\s*Mandatory elimination$/);
+    expect(screen.getByRole("img", { name: /^Risk level 3, Undesirable/ })).toHaveTextContent(
+      /^3\s*Undesirable$/,
+    );
   });
 
   it("shows each score as its number without the options", () => {

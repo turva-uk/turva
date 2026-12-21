@@ -29,7 +29,7 @@ export const Initial: Story = {
     await expect(canvas.getByTestId("hazard-score-severity")).toHaveTextContent(
       /^Severity:\s*4\s*Major$/,
     );
-    await expect(canvas.getByRole("img", { name: /^Risk level 4/ })).toBeVisible();
+    await expect(canvas.getByRole("img", { name: /^Risk level 3/ })).toBeVisible();
   },
 };
 

@@ -26,8 +26,8 @@ describe("HazardTable", () => {
     if (!firstRow) throw new Error("The table has no rows");
     expect(firstRow).toHaveTextContent("HAZ-001");
     const first = within(firstRow);
-    expect(first.getByLabelText(/^Risk level 4, Mandatory elimination/)).toHaveTextContent(
-      /^S\d L\d\s*4\s*Mandatory elimination$/,
+    expect(first.getByLabelText(/^Risk level 3, Undesirable/)).toHaveTextContent(
+      /^S\d L\d\s*3\s*Undesirable$/,
     );
     expect(
       first.getByLabelText(/^Risk level 2, Acceptable if cost of reduction exceeds benefit/),
