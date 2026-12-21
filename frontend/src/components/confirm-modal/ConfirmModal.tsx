@@ -4,6 +4,11 @@
  * A reusable confirmation modal for destructive or irreversible actions.
  * Acts as a safety gate _before_ submission - not a post-action acknowledgement.
  *
+ * It fades out reading exactly as it did while open. A page often clears
+ * what the modal is about as it closes, such as the person whose access
+ * was nearly removed, and the words would otherwise change in the moment
+ * before the modal goes.
+ *
  * @example
  * ```tsx
  * <ConfirmModal
@@ -21,7 +26,7 @@
 
 import { Box, Modal, Stack, VisuallyHidden } from "@mantine/core";
 import type { ReactElement, ReactNode } from "react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ButtonPair from "@/components/button/ButtonPair";
 import ButtonPairRed from "@/components/button/ButtonPairRed";
 import Heading from "@/components/typography/Heading";
@@ -59,6 +64,18 @@ export interface ConfirmModalProps {
   field?: ReactNode;
 }
 
+/** What the modal says, kept from its last open moment while it fades out. */
+interface Wording {
+  children: ReactNode;
+  title: string | undefined;
+  ariaLabel: string;
+  acceptLabel: string;
+  submittingLabel: string;
+  cancelLabel: string;
+  icon: ReactElement | undefined;
+  field: ReactNode;
+}
+
 export default function ConfirmModal({
   opened,
   onClose,
@@ -73,6 +90,23 @@ export default function ConfirmModal({
   destructive = true,
   field,
 }: ConfirmModalProps) {
+  const live = useMemo<Wording>(
+    () => ({
+      children,
+      title,
+      ariaLabel,
+      acceptLabel,
+      submittingLabel,
+      cancelLabel,
+      icon,
+      field,
+    }),
+    [children, title, ariaLabel, acceptLabel, submittingLabel, cancelLabel, icon, field],
+  );
+  // Taken as the modal closes itself, and shown while it fades out. A
+  // parent that closes it some other way gets its own wording as it was.
+  const [kept, setKept] = useState<Wording | null>(null);
+  const shown = opened || kept === null ? live : kept;
   const [phase, setPhase] = useState<"idle" | "pending" | "accepted">("idle");
   const loading = phase !== "idle";
   const inFlightRef = useRef(false);
@@ -111,12 +145,16 @@ export default function ConfirmModal({
       return;
     }
     setPhase("accepted");
+    setKept(live);
     onClose();
-  }, [opened, loading, onAccept, onClose]);
+  }, [opened, loading, onAccept, onClose, live]);
 
   const handleClose = useCallback(() => {
-    if (!loading && !inFlightRef.current) onClose();
-  }, [loading, onClose]);
+    if (loading || inFlightRef.current) return;
+
+    setKept(live);
+    onClose();
+  }, [loading, onClose, live]);
 
   // `loading` is left on after a successful accept, so the button does not
   // flick back to its resting label while the modal fades out. It must be
@@ -140,16 +178,17 @@ export default function ConfirmModal({
   if (opened !== wasOpened) {
     setWasOpened(opened);
     if (opened && phase === "accepted") setPhase("idle");
+    if (opened) setKept(null);
   }
 
-  const hasTitle = !!title?.trim();
+  const hasTitle = !!shown.title?.trim();
 
   // The dialog opens on its question, never on a button, so a key pressed
   // out of habit (Enter, Space) chooses nothing. Tab reaches the buttons
   // and Escape still cancels. The question is the visible title, or the
   // message when the title is hidden: focus never lands on something
   // nobody can see. A dialog with a field leaves the first focus to it.
-  const opensOn = field ? null : hasTitle ? "title" : "message";
+  const opensOn = shown.field ? null : hasTitle ? "title" : "message";
   const firstFocus = { tabIndex: -1, "data-autofocus": true } as const;
 
   return (
@@ -164,10 +203,10 @@ export default function ConfirmModal({
       onExitTransitionEnd={handleExited}
     >
       <Stack gap="md" py="md">
-        {icon && (
+        {shown.icon && (
           <Box ta="center" mb="calc(-1 * var(--mantine-spacing-xs))">
             {/* `fg`, not the alert fill: the fill is below 3:1 on a dark surface. */}
-            <Icon icon={icon} size="xl" colour={statusColours.alert.fg} />
+            <Icon icon={shown.icon} size="xl" colour={statusColours.alert.fg} />
           </Box>
         )}
         {/*
@@ -185,22 +224,22 @@ export default function ConfirmModal({
           }
         >
           {hasTitle ? (
-            <Heading justify="centre">{title}</Heading>
+            <Heading justify="centre">{shown.title}</Heading>
           ) : (
-            ariaLabel.trim() || "Confirm action"
+            shown.ariaLabel.trim() || "Confirm action"
           )}
         </Modal.Title>
         <Box {...(opensOn === "message" ? firstFocus : {})}>
-          <BodyText justify="centre">{children}</BodyText>
+          <BodyText justify="centre">{shown.children}</BodyText>
         </Box>
-        {field}
+        {shown.field}
         {destructive ? (
           <ButtonPairRed
             onAccept={handleAccept}
             onCancel={handleClose}
-            acceptLabel={acceptLabel}
-            submittingLabel={submittingLabel}
-            cancelLabel={cancelLabel}
+            acceptLabel={shown.acceptLabel}
+            submittingLabel={shown.submittingLabel}
+            cancelLabel={shown.cancelLabel}
             acceptDisabled={loading}
             acceptLoading={loading}
             cancelDisabled={loading}
@@ -210,8 +249,8 @@ export default function ConfirmModal({
           <ButtonPair
             onAccept={handleAccept}
             onCancel={handleClose}
-            acceptLabel={acceptLabel}
-            cancelLabel={cancelLabel}
+            acceptLabel={shown.acceptLabel}
+            cancelLabel={shown.cancelLabel}
             acceptLoading={loading}
             acceptDisabled={loading}
             cancelDisabled={loading}

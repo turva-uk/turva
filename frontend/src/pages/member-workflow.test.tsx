@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { App } from "../App";
-import type { Hazard, Mitigation, MitigationMember, SafetyFile, User } from "../api/types";
+import type { Hazard, Mitigation, MitigationDelegation, SafetyFile, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 import { SAMPLE_MEMBER_CHOICES } from "../test/safetyFile";
 
@@ -99,14 +99,26 @@ function json(body: unknown, status = 200) {
  */
 function server() {
   let given = false;
+  let removed = false;
   let signedIn: User = person;
-  const working = (): MitigationMember[] => (given ? [{ ...choice, current: true }] : []);
+  const working = (): MitigationDelegation[] =>
+    given || removed
+      ? [
+          {
+            ...choice,
+            id: "4d6f8a0c-2e4b-4a6c-8e0a-2c4e6a8c0e19",
+            ask: "Runs the daily report.",
+            access: given ? "active" : "removed",
+          },
+        ]
+      : [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       if (init.method === "POST") {
         given = !url.endsWith("/take-back/");
-        return json({ members: working(), head_sha: head });
+        removed = !given;
+        return json({ delegations: working(), head_sha: head });
       }
       if (url.endsWith("/auth/session/")) return json({ user: signedIn, authenticated: true });
       if (url.endsWith("/mitigations/given-to-me/"))
@@ -134,7 +146,7 @@ function server() {
               safety_file: file,
               can_edit: true,
               can_give: true,
-              members: working(),
+              delegations: working(),
               member_choices: given ? [] : [choice],
               mitigation,
               owner_name: null,
@@ -194,12 +206,13 @@ it("gives a mitigation, the member reads it from the inbox, and taking it back r
   );
   await actor.click(dialog.getByRole("button", { name: "Delegate" }));
   // The person delegated it is no longer a choice once the page reads the
-  // mitigation again, and the modal shows the result, not them as unavailable.
-  expect(await dialog.findByText("Delegated")).toBeInTheDocument();
+  // mitigation again; the modal closes rather than show them as unavailable,
+  // and the page says it was delegated.
+  expect(await screen.findByText("Delegated")).toBeInTheDocument();
   expect(screen.queryByText("This member is no longer offered.")).not.toBeInTheDocument();
-  await actor.click(dialog.getByRole("button", { name: "Close" }));
-  await screen.findByRole("button", { name: `Take back from ${choice.name}` });
-  expect(screen.getByText("Working on it")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: /Delegate/ })).not.toBeInTheDocument();
+  await screen.findByRole("button", { name: `Actions for ${choice.name}` });
+  expect(screen.getByText("Active")).toBeInTheDocument();
 
   actor = app.as(member, "/inbox");
   await actor.click(await screen.findByText(`${mitigation.id}: ${mitigation.title}`));
@@ -217,12 +230,16 @@ it("gives a mitigation, the member reads it from the inbox, and taking it back r
   expect(screen.queryByRole("button", { name: /Edit mitigation/ })).not.toBeInTheDocument();
 
   actor = app.as(person, "/safety-files/demo/mitigations/MIT-001");
-  await actor.click(
-    await screen.findByRole("button", { name: `Take back from ${choice.name}` }),
+  await actor.click(await screen.findByRole("button", { name: `Actions for ${choice.name}` }));
+  await actor.click(await screen.findByRole("menuitem", { name: "Remove access" }));
+  const confirm = within(
+    await screen.findByRole("dialog", { name: `Remove access to ${mitigation.id}?` }),
   );
+  await actor.click(confirm.getByRole("button", { name: "Remove access" }));
   await waitFor(() =>
-    expect(screen.queryByRole("button", { name: `Take back from ${choice.name}` })).toBeNull(),
+    expect(screen.queryByRole("button", { name: `Actions for ${choice.name}` })).toBeNull(),
   );
+  expect(screen.getByText("Removed")).toBeInTheDocument();
 
   app.as(member, "/safety-files/demo/mitigations/MIT-001/member");
   expect(await screen.findByRole("alert")).toHaveTextContent(

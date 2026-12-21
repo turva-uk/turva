@@ -12,10 +12,12 @@
  */
 
 import { useState } from "react";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { MantineProvider } from "@mantine/core";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
+import { cssVariablesResolver, theme } from "@/theme";
 import { statusColours } from "@/styles/semanticColours";
 import ConfirmModal from "./ConfirmModal";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -150,6 +152,43 @@ describe("ConfirmModal", () => {
 
       await waitFor(() => expect(screen.getByLabelText("Password")).toHaveFocus());
     });
+  });
+
+  // A page often clears what the modal is about as it closes. The modal
+  // fades out for a moment after that, and must still read as it did.
+  it("keeps its words while it closes, after the page has cleared them", async () => {
+    const user = userEvent.setup();
+
+    function Removing() {
+      const [person, setPerson] = useState<string | null>("Nia Okoro");
+
+      return (
+        <ConfirmModal
+          opened={person !== null}
+          onClose={() => setPerson(null)}
+          onAccept={vi.fn()}
+          title={`Remove ${person ?? "someone"}?`}
+          cancelLabel="Keep access"
+        >
+          {person} will no longer be able to read MIT-001.
+        </ConfirmModal>
+      );
+    }
+
+    // Not `renderWithMantine`: its test environment turns Mantine's
+    // transitions off, so a closed modal would go at once and there would
+    // be no fade to watch.
+    render(
+      <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver}>
+        <Removing />
+      </MantineProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Keep access" }));
+
+    const closing = screen.getByRole("dialog", { hidden: true });
+    expect(closing).toHaveTextContent("Remove Nia Okoro?");
+    expect(closing).toHaveTextContent("Nia Okoro will no longer be able to read MIT-001.");
+    await waitFor(() => expect(screen.queryByRole("dialog", { hidden: true })).toBeNull());
   });
 
   it("renders icon when provided", () => {

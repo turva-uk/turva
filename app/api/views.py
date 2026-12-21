@@ -36,7 +36,7 @@ from app.accounts.services import (
     reset_password,
     send_confirmation,
 )
-from app.api.member_lists import delegations_of, member_choices, working_on
+from app.api.member_lists import delegations_of, member_choices
 from app.api.permissions import IsVerified, PrivateAPIView
 from app.api.serializers import (
     AssessmentSerializer,
@@ -594,7 +594,6 @@ class MitigationDetailView(RepositoryView):
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": editor,
                     "can_give": may_give,
-                    "members": working_on(team, delegations, mitigation_id),
                     # Every delegation of it, removed ones included (ADR 0016).
                     "delegations": delegations_of(team, delegations, mitigation_id),
                     "member_choices": member_choices(team, delegations, mitigation_id)

@@ -3,7 +3,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
-import type { MitigationDetail as MitigationDetailData } from "../api/types";
+import type {
+  MitigationDelegation,
+  MitigationDetail as MitigationDetailData,
+} from "../api/types";
 import IconTextButton from "../components/button/IconTextButton";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
@@ -14,6 +17,7 @@ import AssignMitigationForm, {
 } from "../components/safety/AssignMitigationForm";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import { usePageSublink } from "../components/navigation";
+import { useReplaceableMessage } from "../components/page-message";
 import MitigationDetail from "../components/safety/MitigationDetail";
 import { BodyText, Heading, PageHeader } from "../components/typography";
 import {
@@ -107,15 +111,20 @@ function Mitigation({
 }) {
   const navigate = useNavigate();
   const { mitigation, safety_file: file } = data;
-  const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // One message under the title, for the latest delegation or removal.
+  const showOutcome = useReplaceableMessage();
 
-  /** Delegates it, then reads the page again; the modal shows how it went. */
+  /**
+   * Delegates it, then reads the page again. A success closes the modal and
+   * is said under the page's title, once the table already shows it.
+   */
   async function give(
     membershipId: string,
     reason: string,
   ): Promise<FormSubmitResult<DelegationValues>> {
     const person = data.member_choices.find((item) => item.membership_id === membershipId);
+    showOutcome(null);
 
     try {
       await giveMitigation(slug, mitigation.id, {
@@ -133,32 +142,41 @@ function Mitigation({
     }
 
     await reload();
-
-    return {
-      state: "success",
-      message: {
-        title: "Delegated",
-        description: `${person?.name ?? "The member"} can now read ${mitigation.id}, and nothing else in this safety file.`,
-      },
+    const message = {
+      title: "Delegated",
+      description: `${person?.name ?? "The member"} can now read ${mitigation.id}, and nothing else in this safety file.`,
     };
+    showOutcome({ variant: "success", ...message });
+
+    return { state: "success", message };
   }
 
-  async function takeBack(membershipId: string) {
-    const person = data.members.find((item) => item.membership_id === membershipId);
-    setSaving(true);
+  /**
+   * Removes access once confirmed, then reads the page again, and says so
+   * under the page's title once the table shows it. A failure shows below
+   * the table.
+   */
+  async function removeAccess(delegation: MitigationDelegation) {
     setFailure(null);
+    showOutcome(null);
 
     try {
-      await takeBackMitigation(slug, mitigation.id, membershipId, {
-        reason: `Taken back from ${person?.name ?? "a member"} on the mitigation's page.`,
+      await takeBackMitigation(slug, mitigation.id, delegation.membership_id, {
+        reason: `Access removed for ${delegation.name} on the mitigation's page.`,
         expected_head: data.head_sha,
       });
-      await reload();
     } catch (failed: unknown) {
       setFailure(failureOf(failed));
-    } finally {
-      setSaving(false);
+
+      return;
     }
+
+    await reload();
+    showOutcome({
+      variant: "success",
+      title: "Access removed",
+      description: `${delegation.name} can no longer read ${mitigation.id}. Their delegation stays in this table, marked as removed.`,
+    });
   }
   const filePath = `/safety-files/${slug}`;
 
@@ -223,15 +241,14 @@ function Mitigation({
           }
         />
 
-        {(data.can_give || data.members.length > 0) && (
+        {(data.can_give || data.delegations.length > 0) && (
           <AssignMitigationForm
             mitigation={mitigation}
-            members={data.members}
+            delegations={data.delegations}
             choices={data.member_choices}
             canGive={data.can_give}
             onGive={give}
-            onTakeBack={(membershipId) => void takeBack(membershipId)}
-            saving={saving}
+            onRemoveAccess={removeAccess}
             error={failure}
           />
         )}

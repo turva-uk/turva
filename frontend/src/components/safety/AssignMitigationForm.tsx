@@ -1,21 +1,28 @@
 /**
  * AssignMitigationForm Component
  *
- * A mitigation's Delegation section (ADR 0015): a table of the members of
- * the file's organisation working on it, and, for a CSO on the file's team,
- * a way to delegate it to another member and to take it back. A member
- * delegated a mitigation reads only that mitigation; it gives no other
- * access to the safety file and no CSO authority.
+ * A mitigation's Delegation section (ADRs 0015 and 0016): a table of every
+ * delegation of it, and, for a CSO on the file's team, a way to delegate it
+ * to another member and to remove access. A member delegated a mitigation
+ * reads only that mitigation; it gives no other access to the safety file
+ * and no CSO authority.
  *
  * Most mitigations have one person working on them, but a large one may
- * have a small team, so the people are a table.
+ * have a small team, so the people are a table. Each row shows what the
+ * person was asked to do and an Access badge.
  *
  * - **Delegating** opens a modal from the table's action, asking for the
- *   member and the delegation ask. A failed delegation keeps the draft in
- *   the modal and says why.
- * - **Taking back** is a button on each person's row.
- * - **A member who has left**, or left and rejoined, is still listed,
- *   because the record names them, but is marked as having no access.
+ *   member and the delegation ask. A delegation that is saved closes the
+ *   modal, and the page says so under its title. A failed delegation keeps
+ *   the draft in the modal and says why.
+ * - **Removing access** is rare, so it is in a menu at the end of the row,
+ *   and asks for confirmation before anything is sent.
+ * - **A removed delegation stays in the table**, badged "Removed", so the
+ *   table shows who has or had access, for governance. Each person has
+ *   one row, their latest delegation, so delegating to them again
+ *   replaces the removed row.
+ * - **Someone who has left**, or left and rejoined, is badged "Left
+ *   organisation": the record still names them, but it gives no access.
  * - **A chosen member who stops being offered** stays chosen but cannot be
  *   sent, so a changed list never sends somebody else.
  *
@@ -26,11 +33,11 @@
  * ```tsx
  * <AssignMitigationForm
  *   mitigation={data.mitigation}
- *   members={data.members}
+ *   delegations={data.delegations}
  *   choices={data.member_choices}
  *   canGive={data.can_give}
  *   onGive={give}
- *   onTakeBack={takeBack}
+ *   onRemoveAccess={removeAccess}
  * />
  * ```
  */
@@ -38,7 +45,11 @@
 import { useEffect, useState } from "react";
 import { Controller } from "react-hook-form";
 import { Stack } from "@mantine/core";
-import { ExtraButton, SecondaryButton } from "@/components/button";
+import { ActiveStatusBadge } from "@/components/badge";
+import type { BadgeColour } from "@/components/badge/badgeColours";
+import { ExtraButton } from "@/components/button";
+import { ConfirmModal } from "@/components/confirm-modal";
+import EllipsisMenu from "@/components/ellipsis-menu/EllipsisMenu";
 import SelectField from "@/components/form/SelectField";
 import TextAreaField from "@/components/form/TextAreaField";
 import { useFormContext } from "@/components/form/Form";
@@ -48,7 +59,12 @@ import { IconUserPlus } from "@/components/icons/appIcons";
 import { DataTable } from "@/components/tables";
 import type { Column } from "@/components/tables/DataTable";
 import { ErrorMessage, Heading } from "@/components/typography";
-import type { MemberChoice, Mitigation, MitigationMember } from "@/lib/safety";
+import type {
+  DelegationAccess,
+  MemberChoice,
+  Mitigation,
+  MitigationDelegation,
+} from "@/lib/safety";
 
 /** What the delegation modal sends. */
 export interface DelegationValues {
@@ -59,28 +75,45 @@ export interface DelegationValues {
 export interface AssignMitigationFormProps {
   /** The mitigation the page shows. */
   mitigation: Pick<Mitigation, "id" | "title">;
-  /** The members working on it. */
-  members: MitigationMember[];
+  /**
+   * Each person's latest delegation of it, removed ones included, newest
+   * first. The server leaves out an older one replaced by delegating again.
+   */
+  delegations: MitigationDelegation[];
   /** Who could be delegated it. */
   choices: MemberChoice[];
-  /** Whether the reader is a CSO on the team, who may delegate it and take it back. */
+  /** Whether the reader is a CSO on the team, who may delegate it and remove access. */
   canGive: boolean;
   /**
    * Delegates it to the chosen membership, with the delegation ask recorded
-   * as the reason, and says how it went. The modal shows the result.
+   * as the reason, and says how it went. On success the modal closes, and
+   * the page says it was delegated; a failure stays in the modal.
    */
   onGive: (membershipId: string, reason: string) => Promise<FormSubmitResult<DelegationValues>>;
-  /** Called with the membership to take it back from. */
-  onTakeBack: (membershipId: string) => void;
-  /** A take back is under way. */
-  saving?: boolean;
-  /** Why the last take back failed. */
+  /**
+   * Removes access, once confirmed. It settles when done, having said any
+   * failure through `error`, and the confirmation then closes.
+   */
+  onRemoveAccess: (delegation: MitigationDelegation) => Promise<void>;
+  /** Why the last removal failed. */
   error?: string | null;
 }
 
 type Choice = { value: string; label: string };
 
 const UNAVAILABLE = "This member is no longer offered.";
+
+/** The Access badge's words for each state, whether it gives access, and its colour when not. */
+const ACCESS: Record<
+  DelegationAccess,
+  { active: boolean; label: string; colour?: BadgeColour }
+> = {
+  active: { active: true, label: "Active" },
+  removed: { active: false, label: "Removed" },
+  left: { active: false, label: "Left organisation" },
+  // Named a CSO, they reach the whole file: nothing went wrong.
+  promoted: { active: false, label: "Promoted", colour: "neutral" },
+};
 
 /** "Sam Rivers, sam@example.org": a name alone cannot tell two people apart. */
 function labelOf(person: { name: string; email: string }): string {
@@ -122,6 +155,10 @@ function DelegationFields({ offered }: { offered: Choice[] }) {
             label="Member"
             required
             data-autofocus
+            // The modal puts focus here as it opens. A searchable list
+            // otherwise opens on focus, covering the rest of the form
+            // before anyone has asked for it; it opens on a click or a key.
+            openOnFocus={false}
             placeholder={
               offered.length ? "Choose a member of the organisation" : "Nobody else to offer"
             }
@@ -159,47 +196,60 @@ function DelegationFields({ offered }: { offered: Choice[] }) {
 
 export default function AssignMitigationForm({
   mitigation,
-  members,
+  delegations,
   choices,
   canGive,
   onGive,
-  onTakeBack,
-  saving = false,
+  onRemoveAccess,
   error = null,
 }: AssignMitigationFormProps) {
   const [delegating, setDelegating] = useState(false);
+  const [removing, setRemoving] = useState<MitigationDelegation | null>(null);
   const offered = choices.map((item) => ({ value: item.membership_id, label: labelOf(item) }));
-  const columns: Column<MitigationMember>[] = [
-    { header: "Member", render: (person) => person.name, accessor: (person) => person.name },
-    { header: "Email", render: (person) => person.email, accessor: (person) => person.email },
+  const columns: Column<MitigationDelegation>[] = [
+    { header: "Member", render: (row) => row.name, accessor: (row) => row.name },
+    { header: "Email", render: (row) => row.email, accessor: (row) => row.email },
+    { header: "Delegation ask", render: (row) => row.ask },
     {
       header: "Access",
-      render: (person) => (person.current ? "Working on it" : "No access: no longer a member"),
+      render: (row) => (
+        <ActiveStatusBadge
+          active={ACCESS[row.access].active}
+          inactiveLabel={ACCESS[row.access].label}
+          inactiveColour={ACCESS[row.access].colour}
+        />
+      ),
     },
   ];
 
   if (canGive) {
+    // An empty heading marks the row's action, which a narrow card shows
+    // in its corner. Only an active delegation has access left to remove.
     columns.push({
-      header: "Action",
-      render: (person) => (
-        <SecondaryButton
-          onClick={() => onTakeBack(person.membership_id)}
-          disabled={saving}
-          aria-label={`Take back from ${person.name}`}
-        >
-          Take back
-        </SecondaryButton>
-      ),
+      header: "",
+      render: (row) =>
+        row.access !== "active" ? null : (
+          <EllipsisMenu
+            aria-label={`Actions for ${row.name}`}
+            items={[
+              {
+                label: "Remove access",
+                color: "var(--alert-color)",
+                onClick: () => setRemoving(row),
+              },
+            ]}
+          />
+        ),
     });
   }
 
   return (
     <Stack gap="md">
       <Heading>Delegation</Heading>
-      <DataTable<MitigationMember>
-        data={members}
+      <DataTable<MitigationDelegation>
+        data={delegations}
         columns={columns}
-        getRowKey={(person) => person.membership_id}
+        getRowKey={(row) => row.id}
         emptyMessage="Not delegated yet."
         label={`People working on ${mitigation.id}`}
         controls={
@@ -218,6 +268,23 @@ export default function AssignMitigationForm({
         </div>
       )}
       {canGive && (
+        <ConfirmModal
+          opened={removing !== null}
+          onClose={() => setRemoving(null)}
+          onAccept={async () => {
+            if (removing) await onRemoveAccess(removing);
+          }}
+          title={`Remove access to ${mitigation.id}?`}
+          acceptLabel="Remove access"
+          submittingLabel="Removing…"
+          cancelLabel="Keep access"
+          destructive
+        >
+          {removing?.name} will no longer be able to read {mitigation.id}. The delegation stays
+          in this table, marked as removed.
+        </ConfirmModal>
+      )}
+      {canGive && (
         <FormModal<DelegationValues>
           opened={delegating}
           onClose={() => setDelegating(false)}
@@ -226,6 +293,7 @@ export default function AssignMitigationForm({
           onSubmit={(values) => onGive(values.membership_id, values.reason.trim())}
           submitLabel="Delegate"
           submittingLabel="Delegating…"
+          closeOnSuccess
         >
           <DelegationFields offered={offered} />
         </FormModal>

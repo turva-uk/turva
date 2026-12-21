@@ -29,7 +29,7 @@ import type {
   MemberMitigation,
   MitigationDetail,
   MitigationGivenToMe,
-  MitigationMember,
+  MitigationDelegation,
   MitigationOptions,
   SafetyDocumentDetail,
   SafetyDocumentSave,
@@ -251,7 +251,7 @@ export async function giveMitigation(
   slug: string,
   mitigationId: string,
   input: GiveMitigationInput,
-): Promise<{ members: MitigationMember[]; head_sha: string }> {
+): Promise<{ delegations: MitigationDelegation[]; head_sha: string }> {
   return api.post(
     `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/members/`,
     input,

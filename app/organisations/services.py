@@ -21,6 +21,14 @@ from django.utils import timezone
 
 from app.accounts.models import User
 from app.organisations.models import Invitation, Membership, Organisation, OrganisationEvent
+from app.safetyfiles.delegation_index import index_delegations
+from app.safetyfiles.teams import (
+    LeavingFailed,
+    leaving_candidates,
+    lock_leaving_files,
+    remove_delegations_on_leaving,
+)
+from safety_file.errors import SafetyFileError
 
 
 class OrganisationConflict(Exception):
@@ -77,7 +85,58 @@ def update_membership(
     is_administrator: bool,
     is_cso: bool,
 ):
+    """Change one membership's roles, or end it.
+
+    Ending a membership removes the person's active delegations in every
+    safety file, as commits by the administrator (ADR 0016), so rejoining
+    never brings them back. If a file cannot be written, the membership
+    stays and the administrator is told which file and why.
+    """
+    # Which files to lock is found before any lock is taken, and checked
+    # again once they are held.
+    leaving = Membership.objects.filter(pk=member_id, organisation=organisation).first()
+    candidates = (
+        leaving_candidates(organisation, leaving) if leaving is not None and active is False else []
+    )
+
+    try:
+        return _update_membership(
+            organisation,
+            actor,
+            member_id,
+            candidates,
+            expected_revision=expected_revision,
+            active=active,
+            is_administrator=is_administrator,
+            is_cso=is_cso,
+        )
+    except LeavingFailed as failure:
+        # The transaction has rolled back the index with the membership, but
+        # Git keeps what was written, so the index is rebuilt from it.
+        for current in failure.written:
+            try:
+                index_delegations(current, current.repository().delegations())
+            except SafetyFileError:
+                # The index grants nothing, and `reindex_safety_files`
+                # rebuilds it; the administrator's message matters more.
+                continue
+        raise ValidationError(str(failure)) from failure
+
+
+def _update_membership(
+    organisation,
+    actor,
+    member_id,
+    candidates: list[int],
+    *,
+    expected_revision: int,
+    active: bool,
+    is_administrator: bool,
+    is_cso: bool,
+):
     with transaction.atomic():
+        # File rows first, as every safety file write locks them (ADR 0006).
+        files = lock_leaving_files(candidates)
         organisation = Organisation.objects.select_for_update().get(pk=organisation.pk)
         administrator(organisation, actor, lock=True)
         member = Membership.objects.select_related("user").get(
@@ -128,6 +187,13 @@ def update_membership(
         else:
             member.cso_appointment = None
             member.cso_declaration = None
+        if member.active and not active:
+            if set(leaving_candidates(organisation, member)) - set(candidates):
+                raise OrganisationConflict(
+                    "This member was delegated a mitigation while you were removing them. "
+                    "Try again."
+                )
+            remove_delegations_on_leaving(files, organisation, actor, member)
         member.active = active
         member.is_administrator = is_administrator
         member.revision += 1

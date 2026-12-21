@@ -1,9 +1,9 @@
 /**
  * AssignMitigationForm Storybook Stories
  *
- * A mitigation's Delegation section: the people working on it, and a
- * CSO's way to delegate it to another member of the organisation and take
- * it back (ADR 0015).
+ * A mitigation's Delegation section: every delegation of it, removed ones
+ * included, and a CSO's way to delegate it to another member of the
+ * organisation and remove access (ADRs 0015 and 0016).
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -12,9 +12,11 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import AssignMitigationForm from "./AssignMitigationForm";
 import {
   FLAGGING_MITIGATION,
-  SAMPLE_FORMER_MEMBER,
+  SAMPLE_DELEGATION,
+  SAMPLE_LEFT_DELEGATION,
+  SAMPLE_PROMOTED_DELEGATION,
   SAMPLE_MEMBER_CHOICES,
-  SAMPLE_MITIGATION_MEMBERS,
+  SAMPLE_REMOVED_DELEGATION,
 } from "@/test/safetyFile";
 
 const meta: Meta<typeof AssignMitigationForm> = {
@@ -23,7 +25,7 @@ const meta: Meta<typeof AssignMitigationForm> = {
   parameters: { layout: "padded" },
   args: {
     mitigation: FLAGGING_MITIGATION,
-    members: SAMPLE_MITIGATION_MEMBERS,
+    delegations: [SAMPLE_DELEGATION],
     choices: SAMPLE_MEMBER_CHOICES,
     canGive: true,
     onGive: fn(async () => ({
@@ -33,7 +35,7 @@ const meta: Meta<typeof AssignMitigationForm> = {
         description: "Priya Shah can now read MIT-001, and nothing else in this safety file.",
       },
     })),
-    onTakeBack: fn(),
+    onRemoveAccess: fn(async () => undefined),
   },
 };
 
@@ -42,14 +44,26 @@ type Story = StoryObj<typeof AssignMitigationForm>;
 
 export const Default: Story = {};
 
-export const NobodyYet: Story = { args: { members: [] } };
+export const NobodyYet: Story = { args: { delegations: [] } };
 
+/** Active, left the organisation, removed and promoted: who has or had access. */
 export const SeveralMembers: Story = {
-  args: { members: [...SAMPLE_MITIGATION_MEMBERS, SAMPLE_FORMER_MEMBER] },
+  args: {
+    delegations: [
+      SAMPLE_DELEGATION,
+      SAMPLE_LEFT_DELEGATION,
+      SAMPLE_REMOVED_DELEGATION,
+      SAMPLE_PROMOTED_DELEGATION,
+    ],
+  },
 };
 
 export const ReadOnly: Story = {
-  args: { canGive: false, choices: [] },
+  args: {
+    canGive: false,
+    choices: [],
+    delegations: [SAMPLE_DELEGATION, SAMPLE_REMOVED_DELEGATION],
+  },
 };
 
 export const Delegating: Story = {
@@ -72,4 +86,18 @@ export const Delegating: Story = {
   },
 };
 
-export const Saving: Story = { args: { saving: true } };
+/** The confirmation, opened from the row's menu; nothing is sent until it is accepted. */
+export const RemovingAccess: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Sam Rivers" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Remove access" }));
+    await body.findByRole("dialog", { name: "Remove access to MIT-001?" });
+    await expect(args.onRemoveAccess).not.toHaveBeenCalled();
+  },
+};
+
+export const RemovalFailed: Story = {
+  args: { error: "Somebody changed this safety file. Reload it before removing access." },
+};

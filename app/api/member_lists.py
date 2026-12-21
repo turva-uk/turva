@@ -5,12 +5,18 @@ from __future__ import annotations
 from typing import Literal, Protocol
 
 from app.organisations.models import Membership
+from app.safetyfiles.teams import LEFT_ORGANISATION, NAMED_AS_CSO
 from safety_file.delegation import Delegation, Delegations
 from safety_file.team import FileTeam
 
-#: Whether a delegation gives access: active, removed by someone, or ended
-#: because the person left the organisation, or left and rejoined.
-Access = Literal["active", "removed", "left"]
+#: Whether a delegation gives access: active, removed by someone, ended
+#: because the person left the organisation, as recorded when they were
+#: removed from it or as their membership shows, or removed because they
+#: were named a CSO on the file, who reaches every mitigation anyway.
+Access = Literal["active", "removed", "left", "promoted"]
+
+#: The access a recorded removal reason stands for, where it is not "removed".
+BY_REASON: dict[str, Access] = {LEFT_ORGANISATION: "left", NAMED_AS_CSO: "promoted"}
 
 
 class Recorded(Protocol):
@@ -32,30 +38,11 @@ def is_current(team: FileTeam, person: Recorded) -> bool:
 
 def access_of(team: FileTeam, delegation: Delegation) -> Access:
     """What a delegation gives now: the record and the live membership together."""
-    if not delegation.active:
-        return "removed"
+    if delegation.removed is not None:
+        return BY_REASON.get(delegation.removed.reason, "removed")
     listed = any(member.user_id == delegation.person.user_id for member in team.members)
 
     return "active" if listed and is_current(team, delegation.person) else "left"
-
-
-def working_on(
-    team: FileTeam | None, delegations: Delegations, mitigation_id: str
-) -> list[dict[str, object]]:
-    """The people with an active delegation of one mitigation, oldest first."""
-    if team is None:
-        return []
-
-    return [
-        {
-            "membership_id": value.person.membership_id,
-            "name": value.person.name,
-            "email": value.person.email,
-            "current": access_of(team, value) == "active",
-        }
-        for value in delegations.active
-        if value.mitigation_id == mitigation_id
-    ]
 
 
 def delegations_of(

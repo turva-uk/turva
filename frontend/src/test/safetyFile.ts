@@ -43,7 +43,8 @@ import type {
 import type {
   FileTeam,
   MemberChoice,
-  MitigationMember,
+  MitigationDelegation,
+  TeamMemberStatus,
   SupplierCell,
   SupplierDocument,
   SupplierParagraph,
@@ -685,23 +686,70 @@ export const SAMPLE_IT_LEAD: Member = {
 
 export const SAMPLE_MEMBERS: Member[] = [SAMPLE_CSO, SAMPLE_IT_LEAD];
 
-/** Members working on a mitigation, as its page receives them (ADR 0015). Fictional. */
-export const SAMPLE_MITIGATION_MEMBERS: MitigationMember[] = [
-  {
-    membership_id: "3c8e1f4a-6b2d-4a9e-8f17-5d0c9b2e4a61",
-    name: "Sam Rivers",
-    email: "sam.rivers@riverbank.example.nhs.uk",
-    current: true,
-  },
-];
+/** A mitigation delegated to a member, as its page receives it (ADR 0016). Fictional. */
+export const SAMPLE_DELEGATION: MitigationDelegation = {
+  id: "5e1a7c3b-9d2f-4b6a-8c0e-2f4d6a8b0c13",
+  membership_id: "3c8e1f4a-6b2d-4a9e-8f17-5d0c9b2e4a61",
+  name: "Sam Rivers",
+  email: "sam.rivers@riverbank.example.nhs.uk",
+  ask: "Check the daily report flags every reading above the threshold.",
+  access: "active",
+};
 
-/** A member who has left: still named, but with no access. Fictional. */
-export const SAMPLE_FORMER_MEMBER: MitigationMember = {
+/** A delegation whose access a CSO removed: kept, for governance. Fictional. */
+export const SAMPLE_REMOVED_DELEGATION: MitigationDelegation = {
+  id: "8b3d5f7a-1c9e-4a2b-9d6f-0e8c2a4b6d25",
+  membership_id: "6d4b8f2a-0e3c-4f9a-b1d7-3a5c7e9f1b42",
+  name: "Amira Hassan",
+  email: "amira.hassan@riverbank.example.nhs.uk",
+  ask: "Draft the alert wording for the practice.",
+  access: "removed",
+};
+
+/** A delegation still active in the record, to someone who has left: no access. Fictional. */
+export const SAMPLE_LEFT_DELEGATION: MitigationDelegation = {
+  id: "2f6a8c0e-4b1d-4d3f-a5c7-9e1b3d5f7a86",
   membership_id: "7a2d9c5e-1f4b-4e8a-b3c6-0e9f2d7a5b18",
   name: "Joseph Okafor",
   email: "joseph.okafor@riverbank.example.nhs.uk",
-  current: false,
+  ask: "Test the threshold change on the training system.",
+  access: "left",
 };
+
+/** A delegation removed because its member was named a CSO on the file. Fictional. */
+export const SAMPLE_PROMOTED_DELEGATION: MitigationDelegation = {
+  id: "4c7e9a1b-3d5f-4e2a-8b6c-1f3a5c7e9b40",
+  membership_id: "9e3b7d1f-5a2c-4c8e-a6f0-2b4d6e8a0c37",
+  name: "Grace Mensah",
+  email: "grace.mensah@riverbank.example.nhs.uk",
+  ask: "Review the escalation pathway with the practice.",
+  access: "promoted",
+};
+
+/** Mitigation members on a file's team, as its Clinical safety team page shows them. Fictional. */
+export const SAMPLE_TEAM_MEMBERS: TeamMemberStatus[] = [
+  {
+    membership_id: SAMPLE_DELEGATION.membership_id,
+    name: SAMPLE_DELEGATION.name,
+    email: SAMPLE_DELEGATION.email,
+    mitigations: ["MIT-001", "MIT-002"],
+    current: true,
+  },
+  {
+    membership_id: SAMPLE_LEFT_DELEGATION.membership_id,
+    name: SAMPLE_LEFT_DELEGATION.name,
+    email: SAMPLE_LEFT_DELEGATION.email,
+    mitigations: ["MIT-003"],
+    current: false,
+  },
+  {
+    membership_id: SAMPLE_REMOVED_DELEGATION.membership_id,
+    name: SAMPLE_REMOVED_DELEGATION.name,
+    email: SAMPLE_REMOVED_DELEGATION.email,
+    mitigations: [],
+    current: true,
+  },
+];
 
 /** Members a CSO could give a mitigation to. Fictional. */
 export const SAMPLE_MEMBER_CHOICES: MemberChoice[] = [

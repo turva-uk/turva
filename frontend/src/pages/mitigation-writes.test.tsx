@@ -171,7 +171,7 @@ function start({
         safety_file: file,
         can_edit: canEdit,
         can_give: false,
-        members: [],
+        delegations: [],
         member_choices: [],
         mitigation: recorded,
         owner_name: ownerName,

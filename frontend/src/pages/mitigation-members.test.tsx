@@ -9,12 +9,13 @@ import type {
   Hazard,
   MemberChoice,
   Mitigation,
-  MitigationMember,
+  MitigationDelegation,
   SafetyFile,
   User,
 } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
-import { SAMPLE_MEMBER_CHOICES, SAMPLE_MITIGATION_MEMBERS } from "../test/safetyFile";
+import { expectDirectlyBelowTitle } from "../test/test-utils";
+import { SAMPLE_DELEGATION, SAMPLE_MEMBER_CHOICES } from "../test/safetyFile";
 
 const person: User = {
   id: "demo-user",
@@ -94,24 +95,26 @@ function json(body: unknown, status = 200) {
 /** The mitigation's page, with the server's answers as the test sets them. */
 function start({
   canGive = true,
-  members = [],
+  delegations = [],
   choices = SAMPLE_MEMBER_CHOICES,
   write,
 }: {
   canGive?: boolean;
-  members?: MitigationMember[];
+  delegations?: MitigationDelegation[];
   choices?: MemberChoice[];
   write?: (url: string, body: Record<string, unknown>) => Response;
 } = {}) {
-  let recorded = members;
+  let recorded = delegations;
   const writes: { url: string; body: Record<string, unknown> }[] = [];
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
     if (init.method === "POST") {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       writes.push({ url, body });
       if (write) return write(url, body);
-      recorded = url.endsWith("/take-back/") ? [] : SAMPLE_MITIGATION_MEMBERS;
-      return json({ members: recorded, head_sha: "b".repeat(40) });
+      recorded = url.endsWith("/take-back/")
+        ? recorded.map((value) => ({ ...value, access: "removed" as const }))
+        : [SAMPLE_DELEGATION];
+      return json({ delegations: recorded, head_sha: "b".repeat(40) });
     }
     if (url.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
     if (url.endsWith("/mitigations/MIT-001/"))
@@ -119,7 +122,7 @@ function start({
         safety_file: file,
         can_edit: canGive,
         can_give: canGive,
-        members: recorded,
+        delegations: recorded,
         member_choices: canGive ? choices : [],
         mitigation,
         owner_name: null,
@@ -169,12 +172,17 @@ it("delegates the mitigation to a member with the version the CSO opened", async
   );
   await actor.click(dialog.getByRole("button", { name: "Delegate" }));
 
-  expect(await dialog.findByText("Delegated")).toBeInTheDocument();
-  expect(
-    dialog.getByText("Priya Shah can now read MIT-001, and nothing else in this safety file."),
-  ).toBeInTheDocument();
-  await actor.click(dialog.getByRole("button", { name: "Close" }));
-  await screen.findByRole("button", { name: "Take back from Sam Rivers" });
+  // The modal closes, and the page says so under its title.
+  const delegated = (await screen.findByText("Delegated")).closest<HTMLElement>(
+    '[role="status"]',
+  );
+  if (!delegated) throw new Error("The delegation message is not a status message");
+  expect(delegated).toHaveTextContent(
+    "Priya Shah can now read MIT-001, and nothing else in this safety file.",
+  );
+  expectDirectlyBelowTitle(delegated);
+  expect(screen.queryByRole("dialog", { name: "Delegate MIT-001" })).not.toBeInTheDocument();
+  await screen.findByRole("button", { name: "Actions for Sam Rivers" });
   expect(writes).toEqual([
     {
       url: expect.stringContaining("/safety-files/demo/mitigations/MIT-001/members/"),
@@ -187,19 +195,34 @@ it("delegates the mitigation to a member with the version the CSO opened", async
   ]);
 });
 
-it("takes the mitigation back from a member", async () => {
-  const { actor, writes } = start({ members: SAMPLE_MITIGATION_MEMBERS });
+it("removes a member's access once confirmed, and keeps them in the table as removed", async () => {
+  const { actor, writes } = start({ delegations: [SAMPLE_DELEGATION] });
 
-  await actor.click(await screen.findByRole("button", { name: "Take back from Sam Rivers" }));
+  await actor.click(await screen.findByRole("button", { name: "Actions for Sam Rivers" }));
+  await actor.click(await screen.findByRole("menuitem", { name: "Remove access" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Remove access to MIT-001?" }),
+  );
+  expect(writes).toEqual([]);
+  await actor.click(dialog.getByRole("button", { name: "Remove access" }));
 
   await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Take back from Sam Rivers" })).toBeNull(),
+    expect(screen.queryByRole("button", { name: "Actions for Sam Rivers" })).toBeNull(),
   );
-  expect(writes[0]?.url).toContain(
-    `/members/${SAMPLE_MITIGATION_MEMBERS[0]?.membership_id}/take-back/`,
+  const table = screen.getByRole("table", { name: "People working on MIT-001" });
+  expect(within(table).getAllByRole("row")[1]).toHaveTextContent(/Sam Rivers.*Removed/);
+  // Said under the page's title, as delegating is.
+  const removed = (await screen.findByText("Access removed")).closest<HTMLElement>(
+    '[role="status"]',
   );
+  if (!removed) throw new Error("The removal message is not a status message");
+  expect(removed).toHaveTextContent(
+    "Sam Rivers can no longer read MIT-001. Their delegation stays in this table, marked as removed.",
+  );
+  expectDirectlyBelowTitle(removed);
+  expect(writes[0]?.url).toContain(`/members/${SAMPLE_DELEGATION.membership_id}/take-back/`);
   expect(writes[0]?.body).toEqual({
-    reason: "Taken back from Sam Rivers on the mitigation's page.",
+    reason: "Access removed for Sam Rivers on the mitigation's page.",
     expected_head: head,
   });
 });
@@ -226,12 +249,12 @@ it("keeps the choice and says so when somebody saved first", async () => {
   );
 });
 
-it("shows the members but offers no changes to a reader who cannot give it", async () => {
-  start({ canGive: false, members: SAMPLE_MITIGATION_MEMBERS });
+it("shows the delegations but offers no changes to a reader who cannot give it", async () => {
+  start({ canGive: false, delegations: [SAMPLE_DELEGATION] });
 
   expect(await screen.findByRole("heading", { name: "Delegation" })).toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Delegate to a member" }),
   ).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Take back/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
 });

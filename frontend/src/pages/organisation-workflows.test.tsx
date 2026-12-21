@@ -861,7 +861,7 @@ const SUPPLIER_MEMBER = {
   current: true,
 };
 
-it("lists the mitigation members and flags one who no longer has access", async () => {
+it("lists the mitigation members in a table and flags one who has left", async () => {
   start("/safety-files/demo/team", {
     teamDetail: {
       can_take_back: false,
@@ -870,33 +870,45 @@ it("lists the mitigation members and flags one who no longer has access", async 
   });
 
   expect(await screen.findByRole("heading", { name: "Mitigation members" })).toBeVisible();
-  expect(
-    screen.getAllByText("Fictional Sam Whitlock (sam@supplier.example.com): MIT-001, MIT-002"),
-  ).toHaveLength(2);
-  expect(
-    screen.getAllByText("No longer a member of the organisation, so this gives no access."),
-  ).toHaveLength(1);
-  expect(screen.queryByRole("button", { name: /Take back/ })).toBeNull();
+  const table = screen.getByRole("table", { name: "Mitigation members" });
+  const [, current, gone] = within(table).getAllByRole("row");
+  expect(current).toHaveTextContent("Fictional Sam Whitlock");
+  expect(current).toHaveTextContent("MIT-001, MIT-002");
+  expect(current).toHaveTextContent("Active");
+  expect(gone).toHaveTextContent("Left organisation");
+  expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull();
 });
 
-it("lets someone who may take a mitigation back do it here, one mitigation at a time", async () => {
+it("lets someone who may remove access do it here, one mitigation at a time", async () => {
   const { actor, writes } = start("/safety-files/demo/team", {
     teamDetail: { can_take_back: true, members: [SUPPLIER_MEMBER] },
     write: () => json({ head_sha: "b".repeat(40) }),
   });
 
   await actor.click(
-    await screen.findByRole("button", {
-      name: "Take back MIT-002 from Fictional Sam Whitlock",
-    }),
+    await screen.findByRole("button", { name: "Actions for Fictional Sam Whitlock" }),
   );
+  await actor.click(await screen.findByRole("menuitem", { name: "Remove access to MIT-002" }));
+  const dialog = await screen.findByRole("dialog", { name: "Remove access to MIT-002?" });
+  expect(writes).toHaveLength(0);
+  await actor.click(within(dialog).getByRole("button", { name: "Remove access" }));
+
+  // Said under the page's title, once the team has been read again.
+  const removed = (await screen.findByText("Access removed")).closest<HTMLElement>(
+    '[role="status"]',
+  );
+  if (!removed) throw new Error("The removal message is not a status message");
+  expect(removed).toHaveTextContent(
+    "Fictional Sam Whitlock can no longer read MIT-002. They stay on this file's team.",
+  );
+  expectDirectlyBelowTitle(removed);
 
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]?.path).toContain(
     "/safety-files/demo/mitigations/MIT-002/members/supplier-member/take-back/",
   );
   expect(writes[0]?.payload).toEqual({
-    reason: "Taken back from Fictional Sam Whitlock on the Clinical safety team page.",
+    reason: "Access removed for Fictional Sam Whitlock on the Clinical safety team page.",
     expected_head: head,
   });
 });

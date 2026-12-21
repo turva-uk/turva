@@ -23,6 +23,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 import app.api.organisations as organisation_api
+from app.api.member_lists import access_of
 from app.api.tests.test_hazard_writes import VALUES as HAZARD
 from app.api.tests.test_mitigation_writes import VALUES as MITIGATION
 from app.api.tests.test_pdf_download import body, download
@@ -305,6 +306,8 @@ def test_naming_a_member_as_a_cso_removes_their_member_entry(team_context):
     assert kept.removed.reason == NAMED_AS_CSO
     assert len(repository.history(limit=None)) == before + 1
     assert repository.validate() == []
+    # The Delegation table badges it "Promoted", not "Removed".
+    assert access_of(repository.team(), kept) == "promoted"
 
 
 def test_adopted_files_say_when_their_history_last_changed(team_context):

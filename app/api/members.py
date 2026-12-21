@@ -15,7 +15,7 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.api.member_lists import delegations_of, working_on
+from app.api.member_lists import delegations_of
 from app.api.serializers import MitigationSerializer, StrictWriteSerializer
 from app.api.views import RepositoryView
 from app.organisations.models import Membership
@@ -80,7 +80,6 @@ class MitigationMembersView(RepositoryView):
 
         return Response(
             {
-                "members": working_on(team, delegations, mitigation_id),
                 "delegations": delegations_of(team, delegations, mitigation_id),
                 "head_sha": head,
             }

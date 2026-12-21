@@ -1,14 +1,17 @@
 """Named file-team decisions use Git, with live organisation authorisation."""
 
-from collections.abc import Iterable
+import logging
+from collections.abc import Iterable, Sequence
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 
 from app.accounts.models import User
-from app.organisations.models import Membership
+from app.organisations.models import Membership, Organisation
 from app.safetyfiles.access import (
     can_give_mitigation,
     can_manage_team,
@@ -20,11 +23,32 @@ from app.safetyfiles.delegation_index import index_delegations
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.services import author_for
 from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations, Removal
-from safety_file.errors import StaleVersionError, ValidationError
+from safety_file.errors import (
+    DirtyRepositoryError,
+    RepositoryBusyError,
+    SafetyFileError,
+    StaleVersionError,
+    ValidationError,
+)
+from safety_file.repository import SafetyFileRepository
 from safety_file.team import FileTeam, TeamMember, TeamPerson
 
 #: The removal recorded when a member is named as a CSO on the file.
 NAMED_AS_CSO = "Named as a CSO on this file."
+
+#: The removal recorded when an administrator removes the member from the
+#: file's organisation.
+LEFT_ORGANISATION = "Left the organisation."
+
+#: Why a delegation was given back, when removing its member from the
+#: organisation failed after some files had already been written.
+RESTORED = "Restored: removing them from the organisation failed."
+
+#: Safety file refusals written for people. Any other failure, such as Git's
+#: own error, can name server paths, so it is logged and not shown.
+SAYS_WHY = (DirtyRepositoryError, RepositoryBusyError, ValidationError)
+
+logger = logging.getLogger(__name__)
 
 
 def identity_for(member):
@@ -414,3 +438,206 @@ def take_back_mitigation(
         index_delegations(current, delegations)
 
         return team, delegations, repository.head_sha
+
+
+class LeavingFailed(Exception):
+    """A member's delegations could not all be removed, so they stay a member.
+
+    Attributes:
+        written: The files written before the failure, given back or not.
+            Their index must be rebuilt from Git once the membership's
+            transaction has rolled back.
+    """
+
+    def __init__(self, message: str, written: tuple[SafetyFile, ...] = ()) -> None:
+        super().__init__(message)
+        self.written = written
+
+
+def _why(error: Exception) -> str:
+    """What to tell the administrator about one failure."""
+    if isinstance(error, SAYS_WHY):
+        return str(error)
+
+    return "Turva could not write to it, and has logged why."
+
+
+#: A file holding a leaving member's active delegations, opened for editing.
+Holding = tuple[SafetyFile, SafetyFileRepository, Delegations, frozenset[str]]
+
+
+def leaving_candidates(organisation: Organisation, member: Membership) -> list[int]:
+    """The files that may hold a member's delegations, by primary key, lowest first.
+
+    The index is only a candidate list: the organisation's own files, and
+    any file the delegation index says holds one of theirs. Each is checked
+    against its Git record before anything is written.
+    """
+    return list(
+        SafetyFile.objects.filter(
+            Q(organisation_unit=organisation)
+            | Q(indexed_delegations__user_id=member.user_id, indexed_delegations__active=True)
+        )
+        .order_by("pk")
+        .values_list("pk", flat=True)
+        .distinct()
+    )
+
+
+def lock_leaving_files(pks: Sequence[int]) -> list[SafetyFile]:
+    """Lock the candidate files' rows, lowest first, before the organisation row.
+
+    Every safety file write locks its file row, then its organisation row
+    (`locked_file`), so ending a membership takes the same order.
+    """
+    return list(SafetyFile.objects.select_for_update().filter(pk__in=pks).order_by("pk"))
+
+
+def _holding(
+    current: SafetyFile,
+    repository: SafetyFileRepository,
+    organisation: Organisation,
+    member: Membership,
+) -> frozenset[str]:
+    """The IDs of the member's active delegations in one file, if it is the organisation's."""
+    team = repository.team()
+    if team is None or team.organisation_id != str(organisation.pk):
+        return frozenset()
+
+    return frozenset(
+        value.id
+        for value in repository.delegations().active
+        if value.person.membership_id == str(member.pk)
+    )
+
+
+def remove_delegations_on_leaving(
+    files: Sequence[SafetyFile], organisation: Organisation, actor: User, member: Membership
+) -> None:
+    """Remove every active delegation a leaving member holds (ADR 0016).
+
+    Called while their membership is ended, with each file's row already
+    locked. First every file holding one is opened for editing, which takes
+    its lock and refuses a file that cannot be written, so a file that
+    would fail is found before any is changed. Then each is written, as a
+    commit by the administrator, with the reason "Left the organisation.".
+
+    Git history is never rewritten, so a write that fails after others
+    have succeeded cannot be undone. Instead each file already written
+    gets a further commit giving the same delegations back, as new ones.
+
+    Args:
+        files: The candidate files, locked, lowest primary key first.
+        organisation: The organisation the member is leaving.
+        actor: The administrator removing them.
+        member: The membership being ended.
+
+    Raises:
+        LeavingFailed: A file could not be opened or written. Nothing is
+            left removed: the caller keeps the membership.
+    """
+    name = member.user.get_full_name() or member.user.email
+    held: list[Holding] = []
+
+    with ExitStack() as stack:
+        for current in files:
+            try:
+                repository = current.repository()
+                if not _holding(current, repository, organisation, member):
+                    continue
+
+                stack.enter_context(repository.edit())
+                ids = _holding(current, repository, organisation, member)
+                held.append((current, repository, repository.delegations(), ids))
+            except (SafetyFileError, OSError) as exc:
+                logger.exception("Could not open safety file %s for a member leaving", current.pk)
+                raise LeavingFailed(
+                    f"{name} is still a member: {current.name} could not be changed to remove "
+                    f"their access, so nothing was changed. {_why(exc)}"
+                ) from exc
+
+        removal = Removal(by=actor_identity(actor), at=now(), reason=LEFT_ORGANISATION)
+        written: list[Holding] = []
+
+        for holding in held:
+            current, repository, delegations, ids = holding
+            try:
+                repository.save_delegations(
+                    Delegations(
+                        tuple(
+                            replace(value, removed=removal) if value.id in ids else value
+                            for value in delegations.delegations
+                        )
+                    ),
+                    author_for(actor),
+                    message="feat(delegation): remove a member's access on leaving the organisation",
+                )
+            except (SafetyFileError, OSError) as exc:
+                logger.exception("Could not write safety file %s for a member leaving", current.pk)
+                raise _restore(name, current, exc, written, actor) from exc
+
+            written.append(holding)
+
+        for current, repository, _delegations, _ids in written:
+            index_delegations(current, repository.delegations())
+
+
+def _restore(
+    name: str,
+    failed: SafetyFile,
+    error: Exception,
+    written: Sequence[Holding],
+    actor: User,
+) -> LeavingFailed:
+    """Give back the delegations removed from files written before a failure.
+
+    A removed delegation is never changed back, so each comes back as a new
+    active one with the same ask, delegated by the administrator.
+    """
+    restored: list[SafetyFile] = []
+    stuck: list[str] = []
+
+    for current, repository, before, ids in written:
+        try:
+            moment = now()
+            by = actor_identity(actor)
+            again = tuple(
+                Delegation(
+                    id=str(uuid4()),
+                    mitigation_id=value.mitigation_id,
+                    person=value.person,
+                    ask=value.ask,
+                    delegated_by=by,
+                    delegated_at=moment,
+                )
+                for value in before.delegations
+                if value.id in ids
+            )
+            repository.save_delegations(
+                Delegations((*repository.delegations().delegations, *again)),
+                author_for(actor),
+                message=f"fix(delegation): give a member's access back\n\n{RESTORED}",
+            )
+            restored.append(current)
+        except SafetyFileError, OSError:
+            logger.exception("Could not give access back in safety file %s", current.pk)
+            stuck.append(current.name)
+
+    message = (
+        f"{name} is still a member: {failed.name} could not be changed to remove their "
+        f"access. {_why(error)}"
+    )
+    if restored:
+        message += (
+            " Their access to "
+            + ", ".join(value.name for value in restored)
+            + " had already been removed, and has been given back."
+        )
+    if stuck:
+        message += (
+            " Their access to "
+            + ", ".join(stuck)
+            + " was removed and could not be given back: ask an administrator to inspect it."
+        )
+
+    return LeavingFailed(message, tuple(holding[0] for holding in written))

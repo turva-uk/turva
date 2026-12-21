@@ -207,11 +207,11 @@ def test_a_mitigation_member_who_leaves_and_rejoins_does_not_get_the_old_grant_b
     assert [member.tenure_id for member in team.members] == [str(membership.tenure)]
     assert held(context, context["engineer"]) == {"MIT-002"}
 
-    # Delegating MIT-001 again closes the delegation from before they left.
+    # Leaving closed the delegation from before, so MIT-001 is delegated anew.
     _, delegations, _ = give(context)
     old = next(value for value in delegations.delegations if value.removed is not None)
     assert old.mitigation_id == "MIT-001"
-    assert old.removed.reason == "Delegated again after rejoining the organisation."
+    assert old.removed.reason == "Left the organisation."
     assert held(context, context["engineer"]) == {"MIT-001", "MIT-002"}
 
 

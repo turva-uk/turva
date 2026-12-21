@@ -348,15 +348,25 @@ export interface HazardOptions {
 }
 
 /**
- * A member given a mitigation, as its page shows them (ADR 0015).
- * `current` is false once their membership has ended, or they have left
- * and rejoined: the record still names them, but it gives no access.
+ * What a delegation gives now (ADR 0016): `active`; `removed` by a CSO or
+ * an administrator; `left`, removed when the person was removed from the
+ * organisation, or giving no access because they left; or `promoted`,
+ * removed because they were named a CSO on the file, who reaches every
+ * mitigation anyway.
  */
-export interface MitigationMember {
+export type DelegationAccess = "active" | "removed" | "left" | "promoted";
+
+/** One delegation of a mitigation to a member, as its page shows it (ADR 0016). */
+export interface MitigationDelegation {
+  /** The delegation's own ID in the file. */
+  id: string;
+  /** The membership it was delegated to, which removing access names. */
   membership_id: string;
   name: string;
   email: string;
-  current: boolean;
+  /** What the member was asked to do. */
+  ask: string;
+  access: DelegationAccess;
 }
 
 /** An active member of the file's organisation who could be given a mitigation. */
@@ -400,8 +410,8 @@ export interface MitigationDetail {
   can_edit: boolean;
   /** Whether the reader is a CSO on the team, who may give this mitigation. */
   can_give: boolean;
-  /** The members working on it. */
-  members: MitigationMember[];
+  /** Every delegation of it, removed ones included, newest first. */
+  delegations: MitigationDelegation[];
   /** Who could be given it, for a reader who may give it; otherwise empty. */
   member_choices: MemberChoice[];
   mitigation: Mitigation;

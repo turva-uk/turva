@@ -79,16 +79,15 @@ def test_a_cso_on_the_team_gives_a_mitigation_through_the_api(client, context):
     response = post_give(client, context, context["owner"])
 
     assert response.status_code == 200, response.content
-    assert response.json()["members"] == [
-        {
-            "membership_id": str(context["engineer_membership"].pk),
-            "name": context["engineer"].get_full_name() or context["engineer"].email,
-            "email": context["engineer"].email,
-            "current": True,
-        }
-    ]
     (given,) = response.json()["delegations"]
-    assert (given["ask"], given["access"]) == (REASON, "active")
+    assert set(response.json()) == {"delegations", "head_sha"}
+    assert {key: value for key, value in given.items() if key != "id"} == {
+        "membership_id": str(context["engineer_membership"].pk),
+        "name": context["engineer"].get_full_name() or context["engineer"].email,
+        "email": context["engineer"].email,
+        "ask": REASON,
+        "access": "active",
+    }
     assert response["Cache-Control"] == "private, no-store"
 
 
@@ -219,7 +218,7 @@ def test_the_mitigation_page_offers_members_only_to_a_cso_who_can_give(client, c
     body = client.get(detail_url(context)).json()
 
     assert body["can_give"] is True
-    assert [member["membership_id"] for member in body["members"]] == [
+    assert [value["membership_id"] for value in body["delegations"]] == [
         str(context["engineer_membership"].pk)
     ]
     offered = {choice["membership_id"] for choice in body["member_choices"]}
@@ -238,7 +237,6 @@ def test_the_mitigation_page_marks_a_member_who_has_left(client, context):
 
     body = client.get(detail_url(context)).json()
 
-    assert body["members"][0]["current"] is False
     assert [value["access"] for value in body["delegations"]] == ["left"]
 
 
@@ -258,7 +256,6 @@ def test_the_mitigation_page_lists_every_delegation_newest_first(client, context
         (str(second.pk), REASON, "active"),
         (str(context["engineer_membership"].pk), REASON, "removed"),
     ]
-    assert [member["membership_id"] for member in body["members"]] == [str(second.pk)]
     offered = {choice["membership_id"] for choice in body["member_choices"]}
     assert str(context["engineer_membership"].pk) in offered
 

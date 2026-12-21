@@ -67,7 +67,7 @@ function server() {
     mitigation,
     can_edit: true,
     can_give: false,
-    members: [],
+    delegations: [],
     member_choices: [],
   };
   const fetcher = vi.fn(async (url: string) => {
