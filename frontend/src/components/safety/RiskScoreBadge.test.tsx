@@ -17,7 +17,7 @@ const AT_LEVEL = {
   1: assessment(1, 1),
   2: assessment(3, 1),
   3: assessment(3, 3),
-  4: assessment(4, 3),
+  4: assessment(4, 4),
   5: assessment(5, 5),
 } as const;
 
@@ -104,9 +104,9 @@ describe("RiskScoreBadge", () => {
 
   it("shows the derived level's number and word together", () => {
     renderWithMantine(<RiskScoreBadge assessment={assessment(4, 3)} />);
-    expect(
-      screen.getByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-    ).toHaveTextContent(/^4\s*Mandatory elimination$/);
+    expect(screen.getByRole("img", { name: /^Risk level 3, Undesirable/ })).toHaveTextContent(
+      /^3\s*Undesirable$/,
+    );
   });
 
   it("puts the words beside the badge as text, so a long one wraps", () => {
@@ -146,8 +146,8 @@ describe("RiskScoreBadge", () => {
   it("shows the severity and likelihood in front, with withScores", () => {
     renderWithMantine(<RiskScoreBadge assessment={assessment(4, 3)} withScores />);
 
-    expect(
-      screen.getByRole("img", { name: /^Risk level 4, Mandatory elimination/ }),
-    ).toHaveTextContent(/^S4 L3\s*4\s*Mandatory elimination$/);
+    expect(screen.getByRole("img", { name: /^Risk level 3, Undesirable/ })).toHaveTextContent(
+      /^S4 L3\s*3\s*Undesirable$/,
+    );
   });
 });

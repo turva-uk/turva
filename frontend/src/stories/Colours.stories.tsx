@@ -121,7 +121,7 @@ const RISK_LEVELS: {
   { level: 2, severity: 3, likelihood: 1, meaning: "is acceptable" },
   { level: 3, severity: 5, likelihood: 1, meaning: "is undesirable" },
   { level: 4, severity: 5, likelihood: 2, meaning: "must be reduced before go-live" },
-  { level: 5, severity: 5, likelihood: 3, meaning: "must be reduced before go-live" },
+  { level: 5, severity: 5, likelihood: 4, meaning: "must be reduced before go-live" },
 ];
 
 /** The colour's name and hex for a risk level, as its badge draws it. */

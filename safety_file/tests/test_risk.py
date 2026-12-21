@@ -27,15 +27,16 @@ from safety_file.risk import (
 
 from .conftest import TEMPLATE_DIR
 
-#: The matrix a Clinical Safety Officer decided to keep on 14 December 2026
-#: (GitHub #65, TH-008 in SAFETY.md). Rows are likelihood 1-5, columns are
-#: severity 1-5. Written out here, never read from `safety_file/risk.py`, so
-#: an edit to the code's table cannot also edit the test's.
+#: The matrix a Clinical Safety Officer adopted on 21 December 2026 (GitHub
+#: #334, TH-008 in SAFETY.md): Table 9, exactly. Rows are likelihood 1-5,
+#: columns are severity 1-5. Written out here, never read from
+#: `safety_file/risk.py`, so an edit to the code's table cannot also edit the
+#: test's.
 DECIDED_MATRIX: tuple[tuple[int, ...], ...] = (
     (1, 1, 2, 2, 3),
-    (1, 2, 3, 3, 4),
+    (1, 2, 2, 3, 4),
+    (2, 2, 3, 3, 4),
     (2, 3, 3, 4, 5),
-    (2, 3, 4, 4, 5),
     (3, 4, 4, 5, 5),
 )
 
@@ -52,17 +53,11 @@ NHS_TABLE_9: tuple[tuple[int, ...], ...] = (
     (3, 4, 4, 5, 5),
 )
 
-#: The (likelihood, severity) cells where Turva is one level stricter than
-#: Table 9, by the decision of 14 December 2026.
-STRICTER_THAN_TABLE_9: frozenset[tuple[int, int]] = frozenset(
-    {(2, 3), (3, 2), (3, 4), (3, 5), (4, 3)}
-)
-
 ALL_CELLS = list(itertools.product(range(1, 6), repeat=2))
 
 
 class TestDecidedMatrix:
-    """Every cell of the matrix a Clinical Safety Officer decided to keep.
+    """Every cell of the matrix a Clinical Safety Officer adopted.
 
     If a change to the matrix breaks one of these, that change needs a
     Clinical Safety Officer's decision, recorded under TH-008, not a test
@@ -77,28 +72,24 @@ class TestDecidedMatrix:
 
 
 class TestAgainstNhsTable9:
-    """Turva's matrix against NHS Digital's published example, cell by cell.
+    """Turva's matrix against NHS Digital's published table, cell by cell.
 
-    The example is an independent source, so this catches an edit to the
-    decided table as well as to the code: Turva matches Table 9 everywhere
-    except the five cells the decision names, where it is exactly one level
-    higher, never lower.
+    The table is an independent source, so this catches an edit to the
+    decided table as well as to the code. Until 21 December 2026 five cells
+    were one level higher than Table 9, an error #334 traced. Now every cell
+    matches it.
     """
 
     @pytest.mark.parametrize(("likelihood", "severity"), ALL_CELLS)
-    def test_cell_matches_table_9_or_is_one_level_stricter(
-        self, likelihood: int, severity: int
-    ) -> None:
+    def test_cell_matches_table_9(self, likelihood: int, severity: int) -> None:
         published = NHS_TABLE_9[likelihood - 1][severity - 1]
-        turva = derive_risk_level(severity=severity, likelihood=likelihood)
 
-        if (likelihood, severity) in STRICTER_THAN_TABLE_9:
-            assert turva == published + 1, f"L{likelihood}/S{severity}"
-        else:
-            assert turva == published, f"L{likelihood}/S{severity}"
+        assert derive_risk_level(severity=severity, likelihood=likelihood) == published, (
+            f"L{likelihood}/S{severity}"
+        )
 
-    def test_five_cells_differ(self) -> None:
-        assert len(STRICTER_THAN_TABLE_9) == 5
+    def test_the_decided_table_is_table_9(self) -> None:
+        assert DECIDED_MATRIX == NHS_TABLE_9
 
 
 class TestTemplateMatrix:
@@ -137,16 +128,17 @@ class TestTemplateMatrix:
 
 
 class TestWorkedExamples:
-    """Turva's own two worked examples, from the archived VMPT specification.
+    """The two worked examples in the archived VMPT specification.
 
-    They are Turva's, not NHS Digital's: the first is one of the five cells
-    where Turva is stricter than Table 9.
+    They were written as illustrations, not checked against Table 9. The
+    first gave level 4 where Table 9 gives 3, and the five erroneous cells
+    #334 traced came from a table written to agree with it.
     """
 
-    def test_major_severity_medium_likelihood_requires_elimination(self) -> None:
+    def test_major_severity_medium_likelihood_is_undesirable(self) -> None:
         # vmpt.md: "Severity: 4 ... Likelihood: 3 ... Risk Level: 4
-        # (Mandatory risk elimination)"
-        assert derive_risk_level(severity=4, likelihood=3) == 4
+        # (Mandatory risk elimination)". Table 9 gives 3, Undesirable.
+        assert derive_risk_level(severity=4, likelihood=3) == 3
 
     def test_major_severity_very_low_likelihood_is_acceptable_with_justification(self) -> None:
         # vmpt.md: "Severity: 4 (Major - unchanged) ... Likelihood: 1
@@ -160,29 +152,22 @@ class TestMatrixShape:
             level = derive_risk_level(severity=severity, likelihood=likelihood)
             assert 1 <= level <= 5, f"S{severity} L{likelihood} gave {level}"
 
-    def test_severity_outweighs_likelihood(self) -> None:
-        """The matrix is deliberately asymmetric: severity dominates.
+    def test_severity_and_likelihood_count_equally(self) -> None:
+        """Swapping severity and likelihood gives the same level, in every cell.
 
-        Swapping severity and likelihood does *not* give the same answer. Where
-        they differ, the combination with the higher severity is rated at least
-        as risky as the one with the higher likelihood - for example S5 L3
-        derives 5 while S3 L5 derives 4.
-
-        This is a clinical judgement, not an accident: a hazard that could kill
-        several people occasionally warrants more attention than one that
-        inconveniences someone every time. An earlier version of this test
-        asserted symmetry, which was an assumption about the matrix rather than
-        a property of it, and it was wrong.
+        Table 9 weighs the two equally. Until 21 December 2026 Turva's matrix
+        rated the more severe of a swapped pair higher, for example S5 L3 at 5
+        and S3 L5 at 4, and an earlier version of this test called that a
+        clinical judgement. It was not one: the asymmetry came from the five
+        erroneous cells #334 traced.
         """
         for severity, likelihood in itertools.product(range(1, 6), repeat=2):
-            if severity <= likelihood:
-                continue
-            severity_dominant = derive_risk_level(severity=severity, likelihood=likelihood)
-            likelihood_dominant = derive_risk_level(severity=likelihood, likelihood=severity)
-            assert severity_dominant >= likelihood_dominant, (
-                f"S{severity} L{likelihood} derived {severity_dominant}, but "
-                f"S{likelihood} L{severity} derived {likelihood_dominant}; "
-                "severity should never count for less than likelihood"
+            level = derive_risk_level(severity=severity, likelihood=likelihood)
+            swapped = derive_risk_level(severity=likelihood, likelihood=severity)
+
+            assert level == swapped, (
+                f"S{severity} L{likelihood} derived {level}, but "
+                f"S{likelihood} L{severity} derived {swapped}"
             )
 
     def test_risk_is_monotonic_in_severity(self) -> None:

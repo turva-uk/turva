@@ -19,8 +19,8 @@ function detail(overrides: Record<string, unknown> = {}) {
         initial: {
           severity: 4,
           likelihood: 3,
-          risk_level: 4,
-          risk_label: "Mandatory elimination",
+          risk_level: 3,
+          risk_label: "Undesirable",
         },
         residual: {
           severity: 4,

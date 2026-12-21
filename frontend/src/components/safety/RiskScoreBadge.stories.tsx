@@ -39,7 +39,7 @@ const LEVELS = [
   { label: "1: acceptable", severity: 1, likelihood: 1 },
   { label: "2: acceptable if cost of reduction exceeds benefit", severity: 3, likelihood: 1 },
   { label: "3: undesirable", severity: 3, likelihood: 3 },
-  { label: "4: reduce before go-live", severity: 4, likelihood: 3 },
+  { label: "4: reduce before go-live", severity: 4, likelihood: 4 },
   { label: "5: reduce before go-live", severity: 5, likelihood: 5 },
 ] as const;
 

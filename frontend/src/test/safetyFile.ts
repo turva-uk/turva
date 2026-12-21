@@ -54,9 +54,9 @@ import type {
  */
 export const SAMPLE_RISK_MATRIX = [
   [1, 1, 2, 2, 3],
-  [1, 2, 3, 3, 4],
+  [1, 2, 2, 3, 4],
+  [2, 2, 3, 3, 4],
   [2, 3, 3, 4, 5],
-  [2, 3, 4, 4, 5],
   [3, 4, 4, 5, 5],
 ] as const;
 
@@ -127,8 +127,8 @@ export const BLOCKING_HAZARD: Hazard = {
   cause: "Two patients share one monitor at home.",
   effect: "A reading is filed against the wrong record.",
   harm: "Treatment changed on another person's blood pressure.",
-  initial: assessment(4, 3),
-  residual: assessment(4, 3),
+  initial: assessment(4, 4),
+  residual: assessment(4, 4),
   requires_elimination: true,
   justification: "",
   mitigations: [],

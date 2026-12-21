@@ -51,7 +51,7 @@ const hazard: Hazard = {
   cause: "Delay",
   effect: "Delayed care",
   harm: "Avoidable harm",
-  initial: { severity: 4, likelihood: 3, risk_level: 4, risk_label: "Mandatory elimination" },
+  initial: { severity: 4, likelihood: 3, risk_level: 3, risk_label: "Undesirable" },
   residual: {
     severity: 4,
     likelihood: 1,

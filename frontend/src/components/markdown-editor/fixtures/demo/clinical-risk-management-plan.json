@@ -640,7 +640,7 @@
         [
           {
             "type": "text",
-            "text": "4"
+            "text": "3"
           }
         ],
         [
@@ -672,6 +672,12 @@
         [
           {
             "type": "text",
+            "text": "2"
+          }
+        ],
+        [
+          {
+            "type": "text",
             "text": "3"
           }
         ],
@@ -685,12 +691,6 @@
           {
             "type": "text",
             "text": "4"
-          }
-        ],
-        [
-          {
-            "type": "text",
-            "text": "5"
           }
         ]
       ],
@@ -716,7 +716,7 @@
         [
           {
             "type": "text",
-            "text": "3"
+            "text": "2"
           }
         ],
         [
@@ -777,7 +777,7 @@
     "children": [
       {
         "type": "text",
-        "text": "This matrix is stricter than the example in NHS Digital's DCB0129 and DCB0160 implementation guidance: five cells are one level higher."
+        "text": "This matrix is Table 9 of NHS Digital's DCB0129 and DCB0160 implementation guidance."
       }
     ]
   },

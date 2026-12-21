@@ -251,8 +251,8 @@ class TestRiskIsNeverColourAlone:
         body = client.get(safety_file.get_absolute_url()).content.decode()
 
         assert "S4 L3" in body and "S4 L1" in body
-        # derived: S4 L3 -> 4, S4 L1 -> 2
-        assert "<strong>4</strong>" in body
+        # derived: S4 L3 -> 3, S4 L1 -> 2
+        assert "<strong>3</strong>" in body
         assert "<strong>2</strong>" in body
 
     def test_an_unassessed_residual_reads_not_yet_assessed_and_blocks_go_live(self, client, cso):

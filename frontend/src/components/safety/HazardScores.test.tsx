@@ -54,7 +54,7 @@ describe("HazardScores", () => {
 
     expect(
       within(screen.getByTestId("hazard-score-risk")).getByRole("img", {
-        name: /^Risk level 4, Mandatory elimination/,
+        name: /^Risk level 3, Undesirable/,
       }),
     ).toBeVisible();
   });
