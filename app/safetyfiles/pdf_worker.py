@@ -290,12 +290,26 @@ def document_html(job: dict, site: Path) -> str:
         collaborators = "".join(
             f"<li>{person_text(person)}</li>" for person in team["collaborators"]
         )
-        # Members read only the mitigations listed (ADR 0015). Naming them
-        # here puts every grant in front of anyone reviewing the export.
-        members = "".join(
-            f"<li>{person_text(member)}: {html.escape(', '.join(member['mitigations']))}</li>"
-            for member in team.get("members", [])
-        )
+        members = "".join(f"<li>{person_text(member)}</li>" for member in team.get("members", []))
+
+        # Every delegation, removed ones included (ADR 0016), so anyone
+        # reviewing the export sees who has or had access to each mitigation.
+        def delegation_text(value):
+            removed = value.get("removed")
+            access = (
+                f"Access removed {html.escape(removed['at'])} by "
+                f"{html.escape(removed['by']['name'])}: {html.escape(removed['reason'])}"
+                if removed
+                else "Access recorded as active."
+            )
+            return (
+                f"<li>{html.escape(value['mitigation_id'])} to {person_text(value['person'])}, "
+                f"delegated {html.escape(value['delegated_at'])} by "
+                f"{html.escape(value['delegated_by']['name'])}. "
+                f"Ask: {html.escape(value['ask'])} {access}</li>"
+            )
+
+        delegations = "".join(delegation_text(value) for value in job.get("delegations", []))
         contributors = "".join(
             f"<li>{person_text(person)}</li>" for person in job.get("contributors", [])
         )
@@ -305,8 +319,11 @@ def document_html(job: dict, site: Path) -> str:
             f"<p>Accountable CSO: {person_text(team['accountable'])}</p>"
             f"<h2>CSO collaborators</h2><ul>{collaborators or '<li>None named.</li>'}</ul>"
             "<h2>Mitigation members</h2>"
-            "<p>Each member was given only the mitigations listed, to read, with no CSO authority.</p>"
+            "<p>Members work only on the mitigations delegated to them, with no CSO authority.</p>"
             f"<ul>{members or '<li>None named.</li>'}</ul>"
+            "<h2>Delegations</h2>"
+            "<p>Each mitigation delegated to a member, at this source version, with removed access kept.</p>"
+            f"<ul>{delegations or '<li>None recorded.</li>'}</ul>"
             "<h2>Everyone who has saved to this file</h2>"
             "<p>Taken from the file's history up to this version: who made each change, not who may change it now.</p>"
             f"<ul>{contributors or '<li>None recorded.</li>'}</ul>"

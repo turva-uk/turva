@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from dataclasses import replace
 from io import BytesIO
 from uuid import uuid4
 
@@ -31,6 +32,7 @@ from app.safetyfiles.pdf_worker import (
 )
 from demo.build import build as build_demo
 from safety_file import Author, git
+from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations, Removal
 from safety_file.team import FileTeam, TeamMember, TeamPerson
 
 
@@ -145,7 +147,8 @@ def test_real_managed_file_pdf_includes_the_committed_team_not_live_roles(settin
 
 
 def test_the_pdf_names_mitigation_members_and_everyone_who_saved_to_the_file(settings):
-    """TH-006, ADR 0015: every grant and every contributor is in front of a reviewer."""
+    """TH-006, ADRs 0015 and 0016: every delegation, removed ones included, and
+    every contributor are in front of a reviewer."""
     repository = build_demo(settings.SAFETY_FILE_ROOT / "members-demo")
     cso = TeamPerson(
         user_id=str(uuid4()),
@@ -154,23 +157,49 @@ def test_the_pdf_names_mitigation_members_and_everyone_who_saved_to_the_file(set
         name="Fictional accountable CSO",
         email="accountable@riverbank.example.nhs.uk",
     )
-    member = TeamMember(
-        user_id=str(uuid4()),
-        membership_id=str(uuid4()),
-        tenure_id=str(uuid4()),
-        name="Fictional supplier engineer",
-        email="engineer@supplier.example.com",
-        mitigations=(repository.mitigations()[0].id,),
+    identity = {
+        "user_id": str(uuid4()),
+        "membership_id": str(uuid4()),
+        "tenure_id": str(uuid4()),
+        "name": "Fictional supplier engineer",
+        "email": "engineer@supplier.example.com",
+    }
+    member = TeamMember(**identity)
+    by = Actor(user_id=cso.user_id, name=cso.name, email=cso.email)
+    mitigation_id = repository.mitigations()[0].id
+    removed = Delegation(
+        id=str(uuid4()),
+        mitigation_id=mitigation_id,
+        person=DelegatedPerson(**identity),
+        ask="Fictional: check the first threshold.",
+        delegated_by=by,
+        delegated_at="2026-12-20T09:00:00+00:00",
+        removed=Removal(by=by, at="2026-12-21T09:00:00+00:00", reason="Fictional: done."),
+    )
+    active = Delegation(
+        id=str(uuid4()),
+        mitigation_id=mitigation_id,
+        person=DelegatedPerson(**identity),
+        ask="Fictional: check the alert thresholds.",
+        delegated_by=by,
+        delegated_at="2026-12-21T10:00:00+00:00",
     )
     team = FileTeam(
         organisation_id=str(uuid4()),
         organisation_name="Fictional organisation",
         accountable=cso,
         collaborators=(),
-        members=(member,),
+        members=(),
         reason="Fictional: the engineer checks the alert thresholds.",
     )
-    repository.save_team(team, Author("Fictional former administrator", "former@example.org"))
+    author = Author("Fictional former administrator", "former@example.org")
+    repository.save_team(team, author)
+    repository.save_delegations(
+        Delegations((removed, active)),
+        author,
+        message="feat(delegation): delegate a mitigation",
+        team=replace(team, members=(member,)),
+    )
 
     result = safety_file_pdf(repository, expected_head=repository.head_sha)
     text = "\n".join(
@@ -178,7 +207,13 @@ def test_the_pdf_names_mitigation_members_and_everyone_who_saved_to_the_file(set
     )
 
     assert "Mitigation members" in text
-    assert f"engineer@supplier.example.com>: {member.mitigations[0]}" in text
+    assert "Fictional supplier engineer" in text
+    # The PDF wraps long lines, so the delegations are read with the breaks folded.
+    flat = " ".join(text.split())
+    assert "Delegations" in flat
+    assert "Ask: Fictional: check the alert thresholds. Access recorded as active." in flat
+    assert "Ask: Fictional: check the first threshold. Access removed" in flat
+    assert "by Fictional accountable CSO: Fictional: done." in flat
     assert "Everyone who has saved to this file" in text
     assert "Fictional former administrator" in text
     assert "not who may change it now" in text

@@ -292,6 +292,7 @@ class FileTeamView(RepositoryView):
             if not may_manage and not can_read(safety_file, request.user, repository):
                 raise Http404
             team = repository.team()
+            delegations = repository.delegations()
             choices = []
             if may_manage:
                 organisations = Organisation.objects.filter(
@@ -316,14 +317,19 @@ class FileTeamView(RepositoryView):
                     "head_sha": repository.head_sha,
                     "can_manage": may_manage,
                     "choices": choices,
-                    # Each mitigation member, and whether their grant still
-                    # matches a live membership and tenure (ADR 0015).
+                    # Each mitigation member, the mitigations they hold an
+                    # active delegation of, and whether their entry still
+                    # matches a live membership and tenure (ADR 0016).
                     "members": [
                         {
                             "membership_id": member.membership_id,
                             "name": member.name,
                             "email": member.email,
-                            "mitigations": list(member.mitigations),
+                            "mitigations": [
+                                value.mitigation_id
+                                for value in delegations.active
+                                if value.person.user_id == member.user_id
+                            ],
                             "current": is_current(team, member),
                         }
                         for member in (team.members if team else ())

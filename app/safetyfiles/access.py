@@ -16,6 +16,7 @@ from django.http import Http404
 from app.accounts.models import User
 from app.organisations.models import Membership, Organisation
 from app.safetyfiles.models import SafetyFile, Visibility
+from safety_file.delegation import Delegations
 from safety_file.errors import SafetyFileError, ValidationError
 from safety_file.git import Commit
 from safety_file.team import FileTeam
@@ -55,17 +56,20 @@ def named_membership(team, actor):
     return member if member and member.eligible_cso else None
 
 
-def member_mitigations(team: FileTeam | None, actor) -> frozenset[str]:
-    """The mitigation IDs a current member holds on this file (ADR 0015).
+def member_mitigations(team: FileTeam | None, delegations: Delegations, actor) -> frozenset[str]:
+    """The mitigation IDs a current member may read on this file (ADRs 0015 and 0016).
 
     A separate path from `named_membership`, which reads only the CSOs, so
-    a `members` entry can never reach a whole-file check. The entry must
-    name the actor's account and the same membership and tenure, still
-    active, in the file's organisation. Rejoining starts a new tenure, which
-    an old entry never matches, so an old grant never comes back.
+    a member can never reach a whole-file check. Each mitigation needs an
+    active delegation of it to the actor, who must be listed under the
+    team's `members`, and the delegation's membership and tenure must still
+    be the actor's, active, in the file's organisation. Rejoining starts a
+    new tenure, which an old delegation never matches, so old access never
+    comes back. A removed delegation gives nothing.
 
     Args:
         team: The file's recorded team, or None for a file without one.
+        delegations: The file's recorded delegations.
         actor: The signed-in account, or an anonymous one.
 
     Returns:
@@ -74,20 +78,22 @@ def member_mitigations(team: FileTeam | None, actor) -> frozenset[str]:
     current = current_actor(actor)
     if team is None or current is None:
         return frozenset()
-
-    entry = next((value for value in team.members if value.user_id == str(current.pk)), None)
-    if entry is None:
+    if not any(value.user_id == str(current.pk) for value in team.members):
         return frozenset()
 
-    live = Membership.objects.filter(
-        pk=entry.membership_id,
-        tenure=entry.tenure_id,
-        organisation_id=team.organisation_id,
-        user=current,
-        active=True,
-    ).exists()
+    held = [value for value in delegations.active if value.person.user_id == str(current.pk)]
+    live = {
+        (str(pk), str(tenure))
+        for pk, tenure in Membership.objects.filter(
+            organisation_id=team.organisation_id, user=current, active=True
+        ).values_list("pk", "tenure")
+    }
 
-    return frozenset(entry.mitigations) if live else frozenset()
+    return frozenset(
+        value.mitigation_id
+        for value in held
+        if (value.person.membership_id, value.person.tenure_id) in live
+    )
 
 
 def can_give_mitigation(team: FileTeam, actor) -> bool:

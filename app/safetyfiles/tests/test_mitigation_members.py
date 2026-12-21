@@ -1,4 +1,4 @@
-"""TH-006: a mitigation member reaches only the mitigations they were given (ADR 0015)."""
+"""TH-006: a mitigation member reaches only the mitigations delegated to them (ADRs 0015, 0016)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.urls import reverse
 
+from app.api.member_lists import member_choices
 from app.api.tests.test_hazard_writes import VALUES as HAZARD
 from app.api.tests.test_mitigation_writes import VALUES as MITIGATION
 from app.api.tests.test_organisations import (
@@ -70,7 +71,7 @@ def give(context, actor=None, membership=None, mitigation_id="MIT-001"):
         actor or context["owner"],
         membership_id=str((membership or context["engineer_membership"]).pk),
         mitigation_id=mitigation_id,
-        reason=REASON,
+        ask=REASON,
         expected_head=file.repository().head_sha,
     )
 
@@ -89,7 +90,8 @@ def take_back(context, actor=None, membership=None, mitigation_id="MIT-001"):
 
 
 def held(context, user):
-    return member_mitigations(context["file"].repository().team(), user)
+    repository = context["file"].repository()
+    return member_mitigations(repository.team(), repository.delegations(), user)
 
 
 def test_a_mitigation_member_fails_every_whole_file_check(client, context, builds):
@@ -123,21 +125,47 @@ def test_a_mitigation_member_fails_every_whole_file_check(client, context, build
 
 
 def test_giving_and_taking_back_a_mitigation_member_commits_as_the_acting_cso(context):
-    team, head = give(context)
+    engineer, owner = context["engineer"], context["owner"]
+    reason = context["file"].repository().team().reason
+    team, delegations, head = give(context)
 
     commit = context["file"].repository().history(limit=1)[0]
     assert commit.sha == head
-    assert commit.author_email == context["owner"].email
-    assert commit.subject == "feat(team): give MIT-001 to a member"
-    assert [member.mitigations for member in team.members] == [("MIT-001",)]
-    assert held(context, context["engineer"]) == {"MIT-001"}
+    assert commit.author_email == owner.email
+    assert commit.subject == "feat(delegation): delegate MIT-001 to a member"
+    assert [member.user_id for member in team.members] == [str(engineer.pk)]
+    (given,) = delegations.active
+    assert (given.mitigation_id, given.ask) == ("MIT-001", REASON)
+    assert given.person.user_id == str(engineer.pk)
+    assert given.delegated_by.email == owner.email
+    assert held(context, engineer) == {"MIT-001"}
 
-    team, _ = take_back(context)
+    team, delegations, _ = take_back(context)
 
     commit = context["file"].repository().history(limit=1)[0]
-    assert commit.subject == "feat(team): take MIT-001 back from a member"
-    assert team.members == ()
-    assert held(context, context["engineer"]) == frozenset()
+    assert commit.subject == "feat(delegation): remove a member's access to MIT-001"
+    assert [member.user_id for member in team.members] == [str(engineer.pk)]
+    assert delegations.active == ()
+    (kept,) = delegations.delegations
+    assert kept.id == given.id
+    assert kept.removed is not None
+    assert (kept.removed.reason, kept.removed.by.email) == (REASON, owner.email)
+    assert held(context, engineer) == frozenset()
+    assert context["file"].repository().team().reason == reason
+
+
+def test_delegating_again_after_removing_access_adds_a_new_delegation(context):
+    """ADR 0016: removed access stays in the record, so the history shows who had it."""
+    give(context)
+    take_back(context)
+
+    _, delegations, _ = give(context)
+
+    first, second = delegations.delegations
+    assert not first.active
+    assert second.active
+    assert first.id != second.id
+    assert held(context, context["engineer"]) == {"MIT-001"}
 
 
 def test_a_mitigation_member_whose_membership_ends_loses_access(context):
@@ -175,9 +203,16 @@ def test_a_mitigation_member_who_leaves_and_rejoins_does_not_get_the_old_grant_b
     assert membership.active
     assert held(context, context["engineer"]) == frozenset()
 
-    team, _ = give(context, mitigation_id="MIT-002")
-    assert [member.mitigations for member in team.members] == [("MIT-002",)]
+    team, _, _ = give(context, mitigation_id="MIT-002")
+    assert [member.tenure_id for member in team.members] == [str(membership.tenure)]
     assert held(context, context["engineer"]) == {"MIT-002"}
+
+    # Delegating MIT-001 again closes the delegation from before they left.
+    _, delegations, _ = give(context)
+    old = next(value for value in delegations.delegations if value.removed is not None)
+    assert old.mitigation_id == "MIT-001"
+    assert old.removed.reason == "Delegated again after rejoining the organisation."
+    assert held(context, context["engineer"]) == {"MIT-001", "MIT-002"}
 
 
 def test_a_mitigation_member_cannot_reach_another_files_mitigation(context):
@@ -190,7 +225,12 @@ def test_a_mitigation_member_cannot_reach_another_files_mitigation(context):
     give(context)
 
     assert held(context, context["engineer"]) == {"MIT-001"}
-    assert member_mitigations(other.repository().team(), context["engineer"]) == frozenset()
+    assert (
+        member_mitigations(
+            other.repository().team(), other.repository().delegations(), context["engineer"]
+        )
+        == frozenset()
+    )
     assert not can_read(other, context["engineer"], other.repository())
 
 
@@ -210,14 +250,15 @@ def test_an_administrator_not_on_the_team_cannot_give_a_mitigation(context):
 def test_an_administrator_can_take_a_mitigation_back(context):
     give(context)
 
-    team, _ = take_back(context, actor=context["admin"])
+    _, delegations, _ = take_back(context, actor=context["admin"])
 
-    assert team.members == ()
+    assert delegations.active == ()
+    assert delegations.delegations[0].removed.by.email == context["admin"].email
 
 
 def test_a_cso_collaborator_gives_a_mitigation_but_still_cannot_change_the_csos(context):
     owner, colleague, _ = context["members"]
-    team, _ = give(context, actor=context["colleague"])
+    team, _, _ = give(context, actor=context["colleague"])
     assert held(context, context["engineer"]) == {"MIT-001"}
 
     with pytest.raises(PermissionDenied):
@@ -302,7 +343,7 @@ def test_giving_refuses_what_it_cannot_record(context):
             context["owner"],
             membership_id=str(outsider.pk),
             mitigation_id="MIT-001",
-            reason=REASON,
+            ask=REASON,
             expected_head=context["file"].repository().head_sha,
         )
     give(context)
@@ -310,3 +351,23 @@ def test_giving_refuses_what_it_cannot_record(context):
         give(context)
     with pytest.raises(ValidationError, match="does not hold"):
         take_back(context, mitigation_id="MIT-002")
+
+
+def test_a_member_whose_email_is_not_verified_is_neither_offered_nor_delegated(context):
+    """Turva refuses an unverified account access, so a delegation to one would give nothing."""
+    unverified = make_user("unverified@supplier.example.com", verified=False)
+    membership = Membership.objects.create(organisation=context["organisation"], user=unverified)
+    repository = context["file"].repository()
+    before = repository.head_sha
+
+    offered = {
+        choice["membership_id"]
+        for choice in member_choices(repository.team(), repository.delegations(), "MIT-001")
+    }
+    assert str(membership.pk) not in offered
+    assert str(context["engineer_membership"].pk) in offered
+    with pytest.raises(ValidationError, match="verified"):
+        give(context, membership=membership)
+
+    assert context["file"].repository().head_sha == before
+    assert context["file"].repository().delegations().delegations == ()

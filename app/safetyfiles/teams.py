@@ -2,6 +2,8 @@
 
 from collections.abc import Iterable
 from dataclasses import replace
+from datetime import UTC, datetime
+from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
 
@@ -16,8 +18,12 @@ from app.safetyfiles.access import (
 )
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.services import author_for
+from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations, Removal
 from safety_file.errors import StaleVersionError, ValidationError
 from safety_file.team import FileTeam, TeamMember, TeamPerson
+
+#: The removal recorded when a member is named as a CSO on the file.
+NAMED_AS_CSO = "Named as a CSO on this file."
 
 
 def identity_for(member):
@@ -33,9 +39,10 @@ def identity_for(member):
 def kept_members(previous: FileTeam | None, csos: Iterable[Membership]) -> tuple[TeamMember, ...]:
     """The mitigation members a CSO team save carries across (ADR 0015).
 
-    Changing the CSOs never drops a member's grant. A person just named as a
-    CSO on the file loses their member entry in the same commit, because the
-    whole file now covers their mitigations.
+    Changing the CSOs never drops a member. A person just named as a CSO on
+    the file loses their member entry in the same commit, because the whole
+    file now covers their mitigations, and their active delegations are
+    removed with it (`removed_for_csos`).
 
     Args:
         previous: The team as recorded before this save, if any.
@@ -50,6 +57,28 @@ def kept_members(previous: FileTeam | None, csos: Iterable[Membership]) -> tuple
     named = {str(member.user_id) for member in csos}
 
     return tuple(member for member in previous.members if member.user_id not in named)
+
+
+def removed_for_csos(
+    delegations: Delegations, csos: Iterable[Membership], actor: User
+) -> Delegations:
+    """The delegations with access removed from anyone being named as a CSO (ADR 0016).
+
+    A CSO named on the file reaches every mitigation, so their delegations
+    would grant nothing more. Removing them keeps the record true when they
+    leave `members` in the same commit.
+    """
+    named = {str(member.user_id) for member in csos}
+    removal = Removal(by=actor_identity(actor), at=now(), reason=NAMED_AS_CSO)
+
+    return Delegations(
+        tuple(
+            replace(value, removed=removal)
+            if value.active and value.person.user_id in named
+            else value
+            for value in delegations.delegations
+        )
+    )
 
 
 def save_file_team(
@@ -116,7 +145,17 @@ def save_file_team(
             members=kept_members(previous, members.values()),
             reason=reason,
         )
-        repository.save_team(team, author_for(actor))
+        delegations = repository.delegations()
+        kept = removed_for_csos(delegations, members.values(), actor)
+        if kept == delegations:
+            repository.save_team(team, author_for(actor))
+        else:
+            repository.save_delegations(
+                kept,
+                author_for(actor),
+                message="feat(team): record named CSOs and accountability",
+                team=team,
+            )
         # Git first. If indexing fails, Git's team still controls all reads and
         # writes; an old legacy owner never bypasses the new recorded team.
         current.team_managed = True
@@ -128,14 +167,35 @@ def save_file_team(
         return team, repository.head_sha
 
 
-def _member_identity(membership: Membership, mitigations: tuple[str, ...]) -> TeamMember:
+def now() -> str:
+    """The time a delegation changes, from the server's clock, to the second."""
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def actor_identity(actor: User) -> Actor:
+    """Who delegated or removed access, as the delegation records them."""
+    return Actor(
+        user_id=str(actor.pk), name=actor.get_full_name() or actor.email, email=actor.email
+    )
+
+
+def _member_identity(membership: Membership) -> TeamMember:
     return TeamMember(
         user_id=str(membership.user_id),
         membership_id=str(membership.pk),
         tenure_id=str(membership.tenure),
         name=membership.user.get_full_name() or membership.user.email,
         email=membership.user.email,
-        mitigations=mitigations,
+    )
+
+
+def _delegated_person(membership: Membership) -> DelegatedPerson:
+    return DelegatedPerson(
+        user_id=str(membership.user_id),
+        membership_id=str(membership.pk),
+        tenure_id=str(membership.tenure),
+        name=membership.user.get_full_name() or membership.user.email,
+        email=membership.user.email,
     )
 
 
@@ -145,28 +205,32 @@ def give_mitigation(
     *,
     membership_id: str,
     mitigation_id: str,
-    reason: str,
+    ask: str,
     expected_head: str,
-) -> tuple[FileTeam, str]:
-    """Give one of the file's mitigations to a member of its organisation (ADR 0015).
+) -> tuple[FileTeam, Delegations, str]:
+    """Delegate one of the file's mitigations to a member of its organisation (ADR 0016).
 
-    Any CSO named on the team gives it. The person must already be an active
-    member: giving a mitigation never invites anyone. A CSO named on the
-    file already reaches every mitigation, so is refused. An entry recorded
-    under an older tenure of the same person, from before they left and
-    rejoined, is replaced, never added to, so that grant does not come back. The change is
-    one commit to the team record, attributed to the acting CSO.
+    Any CSO named on the team delegates it. The person must already be an
+    active member, with an active, email-verified account: delegating never
+    invites anyone. A CSO named on the file
+    already reaches every mitigation, so is refused. The delegation records
+    the ask, who delegated it and when, in `.turva/delegation.yaml`. A first
+    delegation adds the person to the team's `members` in the same commit;
+    the team's reason is never changed. An active delegation of the same
+    mitigation under an older tenure of the same person, from before they
+    left and rejoined, gives nothing, so it is removed in the same commit and
+    a new one recorded.
 
     Args:
-        safety_file: The file whose mitigation is given.
-        actor: The CSO giving it.
+        safety_file: The file whose mitigation is delegated.
+        actor: The CSO delegating it.
         membership_id: The member's current membership.
         mitigation_id: The mitigation, such as `MIT-001`.
-        reason: Why, recorded with the team.
+        ask: What the member is asked to do.
         expected_head: The version the CSO opened.
 
     Returns:
-        The team as recorded, and the new version.
+        The team and the delegations as recorded, and the new version.
 
     Raises:
         PermissionDenied: The actor is not a CSO named on the team.
@@ -174,7 +238,7 @@ def give_mitigation(
             unknown, or the member already holds it.
     """
     if not isinstance(expected_head, str) or not expected_head:
-        raise ValidationError("The version you opened is required before giving a mitigation.")
+        raise ValidationError("The version you opened is required before delegating a mitigation.")
 
     with (
         locked_file(safety_file, actor=actor) as (_, repository, organisation),
@@ -183,11 +247,11 @@ def give_mitigation(
         team = repository.team()
         if team is None or organisation is None:
             raise ValidationError(
-                "This file needs a clinical safety team before a mitigation can be given."
+                "This file needs a clinical safety team before a mitigation can be delegated."
             )
         if not can_give_mitigation(team, actor):
             raise PermissionDenied(
-                "Only a CSO named on this file's clinical safety team may give a mitigation."
+                "Only a CSO named on this file's clinical safety team may delegate a mitigation."
             )
 
         repository.mitigation(mitigation_id)
@@ -198,7 +262,13 @@ def give_mitigation(
         )
         if membership is None:
             raise ValidationError(
-                "Only an active member of this file's organisation can be given a mitigation."
+                "Only an active member of this file's organisation can be delegated a mitigation."
+            )
+        # Turva refuses an unverified or inactive account any access, so a
+        # delegation to one would record a grant that gives nothing.
+        if not membership.user.is_active or not membership.user.is_verified:
+            raise ValidationError(
+                "This member has not verified their email address, so cannot be delegated a mitigation yet."
             )
         if str(membership.user_id) in {
             person.user_id for person in (team.accountable, *team.collaborators)
@@ -207,30 +277,57 @@ def give_mitigation(
                 "This person is a CSO on this file and already reaches every mitigation."
             )
 
-        others = tuple(value for value in team.members if value.user_id != str(membership.user_id))
-        entry = next(
-            (
-                value
-                for value in team.members
-                if value.membership_id == str(membership.pk)
-                and value.tenure_id == str(membership.tenure)
-            ),
-            None,
-        )
-        held = entry.mitigations if entry else ()
-        if mitigation_id in held:
+        person = _delegated_person(membership)
+        delegations = repository.delegations()
+        holding = [
+            value
+            for value in delegations.active
+            if value.mitigation_id == mitigation_id and value.person.user_id == person.user_id
+        ]
+        if any(
+            value.person.membership_id == person.membership_id
+            and value.person.tenure_id == person.tenure_id
+            for value in holding
+        ):
             raise ValidationError(f"This member already holds {mitigation_id}.")
 
-        given = replace(
-            team,
-            members=(*others, _member_identity(membership, (*held, mitigation_id))),
-            reason=reason,
+        by = actor_identity(actor)
+        moment = now()
+        stale = Removal(
+            by=by, at=moment, reason="Delegated again after rejoining the organisation."
         )
-        repository.save_team(
-            given, author_for(actor), message=f"feat(team): give {mitigation_id} to a member"
+        recorded = (
+            *(
+                replace(value, removed=stale) if value in holding else value
+                for value in delegations.delegations
+            ),
+            Delegation(
+                id=str(uuid4()),
+                mitigation_id=mitigation_id,
+                person=person,
+                ask=ask,
+                delegated_by=by,
+                delegated_at=moment,
+            ),
         )
 
-        return given, repository.head_sha
+        entry = _member_identity(membership)
+        listed = any(value.user_id == entry.user_id for value in team.members)
+        members = (
+            tuple(entry if value.user_id == entry.user_id else value for value in team.members)
+            if listed
+            else (*team.members, entry)
+        )
+        changed = replace(team, members=members) if members != team.members else None
+
+        repository.save_delegations(
+            Delegations(recorded),
+            author_for(actor),
+            message=f"feat(delegation): delegate {mitigation_id} to a member",
+            team=changed,
+        )
+
+        return changed or team, repository.delegations(), repository.head_sha
 
 
 def take_back_mitigation(
@@ -241,34 +338,35 @@ def take_back_mitigation(
     mitigation_id: str,
     reason: str,
     expected_head: str,
-) -> tuple[FileTeam, str]:
-    """Take one mitigation back from a member (ADR 0015).
+) -> tuple[FileTeam, Delegations, str]:
+    """Remove a member's access to one mitigation (ADR 0016).
 
     Any CSO named on the team, or an administrator of its organisation, may
-    take one back, since it only narrows access. The member is found by the
-    membership the team records, so a grant can be taken back after the
-    member has left. A member left holding nothing is removed. The member's
-    next request is refused.
+    remove access, since it only narrows it. The active delegation is found
+    by the membership it records, so access can be removed after the member
+    has left. The delegation is kept, with who removed access, when and why,
+    and the member stays in the team's `members`. The member's next request
+    is refused.
 
     Args:
         safety_file: The file whose mitigation is taken back.
-        actor: The CSO or administrator taking it back.
-        membership_id: The membership recorded with the grant.
+        actor: The CSO or administrator removing access.
+        membership_id: The membership the delegation records.
         mitigation_id: The mitigation, such as `MIT-001`.
-        reason: Why, recorded with the team.
+        reason: Why, recorded with the removal.
         expected_head: The version the person opened.
 
     Returns:
-        The team as recorded, and the new version.
+        The team and the delegations as recorded, and the new version.
 
     Raises:
         PermissionDenied: The actor is neither a CSO on the team nor an
             administrator of its organisation.
-        ValidationError: The file has no team, or that member does not
-            hold that mitigation.
+        ValidationError: The file has no team, or that member holds no
+            active delegation of that mitigation.
     """
     if not isinstance(expected_head, str) or not expected_head:
-        raise ValidationError("The version you opened is required before taking a mitigation back.")
+        raise ValidationError("The version you opened is required before removing access.")
 
     with (
         locked_file(safety_file, actor=actor) as (_, repository, _organisation),
@@ -279,24 +377,32 @@ def take_back_mitigation(
             raise ValidationError("This file has no clinical safety team, so no members.")
         if not can_take_back_mitigation(team, actor):
             raise PermissionDenied(
-                "Only a CSO named on this file's clinical safety team, or an administrator of its organisation, may take a mitigation back."
+                "Only a CSO named on this file's clinical safety team, or an administrator of its organisation, may remove access to a mitigation."
             )
 
-        entry = next(
-            (value for value in team.members if value.membership_id == str(membership_id)), None
+        delegations = repository.delegations()
+        target = next(
+            (
+                value
+                for value in delegations.active
+                if value.mitigation_id == mitigation_id
+                and value.person.membership_id == str(membership_id)
+            ),
+            None,
         )
-        if entry is None or mitigation_id not in entry.mitigations:
+        if target is None:
             raise ValidationError(f"This member does not hold {mitigation_id}.")
 
-        left = tuple(value for value in entry.mitigations if value != mitigation_id)
-        members = tuple(
-            replace(value, mitigations=left) if value is entry else value
-            for value in team.members
-            if value is not entry or left
-        )
-        taken = replace(team, members=members, reason=reason)
-        repository.save_team(
-            taken, author_for(actor), message=f"feat(team): take {mitigation_id} back from a member"
+        removal = Removal(by=actor_identity(actor), at=now(), reason=reason)
+        repository.save_delegations(
+            Delegations(
+                tuple(
+                    replace(value, removed=removal) if value is target else value
+                    for value in delegations.delegations
+                )
+            ),
+            author_for(actor),
+            message=f"feat(delegation): remove a member's access to {mitigation_id}",
         )
 
-        return taken, repository.head_sha
+        return team, repository.delegations(), repository.head_sha

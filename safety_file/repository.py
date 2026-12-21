@@ -415,8 +415,9 @@ class SafetyFileRepository:
 
         This is the explicit v1-to-v2 upgrade; no evidence pages are rewritten.
         Organisation transfers require a separate deliberate workflow. A
-        change to the members alone passes its own commit message, so the
-        history says a mitigation was given or taken back.
+        save that would leave an active delegation naming someone no longer
+        among the members is refused: `save_delegations` changes both
+        together.
         """
         team = FileTeam.from_dict(team.to_dict())
         with self.edit():
@@ -424,14 +425,10 @@ class SafetyFileRepository:
             if previous and previous.organisation_id != team.organisation_id:
                 raise ValidationError("A file team cannot transfer a file to another organisation")
 
-            known = {mitigation.id for mitigation in self.mitigations()}
-            unknown = sorted(
-                {value for member in team.members for value in member.mitigations} - known
-            )
-            if unknown:
-                raise ValidationError(
-                    f"A team member names a mitigation this file does not have: {', '.join(unknown)}"
-                )
+            # An active delegation must name someone still among the members,
+            # so a team save that drops a member removes their access first.
+            if problems := self._delegation_problems(team, self.delegations()):
+                raise ValidationError("; ".join(problems))
 
             for path in (TEAM_PATH, MANIFEST_PATH):
                 if git.run(["check-ignore", "--", str(path)], cwd=self.root, check=False).strip():

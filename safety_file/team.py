@@ -5,9 +5,10 @@ copied repository must never create accounts, appointments or access by itself.
 
 The record names the file's CSOs, under `accountable` and `collaborators`,
 and its mitigation members, under `members` (ADR 0015). A member is
-recorded beside the CSOs so one record shows everyone who may review or
-change the safety case, but a member's entry never grants the whole file:
-whole-file checks read only the CSOs.
+recorded beside the CSOs so one record shows everyone on the team, but a
+member's entry never grants the whole file: whole-file checks read only
+the CSOs. Which mitigations a member was delegated is recorded separately,
+in `.turva/delegation.yaml` (ADR 0016).
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ from typing import Any, Self
 from uuid import UUID
 
 from .errors import ValidationError
-from .models import MITIGATION_ID_PATTERN
 
 
 def _fields(data: object, expected: set[str], label: str) -> None:
@@ -68,22 +68,20 @@ class TeamPerson:
 
 @dataclass(frozen=True)
 class TeamMember:
-    """An organisation member given one or more of the file's mitigations.
+    """An organisation member on the file's team, without CSO authority.
 
-    The identities are evidence, as for a CSO: the application still checks
-    the same membership is active before it lets the member in. There is no
-    appointment, because a member works on a mitigation without CSO authority.
+    A person joins `members` with their first delegation, and stays when
+    every delegation they hold is removed (ADR 0016). The entry grants
+    nothing by itself: a member reaches a mitigation only through an active
+    delegation of it. There is no appointment, because a member works on a
+    mitigation without CSO authority.
 
     Attributes:
         user_id: The member's account.
-        membership_id: The membership the grant was given to.
-        tenure_id: The membership's tenure when the grant was given. Leaving
-            and rejoining starts a new tenure, which this one never matches,
-            so an old grant does not come back.
-        name: The member's name when the grant was last saved.
-        email: The member's email address when the grant was last saved.
-        mitigations: The IDs of the mitigations they were given, such as
-            `MIT-001`. Never empty, and each named once.
+        membership_id: Their membership when last delegated a mitigation.
+        tenure_id: That membership's tenure at the time.
+        name: Their name when last recorded.
+        email: Their email address when last recorded.
     """
 
     user_id: str
@@ -91,23 +89,12 @@ class TeamMember:
     tenure_id: str
     name: str
     email: str
-    mitigations: tuple[str, ...]
 
     def __post_init__(self) -> None:
         for field in ("user_id", "membership_id", "tenure_id"):
             _uuid(getattr(self, field), field)
         _text(self.name, "name")
         _email(self.email)
-
-        if not isinstance(self.mitigations, tuple) or not self.mitigations:
-            raise ValidationError("A team member must be given at least one mitigation")
-        if not all(
-            isinstance(value, str) and MITIGATION_ID_PATTERN.match(value)
-            for value in self.mitigations
-        ):
-            raise ValidationError("A team member's mitigations must look like MIT-001")
-        if len(set(self.mitigations)) != len(self.mitigations):
-            raise ValidationError("Name each of a team member's mitigations only once")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -116,20 +103,12 @@ class TeamMember:
             "tenure_id": self.tenure_id,
             "name": self.name,
             "email": self.email,
-            "mitigations": list(self.mitigations),
         }
 
     @classmethod
     def from_dict(cls, data: Any) -> Self:
-        _fields(
-            data,
-            {"user_id", "membership_id", "tenure_id", "name", "email", "mitigations"},
-            "team member",
-        )
-        if not isinstance(data["mitigations"], list):
-            raise ValidationError("A team member's mitigations must be a list")
-
-        return cls(**{**data, "mitigations": tuple(data["mitigations"])})
+        _fields(data, {"user_id", "membership_id", "tenure_id", "name", "email"}, "team member")
+        return cls(**data)
 
 
 @dataclass(frozen=True)

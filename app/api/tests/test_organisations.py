@@ -39,8 +39,9 @@ from app.organisations.services import (
 from app.safetyfiles.access import can_manage_team, can_read, current_actor, named_membership
 from app.safetyfiles.models import SafetyFile, Visibility
 from app.safetyfiles.services import save_hazard, save_mitigation, visible_to
-from app.safetyfiles.teams import save_file_team
+from app.safetyfiles.teams import NAMED_AS_CSO, save_file_team
 from safety_file import Author, SafetyFileRepository, git
+from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations
 from safety_file.errors import ValidationError
 from safety_file.team import TeamMember
 
@@ -220,20 +221,31 @@ def test_a_cso_whose_declaration_is_withdrawn_sees_only_themselves_and_the_admin
 
 
 def record_member(context, membership):
-    """Write a mitigation member straight into Git, as nothing in the app can yet."""
+    """Write a mitigation member and their delegation straight into Git."""
     repository = context["file"].repository()
-    member = TeamMember(
-        user_id=str(membership.user_id),
-        membership_id=str(membership.pk),
-        tenure_id=str(membership.tenure),
-        name=membership.user.get_full_name() or membership.user.email,
-        email=membership.user.email,
-        mitigations=(repository.mitigations()[0].id,),
+    identity = {
+        "user_id": str(membership.user_id),
+        "membership_id": str(membership.pk),
+        "tenure_id": str(membership.tenure),
+        "name": membership.user.get_full_name() or membership.user.email,
+        "email": membership.user.email,
+    }
+    member = TeamMember(**identity)
+    owner = context["owner"]
+    delegation = Delegation(
+        id=str(uuid4()),
+        mitigation_id=repository.mitigations()[0].id,
+        person=DelegatedPerson(**identity),
+        ask="Fictional: check the daily report.",
+        delegated_by=Actor(user_id=str(owner.pk), name="Fictional Anita Patel", email=owner.email),
+        delegated_at="2026-12-21T10:00:00+00:00",
     )
 
-    repository.save_team(
-        replace(repository.team(), members=(member,)),
-        Author(name="Fictional Anita Patel", email=context["owner"].email),
+    repository.save_delegations(
+        Delegations((delegation,)),
+        Author(name="Fictional Anita Patel", email=owner.email),
+        message="feat(delegation): delegate MIT-001 to a member",
+        team=replace(repository.team(), members=(member,)),
     )
 
     return member
@@ -261,10 +273,15 @@ def test_changing_the_csos_keeps_the_mitigation_members(team_context):
 
 
 def test_naming_a_member_as_a_cso_removes_their_member_entry(team_context):
-    """ADR 0015: one person, one entry; the whole file covers their mitigations."""
+    """ADR 0015: one person, one entry; the whole file covers their mitigations.
+
+    ADR 0016: their active delegations are removed in the same commit, so
+    none is left naming someone no longer among the members.
+    """
     adopt(team_context)
     owner, colleague, unnamed = team_context["members"]
     record_member(team_context, unnamed)
+    before = len(team_context["file"].repository().history(limit=None))
 
     team, _ = save_file_team(
         team_context["file"],
@@ -282,6 +299,12 @@ def test_naming_a_member_as_a_cso_removes_their_member_entry(team_context):
 
     assert team.members == ()
     assert str(unnamed.pk) in {person.membership_id for person in team.collaborators}
+    repository = team_context["file"].repository()
+    (kept,) = repository.delegations().delegations
+    assert kept.removed is not None
+    assert kept.removed.reason == NAMED_AS_CSO
+    assert len(repository.history(limit=None)) == before + 1
+    assert repository.validate() == []
 
 
 def test_adopted_files_say_when_their_history_last_changed(team_context):

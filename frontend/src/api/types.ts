@@ -235,14 +235,16 @@ export interface TeamPerson {
   email: string;
 }
 
-/** A mitigation member as the team record holds them (ADR 0015). */
+/**
+ * A mitigation member as the team record holds them (ADR 0015). Which
+ * mitigations they were delegated is a separate record (ADR 0016).
+ */
 export interface TeamMemberRecord {
   user_id: string;
   membership_id: string;
   tenure_id: string;
   name: string;
   email: string;
-  mitigations: string[];
 }
 
 export interface FileTeam {

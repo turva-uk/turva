@@ -87,6 +87,8 @@ def test_a_cso_on_the_team_gives_a_mitigation_through_the_api(client, context):
             "current": True,
         }
     ]
+    (given,) = response.json()["delegations"]
+    assert (given["ask"], given["access"]) == (REASON, "active")
     assert response["Cache-Control"] == "private, no-store"
 
 
@@ -132,7 +134,7 @@ def test_an_administrator_takes_a_mitigation_back_and_learns_nothing_of_it(clien
 
     assert response.status_code == 200, response.content
     assert set(response.json()) == {"head_sha"}
-    assert context["file"].repository().team().members == ()
+    assert context["file"].repository().delegations().active == ()
 
 
 @pytest.mark.parametrize(("who", "status"), [("engineer", 404), ("outsider", 404)])
@@ -143,7 +145,7 @@ def test_a_member_or_outsider_cannot_take_a_mitigation_back(client, context, who
     response = post_take_back(client, context, context[who])
 
     assert response.status_code == status
-    assert len(context["file"].repository().team().members) == 1
+    assert len(context["file"].repository().delegations().active) == 1
 
 
 def test_a_member_reads_only_the_mitigation_they_were_given(client, context):
@@ -237,6 +239,44 @@ def test_the_mitigation_page_marks_a_member_who_has_left(client, context):
     body = client.get(detail_url(context)).json()
 
     assert body["members"][0]["current"] is False
+    assert [value["access"] for value in body["delegations"]] == ["left"]
+
+
+def test_the_mitigation_page_lists_every_delegation_newest_first(client, context):
+    """ADR 0016: who has or had access, with each delegation ask, for governance."""
+    second = context["members"][2]
+    post_give(client, context, context["owner"])
+    post_take_back(client, context, context["owner"])
+    post_give(client, context, context["owner"], membership=second)
+    client.force_login(context["owner"])
+
+    body = client.get(detail_url(context)).json()
+
+    assert [
+        (value["membership_id"], value["ask"], value["access"]) for value in body["delegations"]
+    ] == [
+        (str(second.pk), REASON, "active"),
+        (str(context["engineer_membership"].pk), REASON, "removed"),
+    ]
+    assert [member["membership_id"] for member in body["members"]] == [str(second.pk)]
+    offered = {choice["membership_id"] for choice in body["member_choices"]}
+    assert str(context["engineer_membership"].pk) in offered
+
+
+def test_the_mitigation_page_shows_only_each_persons_latest_delegation(client, context):
+    """Removed, then delegated again: one row, the newest. The file keeps both."""
+    post_give(client, context, context["owner"])
+    post_take_back(client, context, context["owner"])
+    post_give(client, context, context["owner"])
+    client.force_login(context["owner"])
+
+    body = client.get(detail_url(context)).json()
+
+    recorded = context["file"].repository().delegations().delegations
+    assert [value.active for value in recorded] == [False, True]
+    assert [(value["id"], value["access"]) for value in body["delegations"]] == [
+        (str(recorded[1].id), "active")
+    ]
 
 
 def test_the_team_page_lists_members_and_who_may_take_one_back(client, context):

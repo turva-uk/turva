@@ -1,4 +1,4 @@
-"""Mitigation members: giving, taking back and a member's own read (ADR 0015).
+"""Mitigation members: delegating, removing access and a member's own read (ADRs 0015 and 0016).
 
 A member reaches a mitigation only through `member_mitigations`, never
 through the whole-file checks, so each route here makes its own decision.
@@ -15,7 +15,7 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.api.member_lists import working_on
+from app.api.member_lists import delegations_of, working_on
 from app.api.serializers import MitigationSerializer, StrictWriteSerializer
 from app.api.views import RepositoryView
 from app.organisations.models import Membership
@@ -67,18 +67,24 @@ class MitigationMembersView(RepositoryView):
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
         try:
-            team, head = give_mitigation(
+            team, delegations, head = give_mitigation(
                 safety_file,
                 request.user,
                 membership_id=str(values["membership_id"]),
                 mitigation_id=mitigation_id,
-                reason=values["reason"],
+                ask=values["reason"],
                 expected_head=values["expected_head"],
             )
         except ValidationError as exc:
             return _refused(exc)
 
-        return Response({"members": working_on(team, mitigation_id), "head_sha": head})
+        return Response(
+            {
+                "members": working_on(team, delegations, mitigation_id),
+                "delegations": delegations_of(team, delegations, mitigation_id),
+                "head_sha": head,
+            }
+        )
 
 
 class MitigationMemberView(RepositoryView):
@@ -104,7 +110,7 @@ class MitigationMemberView(RepositoryView):
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
         try:
-            _, head = take_back_mitigation(
+            _, _, head = take_back_mitigation(
                 safety_file,
                 request.user,
                 membership_id=str(membership_id),
@@ -129,7 +135,9 @@ class MemberMitigationView(RepositoryView):
         safety_file = get_object_or_404(SafetyFile, slug=slug)
         repository = safety_file.repository()
         with repository.snapshot():
-            if mitigation_id not in member_mitigations(repository.team(), request.user):
+            if mitigation_id not in member_mitigations(
+                repository.team(), repository.delegations(), request.user
+            ):
                 raise Http404
             mitigation = next(
                 (value for value in repository.mitigations() if value.id == mitigation_id), None
@@ -162,7 +170,7 @@ class MitigationsGivenToMeView(RepositoryView):
             try:
                 repository = safety_file.repository()
                 with repository.snapshot():
-                    held = member_mitigations(repository.team(), current)
+                    held = member_mitigations(repository.team(), repository.delegations(), current)
                     given.extend(
                         {
                             "slug": safety_file.slug,

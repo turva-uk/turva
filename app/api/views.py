@@ -36,7 +36,7 @@ from app.accounts.services import (
     reset_password,
     send_confirmation,
 )
-from app.api.member_lists import member_choices, working_on
+from app.api.member_lists import delegations_of, member_choices, working_on
 from app.api.permissions import IsVerified, PrivateAPIView
 from app.api.serializers import (
     AssessmentSerializer,
@@ -586,6 +586,7 @@ class MitigationDetailView(RepositoryView):
             if isinstance(changed, Response):
                 return changed
             team = repository.team()
+            delegations = repository.delegations()
             may_give = team is not None and can_give_mitigation(team, request.user)
 
             return Response(
@@ -593,8 +594,12 @@ class MitigationDetailView(RepositoryView):
                     "safety_file": SafetyFileSerializer(safety_file).data,
                     "can_edit": editor,
                     "can_give": may_give,
-                    "members": working_on(team, mitigation_id),
-                    "member_choices": member_choices(team, mitigation_id) if may_give else [],
+                    "members": working_on(team, delegations, mitigation_id),
+                    # Every delegation of it, removed ones included (ADR 0016).
+                    "delegations": delegations_of(team, delegations, mitigation_id),
+                    "member_choices": member_choices(team, delegations, mitigation_id)
+                    if may_give
+                    else [],
                     "mitigation": MitigationSerializer(mitigation).data,
                     "changed_since": changed,
                     # The narrative as the page draws it, by the reader its save is proven with.

@@ -33,7 +33,6 @@ def as_member(person: DelegatedPerson) -> TeamMember:
         tenure_id=person.tenure_id,
         name=person.name,
         email=person.email,
-        mitigations=("MIT-001",),
     )
 
 
