@@ -28,6 +28,7 @@ import Underline from "@tiptap/extension-underline";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { SourceLineEndings } from "./sourceLineEndings";
+import { StorableFormatting } from "./storableFormatting";
 
 /**
  * The one written form. The editor reads Markdown the way GitHub does,
@@ -316,8 +317,13 @@ const UNDERLINED = /^\^\^(?=[^\s^])((?:\\[\s\S]|[^\\])*?[^\s\\])\^\^(?!\^)/;
 /**
  * Underline, written `^^words^^` as `pymdownx.caret` reads it, never the
  * library's own `<u>`, which is HTML. Ctrl+U makes it.
+ *
+ * Its priority puts it ahead of a link in the schema, so an underlined
+ * link is written `^^[words](address)^^`. Inside the link, `[^^words` would
+ * open with `[^`, which a site can read as a footnote.
  */
 const CaretUnderline = Underline.extend({
+  priority: 1001,
   renderMarkdown(node, helpers) {
     return `^^${helpers.renderChildren(node)}^^`;
   },
@@ -376,6 +382,8 @@ export function markdownEditorExtensions({ marks = false }: EditorMarks = {}): E
     // Ctrl+U, Ctrl+Shift+S and typed `~~words~~`, only where the site
     // shows them.
     ...(marks ? [CaretUnderline, Strike] : []),
+    // Formatting moves, as it is made, to where Markdown can store it.
+    StorableFormatting.configure({ marks }),
     // Words typed at the start of a line, such as `1) Check the dose` or
     // `#1 priority`, are stored as typed rather than read back as a list
     // or a heading.

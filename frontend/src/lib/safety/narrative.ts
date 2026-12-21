@@ -85,18 +85,27 @@ export function hasNarrative(reading: DocumentReading): boolean {
  * The narrative's parts from a hazard's or mitigation's detail, checked.
  *
  * @param value - The detail's `narrative`, as Turva sent it.
- * @returns The parts, or none and the reason it cannot be edited.
+ * @returns The parts, or none and the reason it cannot be edited, with
+ *   the file's site settings when Turva sent them.
  */
 export function narrativePartsOf(value: unknown): NarrativeParts {
   if (!isRecord(value)) return { blocks: null, unavailable: UNREADABLE_NARRATIVE };
 
-  const { blocks, unavailable } = value;
+  const { blocks, unavailable, marks, callouts } = value;
+  // How the file's own site reads Markdown, so the editor reads and makes
+  // what it shows. Left out when not a yes or no, and the editor then takes
+  // an older file's reading: no underline or strikethrough, and `!!! note`
+  // a callout, which it locks.
+  const site = {
+    ...(typeof marks === "boolean" ? { marks } : {}),
+    ...(typeof callouts === "boolean" ? { callouts } : {}),
+  };
 
   if (blocks === null && typeof unavailable === "string" && unavailable) {
-    return { blocks: null, unavailable };
+    return { blocks: null, unavailable, ...site };
   }
   if (Array.isArray(blocks) && unavailable === null && blocks.every(isOpenedBlock)) {
-    return { blocks, unavailable: null };
+    return { blocks, unavailable: null, ...site };
   }
 
   return { blocks: null, unavailable: UNREADABLE_NARRATIVE };

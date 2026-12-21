@@ -23,6 +23,39 @@ describe("narrativePartsOf", () => {
     expect(narrativePartsOf(parts)).toEqual(parts);
   });
 
+  it("keeps the file's site settings, so the editor reads and makes what its site shows", () => {
+    // Found in the walk through on 21 December 2026: without them, a new
+    // file's narrative had no underline or strikethrough, and opened
+    // `!!! note` locked, as an older file's does.
+    const parts = {
+      blocks: [...SAMPLE_DOCUMENT_BLOCKS],
+      unavailable: null,
+      marks: true,
+      callouts: false,
+    };
+
+    expect(narrativePartsOf(parts)).toEqual(parts);
+  });
+
+  it("keeps the site settings when the narrative cannot be opened", () => {
+    const parts = { blocks: null, unavailable: "Too large.", marks: false, callouts: true };
+
+    expect(narrativePartsOf(parts)).toEqual(parts);
+  });
+
+  it.each([
+    ["text", { marks: "yes", callouts: "no" }],
+    ["null", { marks: null, callouts: null }],
+  ])(
+    "leaves out site settings sent as %s, so the editor takes an older file's",
+    (_name, settings) => {
+      expect(narrativePartsOf({ blocks: [], unavailable: null, ...settings })).toEqual({
+        blocks: [],
+        unavailable: null,
+      });
+    },
+  );
+
   it("keeps an empty narrative's parts, for a record with none", () => {
     expect(narrativePartsOf({ blocks: [], unavailable: null })).toEqual({
       blocks: [],

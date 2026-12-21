@@ -9,7 +9,7 @@
  * another.
  */
 
-import { Editor, getSchema } from "@tiptap/core";
+import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 
 import { buildSave, classifyBlocks, type OpenedBlock } from "./blocks";
@@ -176,5 +176,137 @@ describe("a part holding underline or strikethrough", () => {
 
     expect(entry).toMatchObject({ text: TEXT });
     expect(JSON.stringify(entry)).toContain('"ins"');
+  });
+  // Found in the walk through on 21 December 2026: an underline inside bold
+  // words was refused, because the check described the bold two ways.
+  it.each([
+    [
+      "underline inside bold",
+      [
+        { type: "text", text: "Walk-through ", marks: [{ type: "bold" }] },
+        { type: "text", text: "check", marks: [{ type: "bold" }, { type: "underline" }] },
+        { type: "text", text: " fictional", marks: [{ type: "bold" }] },
+        { type: "text", text: ", deployed." },
+      ],
+      "**Walk-through ^^check^^ fictional**, deployed.",
+    ],
+    [
+      "strikethrough inside italic",
+      [
+        { type: "text", text: "Not " },
+        { type: "text", text: "withdrawn", marks: [{ type: "italic" }, { type: "strike" }] },
+        { type: "text", text: " yet", marks: [{ type: "italic" }] },
+        { type: "text", text: "." },
+      ],
+      "Not *~~withdrawn~~ yet*.",
+    ],
+    [
+      "bold words underlined whole",
+      [
+        { type: "text", text: "Checked", marks: [{ type: "bold" }, { type: "underline" }] },
+        { type: "text", text: " twice." },
+      ],
+      "^^**Checked**^^ twice.",
+    ],
+    [
+      "an underlined link",
+      [
+        {
+          type: "text",
+          text: "the plan",
+          marks: [
+            { type: "link", attrs: { href: "https://example.org/plan" } },
+            { type: "underline" },
+          ],
+        },
+        { type: "text", text: "." },
+      ],
+      "^^[the plan](https://example.org/plan)^^.",
+    ],
+    [
+      "underline and strikethrough on the same word",
+      [
+        { type: "text", text: "Walk-through ", marks: [{ type: "bold" }] },
+        {
+          type: "text",
+          text: "check",
+          marks: [{ type: "bold" }, { type: "underline" }, { type: "strike" }],
+        },
+        { type: "text", text: "." },
+      ],
+      "**Walk-through ^^~~check~~^^**.",
+    ],
+    [
+      "an underline across bold and plain words",
+      [
+        {
+          type: "text",
+          text: "Walk-through",
+          marks: [{ type: "bold" }, { type: "underline" }],
+        },
+        { type: "text", text: ", deployed.", marks: [{ type: "underline" }] },
+      ],
+      "^^**Walk-through**, deployed.^^",
+    ],
+  ] satisfies [string, JSONContent[], string][])("saves %s", (_name, content, written) => {
+    const classified = classifyBlocks([opened("One.", true)], true);
+    const [entry] = buildSave(classified, {
+      parts: [{ id: 0, content: { type: "paragraph", content } }],
+      marks: true,
+    });
+
+    expect(entry).toMatchObject({ text: written });
+  });
+});
+
+describe("underline and strikethrough with other formatting", () => {
+  it("reads bold around an underline as an underline around bold", () => {
+    expect(normalised(structureOf("**^^Checked^^** twice.", true))).toEqual(
+      normalised(structureOf("^^**Checked**^^ twice.", true)),
+    );
+  });
+
+  it("reads underline and strikethrough the same in either order", () => {
+    expect(normalised(structureOf("^^~~Checked~~^^ twice.", true))).toEqual(
+      normalised(structureOf("~~^^Checked^^~~ twice.", true)),
+    );
+  });
+
+  it("reads one underline the same as two side by side", () => {
+    // As the editor shows an underline across bold and plain words.
+    const underlined = (children: StructureNode[]): StructureNode => ({
+      type: "element",
+      tag: "ins",
+      attrs: {},
+      children,
+    });
+    const shown: StructureNode[] = [
+      {
+        type: "paragraph",
+        children: [
+          underlined([{ type: "strong", children: [{ type: "text", text: "Checked" }] }]),
+          underlined([{ type: "text", text: " twice." }]),
+        ],
+      },
+    ];
+
+    expect(normalised(shown)).toEqual(normalised(structureOf("^^**Checked** twice.^^", true)));
+  });
+
+  it("still tells underlined words from bold ones", () => {
+    expect(normalised(structureOf("**^^Checked^^** twice.", true))).not.toEqual(
+      normalised(structureOf("^^Checked^^ twice.", true)),
+    );
+    expect(normalised(structureOf("**^^Checked^^** twice.", true))).not.toEqual(
+      normalised(structureOf("**Checked** twice.", true)),
+    );
+  });
+
+  it("keeps its normal form when read again", () => {
+    const once = normalised(
+      structureOf("*a ~~**b**~~ c* and [^^d^^](https://example.org)", true),
+    );
+
+    expect(normalised(once)).toEqual(once);
   });
 });

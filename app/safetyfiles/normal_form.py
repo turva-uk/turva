@@ -170,6 +170,8 @@ def _collect(node: dict, marks: list[str], runs: list[dict]) -> None:
         inside(str(kind))
     elif kind == "link":
         inside(f"link {_json_array(node.get('href'), node.get('title'))}")
+    elif kind == "element" and _is_formatting(node):
+        inside(str(node.get("tag")))
     elif kind == "element":
         runs.append(
             {
@@ -180,6 +182,28 @@ def _collect(node: dict, marks: list[str], runs: list[dict]) -> None:
         )
     else:
         runs.append({**node, "marks": _sorted(carried)})
+
+
+#: The elements the editor makes as formatting: underline and
+#: strikethrough, with no attribute. Each becomes formatting on the words
+#: inside it, as bold does, so they compare the same however the Markdown
+#: nests them with bold, italic, a link or each other, and however it
+#: splits them. An editor cannot record either. One holding a block, as
+#: raw HTML can, stays an element.
+FORMATTING_TAGS = frozenset({"ins", "del"})
+
+
+def _is_formatting(node: dict) -> bool:
+    return (
+        str(node.get("tag")) in FORMATTING_TAGS
+        and node.get("attrs") == {}
+        # An HTML block such as `<del>` around paragraphs stays an element.
+        and all(
+            isinstance(child, dict)
+            and (child.get("type") in INLINE_TYPES or _is_inline_element(child))
+            for child in _nodes_in(node.get("children"))
+        )
+    )
 
 
 def _json_array(href: object, title: object) -> str:

@@ -309,3 +309,86 @@ def test_a_space_after_inline_code_still_shows():
 def test_a_malformed_reading_is_compared_never_raises(malformed):
     assert not shows_the_same(malformed, structure_of("Take 5 mg daily."))
     assert shows_the_same(malformed, malformed)
+
+
+def marked(left: str, right: str) -> bool:
+    return shows_the_same(structure_of(left, marks=True), structure_of(right, marks=True))
+
+
+# Found in the walk through on 21 December 2026: an underline inside bold
+# words was refused, because the check described the bold two ways. An
+# editor cannot record which of two marks is outermost.
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        ("**^^Checked^^** twice.", "^^**Checked**^^ twice."),
+        ("*~~Withdrawn~~* now.", "~~*Withdrawn*~~ now."),
+        ("[^^the plan^^](https://example.org/plan).", "^^[the plan](https://example.org/plan)^^."),
+        ("^^~~Checked~~^^ twice.", "~~^^Checked^^~~ twice."),
+    ],
+)
+def test_formatting_around_an_underline_or_strikethrough_reads_as_inside_it(left: str, right: str):
+    assert marked(left, right)
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        ("**^^Checked^^** twice.", "^^Checked^^ twice."),
+        ("**^^Checked^^** twice.", "**Checked** twice."),
+        ("**^^Checked^^** twice.", "**~~Checked~~** twice."),
+        ("Not *~~withdrawn~~ yet*.", "Not ~~withdrawn~~ *yet*."),
+        ("^^~~Checked~~^^ twice.", "^^Checked^^ twice."),
+        ("~~Checked~~ twice.", "^^Checked^^ twice."),
+    ],
+)
+def test_underline_and_strikethrough_still_count(left: str, right: str):
+    assert not marked(left, right)
+
+
+def test_an_html_underline_with_an_attribute_stays_an_element():
+    # Only the plain elements the editor makes become formatting.
+    reading = normalised(
+        [
+            {
+                "type": "paragraph",
+                "children": [
+                    {
+                        "type": "element",
+                        "tag": "ins",
+                        "attrs": {"class": "x"},
+                        "children": [text("a")],
+                    }
+                ],
+            }
+        ]
+    )
+
+    assert reading[0]["children"][0]["type"] == "element"
+
+
+def test_the_normal_form_of_carried_formatting_is_itself():
+    once = normalised(structure_of("*a ~~**b**~~ c* and [^^d^^](https://example.org)", marks=True))
+
+    assert normalised(once) == once
+
+
+def test_the_editors_reading_of_underline_inside_bold_is_the_stored_texts():
+    # As the browser describes what the editor shows: the underline holds
+    # bold words. The stored text reads as a bold underline.
+    shown = paragraph_of(
+        {**text("Walk-through "), "marks": ["strong"]},
+        {
+            "type": "element",
+            "tag": "ins",
+            "attrs": {},
+            "children": [{**text("check"), "marks": ["strong"]}],
+            "marks": [],
+        },
+        {**text(" fictional"), "marks": ["strong"]},
+        {**text(", deployed."), "marks": []},
+    )
+
+    assert shows_the_same(
+        shown, structure_of("**Walk-through ^^check^^ fictional**, deployed.", marks=True)
+    )

@@ -6,12 +6,15 @@ shown to fire on its own, and to let a sound save through.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from app.safetyfiles import document_saves
 from app.safetyfiles.blocks import open_blocks
 from app.safetyfiles.document_saves import KeptPart, SaveRefused, WrittenPart, checked_save
-from app.safetyfiles.documents import _UnrepresentedFormatting, structure_of
+from app.safetyfiles.documents import PLAIN_MARKED_SITE, _UnrepresentedFormatting, structure_of
 from app.safetyfiles.normal_form import normalised
 
 
@@ -424,3 +427,64 @@ def test_a_document_the_site_reads_whole_can_still_be_saved_unchanged():
 @pytest.mark.parametrize("href", ["", "https://[not-a-host"])
 def test_an_empty_or_malformed_link_address_is_refused(href: str):
     refused(b"One.\n", [WrittenPart(f"[Link](<{href}>)", markdown=True)], says="does not follow")
+
+
+def test_underline_inside_bold_saves_as_the_editor_shows_it():
+    # Found in the walk through on 21 December 2026. The browser describes
+    # what the editor shows as an underline holding bold words; the stored
+    # text reads as a bold underline. Both show the same, so the save goes.
+    base = b"**Walk-through check fictional**, deployed.\n"
+    text = "**Walk-through ^^check^^ fictional**, deployed."
+    shown = [
+        {
+            "type": "paragraph",
+            "children": [
+                {"type": "text", "text": "Walk-through ", "marks": ["strong"]},
+                {
+                    "type": "element",
+                    "tag": "ins",
+                    "attrs": {},
+                    "children": [{"type": "text", "text": "check", "marks": ["strong"]}],
+                    "marks": [],
+                },
+                {"type": "text", "text": " fictional", "marks": ["strong"]},
+                {"type": "text", "text": ", deployed.", "marks": []},
+            ],
+        }
+    ]
+
+    saved = checked_save(
+        base, [WrittenPart(text, normalised(shown))], source_path="index.md", site=PLAIN_MARKED_SITE
+    )
+
+    assert saved == f"{text}\n".encode()
+
+
+# Mixes of formatting made in the editor, as a person makes them, and what
+# the person saw. `formatting.test.ts` records them and keeps the record
+# current.
+FORMATTING_RECORD = (
+    Path(__file__).resolve().parents[3]
+    / "frontend/src/components/markdown-editor/fixtures/formatting.json"
+)
+
+
+def _formatting_records() -> list[dict[str, object]]:
+    records: list[dict[str, object]] = json.loads(FORMATTING_RECORD.read_text(encoding="utf-8"))
+
+    return records
+
+
+@pytest.mark.parametrize("record", _formatting_records(), ids=lambda record: str(record["text"]))
+def test_every_mix_of_formatting_the_editor_makes_saves_as_shown(
+    record: dict[str, object],
+) -> None:
+    text = str(record["text"])
+    shown = record["shown"]
+    assert isinstance(shown, list)
+
+    saved = checked_save(
+        b"One.\n", [WrittenPart(text, shown)], source_path="index.md", site=PLAIN_MARKED_SITE
+    )
+
+    assert saved == f"{text}\n".encode()

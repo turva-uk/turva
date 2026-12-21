@@ -660,15 +660,46 @@ function collect(node: StructureNode, marks: string[], runs: Run[]): void {
       inside(`link ${JSON.stringify([node["href"], node["title"] ?? null])}`);
       break;
     case "element":
-      runs.push({
-        ...node,
-        children: normalised(nodesIn(node["children"])),
-        marks: sorted(carried),
-      });
+      if (isFormatting(node)) {
+        inside(String(node["tag"]));
+      } else {
+        runs.push({
+          ...node,
+          children: normalised(nodesIn(node["children"])),
+          marks: sorted(carried),
+        });
+      }
       break;
     default:
       runs.push({ ...node, marks: sorted(carried) });
   }
+}
+
+/**
+ * The elements the editor makes as formatting: underline and
+ * strikethrough, with no attribute. Each becomes formatting on the words
+ * inside it, as bold does, so they compare the same however the Markdown
+ * nests them with bold, italic, a link or each other, and however it
+ * splits them. An editor cannot record either. One holding a block, as
+ * raw HTML can, stays an element.
+ */
+const FORMATTING_TAGS = new Set(["ins", "del"]);
+
+function isFormatting(node: StructureNode): boolean {
+  const attrs = node["attrs"];
+
+  return (
+    FORMATTING_TAGS.has(String(node["tag"])) &&
+    typeof attrs === "object" &&
+    attrs !== null &&
+    !Array.isArray(attrs) &&
+    Object.keys(attrs).length === 0 &&
+    // An HTML block such as `<del>` around paragraphs stays an element.
+    nodesIn(node["children"]).every(
+      (child: unknown) =>
+        typeof child === "object" && child !== null && isInlineNode(child as StructureNode),
+    )
+  );
 }
 
 function sorted(marks: string[]): string[] {

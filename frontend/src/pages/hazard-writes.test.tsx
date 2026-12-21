@@ -15,9 +15,10 @@ import type {
 } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 import { opened, SAMPLE_HTML_PART } from "../components/markdown-editor/sampleDocument";
+import { structureOf } from "../components/markdown-editor/structure";
 import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutcome";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
-import { deletePart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
+import { deletePart, lockedPart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 
 const person: User = {
@@ -609,6 +610,51 @@ it("says directly below the title when Turva cannot prove the narrative's save, 
   expectDirectlyBelowTitle(alert);
   expect(title).toHaveValue("Unsaved judgement");
   expect(writes).toHaveLength(1);
+});
+
+it("edits a narrative as its file's site shows it, with underline, strikethrough and callouts as words", async () => {
+  // Found in the walk through on 21 December 2026: the form dropped the
+  // file's site settings, so a new file's narrative had neither button and
+  // opened `!!! note` locked, as an older file's does.
+  const callout = '!!! note "Check the dose"\n    Before every fictional clinic.';
+  start({
+    editing: true,
+    narrative: {
+      blocks: [
+        opened(0, callout, {
+          kind: "admonition",
+          structure: structureOf(callout, true, false),
+        }),
+      ],
+      unavailable: null,
+      marks: true,
+      callouts: false,
+    },
+  });
+
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  expect(await screen.findByLabelText("Underline")).toBeInTheDocument();
+  expect(screen.getByLabelText("Strikethrough")).toBeInTheDocument();
+  expect(document.querySelector("[data-locked-part]")).toBeNull();
+  expect(screen.getByText(/Check the dose/)).toBeInTheDocument();
+});
+
+it("edits a narrative as an older file's site shows it when Turva sends no settings", async () => {
+  const callout = '!!! note "Check the dose"\n    Before every fictional clinic.';
+  start({
+    editing: true,
+    narrative: {
+      blocks: [
+        opened(0, callout, { kind: "admonition", structure: structureOf(callout, true) }),
+      ],
+      unavailable: null,
+    },
+  });
+
+  await screen.findByRole("textbox", { name: "Additional narrative" });
+  expect(screen.queryByLabelText("Underline")).toBeNull();
+  expect(screen.queryByLabelText("Strikethrough")).toBeNull();
+  expect(await lockedPart(0)).toBeInTheDocument();
 });
 
 it("shows a narrative Turva cannot open read-only, with why, and saves the other fields", async () => {

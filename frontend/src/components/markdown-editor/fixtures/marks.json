@@ -577,5 +577,377 @@
         ]
       }
     ]
+  },
+  {
+    "source": "**Walk-through ^^check^^ fictional**, deployed.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Walk-through ",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "check",
+            "marks": [
+              "ins",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " fictional",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", deployed.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "^^**Checked**^^ twice.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Checked",
+            "marks": [
+              "ins",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " twice.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Not *~~withdrawn~~ yet*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Not ",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "withdrawn",
+            "marks": [
+              "del",
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " yet",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "^^[the plan](https://example.org/plan)^^.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "the plan",
+            "marks": [
+              "ins",
+              "link [\"https://example.org/plan\",null]"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "Not *~~**withdrawn**~~ yet*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Not ",
+            "marks": []
+          },
+          {
+            "type": "text",
+            "text": "~~",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "withdrawn",
+            "marks": [
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "~~ yet",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "*^^**Checked**^^ daily*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "^^",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Checked",
+            "marks": [
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "^^ daily",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "**~~*Withdrawn*~~ weekly**.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "~~",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Withdrawn",
+            "marks": [
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "~~ weekly",
+            "marks": [
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "*Not ~~**withdrawn**~~ yet*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Not ~~",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "withdrawn",
+            "marks": [
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "~~ yet",
+            "marks": [
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "*[~~**the plan**~~](https://example.org/plan)*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "the plan",
+            "marks": [
+              "del",
+              "emphasis",
+              "link [\"https://example.org/plan\",null]",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "~~*^^**Dose**^^*~~ checked.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "^^",
+            "marks": [
+              "del",
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Dose",
+            "marks": [
+              "del",
+              "emphasis",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": "^^",
+            "marks": [
+              "del",
+              "emphasis"
+            ]
+          },
+          {
+            "type": "text",
+            "text": " checked.",
+            "marks": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "source": "*~~[**the plan**](https://example.org/plan)~~*.",
+    "marks": true,
+    "reading": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "the plan",
+            "marks": [
+              "del",
+              "emphasis",
+              "link [\"https://example.org/plan\",null]",
+              "strong"
+            ]
+          },
+          {
+            "type": "text",
+            "text": ".",
+            "marks": []
+          }
+        ]
+      }
+    ]
   }
 ]
