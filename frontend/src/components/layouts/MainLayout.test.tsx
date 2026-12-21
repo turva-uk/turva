@@ -10,6 +10,8 @@ import userEvent from "@testing-library/user-event";
 import { SecondaryButton } from "@/components/button";
 import { usePageMessage } from "@/components/page-message";
 import { BodyText, PageHeader } from "@/components/typography";
+import { testUser } from "@/test/session";
+import WithSession from "@/test/WithSession";
 import { expectDirectlyBelowTitle, renderWithRouter } from "@/test/test-utils";
 import { cssVariablesResolver, theme } from "@/theme";
 import MainLayout from "./MainLayout";
@@ -195,6 +197,34 @@ describe("MainLayout", () => {
       await screen.findByRole("navigation", { name: "Main navigation" }),
     ).toBeInTheDocument();
   });
+});
+
+describe("MainLayout's side bar for an account whose email is not confirmed", () => {
+  it.each(["wide", "narrow"] as const)(
+    "offers the confirm page in place of Safety files and Organisations on a %s screen",
+    async (width) => {
+      screenIs(width);
+      renderWithRouter(
+        <WithSession user={testUser({ is_verified: false })}>
+          <MainLayout signedIn onSignOut={() => undefined}>
+            <p>The page</p>
+          </MainLayout>
+        </WithSession>,
+      );
+
+      if (width === "narrow") {
+        await userEvent.setup().click(screen.getByRole("button", { name: "Open navigation" }));
+      }
+
+      const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+
+      expect(
+        within(navigation).getByRole("link", { name: "Confirm your email address" }),
+      ).toHaveAttribute("href", "/verify-email");
+      expect(within(navigation).queryByRole("link", { name: "Safety files" })).toBeNull();
+      expect(within(navigation).queryByRole("link", { name: "Organisations" })).toBeNull();
+    },
+  );
 });
 
 describe("MainLayout's envelope and footer", () => {

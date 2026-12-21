@@ -67,11 +67,11 @@ From the Debrief, 21 December 2026: "The signed-in address now shows twice on `/
 
 From the Debrief, 21 December 2026: "`SideNav` is told by a prop, not by the session". The author chose the plan's first reading: `SideNav` calls `useSession` and reads `user.is_verified`, rather than taking an `emailConfirmed` prop through `MainLayout` from `App`. Changes unit 3.
 
-- [ ] In `frontend/src/components/navigation/SideNav.tsx`, read `const { user } = useSession()` and treat the email as confirmed when `user?.is_verified` is true, or when nobody is signed in, which the side bar never shows for. Take the `emailConfirmed` prop off `SideNav` and `MainLayout`, and its line in `App.tsx`.
-- [ ] Storybook: the `EmailNotConfirmed` story sets `parameters: { mockUser: { is_verified: false } }`, which `.storybook/preview.tsx` reads, in place of the prop. Check every other story that renders `SideNav`, such as `NavigationDrawer`, `TopRibbon` and `AppFrame`, still shows all three links, since the default story user is confirmed.
-- [ ] Tests: `SideNav.test.tsx` and `MainLayout.test.tsx` render inside a `SessionContext.Provider` with an unconfirmed user, as `VerificationPage.test.tsx` does, in place of the prop. Check how `SideNav` renders with no session provider at all, in the older tests, and keep all three links there.
-- [ ] Run `npx vitest run --project unit src/components/navigation src/components/layouts src/App.test.tsx`, and the light and dark Storybook projects for `src/components/navigation src/components/drawers`.
-- [ ] `SAFETY.md` needs no change: the side bar shows the same links; only where it learns the answer moves.
+- [x] In `frontend/src/components/navigation/SideNav.tsx`, read `const { user } = useSession()` and treat the email as confirmed when `user?.is_verified` is true, or when nobody is signed in, which the side bar never shows for. Take the `emailConfirmed` prop off `SideNav` and `MainLayout`, and its line in `App.tsx`. As built, `SideNav` reads `SessionContext` with React's `use`, not `useSession`, because `useSession` throws when there is no session and the side bar is drawn in stories and tests that have none. With no session it shows every link; the routes guard every page either way.
+- [x] Storybook: the `EmailNotConfirmed` story sets `parameters: { mockUser: { is_verified: false } }`, which `.storybook/preview.tsx` reads, in place of the prop. Check every other story that renders `SideNav`, such as `NavigationDrawer`, `TopRibbon` and `AppFrame`, still shows all three links, since the default story user is confirmed. As built, the story's play function waits for the note's link and checks Safety files is missing. The light and dark Storybook projects for navigation, drawers, the ribbon and the user stories passed: 44 files, 214 tests.
+- [x] Tests: `SideNav.test.tsx` and `MainLayout.test.tsx` render inside a `SessionContext.Provider` with an unconfirmed user, as `VerificationPage.test.tsx` does, in place of the prop. Check how `SideNav` renders with no session provider at all, in the older tests, and keep all three links there. As built, a shared fictional session lives in `frontend/src/test/session.ts` (`testUser`, `testSession`) and `frontend/src/test/WithSession.tsx`, so the side bar and layout tests share one. A new test checks all three links show with no session. The five unconfirmed tests failed before the change.
+- [x] Run `npx vitest run --project unit src/components/navigation src/components/layouts src/App.test.tsx`, and the light and dark Storybook projects for `src/components/navigation src/components/drawers`. On 21 December 2026: 6 unit files, 114 tests, with `src/pages/VerificationPage.test.tsx` as well, all passing, and `npx tsc -b --noEmit` and `npx eslint` clean. The profile page rendered as a fictional unconfirmed account, at 320 and 1440 wide in light and dark, with no findings, and looked as before.
+- [x] `SAFETY.md` needs no change: the side bar shows the same links; only where it learns the answer moves.
 
 ## Human walk through
 
@@ -99,7 +99,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 
 ## Debrief
 
-Built on `feature/welcome-always-the-public-view`, units 1 to 3. Phase 3 is in unit 1; Phase 4 is unit 3. Phase 5 is in unit 1; Phase 6 is still to build, into unit 3.
+Built on `feature/welcome-always-the-public-view`, units 1 to 3. Phase 3 is in unit 1; Phase 4 is unit 3. Phase 5 is in unit 1; Phase 6 is in unit 3.
 
 ### Your call
 
@@ -114,6 +114,8 @@ Built on `feature/welcome-always-the-public-view`, units 1 to 3. Phase 3 is in u
 
 - [x] **The note names safety files only.** - It reads "Confirm your email address to open safety files.", although Organisations is hidden too. Naming both would make the note longer in a narrow side bar, and safety files are what a new account is for. My reading. (Unit 3.) Kept as built. Answered in `/g`, 21 December 2026.
 - [x] **`SideNav` is told by a prop, not by the session.** - The plan said to read `user.is_verified` from `useSession` in `SideNav`. It takes `emailConfirmed` from `MainLayout` instead, which `App` fills from the session, because a shared component takes its data as props. Left out, the prop means confirmed, so every story and older test keeps all three links. (Unit 3.) Change: `SideNav` reads the session itself, as the plan first said, in Phase 6. Answered in `/g`, 21 December 2026.
+
+- [x] **The side bar reads the session with `use(SessionContext)`, not `useSession`.** - You chose for `SideNav` to read the session itself. `useSession` throws when there is no session, and `SideNav` is drawn in stories and other components' tests that have none, so it reads the context directly and shows every link when there is no session. Wrapping every one of those in a session instead would touch about a dozen files. The routes still guard every page. My reading. (Unit 3.) My call, technical: you chose that the side bar reads the session, and a signed-out person sees the public view with no side bar at all, so the "no session" case is only met in stories and tests. Settled in `/g`, 21 December 2026.
 
 ### Open risks
 
@@ -131,6 +133,8 @@ Built on `feature/welcome-always-the-public-view`, units 1 to 3. Phase 3 is in u
 - [x] **The public view hides the inbox envelope and keeps keyboard help.** (Unit 2.) Agreed. Answered in `/g`, 21 December 2026.
 - [x] **Keyboard help and Alt + Shift + K are there for everyone, signed in or out.** - "does not install app shortcuts for a signed-out visitor" in `MainLayout.test.tsx` changed on purpose, to "gives a signed-out visitor keyboard help and its shortcut, but no navigation". (Unit 2.) Agreed. Answered in `/g`, 21 December 2026.
 - [x] **`App.test.tsx` fails when a page using `WelcomeLayout` is missing from its list.** (Unit 2.) Agreed. Answered in `/g`, 21 December 2026.
+- [x] **`/verify-email` names the address once, in the subtitle.** - The paragraph below now reads "Check your inbox and follow the confirmation link…". `VerificationPage.test.tsx` checks the address appears once. (Unit 1.) Settled in discussion before the build: you chose "Say it once" in the last `/g`. Settled in `/g`, 21 December 2026.
+- [x] **A shared fictional test session.** - `frontend/src/test/session.ts` holds `testUser` and `testSession`, and `frontend/src/test/WithSession.tsx` wraps a component in one, so the side bar and layout tests share them. The older page tests keep their own copies, left alone. (Unit 3.) My call, technical. Settled in `/g`, 21 December 2026.
 
 ### Screenshots
 

@@ -70,6 +70,24 @@ export const InSettings: Story = {
   parameters: { routerPath: "/settings/profile" },
 };
 
+/**
+ * Before the email address is confirmed: Safety files and Organisations
+ * are left out, and a note at the top links to the confirm page.
+ */
+export const EmailNotConfirmed: Story = {
+  parameters: { routerPath: "/settings/profile", mockUser: { is_verified: false } },
+  play: async ({ canvasElement }) => {
+    const link = await within(canvasElement).findByRole("link", {
+      name: "Confirm your email address",
+    });
+
+    await expect(link).toHaveAttribute("href", "/verify-email");
+    await expect(
+      within(canvasElement).queryByRole("link", { name: "Safety files" }),
+    ).not.toBeInTheDocument();
+  },
+};
+
 /** Signing out is under way. */
 export const SigningOut: Story = {
   args: { signingOut: true },
