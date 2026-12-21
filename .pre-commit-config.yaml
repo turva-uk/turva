@@ -161,7 +161,7 @@ repos:
         exclude: ^frontend/src/components/markdown-editor/fixtures/
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       # No `files:` filter: ruff.toml owns the include/exclude rules, so the
       # hook and a bare `ruff check .` agree. The previous `^api/` filter meant
