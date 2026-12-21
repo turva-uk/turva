@@ -45,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
   const generation = useRef(0);
   const pending = useRef<PendingRead | null>(null);
+  const signingOutNow = useRef<Promise<void> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const stopReads = useCallback(() => {
@@ -189,23 +190,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [acceptSession],
   );
 
-  const signOut = useCallback(async () => {
-    setSigningOut(true);
-    setSignOutError(null);
-    try {
-      await api.post<Session>("/auth/logout/");
-      acceptSession(null);
-    } catch (error) {
-      // Never claim a logout succeeded while the server session may still be
-      // usable on a shared workstation. Keep the user visible and offer retry.
-      setSignOutError(
-        error instanceof ApiError
-          ? error.message
-          : "Could not sign out. Please try again before leaving this computer.",
-      );
-    } finally {
-      setSigningOut(false);
+  const signOut = useCallback(() => {
+    // A second press before React draws the button disabled joins the
+    // sign-out already running. Sending another could fail once the first
+    // has ended the session, and report "not signed out" to someone who is.
+    if (signingOutNow.current) return signingOutNow.current;
+
+    async function send(): Promise<void> {
+      setSigningOut(true);
+      setSignOutError(null);
+      try {
+        await api.post<Session>("/auth/logout/");
+        acceptSession(null);
+      } catch (error) {
+        // Never claim a logout succeeded while the server session may still be
+        // usable on a shared workstation. Keep the user visible and offer retry.
+        setSignOutError(
+          error instanceof ApiError
+            ? error.message
+            : "Could not sign out. Please try again before leaving this computer.",
+        );
+      } finally {
+        setSigningOut(false);
+        signingOutNow.current = null;
+      }
     }
+
+    signingOutNow.current = send();
+
+    return signingOutNow.current;
   }, [acceptSession]);
 
   const value = useMemo<SessionValue>(

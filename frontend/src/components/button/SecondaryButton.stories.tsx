@@ -51,6 +51,19 @@ export const Loading: Story = {
   args: { children: "Download draft safety file (PDF)", loading: true },
 };
 
+/**
+ * Under way, keeping its own words, such as Sign out while signing out. A
+ * screen reader hears that it is busy, and a press is ignored.
+ */
+export const Busy: Story = {
+  args: { children: "Signing out…", busy: true, disabled: true },
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole("button", { name: "Signing out…" });
+
+    await expect(button).toHaveAttribute("aria-busy", "true");
+  },
+};
+
 /** In a narrow space, the words wrap and the button grows, so none are cut off. */
 export const LongWordsInANarrowSpace: Story = {
   decorators: [

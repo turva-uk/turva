@@ -1,8 +1,9 @@
-import { Stack } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 import { useRef } from "react";
 import { useNavigate } from "react-router";
 
 import { useSession } from "../auth/useSession";
+import { SecondaryButton } from "../components/button";
 import { EMAIL_PATTERN, EmailField, PasswordField, TextField } from "../components/form";
 import { Form, FormStatusNarrow, SubmitButton, useFormContext } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
@@ -85,7 +86,7 @@ function RegistrationFields() {
 }
 
 export function RegistrationPage() {
-  const { register, user } = useSession();
+  const { register, user, signOut, signingOut } = useSession();
   const navigate = useNavigate();
   // Whether the confirmation email went, for the next page to say so.
   const emailSent = useRef(false);
@@ -96,6 +97,16 @@ export function RegistrationPage() {
         <Stack>
           <PageHeader title="You are already signed in" />
           <BodyText>Sign out to create another account.</BodyText>
+          {/* A welcome page has no side bar, so it carries its own. */}
+          <Group justify="flex-end">
+            <SecondaryButton
+              onClick={() => void signOut()}
+              disabled={signingOut}
+              busy={signingOut}
+            >
+              {signingOut ? "Signing out…" : "Sign out"}
+            </SecondaryButton>
+          </Group>
           <TextLink to={user.is_verified ? "/safety-files" : "/verify-email"} standalone>
             Open your account
           </TextLink>

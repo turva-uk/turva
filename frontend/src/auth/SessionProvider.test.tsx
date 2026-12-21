@@ -338,6 +338,27 @@ describe("session reads racing with deliberate account actions", () => {
     expect(session.signOutError).toBe("Unavailable");
   });
 
+  it("sends one sign-out when Sign out is pressed twice before the page redraws", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(signedIn);
+    const reply = deferred<Session>();
+    const post = vi.spyOn(api, "post").mockReturnValue(reply.promise);
+    await start();
+    const signOut = session.signOut;
+
+    await act(async () => {
+      // Both presses read the same `signOut`, as two clicks do before React
+      // has drawn the disabled button.
+      const first = signOut();
+      const second = signOut();
+      reply.resolve(signedOut);
+      await Promise.all([first, second]);
+    });
+
+    expect(post).toHaveBeenCalledOnce();
+    expect(session.user).toBeNull();
+    expect(session.signOutError).toBeNull();
+  });
+
   it("cancels automatic reads after a successful sign-in", async () => {
     const get = vi.spyOn(api, "get").mockRejectedValue(new ApiError(0, "Offline"));
     vi.spyOn(api, "post").mockResolvedValue(signedIn);

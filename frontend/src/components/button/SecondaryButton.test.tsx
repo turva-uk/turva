@@ -36,6 +36,28 @@ describe("SecondaryButton", () => {
     expect(button).toHaveTextContent(/^Revoke$/);
   });
 
+  it("tells a screen reader it is busy while what it started is under way, and keeps its words", async () => {
+    const onClick = vi.fn();
+    renderWithMantine(
+      <SecondaryButton onClick={onClick} disabled busy>
+        Signing out…
+      </SecondaryButton>,
+    );
+
+    const button = screen.getByRole("button", { name: "Signing out…" });
+    await userEvent.click(button);
+
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("says nothing about being busy otherwise", () => {
+    renderWithMantine(<SecondaryButton onClick={() => undefined}>Sign out</SecondaryButton>);
+
+    expect(screen.getByRole("button", { name: "Sign out" })).not.toHaveAttribute("aria-busy");
+  });
+
   it("calls onClick when pressed", async () => {
     const onClick = vi.fn();
     renderWithMantine(<SecondaryButton onClick={onClick}>Check again</SecondaryButton>);
