@@ -24,6 +24,7 @@ from django.db import transaction
 
 from app.accounts.models import User
 from app.organisations.models import Organisation
+from app.safetyfiles.delegation_index import index_delegations
 from app.safetyfiles.models import SafetyFile
 from safety_file import SafetyFileRepository
 from safety_file.errors import SafetyFileError
@@ -68,6 +69,7 @@ class Command(BaseCommand):
                 with repository.snapshot():
                     manifest = repository.manifest
                     team = repository.team()
+                    delegations = repository.delegations()
             except SafetyFileError as exc:
                 skipped.append((path.name, str(exc)))
                 continue
@@ -146,6 +148,13 @@ class Command(BaseCommand):
                             setattr(existing, field, value)
                         # Rebuild indexes only, never memberships/appointments.
                         existing.save(update_fields=list(metadata))
+
+            if not options["dry_run"]:
+                row = SafetyFile.objects.filter(id=manifest.project_id).first()
+                if row is not None:
+                    # ADR 0016: the inbox's index of delegations, rebuilt
+                    # from the file. It grants nothing on its own.
+                    index_delegations(row, delegations)
 
         for row in SafetyFile.objects.all():
             if not row.exists_on_disk:

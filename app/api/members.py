@@ -159,14 +159,24 @@ class MitigationsGivenToMeView(RepositoryView):
 
     def get(self, request: Request) -> Response:
         current = current_actor(request.user)
+        if current is None:
+            return Response({"mitigations": []})
         organisations = Membership.objects.filter(user=current, active=True).values(
             "organisation_id"
         )
         given = []
 
-        for safety_file in SafetyFile.objects.filter(
-            team_managed=True, organisation_unit_id__in=organisations
-        ).order_by("name"):
+        # The index only narrows which files to open (ADR 0016). Each file
+        # still decides: a stale row grants nothing, and a missing one only
+        # leaves the delegation out until the index is rebuilt.
+        candidates = SafetyFile.objects.filter(
+            team_managed=True,
+            organisation_unit_id__in=organisations,
+            indexed_delegations__user_id=current.pk,
+            indexed_delegations__active=True,
+        ).distinct()
+
+        for safety_file in candidates.order_by("name"):
             try:
                 repository = safety_file.repository()
                 with repository.snapshot():

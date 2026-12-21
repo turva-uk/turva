@@ -164,10 +164,11 @@ Split from the first Phase 7 on 19 December 2026, which covered four pages and w
 
 ## Phase 14: index delegations in the database
 
-- [ ] Add a database index of delegations, rebuilt from each file's `delegation.yaml` whenever it is saved and by the existing reindex. It is never the authority, as the safety file index is not.
-- [ ] The inbox finds the files that may hold the signed-in person's delegations from the index, then confirms each against the file through `member_mitigations`, so a stale index row never grants access.
-- [ ] Tests, including a stale index row that the file does not confirm. Run `./s/test -k "mitigation_member or index"`.
-- [ ] `SAFETY.md` needs no change: the index grants nothing. The commit body says so.
+- [x] Add a database index of delegations, rebuilt from each file's `delegation.yaml` whenever it is saved and by the existing reindex. It is never the authority, as the safety file index is not.
+- [x] The inbox finds the files that may hold the signed-in person's delegations from the index, then confirms each against the file through `member_mitigations`, so a stale index row never grants access.
+- [x] Tests, including a stale index row that the file does not confirm. Run `./s/test -k "mitigation_member or index"`.
+- [x] `SAFETY.md` needs no change: the index grants nothing. The commit body says so.
+- [x] Built on 21 December 2026 as `IndexedDelegation`, with a migration of its own, and `app/safetyfiles/delegation_index.py`, which replaces a file's rows wholesale from the file. Delegating, removing access and a team save that removes delegations write it after the Git commit, as the team save does for its own index. Tests are in `app/safetyfiles/tests/test_delegation_index.py`. Ran `./s/test -k "delegation_index or mitigation_member or reindex or organisation"`: 129 passed. Nothing a person sees changed, so the landing's review rendered nothing.
 
 ## Phase 15: show delegations as their own table, with badges and a menu
 

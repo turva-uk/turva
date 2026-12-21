@@ -16,6 +16,7 @@ from app.safetyfiles.access import (
     current_actor,
     locked_file,
 )
+from app.safetyfiles.delegation_index import index_delegations
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.services import author_for
 from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations, Removal
@@ -156,6 +157,7 @@ def save_file_team(
                 message="feat(team): record named CSOs and accountability",
                 team=team,
             )
+            index_delegations(current, kept)
         # Git first. If indexing fails, Git's team still controls all reads and
         # writes; an old legacy owner never bypasses the new recorded team.
         current.team_managed = True
@@ -241,7 +243,7 @@ def give_mitigation(
         raise ValidationError("The version you opened is required before delegating a mitigation.")
 
     with (
-        locked_file(safety_file, actor=actor) as (_, repository, organisation),
+        locked_file(safety_file, actor=actor) as (current, repository, organisation),
         repository.edit(expected_head=expected_head),
     ):
         team = repository.team()
@@ -326,8 +328,12 @@ def give_mitigation(
             message=f"feat(delegation): delegate {mitigation_id} to a member",
             team=changed,
         )
+        # Git first. If indexing fails, the file still decides access; the
+        # inbox misses the delegation until the index is rebuilt.
+        delegations = repository.delegations()
+        index_delegations(current, delegations)
 
-        return changed or team, repository.delegations(), repository.head_sha
+        return changed or team, delegations, repository.head_sha
 
 
 def take_back_mitigation(
@@ -369,7 +375,7 @@ def take_back_mitigation(
         raise ValidationError("The version you opened is required before removing access.")
 
     with (
-        locked_file(safety_file, actor=actor) as (_, repository, _organisation),
+        locked_file(safety_file, actor=actor) as (current, repository, _organisation),
         repository.edit(expected_head=expected_head),
     ):
         team = repository.team()
@@ -404,5 +410,7 @@ def take_back_mitigation(
             author_for(actor),
             message=f"feat(delegation): remove a member's access to {mitigation_id}",
         )
+        delegations = repository.delegations()
+        index_delegations(current, delegations)
 
-        return team, repository.delegations(), repository.head_sha
+        return team, delegations, repository.head_sha
