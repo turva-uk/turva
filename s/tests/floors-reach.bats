@@ -12,7 +12,7 @@ setup() {
 
 	unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 	export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-	mkdir -p "${repo}/s/floors" "${repo}/s/tests" "${repo}/frontend/public/user-stories/story" "${repo}/app/tests" "${repo}/safety_file" "${repo}/.github/workflows" "${repo}/frontend/tests" "${repo}/terraform/github" "${repo}/tools" "${repo}/demo"
+	mkdir -p "${repo}/s/floors" "${repo}/s/tests" "${repo}/frontend/public/user-stories/story" "${repo}/plans/screenshots" "${repo}/app/tests" "${repo}/safety_file" "${repo}/.github/workflows" "${repo}/frontend/tests" "${repo}/terraform/github" "${repo}/tools" "${repo}/demo"
 	git -C "${repo}" init -q
 	git -C "${repo}" config commit.gpgsign false
 
@@ -41,6 +41,7 @@ setup() {
 	echo "<svg/>" >"${repo}/logo.svg"
 	printf '\0\1' >"${repo}/icon.png"
 	printf '\0\1' >"${repo}/frontend/public/user-stories/story/01-step.png"
+	printf '\0\1' >"${repo}/plans/screenshots/2026-12-21-example-plan-page.png"
 
 	git -C "${repo}" add -A
 
@@ -63,7 +64,7 @@ write_received() {
 	"check-json": ["package.json"],
 	"check-toml": ["pyproject.toml"],
 	"zizmor": [".github/workflows/ci.yml", ".github/dependabot.yml"],
-	"check-user-story-screenshot-size": ["frontend/public/user-stories/story/01-step.png"],
+	"check-screenshot-size": ["frontend/public/user-stories/story/01-step.png", "plans/screenshots/2026-12-21-example-plan-page.png"],
 	"mypy": ["safety_file/team.py"],
 	"bandit-source": ["app/models.py", "safety_file/team.py"],
 	"bandit-tests": ["app/tests/test_models.py"],
@@ -131,12 +132,22 @@ EOF
 
 @test "fails when a user story screenshot is not given its size check" {
 	write_received
-	withhold check-user-story-screenshot-size frontend/public/user-stories/story/01-step.png
+	withhold check-screenshot-size frontend/public/user-stories/story/01-step.png
 
 	run bash "${repo}/s/floors/reach" --hook-files "${received}"
 
 	[ "$status" -eq 1 ]
-	[[ "$output" == *"check-user-story-screenshot-size: is not given frontend/public/user-stories/story/01-step.png"* ]]
+	[[ "$output" == *"check-screenshot-size: is not given frontend/public/user-stories/story/01-step.png"* ]]
+}
+
+@test "fails when a plan screenshot is not given its size check" {
+	write_received
+	withhold check-screenshot-size plans/screenshots/2026-12-21-example-plan-page.png
+
+	run bash "${repo}/s/floors/reach" --hook-files "${received}"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"check-screenshot-size: is not given plans/screenshots/2026-12-21-example-plan-page.png"* ]]
 }
 
 @test "fails when bandit is not given an application file" {

@@ -127,6 +127,9 @@ def bandit_test(path: str) -> bool:
 EDITOR_CORPUS = r"^frontend/src/components/markdown-editor/fixtures/"
 UNTIDIED = rf"\.(svg|cjs)$|{EDITOR_CORPUS}"
 
+# Screenshots large enough to need a higher limit than every other file.
+SCREENSHOTS = r"^(frontend/public/user-stories|plans/screenshots)/.*\.png$"
+
 RULES = [
     Rule(
         "trailing-whitespace",
@@ -139,16 +142,16 @@ RULES = [
         text_file(UNTIDIED),
     ),
     Rule("check-merge-conflict", "every text file", text_file()),
-    # The user story screenshots have a larger limit of their own.
+    # The user story and plan screenshots have a larger limit of their own.
     Rule(
         "check-added-large-files",
-        "every file but the user story screenshots",
-        matches(r".", r"^frontend/public/user-stories/.*\.png$"),
+        "every file but the user story and plan screenshots",
+        matches(r".", SCREENSHOTS),
     ),
     Rule(
-        "check-user-story-screenshot-size",
-        "every user story screenshot",
-        matches(r"^frontend/public/user-stories/.*\.png$"),
+        "check-screenshot-size",
+        "every user story and plan screenshot",
+        matches(SCREENSHOTS),
     ),
     # These are trigger candidates only: the native staged scanner receives
     # no filenames. Its execution coverage is separate canary/scan evidence.
