@@ -1,8 +1,9 @@
 /**
  * AssignMitigationForm Storybook Stories
  *
- * The members working on a mitigation, and a CSO's way to give it to
- * another member of the organisation (ADR 0015).
+ * A mitigation's Delegation section: the people working on it, and a
+ * CSO's way to delegate it to another member of the organisation and take
+ * it back (ADR 0015).
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -25,7 +26,13 @@ const meta: Meta<typeof AssignMitigationForm> = {
     members: SAMPLE_MITIGATION_MEMBERS,
     choices: SAMPLE_MEMBER_CHOICES,
     canGive: true,
-    onGive: fn(),
+    onGive: fn(async () => ({
+      state: "success" as const,
+      message: {
+        title: "Delegated",
+        description: "Priya Shah can now read MIT-001, and nothing else in this safety file.",
+      },
+    })),
     onTakeBack: fn(),
   },
 };
@@ -45,25 +52,23 @@ export const ReadOnly: Story = {
   args: { canGive: false, choices: [] },
 };
 
-export const Giving: Story = {
+export const Delegating: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(canvas.getByRole("combobox", { name: "Member" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Delegate to a member" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Delegate MIT-001" }));
+    await userEvent.click(dialog.getByRole("combobox", { name: "Member" }));
     await userEvent.click(
       await body.findByRole("option", {
         name: "Priya Shah, priya.shah@riverbank.example.nhs.uk",
       }),
     );
     await userEvent.type(
-      canvas.getByRole("textbox", { name: "Reason" }),
+      dialog.getByRole("textbox", { name: "Delegation ask" }),
       "Runs the daily report.",
     );
-    await userEvent.click(canvas.getByRole("button", { name: "Give mitigation" }));
-    await expect(args.onGive).toHaveBeenCalledWith(
-      SAMPLE_MEMBER_CHOICES[0]?.membership_id,
-      "Runs the daily report.",
-    );
+    await expect(args.onGive).not.toHaveBeenCalled();
   },
 };
 

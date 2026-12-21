@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
@@ -182,13 +182,24 @@ it("gives a mitigation, the member reads it from the inbox, and taking it back r
   const app = server();
 
   let actor = app.as(person, "/safety-files/demo/mitigations/MIT-001");
-  await actor.click(await screen.findByRole("combobox", { name: "Member" }));
+  await actor.click(await screen.findByRole("button", { name: "Delegate to a member" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Delegate MIT-001" }));
+  await actor.click(dialog.getByRole("combobox", { name: "Member" }));
   await actor.click(
     await screen.findByRole("option", { name: `${choice.name}, ${choice.email}` }),
   );
-  await actor.type(screen.getByRole("textbox", { name: "Reason" }), "Runs the daily report.");
-  await actor.click(screen.getByRole("button", { name: "Give mitigation" }));
+  await actor.type(
+    dialog.getByRole("textbox", { name: "Delegation ask" }),
+    "Runs the daily report.",
+  );
+  await actor.click(dialog.getByRole("button", { name: "Delegate" }));
+  // The person delegated it is no longer a choice once the page reads the
+  // mitigation again, and the modal shows the result, not them as unavailable.
+  expect(await dialog.findByText("Delegated")).toBeInTheDocument();
+  expect(screen.queryByText("This member is no longer offered.")).not.toBeInTheDocument();
+  await actor.click(dialog.getByRole("button", { name: "Close" }));
   await screen.findByRole("button", { name: `Take back from ${choice.name}` });
+  expect(screen.getByText("Working on it")).toBeInTheDocument();
 
   actor = app.as(member, "/inbox");
   await actor.click(await screen.findByText(`${mitigation.id}: ${mitigation.title}`));
@@ -209,7 +220,9 @@ it("gives a mitigation, the member reads it from the inbox, and taking it back r
   await actor.click(
     await screen.findByRole("button", { name: `Take back from ${choice.name}` }),
   );
-  await screen.findByText("Nobody has been given this mitigation.");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: `Take back from ${choice.name}` })).toBeNull(),
+  );
 
   app.as(member, "/safety-files/demo/mitigations/MIT-001/member");
   expect(await screen.findByRole("alert")).toHaveTextContent(

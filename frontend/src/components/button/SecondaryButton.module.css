@@ -26,3 +26,11 @@
   opacity: 0.6;
   cursor: default;
 }
+
+/* In dark mode the words are primary-1, not the outline's primary-3, so
+   they keep 4.5:1 on a table's striped row (primary-9) as well as on the
+   card. Mantine sets the button's colour variable on the element itself,
+   so the colour is set here directly. */
+[data-mantine-color-scheme="dark"] .root {
+  color: var(--mantine-color-primary-1);
+}

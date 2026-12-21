@@ -8,7 +8,10 @@ import IconTextButton from "../components/button/IconTextButton";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
-import AssignMitigationForm from "../components/safety/AssignMitigationForm";
+import type { FormSubmitResult } from "../components/form/Form";
+import AssignMitigationForm, {
+  type DelegationValues,
+} from "../components/safety/AssignMitigationForm";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import { usePageSublink } from "../components/navigation";
 import MitigationDetail from "../components/safety/MitigationDetail";
@@ -22,6 +25,7 @@ import {
   narrativeReadingOf,
   takeBackMitigation,
 } from "../lib/safety";
+import { apiFailure } from "../lib/forms";
 
 const NOT_FOUND = "That mitigation does not exist, or you do not have access to it.";
 const CONFLICT =
@@ -106,37 +110,55 @@ function Mitigation({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  async function change(write: () => Promise<unknown>) {
-    setSaving(true);
-    setFailure(null);
-    try {
-      await write();
-      await reload();
-    } catch (reason: unknown) {
-      setFailure(failureOf(reason));
-    } finally {
-      setSaving(false);
-    }
-  }
+  /** Delegates it, then reads the page again; the modal shows how it went. */
+  async function give(
+    membershipId: string,
+    reason: string,
+  ): Promise<FormSubmitResult<DelegationValues>> {
+    const person = data.member_choices.find((item) => item.membership_id === membershipId);
 
-  function give(membershipId: string, reason: string) {
-    void change(() =>
-      giveMitigation(slug, mitigation.id, {
+    try {
+      await giveMitigation(slug, mitigation.id, {
         membership_id: membershipId,
         reason,
         expected_head: data.head_sha,
-      }),
-    );
+      });
+    } catch (failed: unknown) {
+      return failed instanceof ApiError && !isConflict(failed)
+        ? apiFailure<DelegationValues>(failed, "Not delegated", ["membership_id", "reason"])
+        : {
+            state: "error",
+            message: { title: "Not delegated", description: failureOf(failed) },
+          };
+    }
+
+    await reload();
+
+    return {
+      state: "success",
+      message: {
+        title: "Delegated",
+        description: `${person?.name ?? "The member"} can now read ${mitigation.id}, and nothing else in this safety file.`,
+      },
+    };
   }
 
-  function takeBack(membershipId: string) {
+  async function takeBack(membershipId: string) {
     const person = data.members.find((item) => item.membership_id === membershipId);
-    void change(() =>
-      takeBackMitigation(slug, mitigation.id, membershipId, {
+    setSaving(true);
+    setFailure(null);
+
+    try {
+      await takeBackMitigation(slug, mitigation.id, membershipId, {
         reason: `Taken back from ${person?.name ?? "a member"} on the mitigation's page.`,
         expected_head: data.head_sha,
-      }),
-    );
+      });
+      await reload();
+    } catch (failed: unknown) {
+      setFailure(failureOf(failed));
+    } finally {
+      setSaving(false);
+    }
   }
   const filePath = `/safety-files/${slug}`;
 
@@ -208,7 +230,7 @@ function Mitigation({
             choices={data.member_choices}
             canGive={data.can_give}
             onGive={give}
-            onTakeBack={takeBack}
+            onTakeBack={(membershipId) => void takeBack(membershipId)}
             saving={saving}
             error={failure}
           />

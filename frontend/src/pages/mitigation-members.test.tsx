@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
@@ -156,14 +156,24 @@ function start({
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("gives the mitigation to a member with the version the CSO opened", async () => {
+it("delegates the mitigation to a member with the version the CSO opened", async () => {
   const { actor, writes } = start();
 
-  await actor.click(await screen.findByRole("combobox", { name: "Member" }));
+  await actor.click(await screen.findByRole("button", { name: "Delegate to a member" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Delegate MIT-001" }));
+  await actor.click(dialog.getByRole("combobox", { name: "Member" }));
   await actor.click(await screen.findByRole("option", { name: PRIYA }));
-  await actor.type(screen.getByRole("textbox", { name: "Reason" }), "Runs the daily report.");
-  await actor.click(screen.getByRole("button", { name: "Give mitigation" }));
+  await actor.type(
+    dialog.getByRole("textbox", { name: "Delegation ask" }),
+    "Runs the daily report.",
+  );
+  await actor.click(dialog.getByRole("button", { name: "Delegate" }));
 
+  expect(await dialog.findByText("Delegated")).toBeInTheDocument();
+  expect(
+    dialog.getByText("Priya Shah can now read MIT-001, and nothing else in this safety file."),
+  ).toBeInTheDocument();
+  await actor.click(dialog.getByRole("button", { name: "Close" }));
   await screen.findByRole("button", { name: "Take back from Sam Rivers" });
   expect(writes).toEqual([
     {
@@ -182,7 +192,9 @@ it("takes the mitigation back from a member", async () => {
 
   await actor.click(await screen.findByRole("button", { name: "Take back from Sam Rivers" }));
 
-  await screen.findByText("Nobody has been given this mitigation.");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Take back from Sam Rivers" })).toBeNull(),
+  );
   expect(writes[0]?.url).toContain(
     `/members/${SAMPLE_MITIGATION_MEMBERS[0]?.membership_id}/take-back/`,
   );
@@ -197,23 +209,29 @@ it("keeps the choice and says so when somebody saved first", async () => {
     write: () => json({ detail: "The safety file changed." }, 409),
   });
 
-  await actor.click(await screen.findByRole("combobox", { name: "Member" }));
+  await actor.click(await screen.findByRole("button", { name: "Delegate to a member" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Delegate MIT-001" }));
+  await actor.click(dialog.getByRole("combobox", { name: "Member" }));
   await actor.click(await screen.findByRole("option", { name: PRIYA }));
-  await actor.type(screen.getByRole("textbox", { name: "Reason" }), "Runs the daily report.");
-  await actor.click(screen.getByRole("button", { name: "Give mitigation" }));
+  await actor.type(
+    dialog.getByRole("textbox", { name: "Delegation ask" }),
+    "Runs the daily report.",
+  );
+  await actor.click(dialog.getByRole("button", { name: "Delegate" }));
 
-  expect(await screen.findByText(/Somebody changed this safety file/)).toBeInTheDocument();
-  await waitFor(() =>
-    expect(screen.getByRole("combobox", { name: "Member" })).toHaveValue(PRIYA),
+  expect(await dialog.findByText(/Somebody changed this safety file/)).toBeInTheDocument();
+  expect(dialog.getByRole("combobox", { name: "Member" })).toHaveValue(PRIYA);
+  expect(dialog.getByRole("textbox", { name: "Delegation ask" })).toHaveValue(
+    "Runs the daily report.",
   );
 });
 
 it("shows the members but offers no changes to a reader who cannot give it", async () => {
   start({ canGive: false, members: SAMPLE_MITIGATION_MEMBERS });
 
+  expect(await screen.findByRole("heading", { name: "Delegation" })).toBeInTheDocument();
   expect(
-    await screen.findByRole("heading", { name: "Member working on it" }),
-  ).toBeInTheDocument();
-  expect(screen.queryByRole("combobox", { name: "Member" })).not.toBeInTheDocument();
+    screen.queryByRole("button", { name: "Delegate to a member" }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Take back/ })).not.toBeInTheDocument();
 });
