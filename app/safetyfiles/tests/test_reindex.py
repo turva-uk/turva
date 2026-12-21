@@ -8,6 +8,7 @@ that was an assertion rather than a property. These tests are the evidence.
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from app.safetyfiles.services import (
     create_safety_file,
     template_values,
 )
-from safety_file import SafetyFileRepository
+from safety_file import SafetyFileRepository, git
 
 pytestmark = pytest.mark.django_db
 
@@ -184,6 +185,52 @@ class TestSafety:
         assert SafetyFile.objects.filter(id=original_id).exists(), (
             "the existing row must survive: removing it is the operator's decision"
         )
+
+    def test_an_organisation_with_quotes_and_a_backslash_is_recovered(self, cso):
+        """Rebuilding the index reads it back from the quoted `mkdocs.yml` line."""
+        create_safety_file(replace(DETAILS, organisation='R&D "North" \\ Unit_1'), cso)
+        SafetyFile.objects.all().delete()
+
+        reindex(owner=cso.email)
+
+        assert SafetyFile.objects.get().organisation == 'R&D "North" \\ Unit_1'
+
+    def test_a_file_whose_settings_do_not_load_is_named(self, cso):
+        """Once indexed with a blank organisation and no word said."""
+        safety_file = create_safety_file(DETAILS, cso)
+        settings_file = safety_file.repository_path / "mkdocs.yml"
+        settings_file.write_text('site_name: "BP "Home" app"\n', encoding="utf-8")
+        git.commit_all(
+            safety_file.repository_path, "test: settings that do not load", author=author_for(cso)
+        )
+        SafetyFile.objects.all().delete()
+
+        output = reindex(owner=cso.email)
+
+        assert f"Organisation not read for {safety_file.slug}" in output
+        recovered = SafetyFile.objects.get()
+        assert recovered.organisation == ""
+        assert recovered.exists_on_disk
+
+    def test_an_empty_copyright_line_is_an_empty_organisation(self, cso):
+        """`copyright:` with nothing after it is YAML's null, never the word None."""
+        safety_file = create_safety_file(DETAILS, cso)
+        settings_file = safety_file.repository_path / "mkdocs.yml"
+        settings_file.write_text(
+            settings_file.read_text(encoding="utf-8").replace(
+                'copyright: "Riverbank Health Federation"', "copyright:"
+            ),
+            encoding="utf-8",
+        )
+        git.commit_all(
+            safety_file.repository_path, "test: an empty copyright line", author=author_for(cso)
+        )
+        SafetyFile.objects.all().delete()
+
+        output = reindex(owner=cso.email)
+
+        assert "Organisation not read" not in output
+        assert SafetyFile.objects.get().organisation == ""
 
     def test_a_renamed_system_updates_the_index(self, cso):
         """The manifest is authoritative; the row follows it."""

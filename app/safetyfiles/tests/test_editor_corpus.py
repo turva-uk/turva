@@ -16,10 +16,12 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+from datetime import date
 from pathlib import Path
 
 import markdown
 import pytest
+from bs4 import BeautifulSoup
 from hypothesis import given, settings
 
 from app.accounts.models import User
@@ -279,6 +281,102 @@ def test_a_new_safety_file_opens_with_every_block_editable(
         opened = open_blocks((repository.root / "docs" / name).read_bytes())
 
         assert [block.id for block in opened if not block.editable] == [], name
+
+
+#: Details typed with every mark a reader might take for formatting: quotes, a
+#: star, a bar, an HTML tag, an ampersand, a backslash, an underscore, a
+#: tilde, and lines that would open a heading, a numbered list and a box.
+TYPED_DETAILS = SafetyFileDetails(
+    name='BP "Home" *beta* | <div>',
+    standard="DCB0160",
+    organisation="R&D \\ Unit_1 ~ North",
+    intended_use="# Not a heading\r\n1. Not a list\r\n!!! not a box",
+)
+
+#: The creator, whose profile name holds a star too.
+TYPED_OWNER = {
+    "email": "a.patel@riverbank.example.nhs.uk",
+    "first_name": "Ann",
+    "last_name": "*Smith*",
+}
+
+
+@pytest.fixture
+def typed_details(tmp_path: Path) -> SafetyFileRepository:
+    """A new safety file made from `TYPED_DETAILS`, on a fixed date."""
+    return SafetyFileRepository.create(
+        tmp_path / "typed-details",
+        name=TYPED_DETAILS.name,
+        standard=TYPED_DETAILS.standard,
+        template_dir=TEMPLATES.parent,
+        values=template_values(TYPED_DETAILS, User(**TYPED_OWNER)),
+        author=SYSTEM_AUTHOR,
+        project_id="00000000-0000-4000-8000-000000000282",
+        created=date(2026, 12, 21),
+    )
+
+
+def site_html(source: str) -> BeautifulSoup:
+    """A document as a new safety file's own site reads it."""
+    return BeautifulSoup(
+        markdown.markdown(
+            source, extensions=list(STRICT_SITE.extensions), extension_configs=STRICT_SITE.configs
+        ),
+        "html.parser",
+    )
+
+
+def test_a_safety_file_made_from_typed_marks_opens_with_every_block_editable(
+    typed_details: SafetyFileRepository,
+) -> None:
+    for name in EDITED_DOCUMENTS:
+        data = (typed_details.root / "docs" / name).read_bytes()
+
+        for site in (STRICT_SITE, DEFAULT_SITE):
+            opened = open_blocks(data, site=site)
+            assert [block.id for block in opened if not block.editable] == [], (name, site)
+
+
+def test_the_overview_reads_as_typed(typed_details: SafetyFileRepository) -> None:
+    html = site_html((typed_details.root / "docs" / "index.md").read_text(encoding="utf-8"))
+    cells = [cell.get_text() for cell in html.find_all("td")]
+
+    assert html.find("h1").get_text() == TYPED_DETAILS.name
+    assert html.find("strong").get_text() == TYPED_DETAILS.name
+    assert cells[cells.index("Deploying organisation") + 1] == TYPED_DETAILS.organisation
+    assert cells[cells.index("Clinical Safety Officer") + 1] == "Ann *Smith* (To be completed.)"
+    assert html.find_all(["script", "div"]) == [], "typed HTML became HTML"
+
+    intended_use = html.find("h2", string="Intended use").find_next_siblings("p", limit=3)
+    assert [paragraph.get_text() for paragraph in intended_use] == [
+        "# Not a heading",
+        "1. Not a list",
+        "!!! not a box",
+    ]
+
+
+@pytest.mark.parametrize(
+    "name", ["clinical-risk-management-plan.md", "clinical-safety-case-report.md"]
+)
+def test_the_plan_and_the_report_name_the_system_as_typed(
+    typed_details: SafetyFileRepository, name: str
+) -> None:
+    html = site_html((typed_details.root / "docs" / name).read_text(encoding="utf-8"))
+    text = html.get_text()
+
+    assert html.find("strong").get_text() == TYPED_DETAILS.name
+    assert TYPED_DETAILS.organisation in text
+    assert html.find_all(["script", "div"]) == []
+
+
+def test_the_typed_details_sample_is_the_overview_a_new_file_gets(
+    typed_details: SafetyFileRepository,
+) -> None:
+    # The browser's tests classify this sample's blocks, so it must be what
+    # creating a safety file really writes.
+    built = (typed_details.root / "docs" / "index.md").read_bytes()
+
+    assert (CORPUS / "samples" / "typed-details.md").read_bytes() == built
 
 
 def test_a_list_nested_by_two_spaces_is_not_nested_on_the_site() -> None:

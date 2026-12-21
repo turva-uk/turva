@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from safety_file import SafetyFileRepository
+from safety_file.render import WORD_WRITINGS, render_hazard_log
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
@@ -36,6 +37,24 @@ def demo(tmp_path_factory: pytest.TempPathFactory) -> SafetyFileRepository:
 class TestDemoBuilds:
     def test_validates_cleanly(self, demo: SafetyFileRepository) -> None:
         assert demo.validate() == []
+
+    def test_the_hazard_log_reads_the_same_written_as_words(
+        self, demo: SafetyFileRepository
+    ) -> None:
+        # Its name, titles and owners hold no character that words escape, so
+        # escaping them changed nothing in the demo, or in its copies in the
+        # editor's corpus.
+        written = [
+            render_hazard_log(
+                hazards=demo.hazards(),
+                mitigations=demo.mitigations(),
+                name=demo.manifest.name,
+                words=words,
+            )
+            for words in WORD_WRITINGS
+        ]
+
+        assert written[0] == written[1]
 
     def test_has_the_expected_content(self, demo: SafetyFileRepository) -> None:
         assert len(demo.hazards()) == 6

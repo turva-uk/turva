@@ -52,6 +52,7 @@ from .sources.models import Candidate, Decision, Original
 from .sources.originals import original_name, sha256_of
 from .sources.scanning import CheckedUpload
 from .team import FileTeam
+from .words import one_line_problem
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
 TEAM_PATH = Path(".turva") / "team.yaml"
@@ -286,6 +287,12 @@ class SafetyFileRepository:
         repository, and the repository offers scaffolding as a constructor.
         """
         from .scaffold import scaffold
+
+        # The name is the overview's heading, a table cell, a quoted YAML
+        # value and the first commit's subject, and none can hold a line break.
+        problem = one_line_problem(name)
+        if problem is not None:
+            raise ValidationError(f"the safety file's name holds {problem}; it must be on one line")
 
         root = Path(root)
         if root.exists() and any(root.iterdir()):

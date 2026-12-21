@@ -12,6 +12,7 @@ from __future__ import annotations
 import shutil
 
 import pytest
+import yaml
 from django.urls import reverse
 
 from app.accounts.models import User
@@ -185,6 +186,94 @@ class TestCreating:
             content_type="application/json",
         )
         assert response.status_code == 400
+        assert SafetyFile.objects.count() == 0
+
+    @pytest.mark.parametrize(
+        ("name", "organisation"),
+        [
+            ('BP "Home" app', 'R&D "North"'),
+            ("BP\\Home", "R&D \\ Unit_1"),
+            ("BP: Home # draft", "Riverbank: North # east"),
+        ],
+    )
+    def test_typed_details_reach_the_site_settings_as_typed(self, client, cso, name, organisation):
+        """A `"` or `\\` in the name once left `mkdocs.yml` unable to load."""
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "name": name, "organisation": organisation},
+            content_type="application/json",
+        )
+        assert response.status_code == 201
+
+        settings_file = SafetyFile.objects.get().repository_path / "mkdocs.yml"
+        settings_read = yaml.safe_load(settings_file.read_text(encoding="utf-8"))
+        assert settings_read["site_name"] == f"{name} - Clinical Safety"
+        assert settings_read["copyright"] == organisation
+
+    @pytest.mark.parametrize("field", ["name", "organisation"])
+    @pytest.mark.parametrize(
+        ("character", "named"),
+        [
+            ("\n", "a line break"),
+            ("\r", "a line break"),
+            ("\x85", "a next-line character (U+0085)"),
+            ("\u2028", "a line separator (U+2028)"),
+            ("\u2029", "a paragraph separator (U+2029)"),
+            ("\t", "a tab"),
+        ],
+    )
+    def test_a_line_break_in_a_one_line_detail_is_refused(
+        self, client, cso, field, character, named
+    ):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, field: f"Riverbank{character}North"},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+        message = response.json()[field][0]
+        assert "must be on one line" in message
+        assert named in message
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    @pytest.mark.parametrize("field", ["name", "organisation", "intended_use"])
+    def test_a_character_nobody_can_see_is_refused_and_named(self, client, cso, field):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, field: "Riverbank\u200bNorth"},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+        assert "zero-width space (U+200B)" in response.json()[field][0]
+        assert SafetyFile.objects.count() == 0
+
+    def test_intended_use_keeps_its_line_breaks_and_tabs(self, client, cso):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "intended_use": "Used by nurses.\r\nNot for children.\n\tAt home."},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 201
+
+    def test_intended_use_refuses_another_control_character(self, client, cso):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "intended_use": "Used by nurses.\x07"},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+        message = response.json()["intended_use"][0]
+        assert "a control character (U+0007)" in message
         assert SafetyFile.objects.count() == 0
 
     def test_a_storage_failure_is_reported_rather_than_raised(self, client, cso, monkeypatch):
@@ -449,3 +538,11 @@ class TestHazardDetail:
         before = hazard_file.repository().head_sha
         assert client.post(self.url(hazard_file), {"risk_level": 1}).status_code == 405
         assert hazard_file.repository().head_sha == before
+
+
+def settings_root_entries():
+    """What the safety file root holds, so a refused create can be seen to write nothing."""
+    from django.conf import settings
+
+    root = settings.SAFETY_FILE_ROOT
+    return list(root.iterdir()) if root.is_dir() else []

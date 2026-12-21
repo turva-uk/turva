@@ -25,13 +25,14 @@ from rest_framework import serializers
 
 from app.accounts.forms import ProfileForm, RegistrationForm
 from app.accounts.models import Regulator, User
-from app.safetyfiles.blocks import MAX_BLOCKS
+from app.safetyfiles.blocks import INVISIBLE_CHARACTERS, MAX_BLOCKS
 from app.safetyfiles.document_saves import KeptPart, Part, WrittenPart
 from app.safetyfiles.documents import MAX_DEPTH, MAX_NODES, MAX_SOURCE_BYTES
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
 from safety_file.errors import SafetyFileError
 from safety_file.models import CONTROL_TYPES, HAZARD_STATUSES, MITIGATION_STATUSES
 from safety_file.risk import risk_level_label
+from safety_file.words import many_lines_problem, one_line_problem
 
 # --------------------------------------------------------------------- users
 
@@ -254,7 +255,44 @@ class SafetyFileCreateSerializer(serializers.Serializer):
         name = value.strip()
         if not name:
             raise serializers.ValidationError("Give the system a name.")
+
+        _refuse_unstorable("The name", name, one_line=True)
+
         return name
+
+    def validate_organisation(self, value: str) -> str:
+        _refuse_unstorable("The organisation", value, one_line=True)
+
+        return value
+
+    def validate_intended_use(self, value: str) -> str:
+        _refuse_unstorable("The intended use", value, one_line=False)
+
+        return value
+
+
+def _refuse_unstorable(label: str, value: str, *, one_line: bool) -> None:
+    """Refuse a typed detail the new safety file could not store as typed.
+
+    The name and organisation sit in a heading, table cells and quoted YAML,
+    so each must be on one line: the storage layer's own rule decides, so the
+    two cannot disagree. A character nobody can see is refused in all three,
+    as a document save refuses one, because it could hide what was typed from
+    whoever reads the file.
+    """
+    hidden = [name for character, name in INVISIBLE_CHARACTERS.items() if character in value]
+    if hidden:
+        raise serializers.ValidationError(
+            f"{label} holds a character nobody can see: {', '.join(hidden)}. "
+            "Take it out and try again."
+        )
+
+    problem = one_line_problem(value) if one_line else many_lines_problem(value)
+    if problem is not None:
+        rule = "must be on one line" if one_line else "can only hold words, tabs and line breaks"
+        raise serializers.ValidationError(
+            f"{label} {rule}. It holds {problem}: take it out and try again."
+        )
 
 
 # ------------------------------------------------- hazards, mitigations, history

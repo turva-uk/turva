@@ -10,6 +10,7 @@ allow a row describing a safety file that was never written.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
@@ -31,6 +32,7 @@ from app.safetyfiles.models import SafetyFile
 from safety_file import Author, SafetyFileRepository
 from safety_file.errors import UnreadableSourceError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
+from safety_file.words import Markdown, Words
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,11 @@ logger = logging.getLogger(__name__)
 #: rather than quietly plausible. The same reasoning as leaving the sign-off
 #: block of a new safety case report blank.
 TO_BE_COMPLETED = "*To be completed.*"
+
+#: An email address that can be written as a Markdown link, `<...>`: no
+#: space, angle bracket or backslash, which would end the link or be read
+#: inside it as typed.
+LINKABLE_EMAIL = re.compile(r"[^\s<>\\@]+@[^\s<>\\@]+")
 
 #: Slug length cap, leaving room for the numeric suffix a collision adds.
 MAX_SLUG_LENGTH = 72
@@ -83,7 +90,7 @@ def author_for(user: User) -> Author:
     return Author(name=user.get_full_name() or user.email, email=user.email)
 
 
-def template_values(details: SafetyFileDetails, owner: User) -> dict[str, str]:
+def template_values(details: SafetyFileDetails, owner: User) -> dict[str, Words | Markdown]:
     """Fill the template's placeholders.
 
     The creating user answers four questions. Their own name and email become
@@ -94,26 +101,45 @@ def template_values(details: SafetyFileDetails, owner: User) -> dict[str, str]:
     Everything else is marked as outstanding rather than invented. Phase one's
     workflow is shell project, then AI-assisted discovery, then the customer
     fills the gaps, so unanswered fields are the expected state of a new file.
+
+    What a person typed, here or in their profile, is `Words`, which the
+    scaffold writes so every reader shows the characters typed. Only what
+    Turva writes itself is `Markdown`: the "To be completed" marker and the
+    email links.
+
+    Raises:
+        ValidationError: The creator's email address cannot be written as a
+            link, which the clinical risk management plan's contact row is.
     """
+    if not LINKABLE_EMAIL.fullmatch(owner.email):
+        raise ValidationError(
+            "the creator's email address cannot be written into the safety file as a "
+            "link, because it holds a space, an angle bracket or a backslash"
+        )
+
+    to_be_completed = Markdown(TO_BE_COMPLETED)
+
     return {
-        "organisation": details.organisation,
-        "intended_use": details.intended_use,
+        "organisation": Words(details.organisation),
+        # Each line typed is its own paragraph, as it looked in the box.
+        "intended_use": Words(details.intended_use, paragraphs=True),
         # An address written bare is a link on the file's own site and plain
         # text in Turva, so it would lock the table it sits in. In angle
         # brackets every reader, and the editor, show it as a link.
-        "cso_name": owner.get_full_name() or f"<{owner.email}>",
-        "cso_email": owner.email,
+        "cso_name": Words(owner.get_full_name()) or Markdown(f"<{owner.email}>"),
+        # The template puts this inside `<...>` already.
+        "cso_email": Markdown(owner.email),
         # From the creator's profile when they have recorded one. Turva has not
         # checked it against the regulator's register, and the generated
         # documents say so - see the note in the clinical risk management plan
         # template. A safety file that printed an unverified registration as
         # though it were confirmed would be making a claim on someone's behalf
         # that nobody had checked (TH-009 in SAFETY.md).
-        "cso_registration": owner.professional_registration or TO_BE_COMPLETED,
-        "clinical_context": TO_BE_COMPLETED,
-        "risk_acceptability_criteria": TO_BE_COMPLETED,
-        "governance": TO_BE_COMPLETED,
-        "residual_risk_statement": TO_BE_COMPLETED,
+        "cso_registration": Words(owner.professional_registration) or to_be_completed,
+        "clinical_context": to_be_completed,
+        "risk_acceptability_criteria": to_be_completed,
+        "governance": to_be_completed,
+        "residual_risk_statement": to_be_completed,
     }
 
 
@@ -124,6 +150,10 @@ def create_safety_file(details: SafetyFileDetails, owner: User) -> SafetyFile:
     repository cannot be written - there is nothing useful to do with a failure
     here except show it, since no safety file was created.
     """
+    # Before anything is written, so a creator whose email cannot be written
+    # into the file leaves no empty folder behind.
+    values = template_values(details, owner)
+
     # Reserve the directory atomically. Two requests can choose the same slug
     # between a filesystem check and Git init; only one may claim that path.
     settings.SAFETY_FILE_ROOT.mkdir(parents=True, exist_ok=True)
@@ -151,7 +181,7 @@ def create_safety_file(details: SafetyFileDetails, owner: User) -> SafetyFile:
         name=details.name,
         standard=details.standard,
         template_dir=template_dir,
-        values=template_values(details, owner),
+        values=values,
         author=author_for(owner),
         project_id=str(safety_file.id),
     )

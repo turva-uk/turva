@@ -7,16 +7,23 @@ for one hazard is retrievable, and identifiers are never reused.
 
 from __future__ import annotations
 
+import re
+import shutil
+import subprocess  # nosec B404 - runs git on a test repository
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 import pytest
+import yaml
 
 from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import NotASafetyFileError, SchemaVersionError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
+from safety_file.render import WordWriting, is_current_hazard_log, render_hazard_log
 from safety_file.repository import slugify
+
+from .conftest import TEMPLATE_DIR
 
 
 class TestCreation:
@@ -91,6 +98,143 @@ class TestCreation:
                 values={},  # nothing supplied
                 author=author,
             )
+
+
+class TestTypedDetailsInSettings:
+    """What is typed reaches `mkdocs.yml` as typed, and the file loads.
+
+    A file whose `mkdocs.yml` does not load can have no document saved, since
+    Turva cannot tell how its site reads Markdown.
+    """
+
+    @pytest.mark.parametrize(
+        "name",
+        ['BP "Home" app', "BP\\Home", "BP: Home # draft", "BP «Home»", "BP@Home"],
+    )
+    def test_the_name_and_organisation_load_as_typed(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str], name: str
+    ) -> None:
+        repository = SafetyFileRepository.create(
+            tmp_path / "safety-file",
+            name=name,
+            standard="DCB0160",
+            template_dir=TEMPLATE_DIR,
+            values={**template_values, "organisation": 'R&D "North" \\ Unit'},
+            author=author,
+        )
+
+        settings = yaml.safe_load((repository.root / "mkdocs.yml").read_text(encoding="utf-8"))
+
+        assert settings["site_name"] == f"{name} - Clinical Safety"
+        assert settings["copyright"] == 'R&D "North" \\ Unit'
+
+    @pytest.mark.parametrize("character", ["\x7f", "\x85", "\u2028", "\u2029", "\x00"])
+    def test_a_character_yaml_cannot_hold_is_escaped_not_lost(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str], character: str
+    ) -> None:
+        # The form refuses these in an organisation. The storage layer still
+        # writes one exactly, rather than as a line break or an unloadable file.
+        repository = SafetyFileRepository.create(
+            tmp_path / "safety-file",
+            name="BP@Home",
+            standard="DCB0160",
+            template_dir=TEMPLATE_DIR,
+            values={**template_values, "organisation": f"Riverbank{character}North"},
+            author=author,
+        )
+
+        settings = yaml.safe_load((repository.root / "mkdocs.yml").read_text(encoding="utf-8"))
+
+        assert settings["copyright"] == f"Riverbank{character}North"
+
+    @pytest.mark.parametrize("line_break", ["\n", "\r", "\x85", "\u2028", "\u2029"])
+    def test_a_name_with_a_line_break_is_refused_before_anything_is_written(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str], line_break: str
+    ) -> None:
+        target = tmp_path / "safety-file"
+
+        with pytest.raises(ValidationError, match="must be on one line"):
+            SafetyFileRepository.create(
+                target,
+                name=f"BP{line_break}Home",
+                standard="DCB0160",
+                template_dir=TEMPLATE_DIR,
+                values=template_values,
+                author=author,
+            )
+
+        assert not target.exists()
+
+    def test_a_tab_in_the_name_is_refused(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        with pytest.raises(ValidationError, match="a tab"):
+            SafetyFileRepository.create(
+                tmp_path / "safety-file",
+                name="BP\tHome",
+                standard="DCB0160",
+                template_dir=TEMPLATE_DIR,
+                values=template_values,
+                author=author,
+            )
+
+    def test_every_yaml_placeholder_in_the_templates_sits_inside_double_quotes(self) -> None:
+        # The escaping writes for the inside of a double-quoted string. Inside
+        # single quotes its backslashes would be read as typed, and the value
+        # would change while the file still loaded.
+        templates = TEMPLATE_DIR.parent
+        settings_files = [
+            path
+            for path in sorted(templates.rglob("*"))
+            if path.suffix in {".yml", ".yaml"} and path.name != "manifest.yaml"
+        ]
+
+        assert settings_files, "no YAML template was found to check"
+        for path in settings_files:
+            assert _placeholders_outside_double_quotes(path.read_text(encoding="utf-8")) == [], path
+
+    def test_the_quote_check_finds_a_placeholder_outside_double_quotes(self) -> None:
+        assert _placeholders_outside_double_quotes("site_name: '{{ name }}'\n") == ["{{ name }}"]
+        assert _placeholders_outside_double_quotes('a: "x" {{ name }}\n') == ["{{ name }}"]
+        assert _placeholders_outside_double_quotes('a: "{{ name }} \\" {{ x }}"\n') == []
+
+    def test_a_placeholder_outside_quotes_fails_with_nothing_committed(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        template = tmp_path / "template"
+        shutil.copytree(TEMPLATE_DIR, template)
+        settings = template / "mkdocs.yml"
+        settings.write_text(
+            settings.read_text(encoding="utf-8").replace(
+                'site_name: "{{ name }} - Clinical Safety"', "site_name: {{ name }}"
+            ),
+            encoding="utf-8",
+        )
+        target = tmp_path / "safety-file"
+
+        with pytest.raises(ValidationError, match="would not load"):
+            SafetyFileRepository.create(
+                target,
+                name="BP: Home",
+                standard="DCB0160",
+                template_dir=template,
+                values=template_values,
+                author=author,
+            )
+
+        head = subprocess.run(  # nosec B603 B607 - fixed git command on a test repository
+            ["git", "-C", str(target), "rev-parse", "--verify", "HEAD"],
+            capture_output=True,
+            check=False,
+        )
+        assert head.returncode != 0, "a commit was made for a file that does not load"
+
+
+def _placeholders_outside_double_quotes(text: str) -> list[str]:
+    """Each `{{ ... }}` in *text* that is not inside a YAML double-quoted string."""
+    outside = re.sub(r'"(?:[^"\\]|\\.)*"', '""', text)
+
+    return re.findall(r"\{\{.*?\}\}", outside)
 
 
 class TestOpening:
@@ -494,6 +638,116 @@ class TestHazardLogGeneration:
     ) -> None:
         repo.save_hazard(hazard, author)
         assert repo.is_clean, "the regenerated log was left uncommitted"
+
+
+class TestTheHazardLogShowsTheWordsTyped:
+    """The name, titles and owners in the log read as typed (TH-007).
+
+    Each is written as words, so a typed `*` is a star, not italics. The host
+    suite has no Markdown reader, so these check what is written; the
+    container's document tests check it reads back as typed.
+    """
+
+    NAME = 'BP "Home" *beta*'
+    TITLE = "Dose *must* be checked"
+    OWNER = "j_okafor@riverbank.example.nhs.uk"
+
+    @pytest.fixture
+    def typed(
+        self,
+        tmp_path: Path,
+        author: Author,
+        template_values: dict[str, str],
+        hazard: Hazard,
+        mitigation: Mitigation,
+    ) -> SafetyFileRepository:
+        repository = SafetyFileRepository.create(
+            tmp_path / "typed",
+            name=self.NAME,
+            standard="DCB0160",
+            template_dir=TEMPLATE_DIR,
+            values=template_values,
+            author=author,
+            created=date(2026, 2, 10),
+        )
+        repository.save_mitigation(replace(mitigation, title="Check | then *recheck*"), author)
+        hazard.mitigations = ["MIT-001"]
+        repository.save_hazard(replace(hazard, title=self.TITLE, owner=self.OWNER), author)
+
+        return repository
+
+    @staticmethod
+    def _log(repository: SafetyFileRepository) -> str:
+        return (repository.root / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
+
+    @staticmethod
+    def _rendered(repository: SafetyFileRepository, words: WordWriting) -> str:
+        return render_hazard_log(
+            hazards=repository.hazards(),
+            mitigations=repository.mitigations(),
+            name=repository.manifest.name,
+            words=words,
+        )
+
+    @staticmethod
+    def _current(repository: SafetyFileRepository, log: str) -> bool:
+        return is_current_hazard_log(
+            log,
+            hazards=repository.hazards(),
+            mitigations=repository.mitigations(),
+            name=repository.manifest.name,
+        )
+
+    def test_a_save_writes_the_name_titles_and_owners_as_words(
+        self, typed: SafetyFileRepository
+    ) -> None:
+        log = self._log(typed)
+
+        assert 'Clinical safety hazards for **BP "Home" \\*beta\\***.' in log
+        assert "| Dose \\*must\\* be checked |" in log
+        assert "**Dose \\*must\\* be checked**" in log
+        assert "| j\\_okafor@riverbank.example.nhs.uk |" in log
+        assert "- Owner: j\\_okafor@riverbank.example.nhs.uk" in log
+        assert "- Check \\| then \\*recheck\\*" in log
+
+    def test_a_log_written_either_way_is_current(self, typed: SafetyFileRepository) -> None:
+        legacy = self._rendered(typed, "legacy")
+
+        assert legacy != self._log(typed)
+        assert "**Dose *must* be checked**" in legacy
+        assert self._current(typed, self._log(typed))
+        assert self._current(typed, legacy)
+
+    @pytest.mark.parametrize("words", ["words", "legacy"])
+    def test_a_stale_risk_level_is_not_current_either_way(
+        self, typed: SafetyFileRepository, words: WordWriting
+    ) -> None:
+        log = self._rendered(typed, words)
+        level = typed.hazards()[0].initial.risk_level
+        shown = f"→ **{level}**"
+        wrong = f"→ **{1 if level != 1 else 2}**"
+
+        assert shown in log
+        assert not self._current(typed, log.replace(shown, wrong))
+
+    def test_the_next_save_rewrites_a_legacy_log_as_words(
+        self, typed: SafetyFileRepository, author: Author
+    ) -> None:
+        legacy = self._rendered(typed, "legacy")
+        (typed.root / "docs" / "hazards" / "index.md").write_text(legacy, encoding="utf-8")
+        git.commit_all(typed.root, "test: a log written before words were escaped", author)
+
+        saved = typed.hazards()[0]
+        typed.save_hazard(replace(saved, cause="Readings are reviewed once a week."), author)
+
+        assert "**Dose \\*must\\* be checked**" in self._log(typed)
+
+    def test_a_line_break_in_a_title_stays_on_its_row(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        repo.save_hazard(replace(hazard, title="Dose\nnot checked"), author)
+
+        assert "| Dose not checked |" in self._log(repo)
 
 
 class TestSlugify:

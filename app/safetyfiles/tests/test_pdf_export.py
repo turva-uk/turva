@@ -150,6 +150,105 @@ def test_an_unassessed_residual_reads_the_same_in_the_pdf(settings):
     assert f"{open_hazard.id} has no residual assessment yet" in " ".join(text.split())
 
 
+def test_details_typed_with_marks_read_as_typed_in_the_pdf(settings):
+    """TH-007: a typed `*`, `|` or `<div>` is the words typed, never formatting."""
+    from app.accounts.models import User
+    from app.safetyfiles.services import SafetyFileDetails, template_values
+    from safety_file import SafetyFileRepository
+
+    details = SafetyFileDetails(
+        name='BP "Home" *beta* | <div>',
+        standard="DCB0160",
+        organisation="R&D \\ Unit_1 ~ North",
+        intended_use="# Not a heading\n1. Not a list",
+    )
+    owner = User(email="a.patel@riverbank.example.nhs.uk", first_name="Ann", last_name="*Smith*")
+    repository = SafetyFileRepository.create(
+        settings.SAFETY_FILE_ROOT / "typed-details",
+        name=details.name,
+        standard=details.standard,
+        template_dir=settings.SAFETY_FILE_TEMPLATE_ROOT / "dcb0160-deployment",
+        values=template_values(details, owner),
+        author=Author("Fictional CSO", "cso@riverbank.example.nhs.uk"),
+    )
+
+    result = safety_file_pdf(repository, expected_head=repository.head_sha)
+    text = " ".join(
+        "\n".join(
+            page.extract_text() for page in PdfReader(BytesIO(result.path.read_bytes())).pages
+        ).split()
+    )
+
+    for typed in (
+        details.name,
+        details.organisation,
+        "Ann *Smith*",
+        "# Not a heading",
+        "1. Not a list",
+    ):
+        assert typed in text, typed
+
+
+def _typed_hazard_log_file(settings, folder):
+    """The demo, renamed and with a hazard title and owner that hold marks."""
+    from dataclasses import replace
+
+    repository = build_demo(settings.SAFETY_FILE_ROOT / folder)
+    author = Author("Fictional CSO", "cso@riverbank.example.nhs.uk")
+    first = repository.hazards()[0]
+    repository.save_hazard(
+        replace(first, title="Dose *must* be checked", owner="j_okafor@riverbank.example.nhs.uk"),
+        author,
+    )
+
+    return repository, author
+
+
+def _legacy_log(repository):
+    from safety_file.render import render_hazard_log
+
+    return render_hazard_log(
+        hazards=repository.hazards(),
+        mitigations=repository.mitigations(),
+        name=repository.manifest.name,
+        words="legacy",
+    )
+
+
+def test_a_hazard_log_written_before_escaping_still_exports(settings):
+    """TH-008: the older writing passes the check, from the same risk derivation."""
+    repository, author = _typed_hazard_log_file(settings, "legacy-log-demo")
+    (repository.root / "docs" / "hazards" / "index.md").write_text(
+        _legacy_log(repository), encoding="utf-8"
+    )
+    git.commit_all(repository.root, "test: a log written before escaping", author)
+
+    result = safety_file_pdf(repository, expected_head=repository.head_sha)
+    text = " ".join(
+        "\n".join(
+            page.extract_text() for page in PdfReader(BytesIO(result.path.read_bytes())).pages
+        ).split()
+    )
+
+    assert "Dose *must* be checked" in text
+    assert "j_okafor@riverbank.example.nhs.uk" in text
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["as words", "before escaping"])
+def test_a_stale_hazard_log_refuses_a_pdf_in_either_form(settings, legacy):
+    repository, author = _typed_hazard_log_file(settings, f"stale-log-demo-{legacy}")
+    log = repository.root / "docs" / "hazards" / "index.md"
+    written = _legacy_log(repository) if legacy else log.read_text(encoding="utf-8")
+    level = repository.hazards()[0].initial.risk_level
+    shown = f"→ **{level}**"
+    assert shown in written
+    log.write_text(written.replace(shown, f"→ **{1 if level != 1 else 2}**", 1), encoding="utf-8")
+    git.commit_all(repository.root, "test: a stale log", author)
+
+    with pytest.raises(PDFExportError, match="does not match the current canonical"):
+        safety_file_pdf(repository, expected_head=repository.head_sha)
+
+
 @pytest.fixture
 def site(tmp_path):
     for source, label in PDF_PAGES:

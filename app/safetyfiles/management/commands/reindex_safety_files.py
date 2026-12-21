@@ -60,6 +60,7 @@ class Command(BaseCommand):
                 raise CommandError(f"No user with email {options['owner']}") from exc
 
         adopted, updated, skipped, missing = [], [], [], []
+        unread_organisations: list[str] = []
 
         for path in sorted(p for p in root.iterdir() if p.is_dir()):
             try:
@@ -114,6 +115,9 @@ class Command(BaseCommand):
                     )
                     continue
                 adopted.append((path.name, manifest.name))
+                organisation = team.organisation_name if team else _organisation_from(path)
+                if organisation is None:
+                    unread_organisations.append(path.name)
                 if not options["dry_run"]:
                     with transaction.atomic():
                         SafetyFile.objects.create(
@@ -121,9 +125,7 @@ class Command(BaseCommand):
                             slug=path.name,
                             name=manifest.name,
                             standard=manifest.standard,
-                            organisation=team.organisation_name
-                            if team
-                            else _organisation_from(path),
+                            organisation=organisation or "",
                             owner=fallback_owner,
                             team_managed=team is not None,
                             organisation_unit=organisation_unit,
@@ -149,9 +151,13 @@ class Command(BaseCommand):
             if not row.exists_on_disk:
                 missing.append((row.slug, str(row.repository_path)))
 
-        self._report(adopted, updated, skipped, missing, dry_run=options["dry_run"])
+        self._report(
+            adopted, updated, skipped, missing, unread_organisations, dry_run=options["dry_run"]
+        )
 
-    def _report(self, adopted, updated, skipped, missing, *, dry_run: bool) -> None:
+    def _report(
+        self, adopted, updated, skipped, missing, unread_organisations, *, dry_run: bool
+    ) -> None:
         verb = "Would adopt" if dry_run else "Adopted"
         for name, title in adopted:
             self.stdout.write(self.style.SUCCESS(f"{verb} {name}: {title}"))
@@ -164,6 +170,13 @@ class Command(BaseCommand):
             )
         for name, reason in skipped:
             self.stdout.write(self.style.WARNING(f"Skipped {name}: {reason}"))
+        for name in unread_organisations:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"Organisation not read for {name}: its mkdocs.yml does not load, so "
+                    "the index has no organisation for it. The repository is unchanged."
+                )
+            )
         for slug, path in missing:
             self.stdout.write(
                 self.style.ERROR(
@@ -180,17 +193,30 @@ class Command(BaseCommand):
         )
 
 
-def _organisation_from(path: Path) -> str:
+def _organisation_from(path: Path) -> str | None:
     """Recover the organisation from the repository's mkdocs copyright line.
 
     Organisation is not in the manifest, which is a gap in the on-disk schema
     rather than a gap here: a safety file should say which organisation it
     belongs to without reference to any database. Recorded in the roadmap.
+
+    Returns:
+        The organisation, an empty string when the file names none, or None
+        when its `mkdocs.yml` does not load, so the command can say so rather
+        than index a blank organisation without a word.
     """
     config = path / "mkdocs.yml"
     if not config.is_file():
         return ""
+
     try:
-        return str(yaml.safe_load(config.read_text(encoding="utf-8")).get("copyright", ""))
+        settings_read = yaml.safe_load(config.read_text(encoding="utf-8"))
     except yaml.YAMLError:
-        return ""
+        return None
+
+    if not isinstance(settings_read, dict):
+        return None
+
+    organisation = settings_read.get("copyright")
+
+    return "" if organisation is None else str(organisation)
