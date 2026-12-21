@@ -4,7 +4,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { screen } from "@testing-library/react";
-import { renderWithMantine } from "@/test/test-utils";
+import { expectInlineStyle, renderWithMantine } from "@/test/test-utils";
 import type { RiskScore } from "@/lib/safety";
 import { assessment } from "@/test/safetyFile";
 import RiskScoreBadge from "./RiskScoreBadge";
@@ -82,6 +82,19 @@ describe("RiskScoreBadge", () => {
       screen.getByRole("img", { name: new RegExp(`^Risk level ${level},`) }),
     ).toBeVisible();
   });
+
+  it.each([false, true])(
+    "wraps the level's words between words, never inside one, with scores %s",
+    (withScores) => {
+      // A table cell may set `overflow-wrap: anywhere`, which split
+      // "Undesirable" in the hazard log's narrow risk columns.
+      renderWithMantine(<RiskScoreBadge assessment={AT_LEVEL[3]} withScores={withScores} />);
+
+      expectInlineStyle(screen.getByRole("img", { name: /^Risk level 3,/ }), {
+        overflowWrap: "normal",
+      });
+    },
+  );
 
   it("draws no border on any level", () => {
     // The go-live border on levels 4 and 5 was removed on 15 December 2026.

@@ -58,17 +58,30 @@ Mark Bailey decided as Clinical Safety Officer on 21 December 2026 to adopt Tabl
 
 - [x] **Run the targeted tests**: `./s/test -k "editor_corpus or seed_demo or pdf_export"`, whose tests build the demo in a scratch folder, never over the running stack's demo. Reseeding the demo with `./s/seed-demo` replaces the demo safety file, so it is left for Mark to run in the walk through. Run on 21 December 2026: 239 passed, and `npx vitest run --project unit src/components/markdown-editor`, 773 passed.
 
+## Phase 3: Risk words wrap between words, never inside one
+
+From the Debrief, 21 December 2026: "\"Undesirable\" breaks in the middle of the word in the hazard log". A new unit.
+
+- [x] **Stop a risk level's words splitting mid-word**, in `RiskScoreBadge`, `frontend/src/components/safety/RiskScoreBadge.tsx`. A table in a `BaseCard` inherits `overflow-wrap: anywhere` from `DataTable.module.css`'s `.cell`, so in the hazard log's narrow Initial risk and Residual risk columns "Undesirable" splits with its last "e" on a line of its own, and "Mandatory elimination" did the same. Give the words beside the badge `overflow-wrap: normal`, as `DataTable.module.css` already does for `.header` and `MitigationStatusBadge.tsx` for its label, so they wrap only between words and the column grows to fit the longest word. Fix it in the shared badge, not the table, since the same words show in a narrow card, a `DataCard` and the hazard detail page. Keep the words beside the badge as text, so a long label still wraps between its words.
+
+- [x] **Test it first**: a test in `RiskScoreBadge.test.tsx` that the words carry `overflow-wrap: normal`, which fails before the fix, in the way `MitigationStatusBadge.test.tsx` checks its label. Built on 21 December 2026: the two cases, with and without scores, failed first, then passed with `styles` on the badge's `Group`, Mantine's styles prop rather than an inline style.
+
+- [x] **Render the hazard log** with `just render` at 320, 390, 768 and 1440 wide and at 200% zoom, in light and dark, and check that no risk word splits and nothing overflows sideways. Replace the Debrief's screenshot 1 with the fixed hazard log in light mode. Rendered on 21 December 2026 with no findings: "Undesirable" stays whole at every width.
+
+- [x] **Run the targeted tests**: `npx vitest run --project unit` on `src/components/safety` and `src/components/tables`, and the Storybook stories for `RiskScoreBadge`, `HazardTable` and `DataCard` in light and dark. Run on 21 December 2026: 704 of 705 unit tests passed, the one failure the form test that times out under load, which passes alone (30 of 30); 42 story tests passed; `tsc -b` passed.
+
 ## Human walk through
 
 On the plan's branch, with the stack up (`./s/up -d`), signed in as the demo account. Run `./s/seed-demo` first: it rebuilds the fictional demo safety file, replacing the one there. About 10 minutes.
 
-1. [ ] Open BP@Home's hazards. HAZ-001's initial risk shows **3**, "Undesirable", where it showed 4, and its residual still shows **2**.
-2. [ ] Open a new hazard's form and set severity **Major** and likelihood **Medium**. The derived risk shows **3 - Undesirable**.
-3. [ ] Change the likelihood to **High** and the severity to **Considerable**. It still shows **3 - Undesirable**. Change the severity to **Major**. It shows **4 - Mandatory elimination**, the go-live block.
-4. [ ] Set severity **Catastrophic** and likelihood **Medium**. It shows **4**, not 5.
-5. [ ] Cancel the form without saving.
-6. [ ] Create a new safety file, then open its clinical risk management plan. Its risk matrix matches Table 9, and the sentence under it says it is Table 9 of NHS Digital's DCB0129 and DCB0160 implementation guidance.
-7. [ ] Open BP@Home's clinical safety case report. Its residual risk statement says all six hazards are reduced to a derived residual risk level of 2, as the hazard log shows.
+1. [x] Open BP@Home's hazards. HAZ-001's initial risk shows **3**, "Undesirable", where it showed 4, and its residual still shows **2**.
+2. [x] Open a new hazard's form and set severity **Major** and likelihood **Medium**. The derived risk shows **3 - Undesirable**.
+3. [x] Change the likelihood to **High** and the severity to **Considerable**. It still shows **3 - Undesirable**. Change the severity to **Major**. It shows **4 - Mandatory elimination**, the go-live block.
+4. [x] Set severity **Catastrophic** and likelihood **Medium**. It shows **4**, not 5.
+5. [x] Cancel the form without saving.
+6. [x] Create a new safety file, then open its clinical risk management plan. Its risk matrix matches Table 9, and the sentence under it says it is Table 9 of NHS Digital's DCB0129 and DCB0160 implementation guidance.
+7. [x] Open BP@Home's clinical safety case report. Its residual risk statement says all six hazards are reduced to a derived residual risk level of 2, as the hazard log shows.
+8. [x] Go back to BP@Home's hazards, with the window at full width. "Undesirable" sits whole under each initial risk, never with its last letter on a line of its own.
 
 ## Decisions
 
@@ -82,33 +95,34 @@ On the plan's branch, with the stack up (`./s/up -d`), signed in as the demo acc
 
 ## Debrief
 
-Built on `feature/risk-matrix-matches-nhs-table-9`, units 1 and 2.
+Built on `feature/risk-matrix-matches-nhs-table-9`, units 1 to 3.
 
 ### Your call
 
-- [ ] **`SAFETY.md` TH-008 changed.** - A new paragraph dated 21 December 2026 records the adoption of Table 9, how the five cells began as an error, that L3/S4 and L4/S3 fell below the go-live block, and that no live safety cases existed. The 14 December paragraph is kept, with "a decision reversed on 21 December 2026, below" after its first sentence and "(until 21 December 2026)" in its template bullet, so the record reads in order. A Clinical Safety Officer decides the wording. (Unit 1.)
-- [ ] **Samples meant to show level 4 or 5 moved to a cell that still gives it.** - `BLOCKING_HAZARD` in `frontend/src/test/safetyFile.ts`, the level 4 sample in `RiskScoreBadge.test.tsx` and `RiskScoreBadge.stories.tsx`, the level 5 sample in `src/stories/Colours.stories.tsx`, and the blocking hazards in `safety_file/tests/test_models.py` and `test_repository.py` now use S4 L4 or S5 L4. They are about a level, or about the go-live block, not about what one cell derives, so the plan's "never move a test to another cell" did not reach them. A blocking residual cannot sit above its initial assessment, so the storage tests moved the initial to S4 L4 too. My reading. (Unit 1.)
+- [x] **`SAFETY.md` TH-008 changed.** - A new paragraph dated 21 December 2026 records the adoption of Table 9, how the five cells began as an error, that L3/S4 and L4/S3 fell below the go-live block, and that no live safety cases existed. The 14 December paragraph is kept, with "a decision reversed on 21 December 2026, below" after its first sentence and "(until 21 December 2026)" in its template bullet, so the record reads in order. A Clinical Safety Officer decides the wording. (Unit 1.) Kept as written: the wording records what was decided before the build, that Table 9 is adopted and how the error began. Settled in discussion, 21 December 2026.
+- [x] **Samples meant to show level 4 or 5 moved to a cell that still gives it.** - `BLOCKING_HAZARD` in `frontend/src/test/safetyFile.ts`, the level 4 sample in `RiskScoreBadge.test.tsx` and `RiskScoreBadge.stories.tsx`, the level 5 sample in `src/stories/Colours.stories.tsx`, and the blocking hazards in `safety_file/tests/test_models.py` and `test_repository.py` now use S4 L4 or S5 L4. They are about a level, or about the go-live block, not about what one cell derives, so the plan's "never move a test to another cell" did not reach them. A blocking residual cannot sit above its initial assessment, so the storage tests moved the initial to S4 L4 too. My reading. (Unit 1.) Kept as built: my call, technical. Settled in `/g`, 21 December 2026.
 
 ### Open risks
 
-- [ ] **One form test times out under load.** - "Says a residual score is higher as soon as it is chosen" in `HazardForm.test.tsx` timed out at 5 seconds twice in a run of 71 files, and passes on its own and with the rest of its file. It types a sentence with `userEvent`. This unit does not change it, and CI has not run it yet. (Unit 1.)
-- [ ] **"Undesirable" breaks in the middle of the word in the hazard log.** - The risk columns are narrow, so at 1440 wide the last "e" of "Undesirable" drops to a line of its own, as the user stories plan found for "Mandatory elimination" and left. More of the demo's hazards are at level 3 now, so it shows on five rows of six. Screenshot 1. (Unit 1.)
-- [ ] **The demo's rewritten statement was not rendered.** - The running stack's demo shows it only once rebuilt, and `./s/seed-demo` replaces the demo safety file, which needs your permission. The corpus copy and `test_seed_demo` check the built text. The walk through's setup reseeds it. (Unit 2.)
+- [x] **One form test times out under load.** - "Says a residual score is higher as soon as it is chosen" in `HazardForm.test.tsx` timed out at 5 seconds twice in a run of 71 files, and passes on its own and with the rest of its file. It types a sentence with `userEvent`. This unit does not change it, and CI has not run it yet. (Unit 1.) Left for CI: my call, technical. If CI fails on it, `/publish` fixes it. Settled in `/g`, 21 December 2026.
+- [x] **"Undesirable" breaks in the middle of the word in the hazard log.** - The risk columns are narrow, so at 1440 wide the last "e" of "Undesirable" drops to a line of its own, as the user stories plan found for "Mandatory elimination" and left. More of the demo's hazards are at level 3 now, so it shows on five rows of six. Screenshot 1. (Unit 1.) Change: the risk columns wrap between words, never inside one, in Phase 3. Answered in `/g`, 21 December 2026.
+- [x] **The demo's rewritten statement was not rendered.** - The running stack's demo shows it only once rebuilt, and `./s/seed-demo` replaces the demo safety file, which needs your permission. The corpus copy and `test_seed_demo` check the built text. The walk through's setup reseeds it. (Unit 2.) Closed: the demo was reseeded with Mark's permission, and walk through step 7 showed the new statement, 21 December 2026.
 
 ### Settled
 
-- [ ] **The matrix is Table 9 exactly**, held cell by cell to the decision and to Table 9 in `safety_file/tests/test_risk.py`. (Unit 1.)
-- [ ] **"Severity outweighs likelihood" became "severity and likelihood count equally"**, since Table 9 is symmetric and the old asymmetry came from the error. (Unit 1.)
-- [ ] **The `vmpt.md` worked example, S4 L3, now expects level 3**, with a comment that it was the source of the error. (Unit 1.)
-- [ ] **Review fix: the `Initial` story in `HazardScores.stories.tsx` expected level 4** for S4 L3. Its play test failed before the fix. (Unit 1.)
-- [ ] **"Never shows a late answer" in `HazardForm.test.tsx` checks for level 3**, the late answer's level, so it still proves something now S4 L3 gives 3. (Unit 1.)
-- [ ] **The stale hazard log test edits "→ **3**"**: with the old "→ **4**" it would have changed nothing, and its commit failed. (Unit 1.)
-- [ ] **The editor corpus records were recomputed**, and differ from before only in the five cells and the one sentence. (Unit 1.)
-- [ ] **Two deliberate mismatches stay**, in `HazardTable.test.tsx` and `RiskScoreBadge.test.tsx`, which check a page shows the level the server sends. (Unit 1.)
-- [ ] **The demo's residual risk statement says all six hazards end at level 2**, as `/g` settled, with every severity, likelihood and justification as written. (Unit 2.)
+- [x] **The matrix is Table 9 exactly**, held cell by cell to the decision and to Table 9 in `safety_file/tests/test_risk.py`. (Unit 1.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **"Severity outweighs likelihood" became "severity and likelihood count equally"**, since Table 9 is symmetric and the old asymmetry came from the error. (Unit 1.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **The `vmpt.md` worked example, S4 L3, now expects level 3**, with a comment that it was the source of the error. (Unit 1.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **Review fix: the `Initial` story in `HazardScores.stories.tsx` expected level 4** for S4 L3. Its play test failed before the fix. (Unit 1.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **"Never shows a late answer" in `HazardForm.test.tsx` checks for level 3**, the late answer's level, so it still proves something now S4 L3 gives 3. (Unit 1.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **The stale hazard log test edits "→ **3**"**: with the old "→ **4**" it would have changed nothing, and its commit failed. (Unit 1.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **The editor corpus records were recomputed**, and differ from before only in the five cells and the one sentence. (Unit 1.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **Two deliberate mismatches stay**, in `HazardTable.test.tsx` and `RiskScoreBadge.test.tsx`, which check a page shows the level the server sends. (Unit 1.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **The demo's residual risk statement says all six hazards end at level 2**, as `/g` settled, with every severity, likelihood and justification as written. (Unit 2.) Agreed: decided before the build or proved by a test. Settled in `/g`, 21 December 2026.
+- [x] **Risk words wrap only between words**, from the Debrief's word-break item: `RiskScoreBadge` sets `overflow-wrap: normal` on its words, so a narrow risk column grows to fit "Undesirable" rather than splitting it. The fix is in the shared badge, so a card and the hazard page keep words whole too. (Unit 3.) Agreed: Mark chose this fix in `/g` and checked it in walk through step 8. Settled in `/g`, 21 December 2026.
 
 ### Screenshots
 
-1. The demo's hazard log, in light mode at 1440 wide, before the demo is reseeded: HAZ-001, scored S4 L3, and HAZ-003 and HAZ-004, scored S3 L4, now show initial risk 3.
+1. The demo's hazard log, in light mode at 1440 wide, after the reseed and unit 3: every initial risk is now 3, Undesirable, kept whole in its column, and every residual risk is 2.
 
    ![The demo's hazard log](screenshots/2026-12-21-nhs-risk-matrix-plan-hazard-log.png)

@@ -42,6 +42,9 @@ type Props = {
   withScores?: boolean;
 };
 
+/** Wraps the level's words only between words. */
+const WORDS_WHOLE = { root: { overflowWrap: "normal" } } as const;
+
 /** The level and both scores in words, as a screen reader hears them. */
 function describeAssessment(assessment: Assessment): string {
   return (
@@ -72,6 +75,9 @@ export default function RiskScoreBadge({ assessment, withScores = false }: Props
   // The number in the badge and the words beside it, as text that wraps:
   // a badge of the whole label ran past the edge of a half-width card.
   // One name for the pair, so a screen reader hears the level once.
+  // The words wrap between words, never inside one: a table cell sets
+  // `overflow-wrap: anywhere`, which split "Undesirable" in a narrow
+  // column, so the column grows to fit the longest word instead.
   return (
     <Group
       gap="xs"
@@ -79,6 +85,7 @@ export default function RiskScoreBadge({ assessment, withScores = false }: Props
       align="center"
       role="img"
       aria-label={words}
+      styles={WORDS_WHOLE}
     >
       {withScores && (
         <BodyText>
