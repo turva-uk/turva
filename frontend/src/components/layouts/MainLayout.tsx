@@ -5,9 +5,16 @@
  * side bar on the left and the page beside it; on a narrow screen the side
  * bar folds away behind the ribbon's burger button and opens as a drawer.
  * Somebody signed in also sees the inbox envelope on the right of the
- * ribbon, and a footer saying who they are. Somebody signed out, on
- * sign-in, registration or password reset, sees the ribbon and the page
- * alone.
+ * ribbon, and a footer saying who they are. Somebody signed out sees the
+ * ribbon and the page alone.
+ *
+ * A public page, such as sign-in, registration, email confirmation or
+ * password reset, looks the same whoever is signed in: its layout asks for
+ * the public view with `usePublicView`, and the side bar, burger, drawer,
+ * envelope and footer stay away while it is open. See `publicView.ts`.
+ *
+ * Keyboard help, and its Alt + Shift + K shortcut, are in the ribbon for
+ * everyone, signed in or out.
  *
  * The page goes in `main`, with the id `main-content`, which the app's
  * skip link targets.
@@ -26,7 +33,7 @@
 
 import { AppShell, Container, Group } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import NavigationDrawer from "@/components/drawers/NavigationDrawer";
@@ -45,13 +52,14 @@ import {
 import classes from "./MainLayout.module.css";
 import { useNavCollapsed } from "./useNavCollapsed";
 import KeyboardHelp from "./KeyboardHelp";
+import { PublicViewContext, type PublicViewState } from "./publicView";
 import { shellShortcutFor } from "./shellShortcuts";
 
 /** The footer's height in pixels. */
 const FOOTER_HEIGHT = 48;
 
 export interface MainLayoutProps {
-  /** Whether somebody is signed in. The side bar shows only then. */
+  /** Whether somebody is signed in. The side bar shows only then, and not on a public page. */
   signedIn: boolean;
   /** Called when "Sign out" is pressed */
   onSignOut: () => void;
@@ -74,13 +82,26 @@ export default function MainLayout({
   const collapsed = useNavCollapsed();
   const [drawerOpen, drawer] = useDisclosure(false);
   const [helpOpen, help] = useDisclosure(false);
-  const showSideBar = signedIn && !collapsed;
-  const showBurger = signedIn && collapsed;
+  const [publicPages, setPublicPages] = useState(0);
+  const publicView = useMemo<PublicViewState>(
+    () => ({
+      request() {
+        setPublicPages((count) => count + 1);
+
+        return () => setPublicPages((count) => count - 1);
+      },
+    }),
+    [],
+  );
+
+  // The signed-in frame: the side bar, burger, drawer, envelope and footer.
+  const framed = signedIn && publicPages === 0;
+  const showSideBar = framed && !collapsed;
+  const showBurger = framed && collapsed;
 
   const openHelp = help.open;
   const openDrawer = drawer.open;
   useEffect(() => {
-    if (!signedIn) return;
     function onKeyDown(event: KeyboardEvent) {
       // Leave all modal interactions to their own focus/keyboard handling,
       // including unsaved-draft and in-progress-save confirmations.
@@ -96,71 +117,77 @@ export default function MainLayout({
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [signedIn, showBurger, openHelp, openDrawer]);
+  }, [showBurger, openHelp, openDrawer]);
 
   return (
     // The page and the side bar share the page's own sublink, such as an
     // organisation's name under "Organisations".
     <NavSublinkProvider>
-      <AppShell
-        header={{ height: LAYOUT_RIBBON_HEIGHT }}
-        footer={signedIn && signedInAs ? { height: FOOTER_HEIGHT } : undefined}
-        navbar={
-          signedIn
-            ? {
-                width: LAYOUT_SIDEBAR_WIDTH,
-                breakpoint: "md",
-                collapsed: { mobile: true, desktop: !showSideBar },
-              }
-            : undefined
-        }
-        padding={LAYOUT_PADDING_X}
-        classNames={{ root: classes.shell, footer: classes.footer, navbar: classes.navbar }}
-      >
-        <AppShell.Header>
-          <TopRibbon
-            showBurger={showBurger}
-            navOpen={drawerOpen}
-            onBurgerClick={drawer.toggle}
-            end={
-              signedIn ? (
+      <PublicViewContext.Provider value={publicView}>
+        <AppShell
+          header={{ height: LAYOUT_RIBBON_HEIGHT }}
+          footer={framed && signedInAs ? { height: FOOTER_HEIGHT } : undefined}
+          navbar={
+            framed
+              ? {
+                  width: LAYOUT_SIDEBAR_WIDTH,
+                  breakpoint: "md",
+                  collapsed: { mobile: true, desktop: !showSideBar },
+                }
+              : undefined
+          }
+          padding={LAYOUT_PADDING_X}
+          classNames={{ root: classes.shell, footer: classes.footer, navbar: classes.navbar }}
+        >
+          <AppShell.Header>
+            <TopRibbon
+              showBurger={showBurger}
+              navOpen={drawerOpen}
+              onBurgerClick={drawer.toggle}
+              end={
                 <Group gap="sm" wrap="nowrap">
                   <KeyboardHelp opened={helpOpen} onOpen={help.open} onClose={help.close} />
-                  <InboxButton label="Inbox" onClick={() => void navigate("/inbox")} />
+                  {framed && (
+                    <InboxButton label="Inbox" onClick={() => void navigate("/inbox")} />
+                  )}
                 </Group>
-              ) : undefined
-            }
-          />
-        </AppShell.Header>
+              }
+            />
+          </AppShell.Header>
 
-        {showSideBar && (
-          <AppShell.Navbar>
-            <SideNav onSignOut={onSignOut} signingOut={signingOut} />
-          </AppShell.Navbar>
-        )}
+          {showSideBar && (
+            <AppShell.Navbar>
+              <SideNav onSignOut={onSignOut} signingOut={signingOut} />
+            </AppShell.Navbar>
+          )}
 
-        {showBurger && (
-          <NavigationDrawer opened={drawerOpen} onClose={drawer.close}>
-            <SideNav onSignOut={onSignOut} signingOut={signingOut} onNavigate={drawer.close} />
-          </NavigationDrawer>
-        )}
+          {showBurger && (
+            <NavigationDrawer opened={drawerOpen} onClose={drawer.close}>
+              <SideNav
+                onSignOut={onSignOut}
+                signingOut={signingOut}
+                onNavigate={drawer.close}
+              />
+            </NavigationDrawer>
+          )}
 
-        <AppShell.Main id="main-content" tabIndex={-1}>
-          <Container fluid maw={LAYOUT_CONTENT_MAX_WIDTH} px={0}>
-            <PageMessageProvider>
-              <PageMessageDisplay fallback />
-              {children}
-            </PageMessageProvider>
-          </Container>
-        </AppShell.Main>
+          <AppShell.Main id="main-content" tabIndex={-1}>
+            <Container fluid maw={LAYOUT_CONTENT_MAX_WIDTH} px={0}>
+              <PageMessageProvider>
+                <PageMessageDisplay fallback />
+                {children}
+              </PageMessageProvider>
+            </Container>
+          </AppShell.Main>
 
-        {signedIn && signedInAs && (
-          // A plain slot: `Footer` is the page's one footer landmark.
-          <AppShell.Footer component="div">
-            <Footer text={`Signed in as ${signedInAs}`} />
-          </AppShell.Footer>
-        )}
-      </AppShell>
+          {framed && signedInAs && (
+            // A plain slot: `Footer` is the page's one footer landmark.
+            <AppShell.Footer component="div">
+              <Footer text={`Signed in as ${signedInAs}`} />
+            </AppShell.Footer>
+          )}
+        </AppShell>
+      </PublicViewContext.Provider>
     </NavSublinkProvider>
   );
 }

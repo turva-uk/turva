@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { MantineProvider } from "@mantine/core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -181,5 +184,111 @@ describe("the app shell", () => {
       await screen.findByRole("navigation", { name: "Main navigation" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+});
+
+/**
+ * Every page drawn with `WelcomeLayout`, and the address of each state that
+ * uses it. `signedIn` names the title a signed-in person sees there, or is
+ * left out where the page leaves the welcome layout for someone signed in:
+ * sign-in sends them on, and an invitation is shown to them in the
+ * signed-in view.
+ */
+const WELCOME_PAGES = [
+  { file: "LoginPage.tsx", path: "/login", signedOut: "Sign in" },
+  {
+    file: "RegistrationPage.tsx",
+    path: "/register",
+    signedOut: "Create your account",
+    signedIn: "You are already signed in",
+  },
+  {
+    file: "VerificationPage.tsx",
+    path: "/verify-email",
+    signedOut: "Sign in",
+    signedIn: "Confirm your email address",
+    unconfirmedOnly: true,
+  },
+  {
+    file: "VerificationPage.tsx",
+    path: "/accounts/verify/fictional-user/fictional-token",
+    signedOut: "Confirm the email address in this link",
+    signedIn: "Confirm the email address in this link",
+  },
+  {
+    file: "PasswordResetPage.tsx",
+    path: "/password-reset",
+    signedOut: "Reset your password",
+    signedIn: "Reset your password",
+  },
+  {
+    file: "PasswordResetPage.tsx",
+    path: "/accounts/password-reset/fictional-user/fictional-token",
+    signedOut: "Choose a new password",
+    signedIn: "Choose a new password",
+  },
+  {
+    file: "InvitationPage.tsx",
+    path: "/organisations/invitations/fictional-invitation",
+    signedOut: "Join an organisation",
+  },
+] as const;
+
+/** The public view: the welcome panel, keyboard help and no signed-in frame. */
+function expectPublicView() {
+  expect(screen.getByTestId("welcome-panel")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+  expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Open navigation" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Inbox" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/^Signed in as/)).not.toBeInTheDocument();
+}
+
+describe("the welcome pages", () => {
+  const unconfirmed: User = { ...person, is_verified: false };
+
+  describe.each([
+    ["an unconfirmed account", unconfirmed],
+    ["a confirmed account", person],
+  ])("signed in as %s", (_label, user) => {
+    const pages = WELCOME_PAGES.filter(
+      (page) => "signedIn" in page && !(user.is_verified && "unconfirmedOnly" in page),
+    );
+
+    it.each(pages)("shows the public view on $path", async (page) => {
+      start(page.path, async () => json({ user, authenticated: true }));
+
+      expect(
+        await screen.findByRole("heading", { name: "signedIn" in page ? page.signedIn : "" }),
+      ).toBeInTheDocument();
+      expectPublicView();
+    });
+  });
+
+  it.each(WELCOME_PAGES)(
+    "shows the public view on $path to somebody signed out",
+    async (page) => {
+      start(page.path, async () => json({ user: null, authenticated: false }));
+
+      expect(await screen.findByRole("heading", { name: page.signedOut })).toBeInTheDocument();
+      expectPublicView();
+    },
+  );
+
+  it("covers every page that uses WelcomeLayout", () => {
+    const pagesFolder = path.join(import.meta.dirname, "pages");
+    const users = fs
+      .readdirSync(pagesFolder)
+      .filter(
+        (file) =>
+          file.endsWith(".tsx") && !file.includes(".test.") && !file.includes(".stories."),
+      )
+      .filter((file) =>
+        /\bWelcomeLayout\b/.test(fs.readFileSync(path.join(pagesFolder, file), "utf8")),
+      );
+    const covered = new Set<string>(WELCOME_PAGES.map((page) => page.file));
+
+    expect(users.length).toBeGreaterThan(0);
+    expect(users.filter((file) => !covered.has(file))).toEqual([]);
   });
 });

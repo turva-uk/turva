@@ -1,8 +1,10 @@
 /**
  * WelcomeLayout Component
  *
- * The layout of every signed-out page: sign-in, registration, email
- * confirmation and password reset. A welcome panel with Turva's logo and a
+ * The layout of every public page: sign-in, registration, email
+ * confirmation, password reset and an invitation seen signed out. It shows
+ * the public view whoever is signed in, with no side bar, burger, inbox
+ * envelope or "Signed in as" footer, through `usePublicView`. A welcome panel with Turva's logo and a
  * few lines on what Turva does takes 60% of the width on the left, and the
  * page's form takes 40% on the right. The panel has no background of its
  * own, so it sits quietly on the page beside the form. It stays still,
@@ -34,6 +36,7 @@ import type { ReactNode } from "react";
 
 import { TurvaLogo } from "@/components/logo";
 import { BodyText, Heading } from "@/components/typography";
+import { usePublicView } from "./publicView";
 import classes from "./WelcomeLayout.module.css";
 import { WELCOME_HEADING, WELCOME_LINES } from "./welcomeText";
 
@@ -43,6 +46,8 @@ export interface WelcomeLayoutProps {
 }
 
 export default function WelcomeLayout({ children }: WelcomeLayoutProps) {
+  usePublicView();
+
   return (
     <Grid columns={5} gap="xl" mt="md" className={classes.layout}>
       <Grid.Col span={{ base: 5, md: 2 }} order={{ base: 1, md: 2 }}>

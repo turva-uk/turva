@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { StrictMode, useState, type ReactNode } from "react";
 import { MantineProvider } from "@mantine/core";
 import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import userEvent from "@testing-library/user-event";
@@ -13,6 +13,7 @@ import { BodyText, PageHeader } from "@/components/typography";
 import { expectDirectlyBelowTitle, renderWithRouter } from "@/test/test-utils";
 import { cssVariablesResolver, theme } from "@/theme";
 import MainLayout from "./MainLayout";
+import WelcomeLayout from "./WelcomeLayout";
 import classes from "./MainLayout.module.css";
 import { LAYOUT_RIBBON_HEIGHT } from "./layoutConstants";
 import { SHELL_SHORTCUTS } from "./shellShortcuts";
@@ -122,18 +123,23 @@ describe("MainLayout", () => {
     expect(input).toHaveValue("Unchanged draft");
   });
 
-  it("does not install app shortcuts for a signed-out visitor", () => {
+  it("gives a signed-out visitor keyboard help and its shortcut, but no navigation", async () => {
     screenIs("narrow");
     renderWithRouter(
       <MainLayout signedIn={false} onSignOut={() => undefined}>
         <p>Sign in</p>
       </MainLayout>,
     );
-    fireEvent.keyDown(document, { key: "k", code: "KeyK", altKey: true, shiftKey: true });
+
+    expect(screen.getByRole("button", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "m", code: "KeyM", altKey: true, shiftKey: true });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "k", code: "KeyK", altKey: true, shiftKey: true });
     expect(
-      screen.queryByRole("button", { name: "Keyboard shortcuts" }),
-    ).not.toBeInTheDocument();
+      await screen.findByRole("dialog", { name: "Keyboard shortcuts" }),
+    ).toBeInTheDocument();
   });
 
   it("puts the page in main, where the skip link points", () => {
@@ -480,5 +486,147 @@ describe("MainLayout's page messages", () => {
       message.compareDocumentPosition(screen.getByRole("button", { name: "Prepare" })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+describe("MainLayout's public view", () => {
+  /** A signed-in frame, as `App` draws it, around `children`. */
+  function signedInAround(children: ReactNode) {
+    return renderWithRouter(
+      <MainLayout signedIn onSignOut={() => undefined} signedInAs="Dr Anita Patel">
+        {children}
+      </MainLayout>,
+    );
+  }
+
+  function expectPublicView() {
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open navigation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Inbox" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+  }
+
+  it("shows a welcome page to somebody signed in as it shows it signed out, on a wide screen", () => {
+    screenIs("wide");
+    signedInAround(
+      <WelcomeLayout>
+        <p>Confirm your email address</p>
+      </WelcomeLayout>,
+    );
+
+    expectPublicView();
+    expect(screen.getByRole("main")).toHaveTextContent("Confirm your email address");
+  });
+
+  it("shows no burger or drawer on a welcome page on a narrow screen", () => {
+    screenIs("narrow");
+    signedInAround(
+      <WelcomeLayout>
+        <p>Confirm your email address</p>
+      </WelcomeLayout>,
+    );
+
+    expectPublicView();
+    // The navigation shortcut has no drawer to open here.
+    fireEvent.keyDown(document, { key: "m", code: "KeyM", altKey: true, shiftKey: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // The Turva name shows, as it does wherever there is no burger.
+    expect(screen.getByRole("link", { name: "Turva" })).toBeInTheDocument();
+  });
+
+  it("still opens keyboard help on a welcome page", async () => {
+    screenIs("wide");
+    signedInAround(
+      <WelcomeLayout>
+        <p>Reset your password</p>
+      </WelcomeLayout>,
+    );
+
+    fireEvent.keyDown(document, { key: "k", code: "KeyK", altKey: true, shiftKey: true });
+
+    expect(
+      await screen.findByRole("dialog", { name: "Keyboard shortcuts" }),
+    ).toBeInTheDocument();
+  });
+
+  it("brings the side bar back when the welcome page gives way to an ordinary one", async () => {
+    screenIs("wide");
+    function Pages() {
+      const [confirmed, setConfirmed] = useState(false);
+
+      return confirmed ? (
+        <p>Your safety files</p>
+      ) : (
+        <WelcomeLayout>
+          <SecondaryButton onClick={() => setConfirmed(true)}>
+            Open your safety files
+          </SecondaryButton>
+        </WelcomeLayout>
+      );
+    }
+    signedInAround(<Pages />);
+    expectPublicView();
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Open your safety files" }));
+
+    expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inbox" })).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("Signed in as Dr Anita Patel");
+  });
+
+  it("keeps the public view while any welcome layout is still open", async () => {
+    screenIs("wide");
+    function TwoAtOnce() {
+      const [both, setBoth] = useState(true);
+
+      return (
+        <>
+          <WelcomeLayout>
+            <p>The page staying open</p>
+          </WelcomeLayout>
+          {both && (
+            <WelcomeLayout>
+              <SecondaryButton onClick={() => setBoth(false)}>Close one</SecondaryButton>
+            </WelcomeLayout>
+          )}
+        </>
+      );
+    }
+    signedInAround(<TwoAtOnce />);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Close one" }));
+
+    expect(screen.queryByRole("button", { name: "Close one" })).not.toBeInTheDocument();
+    expectPublicView();
+  });
+
+  it("keeps the public view under strict mode, which runs every effect twice", () => {
+    screenIs("wide");
+    render(
+      <StrictMode>
+        <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} env="test">
+          <RouterProvider
+            router={createMemoryRouter([
+              {
+                path: "/",
+                element: (
+                  <MainLayout signedIn onSignOut={() => undefined} signedInAs="Dr Anita Patel">
+                    <WelcomeLayout>
+                      <p>Confirm your email address</p>
+                    </WelcomeLayout>
+                  </MainLayout>
+                ),
+              },
+            ])}
+          />
+        </MantineProvider>
+      </StrictMode>,
+    );
+
+    expectPublicView();
   });
 });
