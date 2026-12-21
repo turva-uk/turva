@@ -150,6 +150,45 @@ def test_an_unassessed_residual_reads_the_same_in_the_pdf(settings):
     assert f"{open_hazard.id} has no residual assessment yet" in " ".join(text.split())
 
 
+def test_details_typed_with_marks_read_as_typed_in_the_pdf(settings):
+    """TH-007: a typed `*`, `|` or `<div>` is the words typed, never formatting."""
+    from app.accounts.models import User
+    from app.safetyfiles.services import SafetyFileDetails, template_values
+    from safety_file import SafetyFileRepository
+
+    details = SafetyFileDetails(
+        name='BP "Home" *beta* | <div>',
+        standard="DCB0160",
+        organisation="R&D \\ Unit_1 ~ North",
+        intended_use="# Not a heading\n1. Not a list",
+    )
+    owner = User(email="a.patel@riverbank.example.nhs.uk", first_name="Ann", last_name="*Smith*")
+    repository = SafetyFileRepository.create(
+        settings.SAFETY_FILE_ROOT / "typed-details",
+        name=details.name,
+        standard=details.standard,
+        template_dir=settings.SAFETY_FILE_TEMPLATE_ROOT / "dcb0160-deployment",
+        values=template_values(details, owner),
+        author=Author("Fictional CSO", "cso@riverbank.example.nhs.uk"),
+    )
+
+    result = safety_file_pdf(repository, expected_head=repository.head_sha)
+    text = " ".join(
+        "\n".join(
+            page.extract_text() for page in PdfReader(BytesIO(result.path.read_bytes())).pages
+        ).split()
+    )
+
+    for typed in (
+        details.name,
+        details.organisation,
+        "Ann *Smith*",
+        "# Not a heading",
+        "1. Not a list",
+    ):
+        assert typed in text, typed
+
+
 @pytest.fixture
 def site(tmp_path):
     for source, label in PDF_PAGES:

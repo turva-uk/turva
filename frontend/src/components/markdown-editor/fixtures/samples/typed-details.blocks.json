@@ -1,0 +1,379 @@
+[
+  {
+    "id": 0,
+    "kind": "heading",
+    "text": "# BP \"Home\" \\*beta\\* \\| &lt;div&gt;",
+    "sha256": "b684a74199961981accc6eb4be8d6c915672253b66056b10116c328ea6c7b79d",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 1,
+        "id": "bp-home-beta-div",
+        "children": [
+          {
+            "type": "text",
+            "text": "BP \"Home\" *beta* | <div>"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 1,
+    "kind": "paragraph",
+    "text": "Clinical Safety Management File for the deployment of **BP \"Home\" \\*beta\\* \\| &lt;div&gt;** by R&amp;D \\\\ Unit\\_1 &#126; North, maintained under [DCB0160](https://digital.nhs.uk/services/clinical-safety/clinical-risk-management-standards).",
+    "sha256": "fc663efae34bf38638c4de5574b4b184eedcf609ca365ebc7d4ac252b1a59937",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "Clinical Safety Management File for the deployment of "
+          },
+          {
+            "type": "strong",
+            "children": [
+              {
+                "type": "text",
+                "text": "BP \"Home\" *beta* | <div>"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " by R&D \\ Unit_1 ~ North, maintained under "
+          },
+          {
+            "type": "link",
+            "href": "https://digital.nhs.uk/services/clinical-safety/clinical-risk-management-standards",
+            "children": [
+              {
+                "type": "text",
+                "text": "DCB0160"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 2,
+    "kind": "heading",
+    "text": "## Status",
+    "sha256": "8b1501efecf5aaab88f0940d5804c94111b5c227a27bc5fd9a3e96cca6744236",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "status",
+        "children": [
+          {
+            "type": "text",
+            "text": "Status"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 3,
+    "kind": "table",
+    "text": "|                         |                                                                             |\n| ----------------------- | --------------------------------------------------------------------------- |\n| Deploying organisation  | R&amp;D \\\\ Unit\\_1 &#126; North                                                          |\n| Clinical Safety Officer | Ann \\*Smith\\* (*To be completed.*) |\n| Safety file status      | Draft - not yet approved                                                    |\n| Created                 | 2026-12-21                                                               |",
+    "sha256": "6bb873a579ef49d7feb821b40d19ea03f1d59a7ca9732856e6299cbcfdb54a8e",
+    "structure": [
+      {
+        "type": "table",
+        "align": [
+          null,
+          null
+        ],
+        "header": [
+          [],
+          []
+        ],
+        "rows": [
+          [
+            [
+              {
+                "type": "text",
+                "text": "Deploying organisation"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "R&D \\ Unit_1 ~ North"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Clinical Safety Officer"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Ann *Smith* ("
+              },
+              {
+                "type": "emphasis",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "To be completed."
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": ")"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Safety file status"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "Draft - not yet approved"
+              }
+            ]
+          ],
+          [
+            [
+              {
+                "type": "text",
+                "text": "Created"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "2026-12-21"
+              }
+            ]
+          ]
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 4,
+    "kind": "heading",
+    "text": "## Intended use",
+    "sha256": "4583107bde9c504d7d4e608a432f4cda81dfd2ac2e04a5321421eade72a714ee",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "intended-use",
+        "children": [
+          {
+            "type": "text",
+            "text": "Intended use"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 5,
+    "kind": "paragraph",
+    "text": "\\# Not a heading",
+    "sha256": "fba671b768f036f4cfdfee5ad3fae759cae876537d485c376027afbae9608dc1",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "# Not a heading"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 6,
+    "kind": "paragraph",
+    "text": "1\\. Not a list",
+    "sha256": "2f9882ecef7a441f3586519b7611c8d8f80d0334df3ebc31e3ae98052171dbdc",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "1. Not a list"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 7,
+    "kind": "paragraph",
+    "text": "&#33;!! not a box",
+    "sha256": "4c0f698a3f1771598f6037f3808b92dccb6c800de14c7df2bb9ecfae82431611",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "!!! not a box"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 8,
+    "kind": "heading",
+    "text": "## Scope of this file",
+    "sha256": "1e1210d393b11e74e650b9c72c6b15b7c4c1bf64114223b179f931ddf01315de",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "scope-of-this-file",
+        "children": [
+          {
+            "type": "text",
+            "text": "Scope of this file"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 9,
+    "kind": "paragraph",
+    "text": "This file covers the deployment and local configuration of the system named above within R&amp;D \\\\ Unit\\_1 &#126; North. Hazards arising from the manufacture of the system are the responsibility of the supplier and are recorded in their DCB0129 safety case, referenced where relied upon.",
+    "sha256": "64c72961eaf46c593db2a238ea97cc63c5afc79e8f473c85f819c2ea0a43a5c6",
+    "structure": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "text": "This file covers the deployment and local configuration of the system named above within R&D \\ Unit_1 ~ North. Hazards arising from the manufacture of the system are the responsibility of the supplier and are recorded in their DCB0129 safety case, referenced where relied upon."
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 10,
+    "kind": "heading",
+    "text": "## Contents",
+    "sha256": "624e5c6774ba967b017d18ec4ffe2e77c1cffa258162a6f11b4625cd3708f9ec",
+    "structure": [
+      {
+        "type": "heading",
+        "level": 2,
+        "id": "contents",
+        "children": [
+          {
+            "type": "text",
+            "text": "Contents"
+          }
+        ]
+      }
+    ],
+    "editable": true
+  },
+  {
+    "id": 11,
+    "kind": "list",
+    "text": "- [Clinical risk management plan](clinical-risk-management-plan.md) - how safety is managed for this deployment\n- [Hazard log](hazards/index.md) - identified hazards, assessments, and mitigations\n- [Clinical safety case report](clinical-safety-case-report.md) - the safety argument and conclusion",
+    "sha256": "fead8260f98d0b8b2a1c19780dec24faedc74b0aa7b4c06e2dce1c2252c6645a",
+    "structure": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          {
+            "children": [
+              {
+                "type": "link",
+                "href": "clinical-risk-management-plan.md",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Clinical risk management plan"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " - how safety is managed for this deployment"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "link",
+                "href": "hazards/index.md",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Hazard log"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " - identified hazards, assessments, and mitigations"
+              }
+            ]
+          },
+          {
+            "children": [
+              {
+                "type": "link",
+                "href": "clinical-safety-case-report.md",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Clinical safety case report"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " - the safety argument and conclusion"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "editable": true
+  }
+]

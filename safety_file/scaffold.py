@@ -19,6 +19,7 @@ from jinja2 import Environment, StrictUndefined, TemplateError
 
 from .errors import ValidationError
 from .models import Manifest
+from .words import Markdown, Words, as_markdown
 
 #: Files rendered through Jinja2. Everything else is copied verbatim, so binary
 #: assets and Markdown that happens to contain braces are left alone.
@@ -36,10 +37,20 @@ def _inside_yaml_quotes(value: object) -> str:
     paragraph separators, are written as `\\u` escapes too: YAML refuses
     some as unprintable and reads others as line breaks, which would change
     the value without a word of warning.
+
+    Raises:
+        ValidationError: *value* is Markdown, which has no meaning in YAML.
     """
+    if isinstance(value, Markdown):
+        raise ValidationError(
+            "a value written as Markdown was placed in a YAML file, where it would "
+            "be read as its marks"
+        )
+
+    text = value.text if isinstance(value, Words) else str(value)
     written: list[str] = []
 
-    for character in str(value):
+    for character in text:
         category = unicodedata.category(character)
         if character in {'"', "\\"}:
             written.append(f"\\{character}")
@@ -71,6 +82,10 @@ def _environment(*, yaml_quoted: bool = False) -> Environment:
     with a silently blank Clinical Safety Officer or intended-use statement.
     Better to refuse to create the file.
 
+    Every value is written for the file it lands in. In Markdown that is as
+    words, so a typed `*` or `<div>` reads as typed, unless the value is
+    marked as `Markdown` already: see `safety_file/words.py`.
+
     Args:
         yaml_quoted: Write every value for the inside of a YAML
             double-quoted string, as the YAML templates place them.
@@ -80,7 +95,7 @@ def _environment(*, yaml_quoted: bool = False) -> Environment:
         undefined=StrictUndefined,
         keep_trailing_newline=True,
         autoescape=False,  # noqa: S701 - rendering Markdown and YAML, not HTML
-        finalize=_inside_yaml_quotes if yaml_quoted else None,
+        finalize=_inside_yaml_quotes if yaml_quoted else as_markdown,
     )
 
 

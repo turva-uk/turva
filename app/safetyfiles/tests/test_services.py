@@ -19,7 +19,10 @@ from app.safetyfiles.services import (
     allocate_slug,
     author_for,
     create_safety_file,
+    template_values,
 )
+from safety_file.errors import ValidationError
+from safety_file.words import Markdown, Words
 
 pytestmark = pytest.mark.django_db
 
@@ -117,6 +120,64 @@ class TestTemplateRendering:
         repository = create_safety_file(DETAILS, cso).repository()
         report = (repository.root / "docs" / "clinical-safety-case-report.md").read_text()
         assert "Approval is a judgement made by a named, registered individual" in report
+
+
+class TestWhatIsWrittenAsWords:
+    """What a person typed is escaped. Only what Turva writes is Markdown."""
+
+    def test_typed_details_and_the_profile_are_words(self):
+        owner = User(email="a.patel@riverbank.example.nhs.uk", first_name="Ann", last_name="Smith")
+        values = template_values(DETAILS, owner)
+
+        assert values["organisation"] == Words(DETAILS.organisation)
+        assert values["intended_use"] == Words(DETAILS.intended_use, paragraphs=True)
+        assert values["cso_name"] == Words("Ann Smith")
+
+    def test_the_marker_and_the_email_links_are_markdown(self):
+        owner = User(email="a.patel@riverbank.example.nhs.uk")
+        values = template_values(DETAILS, owner)
+
+        assert values["clinical_context"] == Markdown(TO_BE_COMPLETED)
+        assert values["cso_registration"] == Markdown(TO_BE_COMPLETED)
+        assert values["cso_email"] == Markdown("a.patel@riverbank.example.nhs.uk")
+        # With no full name, the address stands in for the name, as a link.
+        assert values["cso_name"] == Markdown("<a.patel@riverbank.example.nhs.uk>")
+
+    @pytest.mark.parametrize(
+        "email",
+        ['"a patel"@riverbank.example.nhs.uk', "a<b@riverbank.example.nhs.uk", "a\\b@example.org"],
+    )
+    def test_an_email_that_cannot_be_a_link_is_refused(self, email):
+        # The plan's contact row puts the address inside `<...>`. One of these
+        # would end the link early or be read inside it as typed.
+        with pytest.raises(ValidationError, match="cannot be written into the safety file"):
+            template_values(DETAILS, User(email=email, first_name="Ann", last_name="Smith"))
+
+    def test_an_email_that_cannot_be_a_link_leaves_nothing_behind(self, cso):
+        cso.email = '"a patel"@riverbank.example.nhs.uk'
+        before = (
+            set(settings.SAFETY_FILE_ROOT.iterdir())
+            if settings.SAFETY_FILE_ROOT.exists()
+            else set()
+        )
+
+        with pytest.raises(ValidationError):
+            create_safety_file(DETAILS, cso)
+
+        after = (
+            set(settings.SAFETY_FILE_ROOT.iterdir())
+            if settings.SAFETY_FILE_ROOT.exists()
+            else set()
+        )
+        assert after == before
+        assert not SafetyFile.objects.exists()
+
+    def test_an_underscore_in_an_email_stays_a_link(self, cso):
+        cso.email = "a_patel@riverbank.example.nhs.uk"
+        repository = create_safety_file(DETAILS, cso).repository()
+        plan = (repository.root / "docs" / "clinical-risk-management-plan.md").read_text()
+
+        assert "<a_patel@riverbank.example.nhs.uk>" in plan
 
 
 class TestSlugAllocation:

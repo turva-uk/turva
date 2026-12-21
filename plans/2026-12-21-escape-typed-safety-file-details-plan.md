@@ -36,7 +36,7 @@ The outcome is that every typed value reads back as the words typed, on the safe
 
 ## Phase 2: the documents show the words typed
 
-- [ ] Add `safety_file/words.py`, with one function that writes plain text as Markdown words, exactly as the document editor writes words, so a block that holds one opens as formatted text and saving it untouched changes nothing. The editor's writing is in `frontend/src/components/markdown-editor/extensions.ts` and its library:
+- [x] Add `safety_file/words.py`, with one function that writes plain text as Markdown words, exactly as the document editor writes words, so a block that holds one opens as formatted text and saving it untouched changes nothing. The editor's writing is in `frontend/src/components/markdown-editor/extensions.ts` and its library:
   - `&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`, which the library's `encodeHtmlEntities` does first;
   - a backslash goes before each of ``\ ` * _ [ ]``, as its `escapeMarkdownSyntax` does, and before `{`, as `escapeBraces` does;
   - `~` becomes `&#126;`, as `tildesAsReferences` does, since Python-Markdown shows `\~` with its backslash;
@@ -46,17 +46,23 @@ The outcome is that every typed value reads back as the words typed, on the safe
 
   Every backslash it writes is before a character in `fixtures/escaped-characters.json`, the ones every reader escapes. A test checks that, so a character only some readers escape cannot slip in.
 
-- [ ] In `safety_file/words.py`, add two small value types. `Words` is plain text, which is escaped. `Markdown` is text already written as Markdown, which is placed as it is. In `scaffold.py`, the Markdown environment's `finalize` escapes a `Words` value or a bare `str`, and places a `Markdown` value as it is. A bare `str` is escaped because a value nobody marked is safest read as words. A `Markdown` value in a YAML file raises, as Phase 1 set up.
-- [ ] In `app/safetyfiles/services.py`, `template_values()`, mark the values that are meant as Markdown: `TO_BE_COMPLETED` (`*To be completed.*`), and the creator's email as a link, both in `cso_name` when they have no full name and in `cso_email`, which the template puts in `<...>`. Python-Markdown does not read a backslash inside a link, so an email is placed as a link only when it holds no space, `<`, `>` or backslash; otherwise it is placed as escaped words. Everything else is words: the name, the organisation, the creator's full name and their registration. The `created` date and the project's UUID stay bare strings: they escape to themselves, and a test checks it.
-- [ ] Intended use is `Words`, many lines: each line is escaped as above, and each run of line breaks, `\r\n` included, is written as one blank line, so each line typed is its own paragraph. Every other value is one-line `Words`, where any line break is written as a space, so a name from the creator's profile that holds one still sits in its table cell. The create form already refuses one in the name and organisation (Phase 1); the profile does not, but one can only arrive through the API.
-- [ ] In `SAFETY.md`, add the new cause and its control to TH-007, as the Clinical Safety Officer decided under open questions. In the hazard log table, append to TH-007's cause "; or details typed when a safety file is created are written into its documents as formatting". Keep the cell within the column's current width, so Prettier does not re-pad the whole table: #334 is changing TH-008, the next row, and a re-padded table would conflict with every row. Leave the scores at 4 and 2. Under `### Profile and creation interface evidence`, add a paragraph for the control: the details typed at creation, and the creator's name and registration, are written as words, the way the editor writes them, so each shows as typed in the editor, the app's pages, the file's own site and the PDF, which is the "Text shows the same everywhere" rule applied to creation; `mkdocs.yml` is checked to load before anything is committed; the form refuses line breaks and invisible characters it cannot store as typed. Say that Mark Bailey, as Clinical Safety Officer, added the cause on 21 December 2026 and that the hazard stays open. Name TH-007 in the commit message and under the pull request's `### Your call`.
-- [ ] Tests:
+- [x] In `safety_file/words.py`, add two small value types. `Words` is plain text, which is escaped. `Markdown` is text already written as Markdown, which is placed as it is. In `scaffold.py`, the Markdown environment's `finalize` escapes a `Words` value or a bare `str`, and places a `Markdown` value as it is. A bare `str` is escaped because a value nobody marked is safest read as words. A `Markdown` value in a YAML file raises, as Phase 1 set up.
+- [x] In `app/safetyfiles/services.py`, `template_values()`, mark the values that are meant as Markdown: `TO_BE_COMPLETED` (`*To be completed.*`), and the creator's email as a link, both in `cso_name` when they have no full name and in `cso_email`, which the template puts in `<...>`. Python-Markdown does not read a backslash inside a link, so an email is placed as a link only when it holds no space, `<`, `>` or backslash; otherwise it is placed as escaped words. Everything else is words: the name, the organisation, the creator's full name and their registration. The `created` date and the project's UUID stay bare strings: they escape to themselves, and a test checks it.
+
+  Built differently: an email that cannot be a link is refused before anything is written, rather than placed as escaped words. `cso_email` sits inside the template's own `<...>`, so escaped words there would show a broken link with its brackets. Only a quoted email address can hold a space, `<`, `>` or a backslash. `TO_BE_COMPLETED` stays a plain string, wrapped as `Markdown` where it is placed. The demo's `demo/build.py` marks its organisation and Clinical Safety Officer details as `Words` and its hand-written prose as `Markdown`, so the demo's documents and their corpus copies do not change.
+
+- [x] Intended use is `Words`, many lines: each line is escaped as above, and each run of line breaks, `\r\n` included, is written as one blank line, so each line typed is its own paragraph. Every other value is one-line `Words`, where any line break is written as a space, so a name from the creator's profile that holds one still sits in its table cell. The create form already refuses one in the name and organisation (Phase 1); the profile does not, but one can only arrive through the API.
+- [x] In `SAFETY.md`, add the new cause and its control to TH-007, as the Clinical Safety Officer decided under open questions. In the hazard log table, append to TH-007's cause "; or details typed when a safety file is created are written into its documents as formatting". Keep the cell within the column's current width, so Prettier does not re-pad the whole table: #334 is changing TH-008, the next row, and a re-padded table would conflict with every row. Leave the scores at 4 and 2. Under `### Profile and creation interface evidence`, add a paragraph for the control: the details typed at creation, and the creator's name and registration, are written as words, the way the editor writes them, so each shows as typed in the editor, the app's pages, the file's own site and the PDF, which is the "Text shows the same everywhere" rule applied to creation; `mkdocs.yml` is checked to load before anything is committed; the form refuses line breaks and invisible characters it cannot store as typed. Say that Mark Bailey, as Clinical Safety Officer, added the cause on 21 December 2026 and that the hazard stays open. Name TH-007 in the commit message and under the pull request's `### Your call`.
+- [x] Tests:
   - in a new `safety_file/tests/test_words.py`, on the host, each rule above, with plain examples: the host suite has no Markdown reader and imports nothing from `app/`, so it checks the written text, not its reading;
   - in a new `app/safetyfiles/tests/test_words_reading.py`, in the container, a Hypothesis test that any one-line text, written as words and read by Turva's reader (`MARKDOWN_EXTENSIONS`) and by both site readings (`DEFAULT_SITE`, `STRICT_SITE`), gives back exactly that text in a paragraph and in a table cell; that many-line intended use gives one paragraph for each line typed; and that every backslash the function writes is before a character in `fixtures/escaped-characters.json`;
   - in `app/safetyfiles/tests/test_editor_corpus.py`, extend the test that checks a new safety file opens with no locked block (around line 266): create one named `BP "Home" *beta* | <div>`, with the organisation `R&D \ Unit_1 ~ North`, the intended use `# Not a heading\n1. Not a list\n!!! not a box`, and a creator whose name is `Ann *Smith*`. Every edited document opens with no block locked, and `structure_of()` of each gives the typed words;
   - add that new safety file's overview to the corpus as `samples/typed-details.md`, with its `.json` and `.blocks.json` recorded as the corpus README sets out, so the browser's tests prove the editor agrees and saves each block back unchanged;
   - the PDF of that file shows the name and organisation as typed, in `app/safetyfiles/tests/test_pdf_export.py`.
-- [ ] Run `./s/test safety_file -k "words or repository"`, `./s/test -k "words_reading or editor_corpus or pdf_export or safety_files"` and `npx vitest run src/components/markdown-editor`, with the stack started by `./s/up -d`.
+
+  Built differently: the reading test checks Turva's reader and the strict site reading, which a new safety file's `mkdocs.yml` names, and a test checks that it does. The older default reading reads `$x$` as maths, which no reader escapes, so it cannot be held to the same rule; the corpus test still opens every block of the new file under both. A bold test was added, for the name inside `**...**` mid-sentence, and blank characters such as a non-breaking space are dropped at either end of a line, as spaces are, since the site drops a line of only those.
+
+- [x] Run `./s/test safety_file -k "words or repository"`, `./s/test -k "words_reading or editor_corpus or pdf_export or safety_files"` and `npx vitest run src/components/markdown-editor`, with the stack started by `./s/up -d`.
 
 ## Phase 3: the hazard log shows the words typed
 
@@ -92,11 +98,14 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 
 ## Debrief
 
-Built on `feature/creation-escape-typed-details`, unit 1.
+Built on `feature/creation-escape-typed-details`, units 1 and 2.
 
 ### Your call
 
 - [ ] **The storage layer escapes YAML values itself, not with `json.dumps`.** - The plan named `json.dumps`. JSON leaves DEL, the C1 control characters and U+2028 and U+2029 as they are. YAML refuses DEL as unprintable and reads the others as line breaks, so the value would change. `_inside_yaml_quotes()` in `safety_file/scaffold.py` writes `\"` and `\\` with a backslash, and every control or separator character as a `\u` escape. Departed from the plan. (Unit 1.)
+- [ ] **`SAFETY.md` gains a cause and a control on TH-007.** - The cause is details typed at creation written into the documents as formatting. The control paragraph sits under "Profile and creation interface evidence", with the scores kept at 4 and 2 and the hazard open, as decided under open questions. The table row kept its column width, so no other row moved. (Unit 2.)
+- [ ] **A creator whose email cannot be a link is refused, not written as escaped words.** - The plan said to write such an email as words. The template puts `cso_email` inside its own `<...>`, so words there would show a broken link with its brackets. Only a quoted email address can hold a space, `<`, `>` or a backslash, and the refusal comes before any folder is made. The create page then shows its general "could not create" message, not one that names the email. Departed from the plan. (Unit 2.)
+- [ ] **The demo marks its values itself.** - `demo/build.py` passes its organisation and Clinical Safety Officer details as `Words`, and its hand-written prose as `Markdown`. The demo's documents and their corpus copies are byte for byte what they were. My reading. (Unit 2.)
 - [ ] **An organisation is checked only at the form, not in the storage layer.** - The plan backs only the name with `SafetyFileRepository.create()`, because the organisation is not one of its arguments: it arrives inside the template values. A script that creates a file directly can still pass an organisation with a line break. The YAML escaping keeps `mkdocs.yml` loading either way. My reading. (Unit 1.)
 
 ### Settled
@@ -109,8 +118,22 @@ Built on `feature/creation-escape-typed-details`, unit 1.
 - [ ] **Review fix: an empty `copyright:` line is now an empty organisation.** - The index rebuild read YAML's null as the word "None". `test_an_empty_copyright_line_is_an_empty_organisation` in `app/safetyfiles/tests/test_reindex.py` failed before the fix. (Unit 1.)
 - [ ] **Review addition: every placeholder in a YAML template must sit inside double quotes.** - The escaping is written for double quotes, so a single-quoted placeholder would load with its backslashes shown. `test_every_yaml_placeholder_in_the_templates_sits_inside_double_quotes` checks the templates, and a second test proves the check finds one outside. (Unit 1.)
 
+- [ ] **The reading test holds Turva's reader and the strict site reading to the rule, not the default site reading.** - The plan named both site readings. The default one reads `$x$` as maths, and no reader escapes that, so no writing can pass it. A new file's `mkdocs.yml` names the strict reading, and a test checks it does. The corpus test still opens every block of the new file under both readings. Departed from the plan. (Unit 2.)
+- [ ] **Blank characters at either end of a line are dropped, not only spaces.** - A line of only non-breaking spaces vanishes on the site, so it is dropped here too, which a test found. The form trims the fields already. (Unit 2.)
+- [ ] **Each document shows the typed marks as typed, and opens with no part locked.** - Seen in the overview and in its editor, below. (Unit 2.)
+- [ ] **Review fix: the email is checked before the folder is reserved.** - It was checked after, so a refused email left an empty folder in the storage root. `test_an_email_that_cannot_be_a_link_leaves_nothing_behind` covers it. (Unit 2.)
+- [ ] **Review addition: a name inside `**...**` mid-sentence reads as typed.** - The templates name the system in bold inside a sentence, which the plan's paragraph and cell tests did not cover. (Unit 2.)
+
 ### Screenshots
 
 1. The create page after sending a name with a zero-width space in it. The error sits below the title, and again beside the name field.
 
    ![The create page refusing a hidden character](screenshots/2026-12-21-escape-typed-safety-file-details-plan-create-form-hidden-character.png)
+
+2. The overview of a new safety file named `BP "Home" *beta* | <div>`, for `R&D \ Unit_1 ~ North`, with three lines of intended use. Every mark shows as typed, and nothing is in italics, a heading or a list.
+
+   ![The overview showing the typed marks as typed](screenshots/2026-12-21-escape-typed-safety-file-details-plan-overview-typed-marks.png)
+
+3. The same overview in the document editor. Every part opens as text the editor can change, with none locked.
+
+   ![The overview open in the editor with no part locked](screenshots/2026-12-21-escape-typed-safety-file-details-plan-overview-editor-typed-marks.png)

@@ -326,6 +326,7 @@ describe("a document opened block by block", () => {
 
   it("shows no Markdown for any document in the corpus", async () => {
     const ESCAPED_HASH = path.join("samples", "escaped-hash.blocks.json");
+    const TYPED_DETAILS = path.join("samples", "typed-details.blocks.json");
 
     const samples = ["samples", "templates", "demo"].flatMap((folder) =>
       readdirSync(path.join(CORPUS, folder))
@@ -354,6 +355,24 @@ describe("a document opened block by block", () => {
       // A hash escaped in the file is the document's own words.
       if (sample === ESCAPED_HASH) {
         expect(shown, sample).toBe("# not a heading");
+        unmount();
+        continue;
+      }
+
+      // Details typed when the file was created, marks and all, shown as
+      // the words typed rather than drawn as formatting.
+      if (sample === TYPED_DETAILS) {
+        for (const typed of [
+          'BP "Home" *beta* | <div>',
+          "R&D \\ Unit_1 ~ North",
+          "Ann *Smith*",
+          "# Not a heading",
+          "1. Not a list",
+          "!!! not a box",
+        ]) {
+          expect(shown, sample).toContain(typed);
+        }
+        expect(document.querySelector("textarea"), sample).toBeNull();
         unmount();
         continue;
       }

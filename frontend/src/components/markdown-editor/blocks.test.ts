@@ -206,6 +206,15 @@ describe("classifyBlocks", () => {
     }
   });
 
+  it("opens every block of a new safety file made from details typed with marks", () => {
+    // Creating a safety file writes the name, organisation and intended use
+    // as words, so a typed `*`, `|`, `<div>` or leading `#` opens as text
+    // the editor can change, and never locks the overview's first lines.
+    const locked = opened("samples/typed-details").filter((each) => !each.editable);
+
+    expect(locked.map((each) => [each.block.id, each.reason])).toEqual([]);
+  });
+
   it.each([
     ["content tabs", "samples/content-tabs", "tabs"],
     ["a footnote's text", "samples/footnote", "definition"],

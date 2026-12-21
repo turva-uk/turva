@@ -32,6 +32,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from safety_file import Author, SafetyFileRepository  # noqa: E402
 from safety_file.models import Assessment, Hazard, Mitigation  # noqa: E402
+from safety_file.words import Markdown, Words  # noqa: E402
 
 DEFINITION = Path(__file__).resolve().parent / "riverbank-bp-at-home.yaml"
 DEFAULT_TARGET = REPO_ROOT / ".turva-data" / "safety-files" / "demo-bp-at-home"
@@ -40,6 +41,21 @@ DEFAULT_TARGET = REPO_ROOT / ".turva-data" / "safety-files" / "demo-bp-at-home"
 def _author(definition: dict[str, Any], key: str) -> Author:
     entry = definition["authors"][key]
     return Author(name=entry["name"], email=entry["email"])
+
+
+#: The demo's values that stand for what a person types, or has in their
+#: profile, which are written as words. The rest is prose written by hand
+#: beside the templates, like the template text itself, so it is placed as
+#: Markdown, and the demo's documents stay exactly as they were.
+TYPED_VALUES = frozenset({"organisation", "cso_name", "cso_registration"})
+
+
+def _template_values(values: dict[str, Any]) -> dict[str, Words | Markdown]:
+    """The demo's template values, each marked as words or as Markdown."""
+    return {
+        key: Words(str(value)) if key in TYPED_VALUES else Markdown(str(value))
+        for key, value in values.items()
+    }
 
 
 def build(target: Path, *, force: bool = False) -> SafetyFileRepository:
@@ -61,7 +77,7 @@ def build(target: Path, *, force: bool = False) -> SafetyFileRepository:
         name=definition["name"],
         standard=definition["standard"],
         template_dir=template_dir,
-        values=definition["values"],
+        values=_template_values(definition["values"]),
         author=cso,
         created=definition["created"],
     )
