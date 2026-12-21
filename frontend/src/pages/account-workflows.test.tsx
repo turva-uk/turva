@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -140,8 +140,34 @@ it("only confirms an email after an explicit action, not just opening the link",
   const button = await screen.findByRole("button", { name: "Confirm email address" });
   expect(writes).toHaveLength(0);
   await actor.click(button);
-  expect(await screen.findByRole("status")).toHaveTextContent("Email address confirmed");
+  expect(
+    await screen.findByRole("heading", { name: "Email address confirmed" }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Your account can now open and create safety files.",
+  );
   expect(writes).toEqual(["/api/v1/auth/verify/"]);
+});
+
+it.each([
+  ["/verify-email", "Confirm your email address", "Sign in"],
+  ["/register", "You are already signed in", "Create your account"],
+])("signs out from %s with the page's own button", async (path, title, after) => {
+  const { actor, writes } = start(path, person, (url) =>
+    url.endsWith("/auth/logout/")
+      ? json({ authenticated: false, user: null })
+      : json({ detail: "Unexpected" }, 500),
+  );
+  const page = await screen.findByRole("main");
+  await screen.findByRole("heading", { name: title });
+
+  // The page's own button, not the side bar's.
+  const pageButtons = within(page).getAllByRole("button", { name: "Sign out" });
+  expect(pageButtons).toHaveLength(1);
+  await actor.click(pageButtons[0]!);
+
+  expect(await screen.findByRole("heading", { name: after })).toBeInTheDocument();
+  expect(writes).toEqual(["/api/v1/auth/logout/"]);
 });
 
 it("shows the non-enumerating reset request response", async () => {

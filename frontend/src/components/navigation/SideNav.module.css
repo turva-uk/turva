@@ -8,6 +8,11 @@
   flex: 1;
 }
 
+/* The note for an account whose email is not confirmed, in line with the links' words. */
+.note {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+
 .link {
   font-size: var(--mantine-font-size-md);
 }

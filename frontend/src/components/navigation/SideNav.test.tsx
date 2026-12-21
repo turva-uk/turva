@@ -5,11 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { testUser } from "@/test/session";
+import WithSession from "@/test/WithSession";
 import { renderWithRouter } from "@/test/test-utils";
 import LogoutNavLink from "./LogoutNavLink";
 import SideNav from "./SideNav";
 import NavSublinkProvider from "./NavSublinkProvider";
-import { isWithin } from "./navItems";
+import { isWithin, NAVIGATION } from "./navItems";
 import { usePageSublink } from "./pageSublink";
 
 /** A page that names its own sublink, as the organisation page does. */
@@ -281,6 +283,89 @@ describe("SideNav", () => {
     await userEvent.setup().click(screen.getByRole("link", { name: "Organisations" }));
 
     expect(onNavigate).toHaveBeenCalledOnce();
+  });
+});
+
+describe("SideNav for an account whose email is not confirmed", () => {
+  const unconfirmed = testUser({ is_verified: false });
+
+  it("leaves out Safety files and Organisations, and keeps Settings, Your profile and Sign out", () => {
+    renderWithRouter(
+      <WithSession user={unconfirmed}>
+        <SideNav onSignOut={() => undefined} />
+      </WithSession>,
+      { initialRoute: "/settings/profile" },
+    );
+
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+
+    expect(within(navigation).queryByRole("link", { name: "Safety files" })).toBeNull();
+    expect(within(navigation).queryByRole("link", { name: "Organisations" })).toBeNull();
+    expect(within(navigation).getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(within(navigation).getByRole("link", { name: "Your profile" })).toBeInTheDocument();
+    expect(within(navigation).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("says to confirm the email address, first, with a link to the confirm page", () => {
+    renderWithRouter(
+      <WithSession user={unconfirmed}>
+        <SideNav onSignOut={() => undefined} />
+      </WithSession>,
+    );
+
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+    const note = within(navigation).getByText(/to open safety files\./);
+    const link = within(note).getByRole("link", { name: "Confirm your email address" });
+
+    expect(note).toHaveTextContent("Confirm your email address to open safety files.");
+    expect(link).toHaveAttribute("href", "/verify-email");
+    expect(within(navigation).getAllByRole("link")[0]).toBe(link);
+  });
+
+  it("calls onNavigate when the note's link is followed, so the drawer can close", async () => {
+    const onNavigate = vi.fn();
+    renderWithRouter(
+      <WithSession user={unconfirmed}>
+        <SideNav onSignOut={() => undefined} onNavigate={onNavigate} />
+      </WithSession>,
+    );
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("link", { name: "Confirm your email address" }));
+
+    expect(onNavigate).toHaveBeenCalledOnce();
+  });
+
+  it("shows every link and no note once the email is confirmed", () => {
+    renderWithRouter(
+      <WithSession user={testUser({ is_verified: true })}>
+        <SideNav onSignOut={() => undefined} />
+      </WithSession>,
+    );
+
+    expect(screen.getByRole("link", { name: "Safety files" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Organisations" })).toBeInTheDocument();
+    expect(screen.queryByText(/to open safety files/)).toBeNull();
+  });
+
+  it("shows every link and no note with no session to read, as in a story or another component's test", () => {
+    renderWithRouter(<SideNav onSignOut={() => undefined} />);
+
+    expect(screen.getByRole("link", { name: "Safety files" })).toBeInTheDocument();
+    expect(screen.queryByText(/to open safety files/)).toBeNull();
+  });
+});
+
+describe("NAVIGATION", () => {
+  it("marks the links that need a confirmed email, and leaves Settings open to everyone", () => {
+    expect(
+      NAVIGATION.map(({ label, confirmedOnly }) => [label, confirmedOnly === true]),
+    ).toEqual([
+      ["Safety files", true],
+      ["Settings", false],
+      ["Organisations", true],
+    ]);
   });
 });
 

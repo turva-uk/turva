@@ -16,7 +16,7 @@ import { apiFailure } from "../lib/forms";
 type NoValues = Record<string, never>;
 
 export function VerificationNoticePage() {
-  const { user, refresh } = useSession();
+  const { user, refresh, signOut, signingOut } = useSession();
   const location = useLocation();
 
   if (user?.is_verified) return <Navigate to="/safety-files" replace />;
@@ -37,7 +37,14 @@ export function VerificationNoticePage() {
   return (
     <WelcomeLayout>
       <Stack>
-        <PageHeader title="Confirm your email address" />
+        <PageHeader
+          title="Confirm your email address"
+          subtitle={
+            user
+              ? `You are signed in as ${user.email}. Your email address is not confirmed yet.`
+              : undefined
+          }
+        />
 
         <Form<NoValues>
           defaultValues={{}}
@@ -63,21 +70,28 @@ export function VerificationNoticePage() {
               />
             )}
             <BodyText>
-              Check the inbox for {user?.email}. Follow the confirmation link before opening or
-              creating safety files. You can still edit your profile.
+              Check your inbox and follow the confirmation link before opening or creating
+              safety files. You can still edit your profile.
             </BodyText>
             <SubmitButton />
           </Stack>
         </Form>
 
-        <BodyText c="dimmed">
-          Requests are limited to one every ten minutes. A reused link keeps its original
-          eight-hour expiry.
-        </BodyText>
-
         <Group justify="flex-end">
           <SecondaryButton onClick={() => void refresh()}>
             I have confirmed my email - check again
+          </SecondaryButton>
+        </Group>
+
+        {/* This page's own way out, such as after registering with the wrong
+            address: a welcome page has no side bar. */}
+        <Group justify="flex-end">
+          <SecondaryButton
+            onClick={() => void signOut()}
+            disabled={signingOut}
+            busy={signingOut}
+          >
+            {signingOut ? "Signing out…" : "Sign out"}
           </SecondaryButton>
         </Group>
 
@@ -109,15 +123,19 @@ export function VerificationConfirmPage() {
   return (
     <WelcomeLayout>
       <Stack>
-        <PageHeader title="Confirm the email address in this link" />
+        <PageHeader
+          title={
+            confirmed ? "Email address confirmed" : "Confirm the email address in this link"
+          }
+        />
 
         {confirmed ? (
           <Stack>
-            <StatusLine
-              variant="success"
-              title="Email address confirmed"
-              description="Your account can now open and create safety files."
-            />
+            {/* Announced, as the green line it replaces was: the confirm
+                button has gone, and the title alone is not read out. */}
+            <div role="status">
+              <BodyText>Your account can now open and create safety files.</BodyText>
+            </div>
             <TextLink to={user ? "/safety-files" : "/login"} standalone>
               {user ? "Open your safety files" : "Sign in"}
             </TextLink>
