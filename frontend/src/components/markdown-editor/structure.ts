@@ -62,6 +62,37 @@ export const markedFidelityParser = new Marked({
 
 markedFidelityParser.use(calloutMarkedExtension, marksMarkedExtension);
 
+/**
+ * The comparison readers for a safety file whose site draws no callout, as
+ * one made since 21 December 2026: `!!! note` is the words typed, as the
+ * server's reader and the site read it there.
+ */
+const plainFidelityParser = new Marked({
+  async: false,
+  gfm: true,
+  renderer: {
+    html({ text }) {
+      const body = commentBody(text);
+
+      return body === null ? text : `<!--${body}-->\n`;
+    },
+  },
+});
+
+const plainMarkedFidelityParser = new Marked({
+  async: false,
+  gfm: true,
+  renderer: {
+    html({ text }) {
+      const body = commentBody(text);
+
+      return body === null ? text : `<!--${body}-->\n`;
+    },
+  },
+});
+
+plainMarkedFidelityParser.use(marksMarkedExtension);
+
 /** Node types that sit inside a line of text. Every other type is a block. */
 const INLINE_TYPES = new Set([
   "text",
@@ -114,10 +145,17 @@ const MAX_DEPTH = 40;
  * in it runs, loads or is shown. Throws when the source is too large or
  * too deeply nested to read, so a caller locks what it cannot read.
  * `marks` reads underline and strikethrough, for a safety file whose own
- * site shows them.
+ * site shows them. `callouts` reads `!!! note` as a callout, for a safety
+ * file whose own site draws one; elsewhere it is the words typed.
  */
-export function structureOf(markdown: string, marks = false): StructureNode[] {
-  const parser = marks ? markedFidelityParser : fidelityParser;
+export function structureOf(markdown: string, marks = false, callouts = true): StructureNode[] {
+  const parser = callouts
+    ? marks
+      ? markedFidelityParser
+      : fidelityParser
+    : marks
+      ? plainMarkedFidelityParser
+      : plainFidelityParser;
 
   return new Reading().content(inertContent(parser.parse(markdown, { async: false })), -1);
 }

@@ -48,14 +48,33 @@ def nodes_of_type(nodes: list[dict], kind: str) -> list[dict]:
     return found
 
 
+def draw_callouts(file) -> None:
+    """Give the file the settings of a site made before 21 December 2026, which draw callouts."""
+    path = file.repository_path / "mkdocs.yml"
+    settings = path.read_text(encoding="utf-8")
+    commit_change(
+        file,
+        "mkdocs.yml",
+        settings.replace(
+            "markdown_extensions:\n", "markdown_extensions:\n  - admonition\n  - pymdownx.details\n"
+        ),
+    )
+
+
+def words_of(nodes: list[dict]) -> str:
+    """Every word of a reading, in order."""
+    return "".join(node.get("text", "") + words_of(node.get("children") or []) for node in nodes)
+
+
 def test_the_page_is_sent_the_reading_the_save_proved(client, owner, file, monkeypatch):
+    draw_callouts(file)
     client.force_login(owner)
     first, second, third = opened(client, file)["narrative"]["blocks"]
     proved = []
     real = document_saves.render_document
 
-    def spy(source: str, source_path: str, *, marks: bool = False) -> dict:
-        reading = real(source, source_path, marks=marks)
+    def spy(source: str, source_path: str, **settings: bool) -> dict:
+        reading = real(source, source_path, **settings)
         proved.append(reading)
 
         return reading
@@ -74,6 +93,29 @@ def test_the_page_is_sent_the_reading_the_save_proved(client, owner, file, monke
     # shows it only as its raw text, never drawn.
     assert nodes_of_type(reading["blocks"], "admonition") == []
     assert CALLOUT in raw_texts(reading["blocks"])
+
+
+def test_a_new_files_callout_is_the_words_typed(client, owner, file):
+    # A new file's site draws no callout, so `!!! warning` is words, which
+    # a person can edit, and the page draws them as words too.
+    client.force_login(owner)
+    first, second, third = opened(client, file)["narrative"]["blocks"]
+
+    saved = patch(
+        client, file, [kept(first), kept(second), kept(third), written(CALLOUT, callouts=False)]
+    )
+    assert saved.status_code == 200, saved.content
+
+    detail = opened(client, file)
+    reading = detail["narrative_reading"]
+
+    assert detail["narrative"]["callouts"] is False
+    assert detail["narrative"]["blocks"][-1]["editable"] is True
+    assert raw_texts(reading["blocks"]) == []
+    assert nodes_of_type(reading["blocks"], "admonition") == []
+    # A browser folds the line break and indent into one space, as the site does.
+    shown = " ".join(words_of(reading["blocks"]).split())
+    assert '!!! warning "Fictional check" Check each reading twice.' in shown
 
 
 def test_the_reading_resolves_links_from_the_records_own_page(client, owner, file):

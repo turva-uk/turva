@@ -29,7 +29,7 @@ import { QuotedText } from "@/components/text-panel";
 import { BodyText } from "@/components/typography";
 import { cardContent } from "./blocks";
 import { drawnPart } from "./cardDrawing";
-import { useEditorMarks } from "./editorMarks";
+import { useEditorCallouts, useEditorMarks } from "./editorMarks";
 import type { DeletedParts } from "./conflictEditing";
 import LockedText, { LOCKED_NOTE, PartSource } from "./LockedText";
 import classes from "./PartVersion.module.css";
@@ -93,7 +93,8 @@ function Struck({ deleted, children }: { deleted: boolean; children: ReactNode }
 function EditorPart({ text, deleted }: { text: string; deleted: boolean }) {
   // Proven once for each text: it reads the part into an editor nobody sees.
   const marks = useEditorMarks();
-  const content = useMemo(() => cardContent(text, marks), [text, marks]);
+  const callouts = useEditorCallouts();
+  const content = useMemo(() => cardContent(text, marks, callouts), [text, marks, callouts]);
 
   if (content === null) {
     return (

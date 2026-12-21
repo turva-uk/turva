@@ -642,6 +642,20 @@ def test_the_record_of_underline_and_strikethrough_readings_is_current() -> None
         assert reading == record["reading"], record["source"]
 
 
+def test_the_record_of_callout_readings_is_current() -> None:
+    # `callouts.test.ts` holds the browser to these readings, for a file
+    # whose site draws callouts and for one, made since 21 December 2026,
+    # whose site does not.
+    records = json.loads((CORPUS / "callouts.json").read_text(encoding="utf-8"))
+
+    assert {record["callouts"] for record in records} == {True, False}
+    for record in records:
+        reading = normalised(
+            structure_of(record["source"], marks=True, callouts=record["callouts"])
+        )
+        assert reading == record["reading"], record["source"]
+
+
 def test_the_server_and_the_browser_name_underline_and_strike_alike() -> None:
     source = (CORPUS.parent / "structure.ts").read_text(encoding="utf-8")
     listed = re.search(r"const MARK_TAGS[^=]*= \{(.*?)\};", source, re.DOTALL)

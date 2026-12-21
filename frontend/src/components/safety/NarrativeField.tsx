@@ -70,6 +70,7 @@ export default function NarrativeField({
           label={label}
           blocks={parts.blocks}
           marks={parts.marks ?? false}
+          callouts={parts.callouts ?? true}
           readOnly={readOnly}
           onDraftChange={onDraftChange}
           conflict={conflict}

@@ -84,7 +84,7 @@ import ConflictSummary from "./ConflictSummary";
 import FieldNotice from "@/components/message-cards/FieldNotice";
 import EditorIntegrityAlert from "./EditorIntegrityAlert";
 import { markdownEditorExtensions } from "./extensions";
-import { EditorMarksContext } from "./editorMarks";
+import { EditorCalloutsContext, EditorMarksContext } from "./editorMarks";
 import { LockedPartsContext, type LockedParts } from "./lockedParts";
 import classes from "./MarkdownEditor.module.css";
 import {
@@ -219,6 +219,13 @@ interface CommonProps {
    * Ctrl+Shift+S and typed `~~words~~` make either.
    */
   marks?: boolean;
+  /**
+   * Whether the safety file's own site draws a callout, such as
+   * `!!! note`, as a box, as the server said when it opened the text.
+   * Where it does not, `!!! note` is the words typed, and is read so.
+   * True when not given, as for every file made before 21 December 2026.
+   */
+  callouts?: boolean;
 }
 
 /** What a document editor hands back after each change. */
@@ -285,9 +292,10 @@ function openDocument(
   blocks: readonly OpenedBlock[],
   conflict: DocumentConflict | undefined,
   marks: boolean,
+  callouts: boolean,
 ): Opened {
   // Proven once, as the document opens. Classifying changes no byte.
-  const classified = classifyBlocks(blocks, marks);
+  const classified = classifyBlocks(blocks, marks, callouts);
 
   if (!conflict) {
     return {
@@ -308,7 +316,9 @@ function OpenedDocument({
   conflict,
   ...props
 }: DocumentEditorProps & { blocks: readonly OpenedBlock[] }) {
-  const [opened] = useState(() => openDocument(blocks, conflict, props.marks ?? false));
+  const [opened] = useState(() =>
+    openDocument(blocks, conflict, props.marks ?? false, props.callouts ?? true),
+  );
 
   if ("failure" in opened) {
     return (
@@ -356,6 +366,7 @@ function OpenedDocumentEditor({
   hideLabel = false,
   tall = false,
   marks = false,
+  callouts = true,
 }: OpenedDocumentEditorProps) {
   const inConflict = commits !== null;
   const byId = useMemo(
@@ -439,6 +450,7 @@ function OpenedDocumentEditor({
             ),
             deleted: [...deleted.current, ...replaced],
             marks,
+            callouts,
           });
         } catch (error) {
           if (error instanceof UncheckedPartsError) {
@@ -512,7 +524,7 @@ function OpenedDocumentEditor({
         const at = replaceLockedPart(editor.editor, id, {
           type: "unlockedBlock",
           attrs: { blockId: id },
-          content: unlockedContent(from.block.text, from.block.structure, marks),
+          content: unlockedContent(from.block.text, from.block.structure, marks, callouts),
         });
 
         // Into the edited copy: the button that was pressed has gone.
@@ -638,19 +650,21 @@ function OpenedDocumentEditor({
 
   return (
     <EditorMarksContext.Provider value={marks}>
-      <LockedPartsContext.Provider value={parts}>
-        <ConflictPartsContext.Provider value={conflictParts}>
-          <EditorFrame
-            label={label}
-            readOnly={readOnly}
-            hideLabel={hideLabel}
-            tall={tall}
-            marks={marks}
-            summary={summary}
-            {...editor}
-          />
-        </ConflictPartsContext.Provider>
-      </LockedPartsContext.Provider>
+      <EditorCalloutsContext.Provider value={callouts}>
+        <LockedPartsContext.Provider value={parts}>
+          <ConflictPartsContext.Provider value={conflictParts}>
+            <EditorFrame
+              label={label}
+              readOnly={readOnly}
+              hideLabel={hideLabel}
+              tall={tall}
+              marks={marks}
+              summary={summary}
+              {...editor}
+            />
+          </ConflictPartsContext.Provider>
+        </LockedPartsContext.Provider>
+      </EditorCalloutsContext.Provider>
     </EditorMarksContext.Provider>
   );
 }

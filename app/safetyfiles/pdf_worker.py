@@ -22,6 +22,7 @@ from weasyprint import CSS, HTML
 from app.safetyfiles.pdf_contract import (
     MARK_EXTENSION_CONFIGS,
     PDF_PAGES,
+    PLAIN_EXTENSIONS,
     STRICT_EXTENSIONS,
     PDFExportError,
 )
@@ -320,7 +321,9 @@ def build(job: dict, directory: Path, output: Path) -> None:
         "plugins": [],
         "nav": [{label: path} for path, label in PDF_PAGES],
         "markdown_extensions": [
-            *STRICT_EXTENSIONS,
+            # Callouts only where the file's own site draws them. A job
+            # that does not say reads them, as every download did before.
+            *(PLAIN_EXTENSIONS if job.get("callouts") is False else STRICT_EXTENSIONS),
             # Underline and strikethrough, only where the file's own site
             # shows them, so the download reads each page as the site does.
             *(

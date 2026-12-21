@@ -84,6 +84,15 @@ export const SAMPLE_CALLOUT_BLOCKS: readonly OpenedBlock[] = [
 ];
 
 /**
+ * The same callouts in a safety file made since 21 December 2026, whose
+ * site draws no callout: each is the words typed, read as the server reads
+ * them there, and opens for editing as words.
+ */
+export const SAMPLE_PLAIN_CALLOUT_BLOCKS: readonly OpenedBlock[] = SAMPLE_CALLOUT_BLOCKS.map(
+  (block) => ({ ...block, structure: structureOf(block.text, true, false) }),
+);
+
+/**
  * What Word on the desktop puts on the clipboard for a short fictional
  * passage: a section wrapper, styles, classes, its own markup, and its
  * lists written as styled paragraphs.

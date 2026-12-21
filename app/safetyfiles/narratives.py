@@ -103,17 +103,20 @@ def editing_narrative(repository: SafetyFileRepository, record: Hazard | Mitigat
     Returns:
         `blocks`, the parts, and `unavailable`, None; or `blocks` None and
         `unavailable` the reason a person reads. `marks` says whether the
-        file's own site shows underline and strikethrough.
+        file's own site shows underline and strikethrough, and `callouts`
+        whether it draws a callout as a box.
     """
     site = site_reading_at(repository, repository.head_sha)
     blocks, unavailable = editing_parts(stored_narrative(record.body), site, what="narrative")
 
     # Whether the file's own site shows underline and strikethrough, so the
-    # editor offers them only there.
+    # editor offers them only there, and whether it draws a callout, so the
+    # editor reads `!!! note` as the site does.
     return {
         "blocks": blocks,
         "unavailable": unavailable,
         "marks": site is not None and site.marks,
+        "callouts": site is None or site.callouts,
     }
 
 

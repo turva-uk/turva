@@ -19,6 +19,9 @@ def kept(block: dict) -> dict:
     return entry
 
 
-def written(text: str, shown: str | None = None) -> dict:
-    """A changed part, with what the editor showed: by default, the text's own reading."""
-    return {"text": text, "structure": normalised(structure_of(shown or text))}
+def written(text: str, shown: str | None = None, *, callouts: bool = True) -> dict:
+    """A changed part, with what the editor showed: by default, the text's own reading.
+
+    `callouts` reads `!!! note` as a callout, as a site that draws one does.
+    """
+    return {"text": text, "structure": normalised(structure_of(shown or text, callouts=callouts))}

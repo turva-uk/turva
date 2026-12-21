@@ -71,6 +71,8 @@ export interface SafetyDocumentEditorProps {
   blocks: readonly OpenedBlock[] | null;
   /** Whether the safety file's own site shows underline and strikethrough */
   marks?: boolean;
+  /** Whether the safety file's own site draws a callout as a box */
+  callouts?: boolean;
   /** The version the blocks were read at: every save is checked against it */
   headSha: string;
   /** The document's own page, opened in a new tab after a conflict */
@@ -126,6 +128,7 @@ export default function SafetyDocumentEditor({
   title,
   blocks,
   marks = false,
+  callouts = true,
   headSha,
   latestHref,
   onSave,
@@ -288,6 +291,7 @@ export default function SafetyDocumentEditor({
         hideLabel
         blocks={blocks}
         marks={marks}
+        callouts={callouts}
         readOnly={locked}
         onDraftChange={draftChanged}
         // After a conflict, the message above takes focus, so it is heard.

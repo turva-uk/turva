@@ -582,8 +582,8 @@ def open_blocks(data: bytes, *, site: SiteReading = DEFAULT_SITE) -> tuple[OpenB
 
     sources = [data[block.start : block.end].decode("utf-8") for block in split.blocks]
     body = data[split.preamble_end :].decode("utf-8")
-    alone = [structure_of(source, marks=site.marks) for source in sources]
-    shares = _shares(structure_of(body, marks=site.marks), alone)
+    alone = [structure_of(source, marks=site.marks, callouts=site.callouts) for source in sources]
+    shares = _shares(structure_of(body, marks=site.marks, callouts=site.callouts), alone)
     if shares is None:
         raise DocumentIntegrityError(
             "Turva's reading of this document does not divide into its parts, "

@@ -307,6 +307,12 @@ export interface NarrativeParts {
    * so the editor may make them. Always sent; absent reads as false.
    */
   marks?: boolean;
+  /**
+   * Whether the safety file's own site draws a callout, such as
+   * `!!! note`, as a box. Where it does not, `!!! note` is the words typed.
+   * Always sent; absent reads as true, as for an older file.
+   */
+  callouts?: boolean;
 }
 
 export interface HazardOptions {
@@ -416,6 +422,12 @@ export interface SafetyDocumentContent extends DocumentReading {
    * so the editor may make them. Always sent; absent reads as false.
    */
   marks?: boolean;
+  /**
+   * Whether the safety file's own site draws a callout, such as
+   * `!!! note`, as a box. Where it does not, `!!! note` is the words typed.
+   * Always sent; absent reads as true, as for an older file.
+   */
+  callouts?: boolean;
   /** How many saved changes this document has had, not an approval. Null when
    *  the document cannot be read. */
   version: number | null;

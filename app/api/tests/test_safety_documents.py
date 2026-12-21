@@ -23,7 +23,7 @@ from app.safetyfiles.models import Visibility
 from app.safetyfiles.pdf_contract import PDF_PAGES
 from app.safetyfiles.services import save_hazard
 from safety_file import Author, git
-from safety_file.render import render_hazard_log
+from safety_file.render import draws_callouts, render_hazard_log
 
 pytestmark = pytest.mark.django_db
 
@@ -151,6 +151,7 @@ def legacy_log(typed) -> str:
         mitigations=repository.mitigations(),
         name=repository.manifest.name,
         words="legacy",
+        callouts=draws_callouts(repository.site_settings_at(repository.head_sha)),
     )
 
 

@@ -53,7 +53,7 @@ from .models import (
     Mitigation,
     SupplierReference,
 )
-from .render import render_hazard_log
+from .render import draws_callouts, render_hazard_log
 from .sources import Extraction, ReviewEntry, Source, effective_decisions, parse_reviews
 from .sources.models import Candidate, Decision, Original
 from .sources.originals import original_name, sha256_of
@@ -69,6 +69,8 @@ DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
 HAZARD_LOG_PATH = HAZARDS_DIR / "index.md"
+#: The most of a site's `mkdocs.yml` that is read, for its extensions.
+MAX_SITE_SETTINGS_BYTES = 64 * 1024
 #: Supplier sources, outside docs/ so the site and the PDF never publish them.
 SOURCES_DIR = Path("sources")
 #: The entries a source directory holds beside its original, which is named by
@@ -1455,9 +1457,41 @@ class SafetyFileRepository:
                 hazards=self.hazards(),
                 mitigations=self.mitigations(),
                 name=self.manifest.name,
+                callouts=draws_callouts(self._site_settings_on_disk()),
             ),
             encoding="utf-8",
         )
+
+    def _site_settings_on_disk(self) -> str | None:
+        """The site's `mkdocs.yml` as it will be committed with the log, or None.
+
+        Read from the working tree, since a new safety file's log is written
+        before its first commit. A link, or a file too large or not text,
+        counts as none, as in `site_settings_at()`.
+        """
+        path = self.root / "mkdocs.yml"
+        if path.is_symlink() or not path.is_file():
+            return None
+
+        data = path.read_bytes()
+        if len(data) > MAX_SITE_SETTINGS_BYTES or b"\0" in data:
+            return None
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+
+    def site_settings_at(self, revision: str) -> str | None:
+        """The site's `mkdocs.yml` as committed at `revision`, or None.
+
+        None when the file has none, or it cannot be read as text within
+        `MAX_SITE_SETTINGS_BYTES`. `draws_callouts()` counts either as a
+        site that draws callouts, as the older files' sites do.
+        """
+        try:
+            return self.committed_text(revision, "mkdocs.yml", max_bytes=MAX_SITE_SETTINGS_BYTES)
+        except UnreadableSourceError:
+            return None
 
     # -------------------------------------------------------------- validation
 

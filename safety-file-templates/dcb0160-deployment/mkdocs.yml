@@ -9,13 +9,11 @@ plugins:
   - search
 
 # Only these, so the site shows every document exactly as it was written:
-# nothing is turned into a symbol, a fraction, a link, maths or hidden
-# styling. Underline is written ^^words^^ and strikethrough ~~words~~; a
-# single ^ or ~ stays as typed. Turva and its PDF read the file with the
-# same list.
+# nothing is turned into a symbol, a fraction, a link, maths, a box or
+# hidden styling. Underline is written ^^words^^ and strikethrough ~~words~~;
+# a single ^ or ~ stays as typed, and so does !!! note. Turva and its PDF
+# read the file with the same list.
 markdown_extensions:
-  - admonition
-  - pymdownx.details
   - pymdownx.superfences
   - tables
   - pymdownx.caret:

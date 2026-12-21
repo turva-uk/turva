@@ -34,7 +34,7 @@ import { statusColours } from "@/styles/semanticColours";
 import { lostWords } from "./blocks";
 import classes from "./LockedPart.module.css";
 import LockedText, { LOCKED_NOTE, PartSource } from "./LockedText";
-import { useEditorMarks } from "./editorMarks";
+import { useEditorCallouts, useEditorMarks } from "./editorMarks";
 import type { StructureNode } from "./structure";
 import { UnlockConfirm } from "./UnlockedBlock";
 
@@ -62,9 +62,10 @@ export default function ProtectedPart({
   const [deleting, setDeleting] = useState(false);
   // Worked out only once asked for: it reads the part into an editor.
   const marks = useEditorMarks();
+  const callouts = useEditorCallouts();
   const lost = useMemo(
-    () => (asking ? lostWords(text, reading, marks) : []),
-    [asking, text, reading, marks],
+    () => (asking ? lostWords(text, reading, marks, callouts) : []),
+    [asking, text, reading, marks, callouts],
   );
 
   return (

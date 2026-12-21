@@ -8,8 +8,8 @@ shares, and in the reading a new safety file's own site has.
 The site's older, default settings are left out on purpose. They read
 `$x$` as maths and more besides, and no reader escapes those marks, so the
 editor cannot write them as words there either. A new safety file's
-`mkdocs.yml` names a strict reading that shows underline and strikethrough,
-which the first test here checks.
+`mkdocs.yml` names a strict reading that shows underline and strikethrough
+and draws no callout, which the first test here checks.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from hypothesis import strategies as st
 
 from app.safetyfiles.documents import (
     MARKDOWN_EXTENSIONS,
-    MARKED_SITE,
+    PLAIN_MARKED_SITE,
     READER_EXTENSION_CONFIGS,
     site_reading_of,
 )
@@ -38,7 +38,7 @@ SITE_SETTINGS = REPO_ROOT / "safety-file-templates" / "dcb0160-deployment" / "mk
 #: Turva's reader, which the PDF shares, then a new safety file's own site.
 READERS = {
     "turva": (list(MARKDOWN_EXTENSIONS), READER_EXTENSION_CONFIGS),
-    "site": (list(MARKED_SITE.extensions), MARKED_SITE.configs),
+    "site": (list(PLAIN_MARKED_SITE.extensions), PLAIN_MARKED_SITE.configs),
 }
 
 #: Any character a person could type on one line. Control characters and
@@ -75,7 +75,7 @@ def _read_as(source: str, reader: str, element: str) -> list[str]:
 
 
 def test_a_new_safety_file_site_reads_with_underline_and_strikethrough() -> None:
-    assert site_reading_of(SITE_SETTINGS.read_text(encoding="utf-8")) == MARKED_SITE
+    assert site_reading_of(SITE_SETTINGS.read_text(encoding="utf-8")) == PLAIN_MARKED_SITE
 
 
 @pytest.mark.parametrize("reader", list(READERS))

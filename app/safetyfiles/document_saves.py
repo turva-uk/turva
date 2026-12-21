@@ -477,7 +477,12 @@ def _check_display(data: bytes, source_path: str, *, site: SiteReading) -> None:
     same Markdown the page does, from `shown_source()`.
     """
     try:
-        render_document(shown_source(data.decode("utf-8"), site), source_path, marks=site.marks)
+        render_document(
+            shown_source(data.decode("utf-8"), site),
+            source_path,
+            marks=site.marks,
+            callouts=site.callouts,
+        )
     except (_UnrepresentedFormatting, _TooComplex, RecursionError) as error:
         raise SaveRefused(
             "Nothing was saved. Turva could not display the changed document faithfully."

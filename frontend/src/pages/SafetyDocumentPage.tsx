@@ -346,7 +346,14 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
       };
       // Opened here first, so a comparison the editor cannot show falls
       // back with the draft still on screen, rather than in place of it.
-      conflictOpening(classifyBlocks(newerBlocks, newer.document.marks ?? false), next);
+      conflictOpening(
+        classifyBlocks(
+          newerBlocks,
+          newer.document.marks ?? false,
+          newer.document.callouts ?? true,
+        ),
+        next,
+      );
     } catch (reason) {
       throw new Error(
         `Turva could not compare your changes with the newer version${reason instanceof Error ? `: ${reason.message}` : "."}`,
@@ -442,6 +449,7 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
             title={doc.title}
             blocks={blocks}
             marks={doc.marks ?? false}
+            callouts={doc.callouts ?? true}
             headSha={data.head_sha}
             latestHref={here}
             onSave={save}

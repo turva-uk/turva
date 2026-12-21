@@ -24,7 +24,7 @@ from app.safetyfiles.documents import site_reading_at
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
 from safety_file import SafetyFileRepository
 from safety_file.errors import StaleVersionError
-from safety_file.render import is_current_hazard_log
+from safety_file.render import draws_callouts, is_current_hazard_log
 
 
 @dataclass(frozen=True)
@@ -163,7 +163,11 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
         mitigations = repository.mitigations()
         pages = {path: repository.version_at(head, f"docs/{path}") for path, _ in PDF_PAGES}
         if not is_current_hazard_log(
-            pages["hazards/index.md"], hazards=hazards, mitigations=mitigations, name=manifest.name
+            pages["hazards/index.md"],
+            hazards=hazards,
+            mitigations=mitigations,
+            name=manifest.name,
+            callouts=draws_callouts(repository.site_settings_at(head)),
         ):
             raise PDFExportError(
                 "The committed hazard log does not match the current canonical assessments. Ask an administrator to inspect it and record a corrected version before exporting."
@@ -182,6 +186,9 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             # Whether the file's own site shows underline and strikethrough at
             # this version, so the download reads its pages as the site does.
             "marks": _site_shows_marks(repository, head),
+            # Whether it draws a callout as a box. Where it does not, the
+            # download reads `!!! note` as the words typed, as the site does.
+            "callouts": site is None or site.callouts,
             "hazards": [{**h.to_frontmatter(), "body": h.body} for h in hazards],
             "mitigations": [{**m.to_frontmatter(), "body": m.body} for m in mitigations],
             "team": repository.team().to_dict() if repository.team() else None,

@@ -20,7 +20,12 @@ import yaml
 from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import NotASafetyFileError, SchemaVersionError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
-from safety_file.render import WordWriting, is_current_hazard_log, render_hazard_log
+from safety_file.render import (
+    WordWriting,
+    draws_callouts,
+    is_current_hazard_log,
+    render_hazard_log,
+)
 from safety_file.repository import slugify
 
 from .conftest import TEMPLATE_DIR
@@ -687,6 +692,7 @@ class TestTheHazardLogShowsTheWordsTyped:
             mitigations=repository.mitigations(),
             name=repository.manifest.name,
             words=words,
+            callouts=draws_callouts(repository.site_settings_at(repository.head_sha)),
         )
 
     @staticmethod
@@ -696,6 +702,7 @@ class TestTheHazardLogShowsTheWordsTyped:
             hazards=repository.hazards(),
             mitigations=repository.mitigations(),
             name=repository.manifest.name,
+            callouts=draws_callouts(repository.site_settings_at(repository.head_sha)),
         )
 
     def test_a_save_writes_the_name_titles_and_owners_as_words(
@@ -717,6 +724,26 @@ class TestTheHazardLogShowsTheWordsTyped:
         assert "**Dose *must* be checked**" in legacy
         assert self._current(typed, self._log(typed))
         assert self._current(typed, legacy)
+
+    def test_a_log_written_for_another_site_is_not_current(
+        self, typed: SafetyFileRepository
+    ) -> None:
+        settings = typed.site_settings_at(typed.head_sha)
+        boxed = render_hazard_log(
+            hazards=typed.hazards(),
+            mitigations=typed.mitigations(),
+            name=typed.manifest.name,
+            callouts=True,
+        )
+
+        assert not draws_callouts(settings)
+        assert not is_current_hazard_log(
+            boxed,
+            hazards=typed.hazards(),
+            mitigations=typed.mitigations(),
+            name=typed.manifest.name,
+            callouts=False,
+        )
 
     @pytest.mark.parametrize("words", ["words", "legacy"])
     def test_a_stale_risk_level_is_not_current_either_way(
@@ -810,3 +837,40 @@ class TestAHazardWaitingForItsResidualAssessment:
                 author,
             )
         assert repo.head_sha == head
+
+
+class TestTheHazardLogFollowsTheSiteSettings:
+    """The log writes a warning as its own site shows it: as words, or as a callout box."""
+
+    def test_a_new_files_log_writes_its_warnings_as_words(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        hazard.residual = None
+        repo.save_hazard(hazard, author)
+
+        log = (repo.root / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
+
+        assert "!!!" not in log
+        assert "**Residual risk requires elimination before go-live: HAZ-001.**" in log
+
+    def test_an_older_files_log_keeps_its_callout_boxes(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        (repo.root / "mkdocs.yml").write_text('site_name: "Older file"\n', encoding="utf-8")
+        git.commit_all(repo.root, "test: an older file's settings", author)
+        hazard.residual = None
+        repo.save_hazard(hazard, author)
+
+        log = (repo.root / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
+
+        assert '!!! danger "Residual risk requires elimination before go-live: HAZ-001"' in log
+
+    def test_the_settings_are_read_as_committed(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
+        first = repo.head_sha
+        (repo.root / "mkdocs.yml").write_text('site_name: "Older file"\n', encoding="utf-8")
+        git.commit_all(repo.root, "test: an older file's settings", author)
+
+        assert "pymdownx.superfences" in (repo.site_settings_at(first) or "")
+        assert repo.site_settings_at(repo.head_sha) == 'site_name: "Older file"\n'

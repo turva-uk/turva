@@ -153,6 +153,12 @@ export interface Edited {
    * so a changed part is read as it is there.
    */
   marks?: boolean;
+  /**
+   * Whether the safety file's own site draws a callout as a box, so a
+   * changed part holding `!!! note` is read as it is there. True when not
+   * said, as for every file made before 21 December 2026.
+   */
+  callouts?: boolean;
 }
 
 /** One entry of a save request. */
@@ -487,8 +493,9 @@ const TABLE_RULE = /^ *\|?(?: *:?-+:? *\|)+ *(?::?-+:? *)?$/;
 export function classifyBlocks(
   blocks: readonly OpenedBlock[],
   marks = false,
+  callouts = true,
 ): ClassifiedBlock[] {
-  const scribe = new Scribe(marks);
+  const scribe = new Scribe(marks, callouts);
 
   try {
     return blocks.map((block) => {
@@ -533,7 +540,7 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
   const unchecked = edited.parts.flatMap((part) =>
     "unlocked" in part && !part.unlocked.checked ? [part.id] : [],
   );
-  const scribe = new Scribe(edited.marks ?? false);
+  const scribe = new Scribe(edited.marks ?? false, edited.callouts ?? true);
   let lastKept = -1;
 
   // Checked first, and for every part at once, so the person is told of
@@ -651,10 +658,10 @@ export function buildSave(opened: readonly ClassifiedBlock[], edited: Edited): S
  * the text alone first, and never read. A part this returns null for is
  * shown as its source, never half drawn.
  */
-export function cardContent(text: string, marks = false): JSONContent | null {
+export function cardContent(text: string, marks = false, callouts = true): JSONContent | null {
   if (htmlOrImagesIn(text).length > 0) return null;
 
-  const scribe = new Scribe(marks);
+  const scribe = new Scribe(marks, callouts);
 
   try {
     const verdict = proven(text, scribe.reading(text), scribe);
@@ -691,8 +698,9 @@ export function unlockedContent(
   text: string,
   reading?: readonly StructureNode[],
   marks = false,
+  callouts = true,
 ): JSONContent[] {
-  const scribe = new Scribe(marks);
+  const scribe = new Scribe(marks, callouts);
 
   try {
     const { content } = unlockedOpening(text, reading, scribe);
@@ -711,8 +719,9 @@ export function unlockedMarkdown(
   text: string,
   reading?: readonly StructureNode[],
   marks = false,
+  callouts = true,
 ): string {
-  const scribe = new Scribe(marks);
+  const scribe = new Scribe(marks, callouts);
 
   try {
     return unlockedOpening(text, reading, scribe).markdown;
@@ -747,8 +756,8 @@ function unlockedOpening(
   const copy = { content: copied, markdown: scribe.writeContent(copied) };
 
   // The editor's own reading keeps formatting too, so it wins a tie.
-  return wordsMissing(copy.markdown, reading, scribe.marks).length <
-    wordsMissing(read.markdown, reading, scribe.marks).length
+  return wordsMissing(copy.markdown, reading, scribe.marks, scribe.callouts).length <
+    wordsMissing(read.markdown, reading, scribe.marks, scribe.callouts).length
     ? copy
     : read;
 }
@@ -849,17 +858,18 @@ export function lostWords(
   text: string,
   reading: readonly StructureNode[],
   marks = false,
+  callouts = true,
 ): string[] {
   let written: string | null;
 
   try {
-    written = unlockedMarkdown(text, reading, marks);
+    written = unlockedMarkdown(text, reading, marks, callouts);
   } catch {
     // Nothing could be written out, so every word would be lost.
     written = null;
   }
 
-  return wordsMissing(written, reading, marks);
+  return wordsMissing(written, reading, marks, callouts);
 }
 
 /** The words of `reading` that `written`, read again, no longer holds. */
@@ -867,11 +877,12 @@ function wordsMissing(
   written: string | null,
   reading: readonly StructureNode[],
   marks: boolean,
+  callouts: boolean,
 ): string[] {
   let after: StructureNode[];
 
   try {
-    after = written === null ? [] : structureOf(written, marks);
+    after = written === null ? [] : structureOf(written, marks, callouts);
   } catch {
     after = [];
   }
@@ -1613,13 +1624,17 @@ class Scribe {
   /** Underline and strikethrough, where the file's site shows them. */
   readonly marks: boolean;
 
-  constructor(marks = false) {
+  /** Callouts, where the file's site draws them. */
+  readonly callouts: boolean;
+
+  constructor(marks = false, callouts = true) {
     this.marks = marks;
+    this.callouts = callouts;
   }
 
   /** The comparison reading of Markdown, as this file's readers read it. */
   reading(markdown: string): StructureNode[] {
-    return structureOf(markdown, this.marks);
+    return structureOf(markdown, this.marks, this.callouts);
   }
 
   /** Read Markdown into the editor, and return the blocks it now holds. */

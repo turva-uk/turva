@@ -17,3 +17,16 @@ export const EditorMarksContext = createContext(false);
 export function useEditorMarks(): boolean {
   return useContext(EditorMarksContext);
 }
+
+/**
+ * Whether the safety file's own site draws a callout as a box, so a card
+ * and the words unlocking a part would lose read `!!! note` as its readers
+ * do. Provided by `MarkdownEditor` from its `callouts` prop. Outside an
+ * editor it is true, the reading of a file made before 21 December 2026.
+ */
+export const EditorCalloutsContext = createContext(true);
+
+/** Whether the file around this part draws a callout as a box. */
+export function useEditorCallouts(): boolean {
+  return useContext(EditorCalloutsContext);
+}

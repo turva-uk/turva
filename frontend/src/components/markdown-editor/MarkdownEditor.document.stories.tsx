@@ -15,6 +15,7 @@ import type { OpenedBlock } from "./blocks";
 import MarkdownEditor, { type DocumentEditorProps } from "./MarkdownEditor";
 import {
   SAMPLE_CALLOUT_BLOCKS,
+  SAMPLE_PLAIN_CALLOUT_BLOCKS,
   SAMPLE_DOCUMENT_BLOCKS,
   SAMPLE_HTML_PART,
   SAMPLE_PLAIN_PART,
@@ -219,6 +220,24 @@ export const Callouts: Story = {
   },
 };
 
+/**
+ * The same callouts in a safety file made since 21 December 2026. Its site
+ * draws no callout, so each is the words typed, on the site, on the page,
+ * in the PDF and here, where a person can edit them.
+ */
+export const CalloutsAsWords: Story = {
+  args: { blocks: SAMPLE_PLAIN_CALLOUT_BLOCKS, marks: true, callouts: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await waitFor(() =>
+      expect(canvasElement).toHaveTextContent('??? info "How risk is derived"'),
+    );
+    await expect(canvas.queryByText("This part is locked")).toBeNull();
+    await expect(canvas.queryAllByTestId("part-source")).toHaveLength(0);
+  },
+};
+
 /** A document the server cannot open for editing: the loud failure, and no editor. */
 export const CannotOpen: Story = {
   args: { blocks: null },
@@ -253,3 +272,8 @@ export const UnlockedPartDarkMode: Story = {
 };
 
 export const CalloutsDarkMode: Story = { ...Callouts, globals: { colorScheme: "dark" } };
+
+export const CalloutsAsWordsDarkMode: Story = {
+  ...CalloutsAsWords,
+  globals: { colorScheme: "dark" },
+};
