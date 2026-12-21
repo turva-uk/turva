@@ -9,7 +9,9 @@ import { PageMessageProvider } from "../components/page-message";
 import {
   SAMPLE_FILE_DETAIL,
   SAMPLE_HAZARD_OPTIONS,
+  SAMPLE_HEAD,
   SAMPLE_MITIGATION_OPTIONS,
+  SAMPLE_RESPONSIBLE_PEOPLE,
 } from "../test/safetyFile";
 import { theme, cssVariablesResolver } from "../theme";
 import { HazardDetailPage } from "./HazardDetailPage";
@@ -73,6 +75,8 @@ function server() {
   const fetcher = vi.fn(async (url: string) => {
     if (url.includes("hazard-options")) return response(SAMPLE_HAZARD_OPTIONS);
     if (url.includes("mitigation-options")) return response(SAMPLE_MITIGATION_OPTIONS);
+    if (url.endsWith("/responsible-people/"))
+      return response({ people: SAMPLE_RESPONSIBLE_PEOPLE, head_sha: SAMPLE_HEAD });
     return response(body);
   });
   vi.stubGlobal("fetch", fetcher);

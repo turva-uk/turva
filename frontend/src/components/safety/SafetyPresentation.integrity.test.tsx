@@ -7,6 +7,7 @@ import {
   BLOCKING_HAZARD,
   MITIGATED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
+  SAMPLE_RESPONSIBLE,
   SAMPLE_MITIGATIONS,
   assessment,
   samplePreview,
@@ -128,6 +129,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       <HazardForm
         initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={samplePreview}
         onSubmit={vi.fn()}
         onCancel={onCancel}
@@ -143,6 +145,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       <HazardForm
         initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={() => Promise.resolve(assessment(1, 1))}
         onSubmit={vi.fn()}
         onCancel={vi.fn()}
@@ -157,6 +160,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     renderWithMantine(
       <HazardForm
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={preview}
         onSubmit={vi.fn()}
         onCancel={vi.fn()}
@@ -184,6 +188,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     renderWithMantine(
       <HazardForm
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={preview}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
@@ -193,9 +198,11 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       screen.getByRole("textbox", { name: "Hazard title" }),
       "Fictional draft",
     );
-    await userEvent.type(
-      screen.getByRole("textbox", { name: "Responsible email address" }),
-      "cso@example.test",
+    await userEvent.click(screen.getByRole("combobox", { name: "Responsible person" }));
+    await userEvent.click(
+      await screen.findByRole("option", {
+        name: "Dr Anita Patel (cso@riverbank.example.nhs.uk)",
+      }),
     );
     // Cause, effect and harm are required as well, as the page has always
     // required them, so they are filled; the four scores are what is tested.
@@ -227,6 +234,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
         initial={MITIGATED_HAZARD}
         narrative={SAMPLE_NARRATIVE}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={samplePreview}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
@@ -248,6 +256,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       <HazardForm
         initial={MITIGATED_HAZARD}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={samplePreview}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
@@ -266,6 +275,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       <HazardForm
         initial={{ ...MITIGATED_HAZARD, status: "under review" }}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={samplePreview}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
@@ -292,6 +302,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
             [which]: { ...MITIGATED_HAZARD[which], severity: 6 },
           }}
           options={SAMPLE_HAZARD_OPTIONS}
+          responsible={SAMPLE_RESPONSIBLE}
           previewAssessment={preview}
           onSubmit={vi.fn()}
           onCancel={vi.fn()}
@@ -311,6 +322,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       <HazardForm
         initial={MITIGATED_HAZARD}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={() => {
           throw new Error("unavailable");
         }}
@@ -327,6 +339,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
   it("does not replace an opened draft with incoming record props", async () => {
     const props = {
       options: SAMPLE_HAZARD_OPTIONS,
+      responsible: SAMPLE_RESPONSIBLE,
       previewAssessment: samplePreview,
       onSubmit: vi.fn(),
       onCancel: vi.fn(),
@@ -377,6 +390,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
     const props = {
       initial: hazardDraftFrom(MITIGATED_HAZARD),
       options: SAMPLE_HAZARD_OPTIONS,
+      responsible: SAMPLE_RESPONSIBLE,
       previewAssessment: samplePreview,
       onSubmit,
       onCancel: vi.fn(),
@@ -413,6 +427,7 @@ describe("safety presentation integrity (TH-001/TH-008)", () => {
       <HazardForm
         initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={samplePreview}
         onSubmit={onSubmit}
         onCancel={vi.fn()}

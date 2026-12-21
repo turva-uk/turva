@@ -317,6 +317,15 @@ export function hazardOptions(signal?: AbortSignal): Promise<HazardOptions> {
   return api.get<HazardOptions>("/hazard-options/", signal);
 }
 
+/**
+ * Where the people a file's hazards and mitigations may name as responsible
+ * are served. Only somebody who may edit the file gets them; anyone else
+ * gets a 404, so the route never says who holds an account.
+ */
+export function responsiblePeoplePath(slug: string): string {
+  return `${filePath(slug)}responsible-people/`;
+}
+
 /** The mitigation statuses and control types. */
 export function mitigationOptions(signal?: AbortSignal): Promise<MitigationOptions> {
   return api.get<MitigationOptions>("/mitigation-options/", signal);

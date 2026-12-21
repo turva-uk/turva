@@ -14,7 +14,13 @@
  * written.
  */
 
-import type { Assessment, Hazard, Mitigation, SafetyFile } from "@/api/types";
+import type {
+  Assessment,
+  Hazard,
+  Mitigation,
+  ResponsiblePeople,
+  SafetyFile,
+} from "@/api/types";
 import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
 export type {
@@ -37,6 +43,8 @@ export type {
   DelegationAccess,
   MitigationOptions,
   RecordChanges,
+  ResponsiblePeople,
+  ResponsiblePerson,
   SafetyDocumentContent,
   SafetyDocumentDetail,
   SafetyDocumentSummary,
@@ -121,6 +129,24 @@ export type ControlType = "elimination" | "technical" | "warning" | "procedural"
 /** Narrows a status Turva's API sends as a string. */
 export function isHazardStatus(value: string): value is HazardStatus {
   return value === "open" || value === "closed" || value === "transferred";
+}
+
+/** Whether a response is the list of people a file may name as responsible. */
+export function isResponsiblePeople(value: unknown): value is ResponsiblePeople {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("people" in value) || !("head_sha" in value)) return false;
+  if (typeof value.head_sha !== "string" || !Array.isArray(value.people)) return false;
+
+  return value.people.every(
+    (person: unknown) =>
+      typeof person === "object" &&
+      person !== null &&
+      "name" in person &&
+      "email" in person &&
+      typeof person.name === "string" &&
+      typeof person.email === "string" &&
+      person.email !== "",
+  );
 }
 
 /** Narrows a mitigation status Turva's API sends as a string. */

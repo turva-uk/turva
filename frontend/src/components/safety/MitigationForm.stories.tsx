@@ -16,6 +16,7 @@ import {
   SAMPLE_HAZARDS,
   SAMPLE_MITIGATION_OPTIONS,
   SAMPLE_NARRATIVE,
+  SAMPLE_RESPONSIBLE,
 } from "@/test/safetyFile";
 
 import { NEWER_BESIDE_RECORD_SAVE } from "./documentSaveOutcome";
@@ -40,6 +41,7 @@ const meta: Meta<typeof MitigationForm> = {
   args: {
     hazards: SAMPLE_HAZARDS,
     options: SAMPLE_MITIGATION_OPTIONS,
+    responsible: SAMPLE_RESPONSIBLE,
     onSubmit: fn(),
     onCancel: fn(),
   },

@@ -160,9 +160,9 @@
   "user-stories/cso-adds-a-hazard/03-the-safety-file.png": [
     {
       "x": 0.232,
-      "y": 0.4893,
+      "y": 0.4783,
       "width": 0.3469,
-      "height": 0.0307
+      "height": 0.0314
     }
   ],
   "user-stories/cso-adds-a-hazard/04-the-hazard-log.png": [
@@ -184,67 +184,67 @@
   "user-stories/cso-adds-a-hazard/06-describe-it.png": [
     {
       "x": 0.2172,
-      "y": 0.1474,
-      "width": 0.6219,
-      "height": 0.0169
+      "y": 0.1365,
+      "width": 0.7688,
+      "height": 0.0168
     },
     {
       "x": 0.2172,
-      "y": 0.2904,
-      "width": 0.6219,
-      "height": 0.0415
+      "y": 0.2788,
+      "width": 0.7688,
+      "height": 0.0413
     },
     {
       "x": 0.2172,
-      "y": 0.3672,
-      "width": 0.6219,
-      "height": 0.0415
+      "y": 0.3552,
+      "width": 0.7688,
+      "height": 0.0413
     },
     {
       "x": 0.2172,
-      "y": 0.4441,
-      "width": 0.6219,
-      "height": 0.0415
+      "y": 0.4317,
+      "width": 0.7688,
+      "height": 0.0413
     }
   ],
   "user-stories/cso-adds-a-hazard/07-score-its-risk.png": [
     {
       "x": 0.2352,
-      "y": 0.5186,
-      "width": 0.5859,
-      "height": 0.0165
+      "y": 0.5213,
+      "width": 0.7328,
+      "height": 0.0168
     },
     {
       "x": 0.2352,
-      "y": 0.5528,
-      "width": 0.5859,
-      "height": 0.0165
+      "y": 0.5562,
+      "width": 0.7328,
+      "height": 0.0168
     },
     {
       "x": 0.2352,
-      "y": 0.6527,
-      "width": 0.5859,
-      "height": 0.0165
+      "y": 0.6893,
+      "width": 0.7328,
+      "height": 0.0168
     },
     {
       "x": 0.2352,
-      "y": 0.687,
-      "width": 0.5859,
-      "height": 0.0165
+      "y": 0.7242,
+      "width": 0.7328,
+      "height": 0.0168
     },
     {
-      "x": 0.5852,
-      "y": 0.9584,
+      "x": 0.732,
+      "y": 0.9575,
       "width": 0.1188,
-      "height": 0.0165
+      "height": 0.0168
     }
   ],
   "user-stories/cso-adds-a-hazard/08-saved.png": [
     {
       "x": 0.0094,
-      "y": 0.1242,
+      "y": 0.1074,
       "width": 0.1836,
-      "height": 0.0245
+      "height": 0.0212
     }
   ],
   "user-stories/cso-adds-a-hazard/09-in-the-log.png": [
@@ -266,89 +266,89 @@
   "user-stories/cso-adds-a-mitigation/02-the-safety-file.png": [
     {
       "x": 0.232,
-      "y": 0.4893,
+      "y": 0.4783,
       "width": 0.3469,
-      "height": 0.0307
+      "height": 0.0314
     }
   ],
   "user-stories/cso-adds-a-mitigation/03-the-hazard-log.png": [
     {
       "x": 0.2156,
-      "y": 0.8157,
+      "y": 0.7404,
       "width": 0.7719,
-      "height": 0.1266
+      "height": 0.1152
     }
   ],
   "user-stories/cso-adds-a-mitigation/04-the-hazard.png": [
     {
-      "x": 0.9391,
-      "y": 0.5908,
+      "x": 0.9609,
+      "y": 0.5781,
       "width": 0.0266,
-      "height": 0.0132
+      "height": 0.0128
     }
   ],
   "user-stories/cso-adds-a-mitigation/05-a-new-mitigation.png": [
     {
       "x": 0.2172,
-      "y": 0.6995,
-      "width": 0.6219,
-      "height": 0.1077
+      "y": 0.7165,
+      "width": 0.7688,
+      "height": 0.0811
     }
   ],
   "user-stories/cso-adds-a-mitigation/06-describe-it.png": [
     {
       "x": 0.2172,
-      "y": 0.2121,
-      "width": 0.6219,
-      "height": 0.0228
+      "y": 0.2056,
+      "width": 0.7688,
+      "height": 0.0239
     },
     {
       "x": 0.2172,
-      "y": 0.5041,
-      "width": 0.6219,
-      "height": 0.0228
+      "y": 0.5117,
+      "width": 0.7688,
+      "height": 0.0239
     },
     {
       "x": 0.2172,
-      "y": 0.6172,
-      "width": 0.6219,
-      "height": 0.0715
+      "y": 0.6302,
+      "width": 0.7688,
+      "height": 0.075
     },
     {
-      "x": 0.5609,
-      "y": 0.9428,
+      "x": 0.7078,
+      "y": 0.9398,
       "width": 0.143,
-      "height": 0.0228
+      "height": 0.0239
     }
   ],
   "user-stories/cso-adds-a-mitigation/07-saved.png": [
     {
       "x": 0.2156,
-      "y": 0.5906,
-      "width": 0.75,
-      "height": 0.0568
+      "y": 0.5907,
+      "width": 0.7719,
+      "height": 0.0502
     }
   ],
   "user-stories/cso-adds-a-mitigation/08-the-hazard-lists-it.png": [
     {
       "x": 0.3172,
-      "y": 0.6257,
+      "y": 0.6128,
       "width": 0.2523,
-      "height": 0.0198
+      "height": 0.0192
     },
     {
       "x": 0.0094,
-      "y": 0.0467,
+      "y": 0.0452,
       "width": 0.1836,
-      "height": 0.039
+      "height": 0.0377
     }
   ],
   "user-stories/cso-adds-a-mitigation/09-back-to-the-file.png": [
     {
       "x": 0.6242,
-      "y": 0.4893,
+      "y": 0.4783,
       "width": 0.3469,
-      "height": 0.0307
+      "height": 0.0314
     }
   ],
   "user-stories/cso-adds-a-mitigation/10-in-the-mitigations.png": [

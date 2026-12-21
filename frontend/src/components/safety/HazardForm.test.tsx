@@ -18,6 +18,7 @@ import {
   assessment,
   MITIGATED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
+  SAMPLE_RESPONSIBLE,
   samplePreview,
 } from "@/test/safetyFile";
 
@@ -40,6 +41,7 @@ function renderForm({
     <HazardForm
       initial={initial}
       options={SAMPLE_HAZARD_OPTIONS}
+      responsible={SAMPLE_RESPONSIBLE}
       previewAssessment={preview}
       onSubmit={onSubmit}
       onCancel={vi.fn()}
@@ -69,6 +71,7 @@ describe("HazardForm", () => {
       <HazardForm
         initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={vi.fn<PreviewAssessment>(samplePreview)}
         onSubmit={vi.fn()}
         onCancel={vi.fn()}
@@ -130,7 +133,7 @@ describe("HazardForm", () => {
     const fields = [
       screen.getByRole("textbox", { name: "Hazard title" }),
       screen.getByRole("combobox", { name: "Hazard status" }),
-      screen.getByRole("textbox", { name: "Responsible email address" }),
+      screen.getByRole("combobox", { name: "Responsible person" }),
       screen.getByRole("textbox", { name: "Cause" }),
       screen.getByRole("textbox", { name: "Effect on the care pathway" }),
       screen.getByRole("textbox", { name: "Potential harm" }),
@@ -154,6 +157,7 @@ describe("HazardForm", () => {
       <HazardForm
         initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={samplePreview}
         onSubmit={vi.fn()}
         onCancel={vi.fn()}
@@ -169,6 +173,7 @@ describe("HazardForm", () => {
     renderWithMantine(
       <HazardForm
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={samplePreview}
         onSubmit={vi.fn()}
         onCancel={vi.fn()}
@@ -286,6 +291,7 @@ describe("HazardForm", () => {
             initial: { severity: 3, likelihood: 3 },
           }}
           options={SAMPLE_HAZARD_OPTIONS}
+          responsible={SAMPLE_RESPONSIBLE}
           onSubmit={vi.fn()}
           onCancel={vi.fn()}
         />,
@@ -324,7 +330,7 @@ describe("HazardForm", () => {
       expect(onSubmit).not.toHaveBeenCalled();
       expect(screen.getByText("Give the hazard a title.")).toBeInTheDocument();
       expect(
-        screen.getByText("Give the email address of the hazard's owner."),
+        screen.getByText("Choose the person responsible for this hazard."),
       ).toBeInTheDocument();
     });
 
@@ -510,7 +516,7 @@ describe("HazardForm", () => {
     expect(box).toHaveFocus();
     expect(
       await screen.findByRole("alert", { name: "Hazard validation problems" }),
-    ).toHaveTextContent("Give the email address of the hazard's owner.");
+    ).toHaveTextContent("Choose the person responsible for this hazard.");
   });
 
   it("leaves an unchanged narrative out of the save, so it is kept as stored", async () => {
@@ -533,6 +539,7 @@ describe("telling the page when the draft changes", () => {
       <HazardForm
         initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={vi.fn<PreviewAssessment>(samplePreview)}
         onSubmit={vi.fn()}
         onDraftChange={onDraftChange}
@@ -576,6 +583,7 @@ describe("telling the page when the draft changes", () => {
         onDraftChange={onDraftChange}
         onCancel={vi.fn()}
         narrative={SAMPLE_NARRATIVE}
+        responsible={SAMPLE_RESPONSIBLE}
       />,
     );
     await screen.findByRole("textbox", { name: "Additional narrative" });
@@ -603,6 +611,7 @@ describe("a read-only form the page explains", () => {
       <HazardForm
         initial={hazardDraftFrom(MITIGATED_HAZARD)}
         options={SAMPLE_HAZARD_OPTIONS}
+        responsible={SAMPLE_RESPONSIBLE}
         previewAssessment={vi.fn<PreviewAssessment>(samplePreview)}
         onSubmit={vi.fn()}
         onCancel={vi.fn()}

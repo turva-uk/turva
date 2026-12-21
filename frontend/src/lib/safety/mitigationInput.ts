@@ -58,7 +58,7 @@ export function mitigationProblems(draft: MitigationDraft): string[] {
   const problems: string[] = [];
 
   if (!draft.title.trim()) problems.push("Give the mitigation a title.");
-  if (!draft.owner.trim()) problems.push("Give the email address of the responsible person.");
+  if (!draft.owner.trim()) problems.push("Choose the person responsible for this mitigation.");
   if (draft.control_type === null) problems.push("Choose a control type.");
   if (
     (draft.status === "implemented" || draft.status === "verified") &&

@@ -36,10 +36,12 @@ import type {
   SafetyFile,
   SafetyFileDetail,
   SafetyProcess,
+  ResponsiblePerson,
   ReviewStatus,
   SupplierSource,
   UnreadableItem,
 } from "@/lib/safety";
+import type { ResponsibleChoices } from "@/components/safety/useResponsiblePeople";
 import type {
   FileTeam,
   MemberChoice,
@@ -290,6 +292,22 @@ export const SAMPLE_HAZARD_OPTIONS: HazardOptions = {
 export const SAMPLE_MITIGATION_OPTIONS: MitigationOptions = {
   statuses: ["proposed", "implemented", "verified", "withdrawn"],
   control_types: ["elimination", "technical", "warning", "procedural"],
+};
+
+/**
+ * The people the sample file may name as responsible: the owners its
+ * hazards and mitigations record, so a sample record opens with its person
+ * chosen.
+ */
+export const SAMPLE_RESPONSIBLE_PEOPLE: ResponsiblePerson[] = [
+  { name: "Dr Anita Patel", email: "cso@riverbank.example.nhs.uk" },
+  { name: "Sam Whitlock", email: "it.lead@riverbank.example.nhs.uk" },
+];
+
+/** The sample people, loaded, as `useResponsiblePeople` hands them to a form. */
+export const SAMPLE_RESPONSIBLE: ResponsibleChoices = {
+  state: "ready",
+  people: SAMPLE_RESPONSIBLE_PEOPLE,
 };
 
 /**

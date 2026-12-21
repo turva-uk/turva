@@ -12,6 +12,7 @@ import {
   FLAGGING_MITIGATION,
   SAMPLE_HAZARDS,
   SAMPLE_MITIGATION_OPTIONS,
+  SAMPLE_RESPONSIBLE,
 } from "@/test/safetyFile";
 
 import {
@@ -35,6 +36,7 @@ function renderForm(props: Partial<Parameters<typeof MitigationForm>[0]> = {}) {
     <MitigationForm
       hazards={SAMPLE_HAZARDS}
       options={SAMPLE_MITIGATION_OPTIONS}
+      responsible={SAMPLE_RESPONSIBLE}
       onSubmit={onSubmit}
       onCancel={onCancel}
       {...props}
@@ -94,7 +96,7 @@ describe("MitigationForm", () => {
       const fields = [
         "Mitigation title",
         status,
-        "Responsible email address",
+        "Responsible person",
         type,
         "Implementation and verification evidence",
         "Linked hazards",
@@ -233,11 +235,13 @@ describe("MitigationForm", () => {
   it("shows the server's message under the field it names", () => {
     renderForm({
       initial: FLAGGING_MITIGATION,
-      fieldErrors: { owner: "Enter a valid email address." },
+      fieldErrors: { owner: "Choose someone on this file's clinical safety team." },
     });
 
-    const owner = screen.getByRole("textbox", { name: "Responsible email address" });
-    expect(owner).toHaveAccessibleDescription(/Enter a valid email address\./);
+    const owner = screen.getByRole("combobox", { name: "Responsible person" });
+    expect(owner).toHaveAccessibleDescription(
+      /Choose someone on this file's clinical safety team\./,
+    );
   });
 
   it("opens the narrative's parts in the editor, and leaves it out of a save that does not change it", async () => {

@@ -54,6 +54,7 @@ import { usePageSublink } from "../components/navigation";
 import type { PageMessageInput } from "../components/page-message";
 import ExtractionItem from "../components/safety/ExtractionItem";
 import HazardForm from "../components/safety/HazardForm";
+import { useResponsiblePeople } from "../components/safety/useResponsiblePeople";
 import ItemDecision, { type HazardChoice } from "../components/safety/ItemDecision";
 import SupplierScores from "../components/safety/SupplierScores";
 import ExtractionReview from "../components/safety/ExtractionReview";
@@ -871,6 +872,7 @@ function OpenedPromotion({
   const itemPath = `${runPath}/${itemId}`;
   const request = documentRequest(data);
   const inPlace = useSupplierDocument(slug, sourceId, request);
+  const responsible = useResponsiblePeople(slug);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1020,6 +1022,7 @@ function OpenedPromotion({
         <HazardForm
           initial={draft}
           options={options}
+          responsible={responsible}
           onSubmit={(input) => void promote(input)}
           onDraftChange={(changed) => {
             leaving.noteEdit();
