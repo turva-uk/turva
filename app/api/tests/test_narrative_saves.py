@@ -35,7 +35,8 @@ pytestmark = pytest.mark.django_db
 
 HAZARD = {
     "title": "Fictional reading not escalated",
-    "owner": "responsible@riverbank.example.nhs.uk",
+    # The file owner below: a file with no team may name only its owner (#330).
+    "owner": "owner@riverbank.example.nhs.uk",
     "cause": "The daily review is missed.",
     "effect": "The review is delayed.",
     "harm": "Avoidable harm from delayed treatment.",
@@ -47,7 +48,7 @@ HAZARD = {
 
 MITIGATION = {
     "title": "Fictional daily safety-netting",
-    "owner": "responsible@riverbank.example.nhs.uk",
+    "owner": "owner@riverbank.example.nhs.uk",
     "control_type": "procedural",
     "status": "proposed",
     "hazards": ["HAZ-001"],

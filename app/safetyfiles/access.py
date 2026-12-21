@@ -205,6 +205,42 @@ def responsible_people(
     ]
 
 
+#: Said for any owner a file may not name, so it never says which addresses hold accounts.
+RESPONSIBLE_REFUSED = "Choose someone on this file's clinical safety team."
+
+
+class ResponsiblePersonRefused(ValidationError):
+    """A save names a responsible person this file may not name (#330)."""
+
+
+def check_responsible(
+    safety_file: SafetyFile,
+    repository: SafetyFileRepository,
+    owner: str,
+    recorded: str | None,
+) -> str:
+    """The address to store as responsible, or refuse it.
+
+    Call it inside the repository lock, after the opened version is checked,
+    so the team it reads is the one the save commits against. `recorded` is
+    the address already saved, or `None` for a new record. An owner left
+    unchanged is kept as recorded, even after they have left the team, so
+    an edit to another field never clears them. Any other owner must be on
+    `responsible_people`, and is stored as that account's address. A
+    misspelt address and an address outside the team get the same refusal.
+    """
+    chosen = owner.strip().casefold()
+
+    if recorded is not None and chosen == recorded.strip().casefold():
+        return recorded
+
+    for person in responsible_people(safety_file, repository):
+        if person.email.casefold() == chosen:
+            return person.email
+
+    raise ResponsiblePersonRefused(RESPONSIBLE_REFUSED)
+
+
 def name_from_history(email: str, history: list[Commit]) -> str | None:
     """The name in a record's own history beside its responsible address.
 

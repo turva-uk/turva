@@ -177,8 +177,12 @@ def test_a_member_read_is_refused_after_taking_back(client, context):
 def test_a_member_read_is_refused_across_files(client, context):
     owner = context["owner"]
     other = a_safety_file(owner)
-    save_hazard(other, owner, HAZARD, expected_head=other.repository().head_sha)
-    save_mitigation(other, owner, MITIGATION, expected_head=other.repository().head_sha)
+    # A file with no team may name only its owner (#330).
+    named = {"owner": owner.email}
+    save_hazard(other, owner, {**HAZARD, **named}, expected_head=other.repository().head_sha)
+    save_mitigation(
+        other, owner, {**MITIGATION, **named}, expected_head=other.repository().head_sha
+    )
     save_file_team(other, owner, **team_values(context, expected_head=other.repository().head_sha))
     give(context)
     client.force_login(context["engineer"])

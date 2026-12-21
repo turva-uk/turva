@@ -124,6 +124,34 @@ class TestDeciding:
         promoted = response.json()["hazard"]["id"]
         assert read["file"].repository().hazard(promoted).residual is None
 
+    def test_a_promotion_names_someone_on_the_file_s_team(self, read, owner_client):
+        """#330: the promoted hazard's owner is checked as a hazard form's is."""
+        before = head(read)
+
+        refused = decide(
+            owner_client,
+            read,
+            item="C-001",
+            decision="promoted",
+            new_hazard=in_cso_words(read, owner="colaborator@riverbank.example.nhs.uk"),
+        )
+        assert refused.status_code == 400
+        assert refused.json() == {
+            "non_field_errors": ["Choose someone on this file's clinical safety team."]
+        }
+        assert head(read) == before
+
+        accepted = decide(
+            owner_client,
+            read,
+            item="C-001",
+            decision="promoted",
+            new_hazard=in_cso_words(read, owner=read["colleague"].email),
+        )
+        assert accepted.status_code == 201, accepted.content
+        promoted = accepted.json()["hazard"]["id"]
+        assert read["file"].repository().hazard(promoted).owner == read["colleague"].email
+
     def test_a_promotion_with_no_hazard_at_all_is_refused(self, read, owner_client):
         response = decide(owner_client, read, item="C-001", decision="promoted")
         assert response.status_code == 400

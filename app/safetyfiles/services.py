@@ -20,7 +20,11 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from app.accounts.models import User
-from app.safetyfiles.access import edit_evidence, visible_to  # noqa: F401 - shared public import
+from app.safetyfiles.access import (  # noqa: F401 - shared public import
+    check_responsible,
+    edit_evidence,
+    visible_to,
+)
 from app.safetyfiles.document_saves import (
     SITE_SETTINGS_UNKNOWN,
     Part,
@@ -247,6 +251,10 @@ def save_hazard(
 
     with edit_evidence(safety_file, actor, expected_head) as repository:
         data = dict(values)
+        if "owner" in data:
+            recorded = None if hazard_id is None else repository.hazard(hazard_id).owner
+            data["owner"] = check_responsible(safety_file, repository, data["owner"], recorded)
+
         for field in ("initial", "residual"):
             if field == "residual" and field in data and data[field] is None:
                 # Layout rule 14: an open hazard may wait for this assessment.
@@ -323,6 +331,11 @@ def save_mitigation(
         raise ValidationError("Identifiers, dates and risk assessments cannot be set by this save.")
 
     with edit_evidence(safety_file, actor, expected_head) as repository:
+        values = dict(values)
+        if "owner" in values:
+            recorded = None if mitigation_id is None else repository.mitigation(mitigation_id).owner
+            values["owner"] = check_responsible(safety_file, repository, values["owner"], recorded)
+
         if mitigation_id is None:
             mitigation = Mitigation(
                 id=repository.next_mitigation_id(),

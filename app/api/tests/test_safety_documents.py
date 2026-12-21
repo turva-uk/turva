@@ -88,7 +88,9 @@ def test_the_readable_scope_is_exactly_the_controlled_pdf_scope():
 
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda d: d.key)
 def test_each_document_reads_from_the_committed_source_and_cites_it(client, owner, file, document):
-    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
+    save_hazard(
+        file, owner, {**HAZARD, "owner": owner.email}, expected_head=file.repository().head_sha
+    )
     head = file.repository().head_sha
     client.force_login(owner)
     response = client.get(url(file, document.key))
@@ -109,7 +111,9 @@ def test_each_document_reads_from_the_committed_source_and_cites_it(client, owne
 
 
 def test_hazard_log_shows_derived_risk_and_cites_the_hazard_save(client, owner, file):
-    _, head = save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
+    _, head = save_hazard(
+        file, owner, {**HAZARD, "owner": owner.email}, expected_head=file.repository().head_sha
+    )
     client.force_login(owner)
     body = client.get(url(file, "hazard-log")).json()
     text = text_of(body["document"]["blocks"])
@@ -130,9 +134,26 @@ TYPED_HAZARD = {
 
 
 def a_log_with_typed_marks(owner):
-    """A safety file and a hazard whose name, title and owner hold marks."""
+    """A safety file and a hazard whose name, title and owner hold marks.
+
+    A save may name only the file's owner (#330), so the owner with marks is
+    written through storage, as a record saved before that check holds it.
+    """
     typed = a_safety_file(owner, name='BP "Home" *beta*')
-    save_hazard(typed, owner, TYPED_HAZARD, expected_head=typed.repository().head_sha)
+    save_hazard(
+        typed,
+        owner,
+        {**TYPED_HAZARD, "owner": owner.email},
+        expected_head=typed.repository().head_sha,
+    )
+
+    repository = typed.repository()
+    hazard = repository.hazard("HAZ-001")
+    hazard.owner = TYPED_HAZARD["owner"]
+    repository.save_hazard(
+        hazard,
+        author=Author(name="Fictional operator", email="operator@riverbank.example.nhs.uk"),
+    )
 
     return typed
 
@@ -209,7 +230,9 @@ def test_the_version_counts_only_this_documents_saved_changes(client, owner, fil
     assert version("overview") == 2
     assert version("hazard-log") == log
 
-    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
+    save_hazard(
+        file, owner, {**HAZARD, "owner": owner.email}, expected_head=file.repository().head_sha
+    )
     assert version("overview") == 2
     assert version("hazard-log") == log + 1
 
@@ -229,7 +252,9 @@ def test_created_is_the_first_save_and_updated_is_the_latest(client, owner, file
 
 
 def test_the_files_list_agrees_with_each_documents_own_page(client, owner, file):
-    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
+    save_hazard(
+        file, owner, {**HAZARD, "owner": owner.email}, expected_head=file.repository().head_sha
+    )
     commit_change(file, "docs/index.md", "# Overview\n\nA second version.\n")
     git.run(
         ["rm", "--quiet", "docs/clinical-safety-case-report.md"],
@@ -503,7 +528,9 @@ def test_uncommitted_changes_are_not_presented_as_committed_evidence(client, own
 
 
 def test_a_stale_generated_hazard_log_is_refused_not_shown(client, owner, file):
-    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
+    save_hazard(
+        file, owner, {**HAZARD, "owner": owner.email}, expected_head=file.repository().head_sha
+    )
     log = (file.repository_path / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
     commit_change(file, "docs/hazards/index.md", log.replace("→ **3**", "→ **1**"))
     client.force_login(owner)

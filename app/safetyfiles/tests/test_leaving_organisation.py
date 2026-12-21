@@ -45,8 +45,10 @@ def second_file(context):
     """Another of the organisation's safety files, with the engineer delegated its MIT-001."""
     owner = context["owner"]
     file = a_safety_file(owner, name="Fictional second system")
-    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
-    save_mitigation(file, owner, MITIGATION, expected_head=file.repository().head_sha)
+    # A file with no team may name only its owner (#330).
+    named = {"owner": owner.email}
+    save_hazard(file, owner, {**HAZARD, **named}, expected_head=file.repository().head_sha)
+    save_mitigation(file, owner, {**MITIGATION, **named}, expected_head=file.repository().head_sha)
     save_file_team(
         file,
         owner,

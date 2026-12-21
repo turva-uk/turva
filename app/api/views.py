@@ -59,6 +59,7 @@ from app.api.serializers import (
     VerificationSerializer,
 )
 from app.safetyfiles.access import (
+    ResponsiblePersonRefused,
     can_edit,
     can_give_mitigation,
     can_manage_team,
@@ -514,6 +515,8 @@ class RepositoryView(PrivateAPIView):
                 hazard_id=hazard_id,
                 narrative=narrative,
             )
+        except ResponsiblePersonRefused as exc:
+            return Response({"owner": [str(exc)]}, status=400)
         except (ValidationError, InvalidRiskScore) as exc:
             return Response({"non_field_errors": [str(exc)]}, status=400)
         return Response(
@@ -582,6 +585,8 @@ def _write_mitigation(request, safety_file, mitigation_id=None):
             mitigation_id=mitigation_id,
             narrative=narrative,
         )
+    except ResponsiblePersonRefused as exc:
+        return Response({"owner": [str(exc)]}, status=400)
     except ValidationError as exc:
         return Response({"non_field_errors": [str(exc)]}, status=400)
     return Response(

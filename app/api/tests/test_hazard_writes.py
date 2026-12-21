@@ -21,7 +21,8 @@ pytestmark = pytest.mark.django_db
 
 VALUES = {
     "title": "Fictional reading not escalated",
-    "owner": "responsible@riverbank.example.nhs.uk",
+    # The file owner below: a file with no team may name only its owner (#330).
+    "owner": "owner@riverbank.example.nhs.uk",
     "cause": "The daily review is missed.",
     "effect": "The review is delayed.",
     "harm": "Avoidable harm from delayed treatment.",
