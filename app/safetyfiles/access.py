@@ -7,6 +7,8 @@ from committed Git and intersected with current appointment/membership state.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -20,6 +22,9 @@ from safety_file.delegation import Delegations
 from safety_file.errors import SafetyFileError, ValidationError
 from safety_file.git import Commit
 from safety_file.team import FileTeam
+
+if TYPE_CHECKING:
+    from safety_file import SafetyFileRepository
 
 
 def current_actor(actor):
@@ -148,6 +153,56 @@ def responsible_name(safety_file, email: str, repository) -> str | None:
         return None
 
     return account.get_full_name() or None
+
+
+@dataclass(frozen=True)
+class ResponsiblePerson:
+    """Somebody a hazard or mitigation may name as responsible.
+
+    `name` is the account's current name, empty when the account has none.
+    `email` is the account's address, which is what the record stores.
+    """
+
+    name: str
+    email: str
+
+
+def responsible_people(
+    safety_file: SafetyFile, repository: SafetyFileRepository
+) -> list[ResponsiblePerson]:
+    """The people this file's hazards and mitigations may name as responsible.
+
+    These are the file's clinical safety team, read from Git and kept only
+    while each person still holds the appointment the team named, as
+    `can_edit` checks (ADR 0006). The accountable CSO comes first, then the
+    collaborators by name. A file with no team yet offers its legacy owner
+    alone, while their account is active and verified. Being named grants
+    nothing: the list is who already has authority over the file.
+    """
+    team = repository.team()
+
+    if team is None:
+        owner = current_actor(safety_file.owner) if not safety_file.team_managed else None
+        return [ResponsiblePerson(owner.get_full_name(), owner.email)] if owner else []
+
+    people = (team.accountable, *team.collaborators)
+    accounts = {
+        str(user.pk): user for user in User.objects.filter(pk__in=[p.user_id for p in people])
+    }
+    current = [
+        accounts[person.user_id]
+        for person in people
+        if person.user_id in accounts and named_membership(team, accounts[person.user_id])
+    ]
+    accountable = [user for user in current if str(user.pk) == team.accountable.user_id]
+    collaborators = sorted(
+        (user for user in current if str(user.pk) != team.accountable.user_id),
+        key=lambda user: (user.get_full_name().casefold(), user.email.casefold()),
+    )
+
+    return [
+        ResponsiblePerson(user.get_full_name(), user.email) for user in accountable + collaborators
+    ]
 
 
 def name_from_history(email: str, history: list[Commit]) -> str | None:

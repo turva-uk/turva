@@ -65,6 +65,7 @@ from app.safetyfiles.access import (
     name_from_history,
     read_evidence,
     responsible_name,
+    responsible_people,
 )
 from app.safetyfiles.document_changes import DocumentChanges, changes_since
 from app.safetyfiles.document_saves import SaveRefused
@@ -534,6 +535,30 @@ class MitigationOptionsView(APIView):
         return Response(
             {"statuses": list(MITIGATION_STATUSES), "control_types": list(CONTROL_TYPES)}
         )
+
+
+class ResponsiblePeopleView(RepositoryView):
+    """Who this file's hazards and mitigations may name as responsible.
+
+    Only somebody who may edit the file gets the list. Anyone else, a
+    reader of a public file included, gets a 404, so the route never says
+    who holds an account. See `responsible_people` for who is on it.
+    """
+
+    def get(self, request: Request, slug: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+
+        with read_evidence(safety_file, request.user) as repository:
+            if not can_edit(safety_file, request.user, repository):
+                raise Http404
+            people = responsible_people(safety_file, repository)
+
+            return Response(
+                {
+                    "people": [{"name": person.name, "email": person.email} for person in people],
+                    "head_sha": repository.head_sha,
+                }
+            )
 
 
 class MitigationListView(RepositoryView):
