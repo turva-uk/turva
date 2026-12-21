@@ -3,38 +3,79 @@
 # Root-owned forced-command receiver for the authorised Turva test host only.
 # Installed by an administrator, never updated from a deployment payload.
 # stdin is a docker image archive; no payload paths or commands are executed.
+#
+# Usage: turva-test-receive "deploy <commit> <archive SHA-256> <controls SHA-256> <automatic|main|other>"
+#
+# The controls hash is main's fingerprint of the chart and deploy script, and
+# the last word says how the deployment started. Exits 3, before reading the
+# upload, when automatic deploys are paused.
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export HOME=/root KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 umask 077
 
-if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^deploy\ ([0-9a-f]{40})\ ([0-9a-f]{64})$ ]]; then
-	echo 'Only deploy <commit SHA> <archive SHA-256> is accepted.' >&2
-	exit 2
+# The trusted deploy script and the deployment lock. Plain assignments, never
+# read from the environment: tests change them only after sourcing this file.
+RECEIVE_DEPLOY=/opt/turva-test/deploy
+RECEIVE_LOCK=/run/lock/turva-test-deploy.lock
+
+COMMAND_PATTERN='^deploy ([0-9a-f]{40}) ([0-9a-f]{64}) ([0-9a-f]{64}) (automatic|main|other)$'
+
+main() {
+	local command="${1:-}"
+	local sha
+	local digest
+	local controls
+	local kind
+	local archive
+	local component
+	local image
+	local status=0
+
+	if [ "$#" -ne 1 ] || [[ ! "${command}" =~ ${COMMAND_PATTERN} ]]; then
+		echo 'Only deploy <commit SHA> <archive SHA-256> <controls SHA-256> <automatic|main|other> is accepted.' >&2
+		exit 2
+	fi
+	sha="${BASH_REMATCH[1]}"
+	digest="${BASH_REMATCH[2]}"
+	controls="${BASH_REMATCH[3]}"
+	kind="${BASH_REMATCH[4]}"
+
+	# One receiver at a time, including upload/import. Neither an interrupted CI
+	# runner nor a second manual dispatch can start a concurrent deployment.
+	exec 9>"${RECEIVE_LOCK}"
+	flock -n 9 || { echo 'A test deployment is already running.' >&2; exit 1; }
+
+	# A paused automatic deployment stops here, before minutes of upload it
+	# would not use. The deploy script checks again, so this cannot be skipped.
+	"${RECEIVE_DEPLOY}" pause-check "${kind}" || status=$?
+	if [ "${status}" -ne 0 ]; then
+		exit "${status}"
+	fi
+
+	archive=$(mktemp /var/tmp/turva-test-images.XXXXXXXX.tar)
+	# The path is expanded now: main's locals are gone by the time the script exits.
+	# shellcheck disable=SC2064
+	trap "rm -f -- '${archive}'" EXIT
+	# Bound disk use and stalled uploads. Never unpack an uploaded archive as root.
+	timeout 600 head -c 3221225473 >"$archive"
+	if [ "$(stat -c %s "$archive")" -gt 3221225472 ]; then
+		echo 'Image archive exceeds 3 GiB.' >&2
+		exit 1
+	fi
+	printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --status
+
+	for component in web frontend; do
+		image="localhost/turva-${component}:${sha}"
+		# --local makes the prefix filter explicit in containerd's local importer.
+		# Do not let archive tags overwrite Kubernetes or PostgreSQL images.
+		timeout 300 k3s ctr images import --local --base-name "$image" --no-unpack "$archive" >/dev/null
+		k3s ctr images list -q | grep -qxF "$image"
+	done
+
+	"${RECEIVE_DEPLOY}" "${sha}" "${controls}" "${kind}"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
 fi
-sha="${BASH_REMATCH[1]}"
-digest="${BASH_REMATCH[2]}"
-
-# One receiver at a time, including upload/import. Neither an interrupted CI
-# runner nor a second manual dispatch can start a concurrent deployment.
-exec 9>/run/lock/turva-test-deploy.lock
-flock -n 9 || { echo 'A test deployment is already running.' >&2; exit 1; }
-archive=$(mktemp /var/tmp/turva-test-images.XXXXXXXX.tar)
-trap 'rm -f -- "$archive"' EXIT
-# Bound disk use and stalled uploads. Never unpack an uploaded archive as root.
-timeout 600 head -c 3221225473 >"$archive"
-if [ "$(stat -c %s "$archive")" -gt 3221225472 ]; then
-	echo 'Image archive exceeds 3 GiB.' >&2
-	exit 1
-fi
-printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --status
-
-for component in web frontend; do
-	image="localhost/turva-${component}:${sha}"
-	# --local makes the prefix filter explicit in containerd's local importer.
-	# Do not let archive tags overwrite Kubernetes or PostgreSQL images.
-	timeout 300 k3s ctr images import --local --base-name "$image" --no-unpack "$archive" >/dev/null
-	k3s ctr images list -q | grep -qxF "$image"
-done
-
-/opt/turva-test/deploy "$sha"

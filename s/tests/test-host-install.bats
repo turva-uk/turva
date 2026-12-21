@@ -217,5 +217,5 @@ EOF
 
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"Found no Secret keys in the chart"* ]]
-	[[ "$output" != *"has every key"* ]]
+	[[ "$output" != *"The turva-runtime Secret has every key"* ]]
 }

@@ -16,6 +16,12 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export HOME=/root KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 umask 022
 
+# check_secret_keys is shared with the deploy script beside this file, which
+# runs it before every deployment. Sourcing it defines its functions only, and
+# comes first so this file's own USAGE and main() replace the deploy script's.
+# shellcheck source=s/deployment/apply-test
+source "$(dirname -- "${BASH_SOURCE[0]}")/apply-test"
+
 USAGE='Usage: install-test-files <staged copy of main> <its 40-character commit>'
 
 # The files a person installs by hand, as staged name and installed path.
@@ -112,45 +118,6 @@ install_files() {
 	mv -- "${deploy}.new" "${deploy}"
 
 	echo "Backups: ${backups}/chart-backup-${stamp} and ${backups}/deploy-backup-${stamp}."
-}
-
-# Fail, naming them, if the runtime Secret lacks any key the chart reads.
-check_secret_keys() {
-	local chart="$1"
-	local secret
-	local present
-	local wanted
-	local keys
-	local missing=()
-
-	# A chart that names no keys this way has changed shape: fail, rather
-	# than find nothing missing and pass.
-	keys=$(grep -rhoE '^ *key: [A-Z][A-Z0-9_]*$' "${chart}/templates" | sed 's/^ *key: //' | sort -u || true)
-	if [ -z "${keys}" ]; then
-		echo "Found no Secret keys in the chart, so could not check the Secret. Check it by hand." >&2
-		return 1
-	fi
-
-	secret=$(sed -n 's/^existingSecret: *//p' "${chart}/values.yaml")
-	# The go-template is for kubectl, so its $k and $v stay unexpanded.
-	# shellcheck disable=SC2016
-	if ! present=$(k3s kubectl -n turva-test get secret "${secret}" -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'); then
-		echo "Could not read the key names of the ${secret} Secret." >&2
-		return 1
-	fi
-
-	while read -r wanted; do
-		if ! grep -qxF -- "${wanted}" <<<"${present}"; then
-			missing+=("${wanted}")
-		fi
-	done <<<"${keys}"
-
-	if [ "${#missing[@]}" -gt 0 ]; then
-		echo "The ${secret} Secret lacks ${missing[*]}. The next deployment stops until an administrator adds it, as docs/docs/test-deployment.md says." >&2
-		return 1
-	fi
-
-	echo "The ${secret} Secret has every key the chart reads."
 }
 
 # Install the staged chart and deploy script. `prefix` is for tests only: it
