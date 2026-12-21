@@ -52,11 +52,11 @@ Mark Bailey decided as Clinical Safety Officer on 21 December 2026 to adopt Tabl
 
 ## Phase 2: Bring the demo safety file up to date
 
-- [ ] **Rewrite the demo's residual risk statement**, `residual_risk_statement` in `demo/riverbank-bp-at-home.yaml`, so all six hazards are reduced to a derived residual risk level of 2 and none remains at level 3, as the open question settles. Drop the sentence naming HAZ-003 and HAZ-004 as level 3 with the CSO's acceptance, and keep the closing sentence on the residual risks being acceptable. Under Table 9 the demo's initial levels change too: HAZ-001 (severity 4, likelihood 3), HAZ-003 and HAZ-004 (severity 3, likelihood 4) drop from level 4 to level 3. Read every hazard's `justification` and `body`, and the plan's other fields, for a level they name, and correct any that no longer holds. Keep every clinical judgement, the severities, likelihoods and justifications, as written: only the derived levels changed.
+- [x] **Rewrite the demo's residual risk statement**, `residual_risk_statement` in `demo/riverbank-bp-at-home.yaml`, so all six hazards are reduced to a derived residual risk level of 2 and none remains at level 3, as the open question settles. Drop the sentence naming HAZ-003 and HAZ-004 as level 3 with the CSO's acceptance, and keep the closing sentence on the residual risks being acceptable. Under Table 9 the demo's initial levels change too: HAZ-001 (severity 4, likelihood 3), HAZ-003 and HAZ-004 (severity 3, likelihood 4) drop from level 4 to level 3. Read every hazard's `justification` and `body`, and the plan's other fields, for a level they name, and correct any that no longer holds. Keep every clinical judgement, the severities, likelihoods and justifications, as written: only the derived levels changed. Built on 21 December 2026. No other part of the demo names a level: its risk acceptability criteria speak of levels in general, and no hazard's justification or body names one.
 
-- [ ] **Update the corpus copy of the demo plan**, `frontend/src/components/markdown-editor/fixtures/demo/clinical-risk-management-plan.*`, and `fixtures/demo/narratives.json` if a hazard's body changed, from what `demo/build.py` builds, as the folder's `README.md` sets out. `app/safetyfiles/tests/test_editor_corpus.py` fails when a copy differs.
+- [x] **Update the corpus copy of the demo plan**, `frontend/src/components/markdown-editor/fixtures/demo/clinical-risk-management-plan.*`, and `fixtures/demo/narratives.json` if a hazard's body changed, from what `demo/build.py` builds, as the folder's `README.md` sets out. `app/safetyfiles/tests/test_editor_corpus.py` fails when a copy differs. The statement is printed in the clinical safety case report, not the risk management plan, so the copy changed is `fixtures/demo/clinical-safety-case-report.*`. Its readings were recomputed in the `web` container, and differ only in that paragraph. No hazard's body changed, so `narratives.json` did not.
 
-- [ ] **Run the targeted tests**: `./s/test -k "editor_corpus or seed_demo or pdf_export"`, whose tests build the demo in a scratch folder, never over the running stack's demo. Reseeding the demo with `./s/seed-demo` replaces the demo safety file, so it is left for Mark to run in the walk through.
+- [x] **Run the targeted tests**: `./s/test -k "editor_corpus or seed_demo or pdf_export"`, whose tests build the demo in a scratch folder, never over the running stack's demo. Reseeding the demo with `./s/seed-demo` replaces the demo safety file, so it is left for Mark to run in the walk through. Run on 21 December 2026: 239 passed, and `npx vitest run --project unit src/components/markdown-editor`, 773 passed.
 
 ## Human walk through
 
@@ -68,7 +68,7 @@ On the plan's branch, with the stack up (`./s/up -d`), signed in as the demo acc
 4. [ ] Set severity **Catastrophic** and likelihood **Medium**. It shows **4**, not 5.
 5. [ ] Cancel the form without saving.
 6. [ ] Create a new safety file, then open its clinical risk management plan. Its risk matrix matches Table 9, and the sentence under it says it is Table 9 of NHS Digital's DCB0129 and DCB0160 implementation guidance.
-7. [ ] Open BP@Home's clinical risk management plan. Its residual risk statement agrees with the levels the hazard log shows.
+7. [ ] Open BP@Home's clinical safety case report. Its residual risk statement says all six hazards are reduced to a derived residual risk level of 2, as the hazard log shows.
 
 ## Decisions
 
@@ -82,7 +82,7 @@ On the plan's branch, with the stack up (`./s/up -d`), signed in as the demo acc
 
 ## Debrief
 
-Built on `feature/risk-matrix-matches-nhs-table-9`, unit 1.
+Built on `feature/risk-matrix-matches-nhs-table-9`, units 1 and 2.
 
 ### Your call
 
@@ -93,6 +93,7 @@ Built on `feature/risk-matrix-matches-nhs-table-9`, unit 1.
 
 - [ ] **One form test times out under load.** - "Says a residual score is higher as soon as it is chosen" in `HazardForm.test.tsx` timed out at 5 seconds twice in a run of 71 files, and passes on its own and with the rest of its file. It types a sentence with `userEvent`. This unit does not change it, and CI has not run it yet. (Unit 1.)
 - [ ] **"Undesirable" breaks in the middle of the word in the hazard log.** - The risk columns are narrow, so at 1440 wide the last "e" of "Undesirable" drops to a line of its own, as the user stories plan found for "Mandatory elimination" and left. More of the demo's hazards are at level 3 now, so it shows on five rows of six. Screenshot 1. (Unit 1.)
+- [ ] **The demo's rewritten statement was not rendered.** - The running stack's demo shows it only once rebuilt, and `./s/seed-demo` replaces the demo safety file, which needs your permission. The corpus copy and `test_seed_demo` check the built text. The walk through's setup reseeds it. (Unit 2.)
 
 ### Settled
 
@@ -104,6 +105,7 @@ Built on `feature/risk-matrix-matches-nhs-table-9`, unit 1.
 - [ ] **The stale hazard log test edits "→ **3**"**: with the old "→ **4**" it would have changed nothing, and its commit failed. (Unit 1.)
 - [ ] **The editor corpus records were recomputed**, and differ from before only in the five cells and the one sentence. (Unit 1.)
 - [ ] **Two deliberate mismatches stay**, in `HazardTable.test.tsx` and `RiskScoreBadge.test.tsx`, which check a page shows the level the server sends. (Unit 1.)
+- [ ] **The demo's residual risk statement says all six hazards end at level 2**, as `/g` settled, with every severity, likelihood and justification as written. (Unit 2.)
 
 ### Screenshots
 
