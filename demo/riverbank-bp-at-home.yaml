@@ -77,7 +77,7 @@ mitigations:
   - id: MIT-001
     title: Same-day automated flagging of readings above the escalation threshold
     status: implemented
-    owner: j.okafor@riverbank.example.nhs.uk
+    owner: a.patel@riverbank.example.nhs.uk
     created: 2026-02-18
     updated: 2026-03-02
     control_type: technical
@@ -138,7 +138,7 @@ mitigations:
   - id: MIT-003
     title: One account per patient, with identity confirmed at enrolment
     status: implemented
-    owner: j.okafor@riverbank.example.nhs.uk
+    owner: a.patel@riverbank.example.nhs.uk
     created: 2026-02-20
     updated: 2026-02-28
     control_type: technical
@@ -165,7 +165,7 @@ mitigations:
   - id: MIT-004
     title: Only clinically validated monitors issued, replaced every three years
     status: implemented
-    owner: s.whitlock@riverbank.example.nhs.uk
+    owner: a.patel@riverbank.example.nhs.uk
     created: 2026-02-21
     updated: 2026-03-04
     control_type: technical
@@ -220,7 +220,7 @@ mitigations:
   - id: MIT-006
     title: Automated write-back to the GP record with a daily reconciliation report
     status: verified
-    owner: j.okafor@riverbank.example.nhs.uk
+    owner: a.patel@riverbank.example.nhs.uk
     created: 2026-02-25
     updated: 2026-03-10
     control_type: technical
@@ -318,7 +318,7 @@ hazards:
   - id: HAZ-002
     title: Reading is recorded against the wrong patient
     status: open
-    owner: j.okafor@riverbank.example.nhs.uk
+    owner: a.patel@riverbank.example.nhs.uk
     created: 2026-02-12
     updated: 2026-02-28
     author: digital_lead
@@ -348,7 +348,7 @@ hazards:
   - id: HAZ-003
     title: Inaccurate readings from an unsuitable or faulty monitor
     status: open
-    owner: s.whitlock@riverbank.example.nhs.uk
+    owner: a.patel@riverbank.example.nhs.uk
     created: 2026-02-13
     updated: 2026-03-04
     author: pharmacist
@@ -435,7 +435,7 @@ hazards:
   - id: HAZ-005
     title: Submitted readings do not reach the GP record
     status: open
-    owner: j.okafor@riverbank.example.nhs.uk
+    owner: a.patel@riverbank.example.nhs.uk
     created: 2026-02-17
     updated: 2026-03-10
     author: digital_lead

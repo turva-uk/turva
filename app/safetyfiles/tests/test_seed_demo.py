@@ -183,6 +183,23 @@ class TestTheIndex:
         assert b"BP@Home remote blood pressure monitoring" in response.content
 
 
+class TestTheRecords:
+    def test_every_hazard_and_mitigation_names_the_demo_account(self):
+        """The demo file has no team, so its owner is the one person a save may name (#330).
+
+        An owner the responsible person list cannot offer would show as somebody
+        who has left the team on every demo record, and could not be chosen
+        again once changed.
+        """
+        definition = yaml.safe_load(DEFINITION.read_text(encoding="utf-8"))
+        records = [*definition["hazards"], *definition["mitigations"]]
+
+        owners = {record["id"]: record["owner"] for record in records}
+
+        assert records, "the demo defines hazards and mitigations"
+        assert {record_id: owner for record_id, owner in owners.items() if owner != CSO_EMAIL} == {}
+
+
 class TestReseeding:
     """`./s/seed-demo --force` is how the demo gets rebuilt before showing it.
 
