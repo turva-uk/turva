@@ -10,6 +10,7 @@ not evidence of what was decided.
 from __future__ import annotations
 
 import shutil
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -23,20 +24,63 @@ from .models import Manifest
 #: assets and Markdown that happens to contain braces are left alone.
 RENDERED_SUFFIXES = {".md", ".yml", ".yaml"}
 
+#: Files whose placeholders sit inside YAML double-quoted strings.
+YAML_SUFFIXES = {".yml", ".yaml"}
 
-def _environment() -> Environment:
+
+def _inside_yaml_quotes(value: object) -> str:
+    """*value* written as the inside of a YAML double-quoted string.
+
+    A typed `"` or `\\` would otherwise end the string or start an escape,
+    and the file would not load. Every control character, and the line and
+    paragraph separators, are written as `\\u` escapes too: YAML refuses
+    some as unprintable and reads others as line breaks, which would change
+    the value without a word of warning.
+    """
+    written: list[str] = []
+
+    for character in str(value):
+        category = unicodedata.category(character)
+        if character in {'"', "\\"}:
+            written.append(f"\\{character}")
+        elif (category.startswith("C") and category != "Co") or category in {"Zl", "Zp"}:
+            code = ord(character)
+            written.append(f"\\u{code:04X}" if code <= 0xFFFF else f"\\U{code:08X}")
+        else:
+            written.append(character)
+
+    return "".join(written)
+
+
+class _SettingsCheck(yaml.SafeLoader):
+    """Loads a rendered YAML file only to see that it loads.
+
+    A tag such as `!ENV` is read as nothing, since a template may name one
+    and nothing here acts on it.
+    """
+
+
+_SettingsCheck.add_multi_constructor("!", lambda loader, suffix, node: None)
+
+
+def _environment(*, yaml_quoted: bool = False) -> Environment:
     """Jinja2 configured to fail on anything undefined.
 
     `StrictUndefined` matters: a missing value in a safety document would
     otherwise render as an empty string, producing a plausible-looking document
     with a silently blank Clinical Safety Officer or intended-use statement.
     Better to refuse to create the file.
+
+    Args:
+        yaml_quoted: Write every value for the inside of a YAML
+            double-quoted string, as the YAML templates place them.
     """
-    # Autoescape is off because this renders Markdown, not HTML.
+    # Autoescape is off because this renders Markdown and YAML, not HTML.
     return Environment(  # nosec B701
         undefined=StrictUndefined,
         keep_trailing_newline=True,
-        autoescape=False,  # noqa: S701 - rendering Markdown, not HTML
+        autoescape=False,  # noqa: S701 - rendering Markdown and YAML, not HTML
+        finalize=_inside_yaml_quotes if yaml_quoted else None,
     )
 
 
@@ -56,7 +100,7 @@ def scaffold(
     if not template_dir.is_dir():
         raise ValidationError(f"template directory {template_dir} does not exist")
 
-    environment = _environment()
+    environments = {"markdown": _environment(), "yaml": _environment(yaml_quoted=True)}
 
     for source in sorted(template_dir.rglob("*")):
         relative = source.relative_to(template_dir)
@@ -72,7 +116,9 @@ def scaffold(
 
         destination.parent.mkdir(parents=True, exist_ok=True)
 
-        if source.suffix.lower() in RENDERED_SUFFIXES:
+        suffix = source.suffix.lower()
+        if suffix in RENDERED_SUFFIXES:
+            environment = environments["yaml" if suffix in YAML_SUFFIXES else "markdown"]
             try:
                 rendered = environment.from_string(source.read_text(encoding="utf-8")).render(
                     **values
@@ -83,6 +129,10 @@ def scaffold(
                     "template must be supplied; a blank safety document is worse "
                     "than a missing one."
                 ) from exc
+
+            if suffix in YAML_SUFFIXES:
+                _check_loads(rendered, relative)
+
             destination.write_text(rendered, encoding="utf-8")
         else:
             shutil.copy2(source, destination)
@@ -101,3 +151,19 @@ def scaffold(
         placeholder = root / directory / ".gitkeep"
         if placeholder.parent.is_dir() and not any(child for child in placeholder.parent.iterdir()):
             placeholder.write_text("", encoding="utf-8")
+
+
+def _check_loads(rendered: str, relative: Path) -> None:
+    """Refuse a rendered YAML file that does not load.
+
+    A safety file whose `mkdocs.yml` does not load cannot have any document
+    saved, since Turva cannot tell how its site reads Markdown. Refusing here,
+    before the first commit, is better than creating one. This is what catches
+    a template that puts a placeholder outside double quotes.
+    """
+    try:
+        yaml.load(rendered, Loader=_SettingsCheck)  # noqa: S506  # nosec B506 - a safe loader that builds nothing from tags
+    except yaml.YAMLError as exc:
+        raise ValidationError(
+            f"{relative} would not load once the typed details were written into it: {exc}"
+        ) from exc
