@@ -488,6 +488,34 @@ class SafetyFileRepository:
                 author=author,
             )
 
+    def save_site_settings(self, settings: str, author: Author, *, message: str) -> str | None:
+        """Commit new site settings, with the hazard log rewritten to match, in one commit.
+
+        The hazard log is written in the form the new settings call for, so
+        the committed log is current as soon as the settings are. Which
+        settings are allowed is the application's decision.
+
+        Args:
+            settings: The new text of `mkdocs.yml`.
+            author: Who the change is attributed to.
+            message: The commit message.
+
+        Returns:
+            The commit SHA, or None when nothing changed.
+        """
+        message = _commit_message(message)
+
+        with self.edit():
+            self._refuse_invalid("changing the site settings")
+            path = self.root / "mkdocs.yml"
+            if path.is_symlink():
+                raise ValidationError("mkdocs.yml must not be a symbolic link")
+            self._refuse_ignored(Path("mkdocs.yml"))
+            path.write_text(settings, encoding="utf-8")
+            self._write_hazard_log()
+
+            return git.commit_all(self.root, message, author=author)
+
     @property
     def supports_sources(self) -> bool:
         """Whether this file's layout allows supplier sources (version 3)."""

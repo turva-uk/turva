@@ -545,8 +545,8 @@ class SiteReading:
 #: safety files are built this way.
 DEFAULT_SITE = SiteReading(tuple(SITE_EXTENSIONS), SITE_EXTENSION_CONFIGS)
 
-#: A site whose settings name `STRICT_EXTENSIONS`, as a new safety file's
-#: do. It reads as the PDF download does. Syntax colouring is left out, as
+#: A site whose settings name `STRICT_EXTENSIONS`, as some safety files
+#: made before 18 December 2026 do. It reads as the PDF download does. Syntax colouring is left out, as
 #: in `SITE_EXTENSION_CONFIGS`: it decorates a code sample without changing
 #: what it says.
 STRICT_SITE = SiteReading(
@@ -561,7 +561,7 @@ STRICT_SITE = SiteReading(
 
 #: A site whose settings name `STRICT_EXTENSIONS` and the two add-ons that
 #: read underline and strikethrough, with exactly `MARK_EXTENSION_CONFIGS`,
-#: as a safety file made since 18 December 2026 does. Turva reads it with
+#: as a safety file made from 18 to 21 December 2026 does. Turva reads it with
 #: the same two add-ons, so it too reads as the PDF download does.
 MARKED_SITE = SiteReading(
     (*STRICT_SITE.extensions, *MARK_EXTENSION_CONFIGS),
@@ -1076,7 +1076,8 @@ def site_structure_of(source: str, site: SiteReading = DEFAULT_SITE) -> list[dic
     and symbols such as "1st" and "(c)". The same source can therefore mean
     one thing in Turva and another on the site. A block is safe to edit only
     where `structure_of()` and this agree on it. A new safety file's site
-    names `STRICT_EXTENSIONS`, and then reads as Turva does.
+    names `PLAIN_EXTENSIONS` and the two add-ons for underline and
+    strikethrough, and then reads as Turva does.
 
     Args:
         source: The Markdown source of a document, or of one block of it.

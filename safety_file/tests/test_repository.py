@@ -874,3 +874,52 @@ class TestTheHazardLogFollowsTheSiteSettings:
 
         assert "pymdownx.superfences" in (repo.site_settings_at(first) or "")
         assert repo.site_settings_at(repo.head_sha) == 'site_name: "Older file"\n'
+
+
+class TestNewSiteSettingsAreCommittedWithTheirLog:
+    """New site settings and the hazard log they call for land in one commit."""
+
+    def test_the_settings_and_the_log_are_one_commit(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        older = 'site_name: "Older file"\n'
+        (repo.root / "mkdocs.yml").write_text(older, encoding="utf-8")
+        git.commit_all(repo.root, "test: an older file's settings", author)
+        hazard.residual = None
+        repo.save_hazard(hazard, author)
+        before = repo.head_sha
+        new = 'site_name: "Older file"\nmarkdown_extensions:\n  - tables\n'
+
+        commit = repo.save_site_settings(new, author, message="feat(site): new settings")
+
+        assert commit == repo.head_sha
+        assert git.run(["rev-parse", f"{commit}^"], cwd=repo.root).strip() == before
+        assert repo.site_settings_at(commit) == new
+        log = (repo.root / "docs" / "hazards" / "index.md").read_text(encoding="utf-8")
+        assert "!!!" not in log
+        assert "**Residual risk requires elimination before go-live: HAZ-001.**" in log
+        assert repo.is_clean
+
+    def test_the_same_settings_commit_nothing(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
+        head = repo.head_sha
+        settings = repo.site_settings_at(head) or ""
+
+        assert repo.save_site_settings(settings, author, message="feat(site): same") is None
+        assert repo.head_sha == head
+
+    def test_a_linked_settings_file_is_refused(
+        self, repo: SafetyFileRepository, author: Author, tmp_path: Path
+    ) -> None:
+        elsewhere = tmp_path / "elsewhere.yml"
+        elsewhere.write_text('site_name: "Elsewhere"\n', encoding="utf-8")
+        (repo.root / "mkdocs.yml").unlink()
+        (repo.root / "mkdocs.yml").symlink_to(elsewhere)
+        git.commit_all(repo.root, "test: a linked settings file", author)
+        head = repo.head_sha
+
+        with pytest.raises(ValidationError, match="symbolic link"):
+            repo.save_site_settings('site_name: "New"\n', author, message="feat(site): new")
+        assert repo.head_sha == head
+        assert elsewhere.read_text(encoding="utf-8") == 'site_name: "Elsewhere"\n'
