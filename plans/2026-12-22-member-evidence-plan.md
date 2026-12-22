@@ -55,15 +55,16 @@ Storage only: after this phase the safety file can hold submissions, but nothing
 
 ## Phase 3: submit, verify and return in the services
 
-- [ ] Add `app/safetyfiles/evidence.py` with three services, each taking the opened version, using `locked_file` and `repository.edit(expected_head=...)` as `give_mitigation` in `app/safetyfiles/teams.py` does, and writing one commit with an explicit author:
+- [x] Add `app/safetyfiles/evidence.py` with three services, each taking the opened version, using `locked_file` and `repository.edit(expected_head=...)` as `give_mitigation` in `app/safetyfiles/teams.py` does, and writing one commit with an explicit author:
   - **`submit_evidence`** - checks inside the lock that the mitigation is in `member_mitigations` (`app/safetyfiles/access.py` line 64) for the acting member, finds their active delegation, records the submission and supersedes any waiting one of theirs. Attributed to the member.
   - **`verify_evidence`** - checks inside the lock that the actor passes `can_give_mitigation`, that the submission is the latest waiting one, and records the decision. In the same commit it sets the mitigation's status to `verified` and its `evidence` to the submitted statement followed by its references, and never touches a hazard. It refuses a mitigation whose status is `withdrawn`, since withdrawing is the CSO's decision that the control is no longer used, and verifying would reverse it unseen.
   - **`return_evidence`** - the same checks, with a required reason, and no change to the mitigation.
 
   **Irreversible: this lets a member commit to a safety file's Git history, and lets a CSO's decision change a mitigation's status and evidence.** Agreed in `/g` on 22 December 2026 that `/f` commits this unit without stopping.
 
-- [ ] Tests in `app/safetyfiles/tests/test_member_evidence.py`. First, the controls that matter most for TH-006: a member with no delegation, with a removed one, who left, or who left and rejoined is refused; a member cannot submit for another mitigation on the same file or for a mitigation on another file; an administrator who is not on the team cannot submit, verify or return. Then: a CSO collaborator can verify; a stale version is refused for both a submission and a decision, and nothing is written; a superseded submission cannot be decided; two members sharing a mitigation submit separately; verifying changes no hazard, compared file by file before and after; each commit's author is the acting person. Run `./s/test -k member_evidence` with the stack up (`./s/up -d`).
-- [ ] `SAFETY.md`: move the TH-006 and TH-008 controls this phase delivers from planned to delivered, naming the test file. TH-006 stays open.
+- [x] Tests in `app/safetyfiles/tests/test_member_evidence.py`. First, the controls that matter most for TH-006: a member with no delegation, with a removed one, who left, or who left and rejoined is refused; a member cannot submit for another mitigation on the same file or for a mitigation on another file; an administrator who is not on the team cannot submit, verify or return. Then: a CSO collaborator can verify; a stale version is refused for both a submission and a decision, and nothing is written; a superseded submission cannot be decided; two members sharing a mitigation submit separately; verifying changes no hazard, compared file by file before and after; each commit's author is the acting person. Run `./s/test -k member_evidence` with the stack up (`./s/up -d`).
+- [x] `SAFETY.md`: move the TH-006 and TH-008 controls this phase delivers from planned to delivered, naming the test file. TH-006 stays open.
+- [x] Built on 22 December 2026. A submit from anyone without a live delegation, an administrator or a CSO included, raises `Http404`, so the routes in Phase 4 never say the file exists. A verified mitigation's evidence is the statement, a blank line, "References:" and each reference on a line opening "- ", as plain text, and its `updated` date moves to today. Ran `./s/test -k member_evidence`: 20 passed.
 
 ## Phase 4: submit, read and decide through the API
 
@@ -124,15 +125,18 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./
 
 ## Debrief
 
-Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 2.
+Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 3.
 
 ### Your call
 
 - [ ] **TH-011 has a new cause in `SAFETY.md`.** - Its cause now ends "A CSO may also verify a member's mitigation evidence without reading it, so the mitigation reads verified with nothing checked". Its severity and likelihood are unchanged. A Clinical Safety Officer approves a hazard's wording. (Unit 1.)
 - [ ] **`SAFETY.md` has a "Planned member evidence" section** - listing the planned TH-006, TH-008 and TH-001 controls from ADR 0018. It says they are not delivered and that TH-006 stays open. (Unit 1.)
 - [ ] **A verification may give no reason; a return must.** - The plan gives Return a Reason field and Verify only a confirmation, so the stored decision allows an empty reason when verified. The other choice is an optional reason on Verify too. My reading. (Unit 2.)
+- [ ] **`SAFETY.md` says the TH-006 and TH-008 controls are delivered in the services.** - A new paragraph under "Member evidence", which was "Planned member evidence", names `app/safetyfiles/tests/test_member_evidence.py`. TH-006 stays open. (Unit 3.)
+- [ ] **A verified mitigation's evidence lists the references under "References:".** - The statement, a blank line, then each reference on a line opening "- ", as plain text. The plan said "followed by its references" and no more. The other choice is the references on lines of their own with no heading. My reading. (Unit 3.)
 
 ### Settled
 
 - [ ] **ADR 0018 records the `/g` answers of 22 December**, and supersedes nothing, since ADR 0015 already named #61 as the member's one write. (Unit 1.)
 - [ ] **A verification can never write a hazard link.** - `save_evidence` refuses a mitigation whose hazards differ from the recorded ones; `test_a_verification_that_would_change_a_hazard_or_lose_evidence_is_refused` covers it. (Unit 2.)
+- [ ] **Anyone without a live delegation who tries to submit is told nothing exists.** - An administrator, a CSO and a member of another mitigation all get `Http404`, and nothing is written; `test_only_a_member_with_a_live_delegation_can_submit_and_nothing_is_written` covers it. (Unit 3.)
