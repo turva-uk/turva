@@ -9,13 +9,20 @@
  * tooltip says.
  *
  * It sits over the picture by fractions of its width and height, so it
- * stays on the element at any size. For Storybook only.
+ * stays on the element at any size. It is drawn only over a screenshot,
+ * in a user story or a guide, never over a live page, so its red cannot be
+ * read as a field's error.
+ *
+ * A guide gives each highlight an `action`, which sets its label: "Press
+ * this", "Type here" and the rest, so one instruction always reads the
+ * same way. A user story can give a free `label` instead.
  */
 
 import { UnstyledButton } from "@mantine/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import AppTooltip from "@/components/tooltip/AppTooltip";
-import { slideInside, type HighlightBox } from "./highlights";
+import { ACTION_LABELS, type HighlightAction } from "./actions";
+import { slideInside, type HighlightBox } from "./box";
 import classes from "./Highlight.module.css";
 
 /** How long pressing the highlight hides it, in milliseconds. */
@@ -30,8 +37,10 @@ const MARGIN = 8;
 type Props = {
   /** Where the element sits in the picture */
   box: HighlightBox;
-  /** A few words above the card: "Press this" */
+  /** A few words above the card: "Open this". Ignored when `action` is given */
   label?: string;
+  /** What the reader does with the element, which sets the label */
+  action?: HighlightAction;
   /** Draw the label on a white patch, where it has to sit over text */
   onWhite?: boolean;
 };
@@ -84,8 +93,10 @@ function Label({ text, onWhite = false }: { text: string; onWhite?: boolean }) {
   );
 }
 
-export default function Highlight({ box, label, onWhite = false }: Props) {
+export default function Highlight({ box, label, action, onWhite = false }: Props) {
   const [hidden, setHidden] = useState(false);
+  // An empty label is no label, so a screen reader never hears an empty name.
+  const shown = (action ? ACTION_LABELS[action] : label) || undefined;
 
   useEffect(() => {
     if (!hidden) return;
@@ -109,10 +120,10 @@ export default function Highlight({ box, label, onWhite = false }: Props) {
           width: at(box.width, 2 * MARGIN),
           height: at(box.height, 2 * MARGIN),
         }}
-        aria-label={`${label ?? "Highlighted"}. Press to hide the highlight for ten seconds.`}
+        aria-label={`${shown ?? "Highlighted"}. Press to hide the highlight for ten seconds.`}
         onClick={() => setHidden(true)}
       >
-        {label && <Label text={label} onWhite={onWhite} />}
+        {shown && <Label text={shown} onWhite={onWhite} />}
       </UnstyledButton>
     </AppTooltip>
   );

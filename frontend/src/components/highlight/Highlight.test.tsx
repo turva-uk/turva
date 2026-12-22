@@ -2,7 +2,8 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithMantine } from "@/test/test-utils";
 import Highlight, { HIDE_FOR_MS, HIDE_HINT } from "./Highlight";
-import { slideInside } from "./highlights";
+import { ACTION_LABELS, HIGHLIGHT_ACTIONS, isHighlightAction } from "./actions";
+import { slideInside } from "./box";
 
 const BOX = { x: 0.5, y: 0.25, width: 0.1, height: 0.05 };
 
@@ -61,6 +62,51 @@ describe("Highlight", () => {
     });
 
     expect(screen.getByRole("button", { name: HIGHLIGHT })).toBeInTheDocument();
+  });
+});
+
+describe("Highlight's actions", () => {
+  it.each(HIGHLIGHT_ACTIONS)("labels the %s action with its fixed words", (action) => {
+    renderWithMantine(<Highlight box={BOX} action={action} />);
+
+    const words = ACTION_LABELS[action];
+
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: `${words}. Press to hide the highlight for ten seconds.`,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("gives each action different words", () => {
+    const words = HIGHLIGHT_ACTIONS.map((action) => ACTION_LABELS[action]);
+
+    expect(new Set(words).size).toBe(HIGHLIGHT_ACTIONS.length);
+    expect(words).toEqual(["Read this", "Press this", "Type here", "Choose one"]);
+  });
+
+  it("shows the action's words in place of a free label", () => {
+    renderWithMantine(<Highlight box={BOX} action="type" label="Open this" />);
+
+    expect(screen.getByText("Type here")).toBeInTheDocument();
+    expect(screen.queryByText("Open this")).not.toBeInTheDocument();
+  });
+
+  it("names an empty label as a plain highlight, not an empty one", () => {
+    renderWithMantine(<Highlight box={BOX} label="" />);
+
+    expect(
+      screen.getByRole("button", {
+        name: "Highlighted. Press to hide the highlight for ten seconds.",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("knows the four actions and nothing else", () => {
+    expect(HIGHLIGHT_ACTIONS.every(isHighlightAction)).toBe(true);
+    expect(isHighlightAction("open")).toBe(false);
+    expect(isHighlightAction(undefined)).toBe(false);
   });
 });
 

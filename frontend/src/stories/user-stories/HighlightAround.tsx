@@ -17,7 +17,7 @@
 
 import { Box } from "@mantine/core";
 import type { ReactNode } from "react";
-import Highlight from "./Highlight";
+import { Highlight } from "@/components/highlight";
 
 /** The whole of the wrapped element. */
 const WHOLE = { x: 0, y: 0, width: 1, height: 1 };

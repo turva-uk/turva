@@ -1,10 +1,25 @@
 import { Meta } from "@storybook/addon-docs/blocks";
 
-<Meta title="User stories tools/Highlight/Guide" />
+<Meta title="Highlight/Highlight/Guide" />
 
 # Highlight
 
-A highlight points at one element in a user story's screenshot: the button to press, or the text to read. It is a thick red card with round corners over the element, with a light grey wash inside so the element still shows. An optional label sits above it in red.
+A highlight points at one element in a screenshot, in a user story or a guide: the button to press, or the text to read. It is a thick red card with round corners over the element, with a light grey wash inside so the element still shows. An optional label sits above it in red.
+
+## Only over a screenshot
+
+A highlight is drawn over a picture of Turva, never over a live page. Its red is the red of an error elsewhere in the app, and over a picture it cannot be mistaken for one: nothing beneath it can be typed into or pressed.
+
+## What it asks the reader to do
+
+A guide gives each highlight an `action`, and the action sets the label, so the same instruction always reads the same way:
+
+- **`read`** - "Read this", on text or a message to read.
+- **`press`** - "Press this", on a button or link.
+- **`type`** - "Type here", on a field to fill in.
+- **`choose`** - "Choose one", on a choice, such as a select or radio buttons.
+
+A user story can give a free `label` instead, such as "Open this". Given both, the action wins.
 
 ## How it behaves
 

@@ -35,6 +35,6 @@
    white patch behind it keeps both from running together. */
 .onWhite {
   padding: 0 var(--mantine-spacing-xs);
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-xs);
   background-color: var(--mantine-color-white);
 }

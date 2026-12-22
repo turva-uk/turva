@@ -664,6 +664,8 @@ describe("corners", () => {
     ["components/typography/MarkdownView.module.css", ["var(--mantine-radius-xs)"]],
     ["components/media-dropzone/MediaDropzone.module.css", ["999px"]],
     ["components/badge/UnreadBadge.module.css", ["50%"]],
+    // The white patch behind a highlight's label, the size of its line of text.
+    ["components/highlight/Highlight.module.css", ["var(--mantine-radius-xs)"]],
   ]);
 
   function stylesheets(): string[] {

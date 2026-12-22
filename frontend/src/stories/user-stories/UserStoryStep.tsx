@@ -18,7 +18,7 @@ import { Box, Stack } from "@mantine/core";
 import { useState } from "react";
 import { Image } from "@/components/images";
 import { BodyText, Heading } from "@/components/typography";
-import Highlight from "./Highlight";
+import { Highlight } from "@/components/highlight";
 import { highlightBoxes } from "./highlights";
 import {
   isMadeUpStep,
