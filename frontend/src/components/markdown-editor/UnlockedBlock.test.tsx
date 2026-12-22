@@ -21,6 +21,16 @@ describe("UnlockConfirm", () => {
     );
   });
 
+  it("puts no paragraph inside a paragraph, which the browser would warn about", () => {
+    renderWithMantine(
+      <UnlockConfirm opened lost={["Kept", "as"]} onClose={vi.fn()} onAccept={vi.fn()} />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Unlock this part?" });
+
+    expect(dialog.querySelectorAll("p p, p div")).toHaveLength(0);
+  });
+
   it("names nothing when no word is lost, and is not a red, destructive choice", () => {
     renderWithMantine(<UnlockConfirm opened lost={[]} onClose={vi.fn()} onAccept={vi.fn()} />);
 

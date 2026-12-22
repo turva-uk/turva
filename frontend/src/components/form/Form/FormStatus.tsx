@@ -34,8 +34,17 @@
 
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import { Box, Button, CloseButton, Group, Stack, VisuallyHidden } from "@mantine/core";
-import { useReducedMotion } from "@mantine/hooks";
+import {
+  Box,
+  Button,
+  CloseButton,
+  Flex,
+  Stack,
+  Group,
+  VisuallyHidden,
+  useMantineTheme,
+} from "@mantine/core";
+import { useMediaQuery, useReducedMotion } from "@mantine/hooks";
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -184,6 +193,10 @@ function FormStatusCard({
   const config = VARIANT_CONFIG[variant];
   const ref = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
+  const theme = useMantineTheme();
+  const narrow = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, {
+    getInitialValueInEffect: false,
+  });
   const failure = FAILURES.has(variant);
   const detail =
     failure && retainsDraft ? (
@@ -234,8 +247,22 @@ function FormStatusCard({
         <Group gap="md" wrap="nowrap" align="flex-start" justify="space-between">
           {/* Free to shrink, so a long button label wraps on a narrow phone
               rather than pushing the card wider than the page. */}
-          <Group gap="md" wrap="nowrap" align="flex-start" miw={0}>
-            <Box style={{ flexShrink: 0, position: "relative", top: "-0.625rem" }}>
+          {/* On a narrow phone the icon sits above the title, so the title
+              has the card's width and keeps each word whole. */}
+          <Flex
+            direction={narrow ? "column" : "row"}
+            gap="md"
+            wrap="nowrap"
+            align="flex-start"
+            miw={0}
+          >
+            <Box
+              style={{
+                flexShrink: 0,
+                position: "relative",
+                top: narrow ? undefined : "-0.625rem",
+              }}
+            >
               <Icon icon={config.icon} size="lg" />
             </Box>
             <Stack gap={4} miw={0}>
@@ -259,7 +286,7 @@ function FormStatusCard({
                 </Box>
               )}
             </Stack>
-          </Group>
+          </Flex>
           {onDismiss && (
             <CloseButton
               onClick={onDismiss}
