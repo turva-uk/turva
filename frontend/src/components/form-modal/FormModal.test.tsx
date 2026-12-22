@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { TextField } from "@/components/form";
@@ -179,6 +179,61 @@ describe("FormModal", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not invite this member.");
     expect(screen.getByRole("textbox", { name: "Email address" })).toHaveValue("a@example.org");
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+
+  it("puts the message under the title, above the fields, and focuses it on every failed press", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    function RequiredField() {
+      const { methods } = useFormContext<Values>();
+
+      return (
+        <TextField
+          label="Email address"
+          error={methods.formState.errors.email?.message}
+          {...methods.register("email", { required: "Enter an email address." })}
+        />
+      );
+    }
+
+    renderWithMantine(
+      <FormModal<Values>
+        opened
+        onClose={vi.fn()}
+        title="Invite a member"
+        intro="An invitation grants membership only."
+        defaultValues={{ email: "" }}
+        onSubmit={onSubmit}
+        submitLabel="Send invitation"
+      >
+        <RequiredField />
+      </FormModal>,
+    );
+
+    const button = screen.getByRole("button", { name: "Send invitation" });
+    await user.click(button);
+
+    const problems = await screen.findByTestId("form-status-narrow");
+    const field = screen.getByRole("textbox", { name: "Email address" });
+    expect(problems).toHaveTextContent(
+      "Please check the highlighted fields. 1 field needs attention.",
+    );
+    expect(screen.getByText("Enter an email address.")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByText("An invitation grants membership only.")
+        .compareDocumentPosition(problems) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      problems.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await waitFor(() => expect(problems).toHaveFocus());
+
+    await user.click(button);
+
+    await waitFor(() => expect(screen.getByTestId("form-status-narrow")).toHaveFocus());
   });
 
   it("cannot be closed by Cancel or Escape while a send is under way", async () => {

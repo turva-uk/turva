@@ -67,7 +67,8 @@ For controlled Mantine fields, use RHF's `Controller`, or `watch` and `setValue`
 - A field is first checked when somebody leaves it, never while they are still typing it for the first time. An error before they have finished reads as a mistake they made, and GOV.UK and NHS guidance both advise against it.
 - Once a field has been left, it is checked on every change, so an error clears as soon as the entry is fixed.
 - Pressing the save button checks every field, and shows each error at once.
-- `SubmitButton` follows the form's validity from the first key press, even while no error shows. It stays unavailable until every field is valid, and leaving a field is what shows why.
+- `SubmitButton` can be pressed whenever the person can act, even with a field empty or invalid. A press on an incomplete form sends nothing, shows each error beside its field, and shows "Please check the highlighted fields" with how many fields need attention, in `FormStatus` under the page's title or `FormStatusNarrow` under a modal's. Focus moves to that message on every failed press, never to the first field with an error, and the message never lists the fields. A greyed-out button cannot say what is missing, so GOV.UK and NHS guidance both advise against one.
+- The button is unavailable only while a save is in progress, or when the page passes `disabled` because the person cannot act at all, such as an inactive member. Never pass `disabled` for a field that is empty or invalid: give the field a rule instead, so the press explains it.
 
 Every form takes this from `Form`, so no page sets its own validation mode.
 

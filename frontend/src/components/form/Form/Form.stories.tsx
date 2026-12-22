@@ -272,7 +272,8 @@ export const TimeoutSubmission: Story = {
 /**
  * Validation error - press submit with an invalid email to see the warning card
  * and inline field errors. Uses RHF validation so the onInvalid handler
- * triggers the validation_error state with amber styling.
+ * triggers the validation_error state with amber styling. The button can be
+ * pressed straight away: it is never greyed out for an invalid field.
  */
 export const ValidationError: Story = {
   render: function ValidationErrorStory() {
@@ -294,10 +295,12 @@ export const ValidationError: Story = {
         onSubmit={handleSubmit}
         submitLabel="Save"
         submittingLabel="Saving…"
-        disableWhenClean
       >
         <Stack gap="md">
-          <StoryNote>Change a value, then press submit to see the validation warning</StoryNote>
+          <StoryNote>
+            Press Save to see the validation warning, with focus on it, and the error beside the
+            field
+          </StoryNote>
           <FormStatus />
           <ValidatedEmail />
           <RegisteredStaff />

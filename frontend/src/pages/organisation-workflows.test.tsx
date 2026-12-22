@@ -717,11 +717,21 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
   const select = await screen.findByRole("combobox", { name: "Organisation for this file" });
   const save = screen.getByRole("button", { name: "Adopt file into this organisation" });
   expect(select).toHaveValue("");
-  // The shared submit button stays focusable while unavailable: it says so
-  // with aria-disabled, and a press sends nothing.
-  expect(save).toHaveAttribute("aria-disabled", "true");
+  // The save button can be pressed with nothing chosen: the press sends
+  // nothing, says what is missing beside each field, and moves focus to the
+  // count directly below the title. The accountable CSO is not reported
+  // too: the page fills it in once an organisation is chosen.
+  expect(save).not.toHaveAttribute("aria-disabled", "true");
   await actor.click(save);
   expect(writes).toHaveLength(0);
+  expect(await screen.findByText("Choose the organisation for this file")).toBeInTheDocument();
+  expect(screen.getByText("Give a reason for this team decision")).toBeInTheDocument();
+  expect(screen.queryByText("Choose the accountable CSO")).toBeNull();
+  const problems = screen.getByTestId("form-status");
+  expect(problems).toHaveTextContent("Please check the highlighted fields");
+  expect(problems).toHaveTextContent("2 fields need attention.");
+  expect(problems).toHaveFocus();
+  expectDirectlyBelowTitle(problems);
   // The catalogue's select is a combobox: open it, then choose.
   await actor.click(select);
   await actor.click(

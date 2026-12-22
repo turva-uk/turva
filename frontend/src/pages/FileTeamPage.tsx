@@ -116,6 +116,7 @@ function TeamFields({
       <Controller
         control={methods.control}
         name="organisation_id"
+        rules={{ required: "Choose the organisation for this file" }}
         render={({ field }) => (
           <SelectField
             label="Organisation for this file"
@@ -151,6 +152,14 @@ function TeamFields({
       <Controller
         control={methods.control}
         name="accountable_id"
+        // A guard: the page fills this in when adopting, and a recorded team
+        // already has one. Only checked once an organisation is chosen, so an
+        // empty organisation is not reported twice, the second time beside a
+        // field the person cannot change.
+        rules={{
+          validate: (value, form) =>
+            !form.organisation_id || Boolean(value) || "Choose the accountable CSO",
+        }}
         render={({ field }) => (
           <SelectField
             label="One accountable CSO"
@@ -225,10 +234,7 @@ function TeamFields({
 
       {/* Cancel goes back to the file this team belongs to; the form asks
           first if there are unsaved changes. */}
-      <SubmitButton
-        disabled={!values.organisation_id || !values.accountable_id}
-        onCancel={() => void navigate(`/safety-files/${detail.slug}`)}
-      />
+      <SubmitButton onCancel={() => void navigate(`/safety-files/${detail.slug}`)} />
     </Stack>
   );
 }
