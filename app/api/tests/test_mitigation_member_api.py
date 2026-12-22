@@ -206,6 +206,7 @@ def test_the_inbox_lists_only_the_mitigations_given_to_me(client, context):
             "mitigation_id": "MIT-001",
             "title": MITIGATION["title"],
             "status": MITIGATION["status"],
+            "new": True,
         }
     ]
     assert a_cso == []

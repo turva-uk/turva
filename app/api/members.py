@@ -8,6 +8,8 @@ never says the file exists.
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -18,17 +20,16 @@ from rest_framework.response import Response
 from app.api.member_lists import delegations_of
 from app.api.serializers import MitigationSerializer, StrictWriteSerializer
 from app.api.views import RepositoryView
-from app.organisations.models import Membership
 from app.safetyfiles.access import (
     can_give_mitigation,
     can_read,
     can_take_back_mitigation,
-    current_actor,
     member_mitigations,
 )
+from app.safetyfiles.inbox import mark_seen, mitigations_given_to
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.teams import give_mitigation, take_back_mitigation
-from safety_file.errors import SafetyFileError, ValidationError
+from safety_file.errors import ValidationError
 
 HEAD = r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
 
@@ -153,47 +154,27 @@ class MemberMitigationView(RepositoryView):
             )
 
 
+class MemberMitigationSeenView(RepositoryView):
+    """The member has opened their mitigation, so its delegation is no longer new.
+
+    The same decision as the member's read: anyone else, including a
+    member whose access was removed, is answered 404, so it never says the
+    file exists. A POST rather than a side effect of the read, so CSRF
+    protects it and reading a page never changes anything.
+    """
+
+    def post(self, request: Request, slug: str, mitigation_id: str) -> Response:
+        safety_file = get_object_or_404(SafetyFile, slug=slug)
+        if not mark_seen(safety_file, request.user, mitigation_id):
+            raise Http404
+
+        return Response(status=204)
+
+
 class MitigationsGivenToMeView(RepositoryView):
-    """Every mitigation the signed-in person has been given, for the inbox."""
+    """Every mitigation the signed-in person has been given, for the inbox, new ones first."""
 
     def get(self, request: Request) -> Response:
-        current = current_actor(request.user)
-        if current is None:
-            return Response({"mitigations": []})
-        organisations = Membership.objects.filter(user=current, active=True).values(
-            "organisation_id"
+        return Response(
+            {"mitigations": [asdict(item) for item in mitigations_given_to(request.user)]}
         )
-        given = []
-
-        # The index only narrows which files to open (ADR 0016). Each file
-        # still decides: a stale row grants nothing, and a missing one only
-        # leaves the delegation out until the index is rebuilt.
-        candidates = SafetyFile.objects.filter(
-            team_managed=True,
-            organisation_unit_id__in=organisations,
-            indexed_delegations__user_id=current.pk,
-            indexed_delegations__active=True,
-        ).distinct()
-
-        for safety_file in candidates.order_by("name"):
-            try:
-                repository = safety_file.repository()
-                with repository.snapshot():
-                    held = member_mitigations(repository.team(), repository.delegations(), current)
-                    given.extend(
-                        {
-                            "slug": safety_file.slug,
-                            "file_name": safety_file.name,
-                            "mitigation_id": mitigation.id,
-                            "title": mitigation.title,
-                            "status": mitigation.status,
-                        }
-                        for mitigation in repository.mitigations()
-                        if mitigation.id in held
-                    )
-            except SafetyFileError, OSError:
-                # An unreadable file cannot establish a grant. An operator
-                # inspects it; the inbox lists what it can prove.
-                continue
-
-        return Response({"mitigations": given})

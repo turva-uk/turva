@@ -14,6 +14,9 @@ and file teams are recorded in version-2 Git repositories, not this owner
 column. The organisation binding and team-managed marker are rebuildable
 candidate-list indexes, never an access grant. Current memberships and CSO
 appointments belong to the deployment and must not be recreated from Git.
+`ScannerAlertState` and `DelegationSeen` are operational state of the same
+kind, about this deployment's scanner and what each person has opened, and
+each says so.
 """
 
 from __future__ import annotations
@@ -160,6 +163,42 @@ class IndexedDelegation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.mitigation_id} in {self.safety_file_id}"
+
+
+class DelegationSeen(models.Model):
+    """When a person first opened a delegation made to them, for their inbox (ADR 0016).
+
+    Operational state about one person's reading, not safety evidence: it
+    says nothing about the safety case, so it lives only here, and
+    `reindex_safety_files` leaves it alone. Losing it only makes each
+    delegation show as new again.
+
+    It has no link to `IndexedDelegation`, which is deleted and rebuilt
+    whenever a file's delegations are saved and would take every mark with
+    it. It is keyed on the delegation's own ID instead, so a delegation made
+    again after access was removed is a new delegation, and new again.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="seen_delegations"
+    )
+    safety_file = models.ForeignKey(
+        SafetyFile, on_delete=models.CASCADE, related_name="seen_delegations"
+    )
+    #: The delegation's own ID in the file's `.turva/delegation.yaml`.
+    delegation_id = models.UUIDField()
+    seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "safety_file", "delegation_id"],
+                name="one_seen_mark_per_person_and_delegation",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.delegation_id} seen by {self.user_id}"
 
 
 class ScannerCondition(models.TextChoices):
