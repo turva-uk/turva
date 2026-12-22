@@ -44,6 +44,7 @@ const STORY_USER: User = {
   cso_declared_at: "2026-01-01T09:00:00Z",
   is_verified: true,
   is_staff: false,
+  can_create_safety_file: true,
 };
 
 /**

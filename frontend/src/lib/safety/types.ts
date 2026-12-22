@@ -178,7 +178,9 @@ export function isControlType(value: string): value is ControlType {
 export interface SafetyFileInput {
   name: string;
   standard: Standard;
-  organisation: string;
+  /** One of the creator's organisations, chosen, never typed. The server
+   *  writes the name Turva records for it. */
+  organisation_id: string;
   intended_use: string;
 }
 

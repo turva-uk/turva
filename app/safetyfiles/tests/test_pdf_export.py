@@ -249,7 +249,6 @@ def test_details_typed_with_marks_read_as_typed_in_the_pdf(settings):
     details = SafetyFileDetails(
         name='BP "Home" *beta* | <div>',
         standard="DCB0160",
-        organisation="R&D \\ Unit_1 ~ North",
         intended_use="# Not a heading\n1. Not a list",
     )
     owner = User(email="a.patel@riverbank.example.nhs.uk", first_name="Ann", last_name="*Smith*")
@@ -258,7 +257,7 @@ def test_details_typed_with_marks_read_as_typed_in_the_pdf(settings):
         name=details.name,
         standard=details.standard,
         template_dir=settings.SAFETY_FILE_TEMPLATE_ROOT / "dcb0160-deployment",
-        values=template_values(details, owner),
+        values=template_values(details, owner, "R&D \\ Unit_1 ~ North"),
         author=Author("Fictional CSO", "cso@riverbank.example.nhs.uk"),
     )
 
@@ -271,7 +270,7 @@ def test_details_typed_with_marks_read_as_typed_in_the_pdf(settings):
 
     for typed in (
         details.name,
-        details.organisation,
+        "R&D \\ Unit_1 ~ North",
         "Ann *Smith*",
         "# Not a heading",
         "1. Not a list",

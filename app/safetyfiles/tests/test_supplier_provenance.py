@@ -18,6 +18,7 @@ from pypdf import PdfReader
 
 import safety_file as storage_layer
 from app.accounts.models import User
+from app.organisations.testing import appointed_organisation
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.pdf_export import safety_file_pdf
 from app.safetyfiles.pdf_worker import provenance
@@ -136,14 +137,16 @@ class TestRestoreFromGitAlone:
             email="a.patel@riverbank.example.nhs.uk",
             password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
         )
+        owner.is_verified = True
+        owner.save(update_fields=["is_verified"])
         file = create_safety_file(
             SafetyFileDetails(
                 name="BP@Home remote blood pressure monitoring",
                 standard="DCB0160",
-                organisation="Riverbank Health Federation",
                 intended_use="Remote blood pressure monitoring.",
             ),
             owner,
+            appointed_organisation(owner),
         )
         repository = with_a_source(file.repository())
         # The database came back empty; only the safety files were restored.

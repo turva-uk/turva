@@ -12,6 +12,7 @@ import pytest
 from django.conf import settings
 
 from app.accounts.models import User
+from app.organisations.testing import ORGANISATION, appointed_organisation
 from app.safetyfiles.models import SafetyFile, Visibility
 from app.safetyfiles.services import (
     TO_BE_COMPLETED,
@@ -30,7 +31,6 @@ pytestmark = pytest.mark.django_db
 DETAILS = SafetyFileDetails(
     name="BP@Home remote blood pressure monitoring",
     standard="DCB0160",
-    organisation="Riverbank Health Federation",
     intended_use="Remote blood pressure monitoring for hypertension review.",
 )
 
@@ -50,7 +50,7 @@ def cso(db) -> User:
 
 class TestCreation:
     def test_creates_a_repository_and_an_index_row(self, cso):
-        safety_file = create_safety_file(DETAILS, cso)
+        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
 
         assert SafetyFile.objects.count() == 1
         assert safety_file.exists_on_disk
@@ -58,23 +58,23 @@ class TestCreation:
 
     def test_repository_and_index_agree_on_identity(self, cso):
         """The manifest carries the row's UUID, so a rebuilt index reconnects."""
-        safety_file = create_safety_file(DETAILS, cso)
+        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
         assert safety_file.repository().manifest.project_id == str(safety_file.id)
 
     def test_first_commit_is_attributed_to_the_creator(self, cso):
-        safety_file = create_safety_file(DETAILS, cso)
+        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
         commit = safety_file.repository().history()[0]
         assert commit.author_name == "Anita Patel"
         assert commit.author_email == cso.email
 
     def test_the_repository_validates_and_is_clean(self, cso):
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         assert repository.validate() == []
         assert repository.is_clean
 
     def test_a_new_safety_file_has_no_hazards(self, cso):
         """And the generated log says only that none are recorded."""
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         assert repository.hazards() == []
 
         log = (repository.root / "docs" / "hazards" / "index.md").read_text()
@@ -84,43 +84,46 @@ class TestCreation:
 
     def test_defaults_to_private(self, cso):
         """Publishing is a governance decision; an unreviewed draft is not it."""
-        assert create_safety_file(DETAILS, cso).visibility == Visibility.PRIVATE
+        assert (
+            create_safety_file(DETAILS, cso, appointed_organisation(cso)).visibility
+            == Visibility.PRIVATE
+        )
 
     def test_lives_in_a_directory_named_for_the_system(self, cso):
         """The repositories are browsable on the host, so the name matters."""
-        safety_file = create_safety_file(DETAILS, cso)
+        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
         assert safety_file.slug == "bphome-remote-blood-pressure-monitoring"
         assert safety_file.repository_path.parent == settings.SAFETY_FILE_ROOT
 
 
 class TestTemplateRendering:
     def test_the_creators_details_become_the_cso_details(self, cso):
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         plan = (repository.root / "docs" / "clinical-risk-management-plan.md").read_text()
         assert "Anita Patel" in plan
         assert cso.email in plan
 
     def test_what_was_asked_for_appears_in_the_documents(self, cso):
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         index = (repository.root / "docs" / "index.md").read_text()
-        assert DETAILS.organisation in index
+        assert ORGANISATION in index
         assert DETAILS.intended_use in index
 
     def test_unanswered_sections_are_visibly_outstanding(self, cso):
         """Not quietly blank. A half-finished safety case should look it."""
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         plan = (repository.root / "docs" / "clinical-risk-management-plan.md").read_text()
         assert TO_BE_COMPLETED in plan
 
     def test_no_placeholder_is_left_unrendered(self, cso):
         """A stray `{{ ... }}` would mean a template value went missing."""
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         for path in (repository.root / "docs").rglob("*.md"):
             assert "{{" not in path.read_text(), f"unrendered placeholder in {path.name}"
 
     def test_the_sign_off_block_is_left_empty(self, cso):
         """An unsigned safety case should look unsigned."""
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         report = (repository.root / "docs" / "clinical-safety-case-report.md").read_text()
         assert "Approval is a judgement made by a named, registered individual" in report
 
@@ -129,7 +132,7 @@ class TestTemplateRendering:
 
         Nobody can make an HTML comment in the editor, so one would open locked.
         """
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         report = (repository.root / "docs" / "clinical-safety-case-report.md").read_text()
         sign_off = report.split("## 6. Conclusion and sign-off", 1)[1]
 
@@ -142,15 +145,15 @@ class TestWhatIsWrittenAsWords:
 
     def test_typed_details_and_the_profile_are_words(self):
         owner = User(email="a.patel@riverbank.example.nhs.uk", first_name="Ann", last_name="Smith")
-        values = template_values(DETAILS, owner)
+        values = template_values(DETAILS, owner, ORGANISATION)
 
-        assert values["organisation"] == Words(DETAILS.organisation)
+        assert values["organisation"] == Words(ORGANISATION)
         assert values["intended_use"] == Words(DETAILS.intended_use, paragraphs=True)
         assert values["cso_name"] == Words("Ann Smith")
 
     def test_the_marker_and_the_email_links_are_markdown(self):
         owner = User(email="a.patel@riverbank.example.nhs.uk")
-        values = template_values(DETAILS, owner)
+        values = template_values(DETAILS, owner, ORGANISATION)
 
         assert values["clinical_context"] == Markdown(TO_BE_COMPLETED)
         assert values["cso_registration"] == Markdown(TO_BE_COMPLETED)
@@ -166,7 +169,9 @@ class TestWhatIsWrittenAsWords:
         # The plan's contact row puts the address inside `<...>`. One of these
         # would end the link early or be read inside it as typed.
         with pytest.raises(ValidationError, match="cannot be written into the safety file"):
-            template_values(DETAILS, User(email=email, first_name="Ann", last_name="Smith"))
+            template_values(
+                DETAILS, User(email=email, first_name="Ann", last_name="Smith"), ORGANISATION
+            )
 
     def test_an_email_that_cannot_be_a_link_leaves_nothing_behind(self, cso):
         cso.email = '"a patel"@riverbank.example.nhs.uk'
@@ -177,7 +182,7 @@ class TestWhatIsWrittenAsWords:
         )
 
         with pytest.raises(ValidationError):
-            create_safety_file(DETAILS, cso)
+            create_safety_file(DETAILS, cso, appointed_organisation(cso))
 
         after = (
             set(settings.SAFETY_FILE_ROOT.iterdir())
@@ -189,7 +194,7 @@ class TestWhatIsWrittenAsWords:
 
     def test_an_underscore_in_an_email_stays_a_link(self, cso):
         cso.email = "a_patel@riverbank.example.nhs.uk"
-        repository = create_safety_file(DETAILS, cso).repository()
+        repository = create_safety_file(DETAILS, cso, appointed_organisation(cso)).repository()
         plan = (repository.root / "docs" / "clinical-risk-management-plan.md").read_text()
 
         assert "<a_patel@riverbank.example.nhs.uk>" in plan
@@ -213,15 +218,15 @@ class TestSlugAllocation:
             return candidate
 
         monkeypatch.setattr(services, "allocate_slug", allocate)
-        file = create_safety_file(DETAILS, cso)
+        file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
         assert file.slug.endswith("-2")
         assert (claimed[0] / "another-request.txt").read_text() == "Reserved by another request."
         assert not (claimed[0] / ".git").exists()
         assert file.repository().is_clean
 
     def test_collisions_are_resolved(self, cso):
-        first = create_safety_file(DETAILS, cso)
-        second = create_safety_file(DETAILS, cso)
+        first = create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        second = create_safety_file(DETAILS, cso, appointed_organisation(cso))
         assert first.slug != second.slug
         assert second.slug.endswith("-2")
 
@@ -274,7 +279,7 @@ class TestFailureLeavesTheRecordIntact:
         monkeypatch.setattr(models.SafetyFile, "save", explode)
 
         with pytest.raises(RuntimeError):
-            create_safety_file(DETAILS, cso)
+            create_safety_file(DETAILS, cso, appointed_organisation(cso))
 
         assert SafetyFile.objects.count() == 0
         orphan = settings.SAFETY_FILE_ROOT / "bphome-remote-blood-pressure-monitoring"

@@ -15,6 +15,7 @@ from django.http import HttpResponse
 from django.urls import reverse
 
 from app.accounts.models import User
+from app.organisations.testing import appointed_organisation
 from app.safetyfiles.models import SafetyFile, Visibility
 from app.safetyfiles.services import SafetyFileDetails, create_safety_file
 
@@ -25,7 +26,6 @@ PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
 FORM = {
     "name": "BP@Home remote blood pressure monitoring",
     "standard": "DCB0160",
-    "organisation": "Riverbank Health Federation",
     "intended_use": "Remote blood pressure monitoring for hypertension review.",
 }
 
@@ -67,7 +67,7 @@ def unverified(db):
 
 def a_safety_file(owner, **overrides) -> SafetyFile:
     details = SafetyFileDetails(**{**FORM, **overrides})
-    return create_safety_file(details, owner)
+    return create_safety_file(details, owner, appointed_organisation(owner))
 
 
 class TestListing:
@@ -127,43 +127,29 @@ class TestCreating:
             "intended_use",
         }
 
-    def test_creating_makes_a_repository_and_redirects_to_it(self, client, cso):
-        client.force_login(cso)
-        response = client.post(reverse("safetyfiles:create"), FORM)
+    def test_a_complete_form_creates_nothing_and_says_where_to_create(self, client, cso):
+        """This page takes a typed organisation, so it no longer creates files.
 
-        safety_file = SafetyFile.objects.get()
-        assert response["Location"] == safety_file.get_absolute_url()
-        assert safety_file.exists_on_disk
-        assert safety_file.owner == cso
-
-    def test_the_new_file_is_owned_by_the_creator_not_a_submitted_value(
-        self, client, cso, other_cso
-    ):
-        """Ownership comes from the session, never from the form."""
+        Since #268 a file is created in an organisation chosen from the
+        creator's own current CSO appointments, on the Safety files page.
+        Even a CSO appointed in the organisation typed is refused here.
+        """
+        appointed_organisation(cso)
         client.force_login(cso)
-        client.post(reverse("safetyfiles:create"), {**FORM, "owner": other_cso.pk})
-        assert SafetyFile.objects.get().owner == cso
+        response = client.post(
+            reverse("safetyfiles:create"),
+            {**FORM, "organisation": "Riverbank Health Federation", "owner": cso.pk},
+            follow=True,
+        )
+
+        assert response.status_code == 200
+        assert "Create safety files from the Safety files page." in prose(response)
+        assert SafetyFile.objects.count() == 0
 
     def test_an_incomplete_form_creates_nothing(self, client, cso):
         client.force_login(cso)
         response = client.post(reverse("safetyfiles:create"), {**FORM, "name": ""})
         assert response.status_code == 200
-        assert SafetyFile.objects.count() == 0
-
-    def test_a_storage_failure_is_reported_not_raised(self, client, cso, monkeypatch):
-        """A 500 on this form loses the user's typing for no reason."""
-        from app.safetyfiles import views
-        from safety_file.errors import GitError
-
-        def explode(*args, **kwargs):
-            raise GitError(["commit"], 1, "disk full")
-
-        monkeypatch.setattr(views, "create_safety_file", explode)
-        client.force_login(cso)
-        response = client.post(reverse("safetyfiles:create"), FORM, follow=True)
-
-        assert response.status_code == 200
-        assert "could not create the safety file" in prose(response)
         assert SafetyFile.objects.count() == 0
 
 

@@ -15,6 +15,7 @@ from django.conf import settings
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
 from django.contrib.auth.forms import PasswordResetForm
+from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError
 from django.http import FileResponse, Http404
 from django.middleware.csrf import get_token
@@ -63,6 +64,7 @@ from app.safetyfiles.access import (
     can_edit,
     can_give_mitigation,
     can_manage_team,
+    creation_organisations,
     name_from_history,
     read_evidence,
     responsible_name,
@@ -86,6 +88,7 @@ from app.safetyfiles.pdf_export import safety_file_pdf
 from app.safetyfiles.record_changes import record_changes_since
 from app.safetyfiles.services import (
     GENERATED_DOCUMENTS,
+    NOT_APPOINTED,
     SafetyFileDetails,
     create_safety_file,
     save_document,
@@ -400,6 +403,10 @@ class ProfileOptionsView(APIView):
 # -------------------------------------------------------------- safety files
 
 
+#: Why a person cannot create a safety file at all.
+NO_APPOINTMENT = "Creating a safety file needs a current CSO appointment in an organisation."
+
+
 class SafetyFileListView(PrivateAPIView):
     """List the safety files you may see, and create new ones."""
 
@@ -410,17 +417,33 @@ class SafetyFileListView(PrivateAPIView):
         return Response(SafetyFileSerializer(safety_files, many=True).data)
 
     def post(self, request: Request) -> Response:
-        serializer = SafetyFileCreateSerializer(data=request.data)
+        # Only a person with a current CSO appointment may create a safety
+        # file, and only in an organisation where they hold one.
+        organisations = creation_organisations(request.user)
+        if not organisations:
+            return Response({"detail": NO_APPOINTMENT}, status=status.HTTP_403_FORBIDDEN)
+
+        serializer = SafetyFileCreateSerializer(
+            data=request.data, context={"organisations": organisations}
+        )
         serializer.is_valid(raise_exception=True)
 
-        details = SafetyFileDetails(**serializer.validated_data)
+        values = dict(serializer.validated_data)
+        organisation = values.pop("organisation_id")
+        details = SafetyFileDetails(**values)
 
         try:
             # The service, not the model. It writes the repository before the
             # index row and leaves the repository intact if the index write
             # fails, and both of those are the difference between a safety file
             # existing and a row claiming one does.
-            safety_file = create_safety_file(details, request.user)
+            safety_file = create_safety_file(details, request.user, organisation)
+        except PermissionDenied:
+            # The appointment was withdrawn after the check above. The service
+            # checks again before writing, so nothing was saved.
+            return Response(
+                {"organisation_id": [NOT_APPOINTED]}, status=status.HTTP_400_BAD_REQUEST
+            )
         except SafetyFileError, OSError:
             # Covers a template that will not render, an unwritable storage
             # root, and a git failure. Logged with a traceback; the client gets

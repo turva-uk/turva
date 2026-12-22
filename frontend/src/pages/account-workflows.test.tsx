@@ -25,6 +25,7 @@ const person: User = {
   cso_declared_at: null,
   is_verified: false,
   is_staff: false,
+  can_create_safety_file: true,
 };
 const password = "fictional-test-password-82";
 function json(body: unknown, status = 200) {

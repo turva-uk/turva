@@ -16,6 +16,9 @@ import yaml
 from django.urls import reverse
 
 from app.accounts.models import User
+from app.organisations.models import Membership, Organisation
+from app.organisations.testing import ORGANISATION, appointed_organisation
+from app.safetyfiles.access import creation_organisations
 from app.safetyfiles.models import SafetyFile, Visibility
 from app.safetyfiles.services import SafetyFileDetails, create_safety_file
 
@@ -26,7 +29,6 @@ PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
 PAYLOAD = {
     "name": "BP@Home remote blood pressure monitoring",
     "standard": "DCB0160",
-    "organisation": "Riverbank Health Federation",
     "intended_use": "Remote blood pressure monitoring for hypertension review.",
 }
 
@@ -56,8 +58,24 @@ def unverified(db):
     return make_user("s.whitlock@riverbank.example.nhs.uk", verified=False)
 
 
-def a_safety_file(owner, **overrides) -> SafetyFile:
-    return create_safety_file(SafetyFileDetails(**{**PAYLOAD, **overrides}), owner)
+def a_safety_file(owner, organisation: Organisation | None = None, **overrides) -> SafetyFile:
+    """A new safety file, created by `owner` in one of their organisations.
+
+    Without an `organisation`, it is the first one the owner holds a current
+    CSO appointment in, or a new appointment in the fictional default.
+    """
+    if organisation is None:
+        choices = creation_organisations(owner)
+        organisation = choices[0] if choices else appointed_organisation(owner)
+
+    return create_safety_file(SafetyFileDetails(**{**PAYLOAD, **overrides}), owner, organisation)
+
+
+def creating(user, organisation: str = ORGANISATION, **changes) -> dict[str, str]:
+    """The create form's request: the payload, with `user` appointed in `organisation`."""
+    chosen = appointed_organisation(user, organisation)
+
+    return {**PAYLOAD, "organisation_id": str(chosen.pk), **changes}
 
 
 class TestAccess:
@@ -135,7 +153,7 @@ class TestCreating:
         """
         client.force_login(cso)
         response = client.post(
-            reverse("v1:safety-file-list"), PAYLOAD, content_type="application/json"
+            reverse("v1:safety-file-list"), creating(cso), content_type="application/json"
         )
         assert response.status_code == 201
 
@@ -145,14 +163,14 @@ class TestCreating:
 
     def test_the_repository_and_the_row_agree_on_identity(self, client, cso):
         client.force_login(cso)
-        client.post(reverse("v1:safety-file-list"), PAYLOAD, content_type="application/json")
+        client.post(reverse("v1:safety-file-list"), creating(cso), content_type="application/json")
 
         safety_file = SafetyFile.objects.get()
         assert safety_file.repository().manifest.project_id == str(safety_file.id)
 
     def test_the_first_commit_is_attributed_to_the_creator(self, client, cso):
         client.force_login(cso)
-        client.post(reverse("v1:safety-file-list"), PAYLOAD, content_type="application/json")
+        client.post(reverse("v1:safety-file-list"), creating(cso), content_type="application/json")
 
         commit = SafetyFile.objects.get().repository().history()[0]
         assert commit.author_name == "Anita Patel"
@@ -162,7 +180,7 @@ class TestCreating:
         client.force_login(cso)
         client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "owner": str(other_cso.pk)},
+            creating(cso, owner=str(other_cso.pk)),
             content_type="application/json",
         )
         assert SafetyFile.objects.get().owner == cso
@@ -173,7 +191,7 @@ class TestCreating:
         client.force_login(cso)
         client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "visibility": "public"},
+            creating(cso, visibility="public"),
             content_type="application/json",
         )
         assert SafetyFile.objects.get().visibility == Visibility.PRIVATE
@@ -182,7 +200,7 @@ class TestCreating:
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "name": ""},
+            creating(cso, name=""),
             content_type="application/json",
         )
         assert response.status_code == 400
@@ -197,11 +215,15 @@ class TestCreating:
         ],
     )
     def test_typed_details_reach_the_site_settings_as_typed(self, client, cso, name, organisation):
-        """A `"` or `\\` in the name once left `mkdocs.yml` unable to load."""
+        """A `"` or `\\` in the name once left `mkdocs.yml` unable to load.
+
+        The organisation is chosen now, not typed, but its name is still
+        written as words, so one an operator gave such characters is too.
+        """
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "name": name, "organisation": organisation},
+            creating(cso, organisation, name=name),
             content_type="application/json",
         )
         assert response.status_code == 201
@@ -211,7 +233,7 @@ class TestCreating:
         assert settings_read["site_name"] == f"{name} - Clinical Safety"
         assert settings_read["copyright"] == organisation
 
-    @pytest.mark.parametrize("field", ["name", "organisation"])
+    @pytest.mark.parametrize("field", ["name"])
     @pytest.mark.parametrize(
         ("character", "named"),
         [
@@ -229,7 +251,7 @@ class TestCreating:
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, field: f"Riverbank{character}North"},
+            creating(cso, **{field: f"Riverbank{character}North"}),
             content_type="application/json",
         )
 
@@ -240,12 +262,12 @@ class TestCreating:
         assert SafetyFile.objects.count() == 0
         assert not any(settings_root_entries())
 
-    @pytest.mark.parametrize("field", ["name", "organisation", "intended_use"])
+    @pytest.mark.parametrize("field", ["name", "intended_use"])
     def test_a_character_nobody_can_see_is_refused_and_named(self, client, cso, field):
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, field: "Riverbank\u200bNorth"},
+            creating(cso, **{field: "Riverbank\u200bNorth"}),
             content_type="application/json",
         )
 
@@ -257,7 +279,7 @@ class TestCreating:
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "intended_use": "Used by nurses.\r\nNot for children.\n\tAt home."},
+            creating(cso, intended_use="Used by nurses.\r\nNot for children.\n\tAt home."),
             content_type="application/json",
         )
 
@@ -267,7 +289,7 @@ class TestCreating:
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "intended_use": "Used by nurses.\x07"},
+            creating(cso, intended_use="Used by nurses.\x07"),
             content_type="application/json",
         )
 
@@ -286,12 +308,138 @@ class TestCreating:
         monkeypatch.setattr(views, "create_safety_file", explode)
         client.force_login(cso)
         response = client.post(
-            reverse("v1:safety-file-list"), PAYLOAD, content_type="application/json"
+            reverse("v1:safety-file-list"), creating(cso), content_type="application/json"
         )
 
         assert response.status_code == 503
         assert "could not create the safety file" in response.json()["detail"]
         assert SafetyFile.objects.count() == 0
+
+
+class TestTheOrganisationIsChosen:
+    """Every new file is in one of its creator's organisations (#268)."""
+
+    def test_the_chosen_organisation_is_named_in_the_documents(self, client, cso):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"), creating(cso), content_type="application/json"
+        )
+        assert response.status_code == 201
+
+        safety_file = SafetyFile.objects.get()
+        root = safety_file.repository_path
+        settings_read = yaml.safe_load((root / "mkdocs.yml").read_text(encoding="utf-8"))
+        report = (root / "docs" / "clinical-safety-case-report.md").read_text(encoding="utf-8")
+        assert settings_read["copyright"] == ORGANISATION
+        assert f"deployed by {ORGANISATION}" in report
+        assert safety_file.organisation == ORGANISATION
+
+    def test_the_name_is_the_one_turva_records_not_one_sent(self, client, cso):
+        client.force_login(cso)
+        client.post(
+            reverse("v1:safety-file-list"),
+            {**creating(cso), "organisation": "Typed Elsewhere Trust"},
+            content_type="application/json",
+        )
+
+        assert SafetyFile.objects.get().organisation == ORGANISATION
+
+    def test_a_typed_organisation_is_not_accepted(self, client, cso):
+        appointed_organisation(cso)
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "organisation": ORGANISATION},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+        assert "organisation_id" in response.json()
+        assert SafetyFile.objects.count() == 0
+
+    def test_a_person_with_no_appointment_is_refused(self, client, cso):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "organisation_id": str(Organisation.objects.create(name="Any").pk)},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 403
+        assert "needs a current CSO appointment" in response.json()["detail"]
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    @pytest.mark.parametrize(
+        "membership",
+        [
+            pytest.param(None, id="not a member"),
+            pytest.param({"is_administrator": True}, id="administrator without an appointment"),
+            pytest.param({"active": False}, id="membership ended"),
+            pytest.param({"cso_appointment": None}, id="appointment withdrawn"),
+        ],
+    )
+    def test_an_organisation_without_a_current_appointment_is_refused(
+        self, client, cso, membership
+    ):
+        appointed_organisation(cso)
+        elsewhere = appointed_organisation(cso, "Hillside Fictional Practice")
+        Membership.objects.filter(organisation=elsewhere, user=cso).delete()
+        if membership is not None:
+            Membership.objects.create(
+                organisation=elsewhere,
+                user=cso,
+                cso_declaration=cso.cso_declared_at,
+                **{"cso_appointment": None, **membership},
+            )
+
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "organisation_id": str(elsewhere.pk)},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+        assert "do not hold a current CSO appointment" in response.json()["organisation_id"][0]
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    def test_the_service_refuses_an_organisation_before_writing_anything(self, cso):
+        from django.core.exceptions import PermissionDenied
+
+        other = Organisation.objects.create(name="Hillside Fictional Practice")
+        details = SafetyFileDetails(**PAYLOAD)
+
+        with pytest.raises(PermissionDenied):
+            create_safety_file(details, cso, other)
+
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    @pytest.mark.parametrize("name", ["Riverbank\nNorth", "Riverbank\u200bNorth"])
+    def test_an_organisation_name_that_cannot_be_stored_writes_nothing(self, client, cso, name):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            creating(cso, name),
+            content_type="application/json",
+        )
+
+        assert response.status_code == 503
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    def test_the_session_says_whether_the_person_may_create(self, client, cso):
+        client.force_login(cso)
+        session = reverse("v1:session")
+        assert client.get(session).json()["user"]["can_create_safety_file"] is False
+
+        organisation = appointed_organisation(cso)
+        assert client.get(session).json()["user"]["can_create_safety_file"] is True
+
+        Membership.objects.filter(organisation=organisation, user=cso).update(cso_appointment=None)
+        assert client.get(session).json()["user"]["can_create_safety_file"] is False
 
 
 class TestDetail:

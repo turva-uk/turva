@@ -3,6 +3,8 @@ import { useRef } from "react";
 import { Controller } from "react-hook-form";
 import { useNavigate } from "react-router";
 
+import type { OrganisationSummary } from "../api/types";
+import { useApiResource } from "../api/useApiResource";
 import { useSession } from "../auth/useSession";
 import { SelectField, TextAreaField, TextField } from "../components/form";
 import { Form, FormStatus, SubmitButton, useFormContext } from "../components/form/Form";
@@ -10,19 +12,44 @@ import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertTriangle, IconUser } from "../components/icons/appIcons";
 import { GuidanceNote } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
-import { BodyText, PageHeader, TextLink } from "../components/typography";
+import { BodyText, ErrorMessage, PageHeader, TextLink } from "../components/typography";
 import { guidePath } from "../guides/registry";
 import { apiFailure } from "../lib/forms";
 import type { PageMessageInput } from "../components/page-message";
 import { createFile } from "../lib/safety";
 import type { SafetyFileInput } from "../lib/safety";
 
-const FIELDS = ["name", "standard", "organisation", "intended_use"] as const;
+const FIELDS = ["name", "standard", "organisation_id", "intended_use"] as const;
 
 const STANDARDS: { value: SafetyFileInput["standard"]; label: string }[] = [
   { value: "DCB0160", label: "DCB0160 - deploying a system" },
   { value: "DCB0129", label: "DCB0129 - manufacturing a system (template not yet available)" },
 ];
+
+/**
+ * The organisations a new file can be created in: those where the person
+ * holds a current CSO appointment. The server checks again when it creates
+ * the file, so this only decides what is offered.
+ */
+function creationChoices(
+  organisations: OrganisationSummary[],
+): { value: string; label: string }[] {
+  const eligible = organisations.filter((organisation) => organisation.membership.eligible_cso);
+
+  return eligible.map((organisation) => {
+    // Two organisations can share a name, so a shared one shows its reference.
+    const shared = eligible.some(
+      (other) => other.id !== organisation.id && other.name === organisation.name,
+    );
+
+    return {
+      value: organisation.id,
+      label: shared
+        ? `${organisation.name} (${organisation.id.slice(0, 8)})`
+        : organisation.name,
+    };
+  });
+}
 
 /** Narrow a select's value to one of the two standards. */
 function isStandard(value: string | null): value is SafetyFileInput["standard"] {
@@ -34,6 +61,8 @@ function CreateFields() {
   const { methods } = useFormContext<SafetyFileInput>();
   const { errors } = methods.formState;
   const standard = methods.watch("standard");
+  const organisations = useApiResource<OrganisationSummary[]>("/organisations/");
+  const choices = creationChoices(organisations.data ?? []);
 
   return (
     <Stack>
@@ -74,15 +103,44 @@ function CreateFields() {
           />
         </Box>
       )}
-      <TextField
-        label="Organisation"
-        description="To add this file to an organisation, adopt it from its clinical safety team page after creating it."
-        required
-        maxLength={200}
-        autoComplete="organization"
-        {...methods.register("organisation", { required: "Enter the organisation's name" })}
-        error={errors.organisation?.message}
+      {/* Chosen, never typed: nothing is chosen at first, even with one
+          organisation, so the choice is always deliberate. */}
+      <Controller
+        control={methods.control}
+        name="organisation_id"
+        rules={{ required: "Choose the organisation" }}
+        render={({ field }) => (
+          <SelectField
+            label="Organisation"
+            placeholder={
+              organisations.loading ? "Loading your organisations…" : "Select an organisation"
+            }
+            description="To add colleagues, adopt this file from its clinical safety team page after creating it."
+            required
+            disabled={organisations.loading || organisations.error !== null}
+            data={choices}
+            value={field.value || null}
+            onChange={(value) => field.onChange(value ?? "")}
+            onBlur={field.onBlur}
+            error={errors.organisation_id?.message}
+          />
+        )}
       />
+      {organisations.data !== null && organisations.error === null && choices.length === 0 && (
+        // The session said this person could create a file, but their
+        // appointment has gone since. The server would refuse the file too.
+        <ErrorMessage>
+          You do not hold a current CSO appointment in any organisation, so you cannot create a
+          safety file. Reload the page.
+        </ErrorMessage>
+      )}
+      {organisations.error && (
+        // About this one field, so it stays beside it. The form cannot be
+        // sent without a choice, and reloading the page loads them again.
+        <ErrorMessage>
+          Could not load your organisations. {organisations.error} Reload the page to try again.
+        </ErrorMessage>
+      )}
       <TextAreaField
         label="Intended use"
         description="What the system is for, who uses it, and in what setting. Do not enter patient data."
@@ -131,7 +189,7 @@ export function SafetyFileCreatePage() {
           defaultValues={{
             name: "",
             standard: "DCB0160",
-            organisation: user?.organisation ?? "",
+            organisation_id: "",
             intended_use: "",
           }}
           onSubmit={create}

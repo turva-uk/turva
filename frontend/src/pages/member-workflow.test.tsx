@@ -25,6 +25,7 @@ const person: User = {
   cso_declared_at: "2026-11-11",
   is_verified: true,
   is_staff: false,
+  can_create_safety_file: true,
 };
 const file: SafetyFile = {
   id: "demo-file",

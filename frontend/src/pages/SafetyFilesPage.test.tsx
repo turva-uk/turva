@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SafetyFile } from "../api/types";
+import { SessionContext } from "../auth/sessionContext";
 import { SAMPLE_FILE } from "../test/safetyFile";
+import { testSession, testUser } from "../test/session";
 import { renderWithRouter } from "../test/test-utils";
 import { SafetyFilesPage } from "./SafetyFilesPage";
 
@@ -22,6 +24,18 @@ function answer(files: SafetyFile[]) {
   return fetcher;
 }
 
+/** The page, for a person who may create safety files unless told otherwise. */
+function page(
+  canCreate = true,
+  session = testSession(testUser({ can_create_safety_file: canCreate })),
+) {
+  return (
+    <SessionContext.Provider value={session}>
+      <SafetyFilesPage />
+    </SessionContext.Provider>
+  );
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -29,7 +43,7 @@ afterEach(() => {
 describe("SafetyFilesPage", () => {
   it("lists the files in a table named for a screen reader", async () => {
     const fetcher = answer([file]);
-    renderWithRouter(<SafetyFilesPage />);
+    renderWithRouter(page());
 
     await screen.findByText(file.name);
     const table = screen.getByRole("table", { name: "Safety files" });
@@ -41,7 +55,7 @@ describe("SafetyFilesPage", () => {
 
   it("offers a card to create the first safety file, in place of an empty table", async () => {
     answer([]);
-    renderWithRouter(<SafetyFilesPage />);
+    renderWithRouter(page());
 
     // The table's bar, with its icon, shows while the files load, so wait
     // for the card itself.
@@ -64,7 +78,7 @@ describe("SafetyFilesPage", () => {
 
   it("goes to the create form from the card", async () => {
     answer([]);
-    renderWithRouter(<SafetyFilesPage />, { initialRoute: "/safety-files" });
+    renderWithRouter(page(), { initialRoute: "/safety-files" });
 
     await screen.findByRole("heading", { name: "You have no safety files yet" });
     await userEvent.click(screen.getByRole("button", { name: "Create safety file" }));
@@ -74,7 +88,7 @@ describe("SafetyFilesPage", () => {
 
   it("shows the table, not the card, once there is a file", async () => {
     answer([file]);
-    renderWithRouter(<SafetyFilesPage />);
+    renderWithRouter(page());
 
     await screen.findByText(file.name);
 
@@ -85,7 +99,7 @@ describe("SafetyFilesPage", () => {
 
   it("puts the create button in the table's bar, not the page heading", async () => {
     answer([file]);
-    renderWithRouter(<SafetyFilesPage />);
+    renderWithRouter(page());
 
     const create = await screen.findByRole("button", { name: "Create safety file" });
     const heading = screen.getByRole("heading", { level: 1, name: "Your safety files" });
@@ -98,7 +112,7 @@ describe("SafetyFilesPage", () => {
 
   it("shows the create button as a file icon with no words, and says what it does in a tooltip", async () => {
     answer([file]);
-    renderWithRouter(<SafetyFilesPage />);
+    renderWithRouter(page());
 
     const create = await screen.findByRole("button", { name: "Create safety file" });
 
@@ -116,8 +130,43 @@ describe("SafetyFilesPage", () => {
       "fetch",
       vi.fn(() => new Promise<Response>(() => {})),
     );
-    renderWithRouter(<SafetyFilesPage />);
+    renderWithRouter(page());
 
     expect(screen.getByRole("button", { name: "Create safety file" })).toBeInTheDocument();
+  });
+
+  it("offers no create button or card to a person with no CSO appointment", async () => {
+    answer([]);
+    renderWithRouter(page(false));
+
+    // The empty list's message, with no action beside it.
+    expect(await screen.findByText("No safety files yet")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Create safety file" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "You have no safety files yet" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers no create button beside the files to a person with no CSO appointment", async () => {
+    answer([file]);
+    renderWithRouter(page(false));
+
+    await screen.findByText(file.name);
+
+    expect(
+      screen.queryByRole("button", { name: "Create safety file" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads the session again when it opens, so the create button follows the server", async () => {
+    answer([file]);
+    const session = testSession(testUser());
+    renderWithRouter(page(true, session));
+
+    await screen.findByText(file.name);
+
+    expect(session.refresh).toHaveBeenCalledTimes(1);
   });
 });

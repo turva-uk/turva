@@ -283,15 +283,13 @@ def test_a_new_safety_file_opens_with_every_block_editable(
     owner = User(
         email="a.patel@riverbank.example.nhs.uk", first_name=first_name, last_name=last_name
     )
-    details = SafetyFileDetails(
-        name="BP@Home", standard="DCB0160", organisation="Riverbank", intended_use="Monitoring."
-    )
+    details = SafetyFileDetails(name="BP@Home", standard="DCB0160", intended_use="Monitoring.")
     repository = SafetyFileRepository.create(
         tmp_path / "safety-file",
         name=details.name,
         standard=details.standard,
         template_dir=TEMPLATES.parent,
-        values=template_values(details, owner),
+        values=template_values(details, owner, "Riverbank"),
         author=SYSTEM_AUTHOR,
     )
 
@@ -307,9 +305,11 @@ def test_a_new_safety_file_opens_with_every_block_editable(
 TYPED_DETAILS = SafetyFileDetails(
     name='BP "Home" *beta* | <div>',
     standard="DCB0160",
-    organisation="R&D \\ Unit_1 ~ North",
     intended_use="# Not a heading\r\n1. Not a list\r\n!!! not a box",
 )
+
+#: The organisation, named with the same marks as `TYPED_DETAILS`.
+TYPED_ORGANISATION = "R&D \\ Unit_1 ~ North"
 
 #: The creator, whose profile name holds a star too.
 TYPED_OWNER = {
@@ -327,7 +327,7 @@ def typed_details(tmp_path: Path) -> SafetyFileRepository:
         name=TYPED_DETAILS.name,
         standard=TYPED_DETAILS.standard,
         template_dir=TEMPLATES.parent,
-        values=template_values(TYPED_DETAILS, User(**TYPED_OWNER)),
+        values=template_values(TYPED_DETAILS, User(**TYPED_OWNER), TYPED_ORGANISATION),
         author=SYSTEM_AUTHOR,
         project_id="00000000-0000-4000-8000-000000000282",
         created=date(2026, 12, 21),
@@ -361,7 +361,7 @@ def test_the_overview_reads_as_typed(typed_details: SafetyFileRepository) -> Non
 
     assert html.find("h1").get_text() == TYPED_DETAILS.name
     assert html.find("strong").get_text() == TYPED_DETAILS.name
-    assert cells[cells.index("Deploying organisation") + 1] == TYPED_DETAILS.organisation
+    assert cells[cells.index("Deploying organisation") + 1] == TYPED_ORGANISATION
     assert cells[cells.index("Clinical Safety Officer") + 1] == "Ann *Smith* (To be completed.)"
     assert html.find_all(["script", "div"]) == [], "typed HTML became HTML"
 
@@ -383,7 +383,7 @@ def test_the_plan_and_the_report_name_the_system_as_typed(
     text = html.get_text()
 
     assert html.find("strong").get_text() == TYPED_DETAILS.name
-    assert TYPED_DETAILS.organisation in text
+    assert TYPED_ORGANISATION in text
     assert html.find_all(["script", "div"]) == []
 
 

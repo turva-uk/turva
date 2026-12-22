@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
-import type { User } from "../api/types";
+import type { OrganisationSummary, User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
 import { cssVariablesResolver, theme } from "../theme";
@@ -26,7 +26,35 @@ const person: User = {
   cso_declared_at: "2026-11-10T12:00:00Z",
   is_verified: true,
   is_staff: false,
+  can_create_safety_file: true,
 };
+
+/** One organisation the person may create files in, and one they may not. */
+function membership(organisation: string, eligible: boolean): OrganisationSummary {
+  return {
+    id: `${organisation}-id`,
+    name: organisation,
+    standards: ["DCB0160", "DCB0129"],
+    membership: {
+      id: `${organisation}-membership`,
+      user_id: person.id,
+      name: person.full_name,
+      email: person.email,
+      active: true,
+      is_administrator: !eligible,
+      is_cso: eligible,
+      eligible_cso: eligible,
+      appointment_id: eligible ? `${organisation}-appointment` : null,
+      profile_declared: true,
+      revision: 1,
+    },
+  };
+}
+
+const ORGANISATIONS = [
+  membership("Riverbank Health Federation", true),
+  membership("Hillside Fictional Practice", false),
+];
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -35,13 +63,16 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function start(path: string, mutate: (url: string, init: RequestInit) => Promise<Response>) {
+function start(
+  path: string,
+  mutate: (url: string, init: RequestInit) => Promise<Response>,
+  who: User = person,
+) {
   const fetcher = vi.fn(async (url: string, init: RequestInit = {}) => {
     if (init.method !== "GET") return mutate(url, init);
-    if (url.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
-    // The person's organisations, which choose the guides they see.
-    if (url.endsWith("/organisations/"))
-      return json([{ id: "riverbank", name: "Riverbank", standards: ["DCB0160", "DCB0129"] }]);
+    if (url.endsWith("/auth/session/")) return json({ user: who, authenticated: true });
+    // The person's organisations, which choose the files they may create in and the guides they see.
+    if (url.endsWith("/organisations/")) return json(ORGANISATIONS);
     if (url.endsWith("/profile/options/"))
       return json({
         regulators: [{ value: "GMC", label: "General Medical Council (GMC)" }],
@@ -252,7 +283,26 @@ describe("withdrawing the CSO declaration", () => {
   });
 });
 
+/** Choose the one organisation the person may create files in. */
+async function chooseOrganisation(actor: ReturnType<typeof userEvent.setup>) {
+  const organisation = await screen.findByRole("combobox", { name: "Organisation" });
+
+  await waitFor(() => expect(organisation).toBeEnabled());
+  await actor.click(organisation);
+  await actor.click(await screen.findByRole("option", { name: "Riverbank Health Federation" }));
+}
+
 describe("safety file creation", () => {
+  it("shows the not-found page to a person with no CSO appointment", async () => {
+    start("/safety-files/new", async () => json({}, 201), {
+      ...person,
+      can_create_safety_file: false,
+    });
+
+    expect(await screen.findByText("That page does not exist.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "System name" })).not.toBeInTheDocument();
+  });
+
   it("cancels with a button beside the create button, back to the list", async () => {
     const writes: unknown[] = [];
     const { actor } = start("/safety-files/new", async (_, init) => {
@@ -335,16 +385,119 @@ describe("safety file creation", () => {
     );
   });
 
-  it("prefills the organisation, waits for a successful save, then opens the file", async () => {
+  it("offers only the organisations with a CSO appointment, with nothing chosen", async () => {
+    const { actor } = start("/safety-files/new", async () => json({}, 201));
+    const organisation = await screen.findByRole("combobox", { name: "Organisation" });
+
+    // Nothing typed: the profile's organisation is not copied in.
+    expect(organisation).toHaveValue("");
+    await waitFor(() => expect(organisation).toBeEnabled());
+    await actor.click(organisation);
+
+    expect(
+      await screen.findByRole("option", { name: "Riverbank Health Federation" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "Hillside Fictional Practice" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("will not send the form until an organisation is chosen", async () => {
+    const writes: unknown[] = [];
+    const { actor } = start("/safety-files/new", async (_, init) => {
+      writes.push(init.body);
+      return json({ slug: "new-file" }, 201);
+    });
+    await actor.type(await screen.findByRole("textbox", { name: "System name" }), "Demo");
+    await actor.type(
+      screen.getByRole("textbox", { name: "Intended use" }),
+      "Fictional remote monitoring.",
+    );
+    const organisation = screen.getByRole("combobox", { name: "Organisation" });
+    await waitFor(() => expect(organisation).toBeEnabled());
+
+    // The button can be pressed, but the form sends nothing and says why.
+    await actor.click(screen.getByRole("button", { name: "Create safety file" }));
+    expect(await screen.findByText("Please check the highlighted fields")).toBeInTheDocument();
+    expect(screen.getByText("Choose the organisation")).toBeInTheDocument();
+
+    await chooseOrganisation(actor);
+    expect(screen.queryByText("Choose the organisation")).not.toBeInTheDocument();
+    expect(writes).toHaveLength(0);
+  });
+
+  it("says so when the session is out of date and no organisation can be chosen", async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
+      if (url.endsWith("/organisations/"))
+        return json([membership("Hillside Fictional Practice", false)]);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    start("/safety-files/new", async () => json({}));
+    vi.stubGlobal("fetch", fetcher);
+
+    expect(
+      await screen.findByText(
+        "You do not hold a current CSO appointment in any organisation, so you cannot create a safety file. Reload the page.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("drops the create button once the session says the appointment has ended", async () => {
+    const { actor } = start("/safety-files/new", async () => json({}));
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    // The appointment is withdrawn while the form is open. The app read the
+    // session when it loaded, so only a fresh read can say so.
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith("/auth/session/"))
+        return json({
+          user: { ...person, can_create_safety_file: false },
+          authenticated: true,
+        });
+      if (url.endsWith("/safety-files/")) return json([]);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetcher);
+
+    await actor.click(cancel);
+
+    expect(await screen.findByText("No safety files yet")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Create safety file" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("heading", { name: "You have no safety files yet" }),
+    ).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([url]) => url.endsWith("/auth/session/"))).toBe(true);
+  });
+
+  it("says beside the field when the organisations cannot be loaded", async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
+      if (url.endsWith("/organisations/"))
+        return json({ detail: "Turva is unavailable." }, 503);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    start("/safety-files/new", async () => json({}));
+    vi.stubGlobal("fetch", fetcher);
+
+    expect(
+      await screen.findByText(
+        /Could not load your organisations\. .*Reload the page to try again\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Organisation" })).toBeDisabled();
+  });
+
+  it("sends the chosen organisation, waits for a successful save, then opens the file", async () => {
     const writes: Record<string, unknown>[] = [];
     const { actor } = start("/safety-files/new", async (_, init) => {
       writes.push(JSON.parse(String(init.body)));
       return json({ slug: "new-file" }, 201);
     });
-    await screen.findByRole("textbox", { name: "System name" });
-    expect(screen.getByRole("textbox", { name: "Organisation" })).toHaveValue(
-      person.organisation,
-    );
+    await chooseOrganisation(actor);
     await actor.type(screen.getByRole("textbox", { name: "System name" }), "Demo deployment");
     await actor.type(
       screen.getByRole("textbox", { name: "Intended use" }),
@@ -363,7 +516,7 @@ describe("safety file creation", () => {
       {
         name: "Demo deployment",
         standard: "DCB0160",
-        organisation: person.organisation,
+        organisation_id: "Riverbank Health Federation-id",
         intended_use: "Fictional remote monitoring.",
       },
     ]);
@@ -380,6 +533,7 @@ describe("safety file creation", () => {
       return json({ detail: "Storage is unavailable. Try again." }, 503);
     });
     const name = await screen.findByRole("textbox", { name: "System name" });
+    await chooseOrganisation(actor);
     await actor.type(name, "My draft");
     // Every required field, so the form sends and the server refuses it.
     await actor.type(

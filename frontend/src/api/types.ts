@@ -31,6 +31,10 @@ export interface User {
   cso_declared_at: string | null;
   is_verified: boolean;
   is_staff: boolean;
+  /** Whether the person holds a current CSO appointment in an organisation,
+   *  which creating a safety file needs. Read when the session loads, so it
+   *  can be out of date: the server checks again when a file is created. */
+  can_create_safety_file: boolean;
 }
 
 export interface Session {

@@ -33,6 +33,27 @@ def current_actor(actor):
     return User.objects.filter(pk=actor.pk, is_active=True, is_verified=True).first()
 
 
+def creation_organisations(actor) -> list[Organisation]:
+    """The organisations a person may create a safety file in, by name.
+
+    Each is one where the person is a current account with an active
+    membership and a current CSO appointment (`Membership.eligible_cso`).
+    It is the one rule for who may create a safety file, and where: the
+    service, the API and the session all use it, so they cannot drift.
+    Nothing typed, such as a profile's organisation, counts.
+    """
+    current = current_actor(actor)
+    if current is None:
+        return []
+
+    members = Membership.objects.filter(
+        user=current, active=True, cso_appointment__isnull=False
+    ).select_related("organisation", "user")
+    organisations = [member.organisation for member in members if member.eligible_cso]
+
+    return sorted(organisations, key=lambda organisation: (organisation.name, str(organisation.pk)))
+
+
 def named_membership(team, actor):
     current = current_actor(actor)
     if current is None:

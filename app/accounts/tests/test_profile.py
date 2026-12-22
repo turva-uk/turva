@@ -288,18 +288,20 @@ class TestCSODesignation:
 class TestRegistrationReachesTheSafetyFile:
     """The point of recording a registration: it appears in the document."""
 
+    DETAILS = {
+        "name": "BP@Home remote blood pressure monitoring",
+        "standard": "DCB0160",
+        "intended_use": "Remote blood pressure monitoring.",
+    }
+
     def _safety_file_for(self, owner):
+        """A file created by `owner`, appointed as a CSO, which keeps their registration."""
+        from app.organisations.testing import appointed_organisation
         from app.safetyfiles.services import SafetyFileDetails, create_safety_file
 
-        return create_safety_file(
-            SafetyFileDetails(
-                name="BP@Home remote blood pressure monitoring",
-                standard="DCB0160",
-                organisation="Riverbank Health Federation",
-                intended_use="Remote blood pressure monitoring.",
-            ),
-            owner,
-        )
+        organisation = appointed_organisation(owner)
+
+        return create_safety_file(SafetyFileDetails(**self.DETAILS), owner, organisation)
 
     def test_the_registration_appears_in_the_risk_management_plan(self, user):
         user.professional_regulator = Regulator.GMC
@@ -322,11 +324,16 @@ class TestRegistrationReachesTheSafetyFile:
         assert "have not been verified against the regulator's public register" in normalised
 
     def test_without_a_registration_the_field_is_visibly_outstanding(self, user):
-        from app.safetyfiles.services import TO_BE_COMPLETED
+        """Written as outstanding, never invented.
 
-        repository = self._safety_file_for(user).repository()
-        plan = (repository.root / "docs" / "clinical-risk-management-plan.md").read_text()
-        assert TO_BE_COMPLETED in plan
+        Only a CSO with a registration can create a file since #268, so this
+        is checked on the values written, not on a file created.
+        """
+        from app.safetyfiles.services import TO_BE_COMPLETED, SafetyFileDetails, template_values
+        from safety_file.words import Markdown
+
+        values = template_values(SafetyFileDetails(**self.DETAILS), user, "Riverbank")
+        assert values["cso_registration"] == Markdown(TO_BE_COMPLETED)
 
 
 class TestAdminSupport:

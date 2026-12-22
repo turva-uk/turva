@@ -15,16 +15,20 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 from django.utils.text import slugify
 
 from app.accounts.models import User
+from app.organisations.models import Organisation
 from app.safetyfiles.access import (  # noqa: F401 - shared public import
     check_responsible,
+    creation_organisations,
     edit_evidence,
     visible_to,
 )
+from app.safetyfiles.blocks import INVISIBLE_CHARACTERS
 from app.safetyfiles.document_saves import (
     SITE_SETTINGS_UNKNOWN,
     Part,
@@ -38,7 +42,7 @@ from app.safetyfiles.plain_fields import check_shown_as_typed
 from safety_file import Author, SafetyFileRepository
 from safety_file.errors import UnreadableSourceError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
-from safety_file.words import Markdown, Words
+from safety_file.words import Markdown, Words, one_line_problem
 
 logger = logging.getLogger(__name__)
 
@@ -53,17 +57,28 @@ TO_BE_COMPLETED = "*To be completed.*"
 #: inside it as typed.
 LINKABLE_EMAIL = re.compile(r"[^\s<>\\@]+@[^\s<>\\@]+")
 
+#: Why a safety file cannot be created in an organisation. Shown to the person,
+#: so it says what to do.
+NOT_APPOINTED = (
+    "You do not hold a current CSO appointment in this organisation. "
+    "Reload the page to see your organisations."
+)
+
 #: Slug length cap, leaving room for the numeric suffix a collision adds.
 MAX_SLUG_LENGTH = 72
 
 
 @dataclass(frozen=True)
 class SafetyFileDetails:
-    """What the creating user supplies. Everything else is derived or deferred."""
+    """What the creating user types. Everything else is chosen, derived or deferred.
+
+    The organisation is not among them: it is chosen from the creator's own
+    organisations and passed to `create_safety_file()` as the `Organisation`
+    itself, so its name is written as Turva records it, never as typed.
+    """
 
     name: str
     standard: str
-    organisation: str
     intended_use: str
 
 
@@ -96,10 +111,13 @@ def author_for(user: User) -> Author:
     return Author(name=user.get_full_name() or user.email, email=user.email)
 
 
-def template_values(details: SafetyFileDetails, owner: User) -> dict[str, Words | Markdown]:
+def template_values(
+    details: SafetyFileDetails, owner: User, organisation: str
+) -> dict[str, Words | Markdown]:
     """Fill the template's placeholders.
 
-    The creating user answers four questions. Their own name and email become
+    The creating user answers three questions and chooses the organisation,
+    whose name is `organisation`. Their own name and email become
     the Clinical Safety Officer details, because the person setting up a safety
     file is almost always the CSO - and where that is wrong it is visible in the
     rendered document and editable afterwards.
@@ -126,7 +144,7 @@ def template_values(details: SafetyFileDetails, owner: User) -> dict[str, Words 
     to_be_completed = Markdown(TO_BE_COMPLETED)
 
     return {
-        "organisation": Words(details.organisation),
+        "organisation": Words(organisation),
         # Each line typed is its own paragraph, as it looked in the box.
         "intended_use": Words(details.intended_use, paragraphs=True),
         # An address written bare is a link on the file's own site and plain
@@ -149,16 +167,42 @@ def template_values(details: SafetyFileDetails, owner: User) -> dict[str, Words 
     }
 
 
-def create_safety_file(details: SafetyFileDetails, owner: User) -> SafetyFile:
-    """Scaffold a repository and index it.
+def create_safety_file(
+    details: SafetyFileDetails, owner: User, organisation: Organisation
+) -> SafetyFile:
+    """Scaffold a repository and index it, in one of the owner's organisations.
 
     Returns the index row. Raises whatever the storage layer raises if the
     repository cannot be written - there is nothing useful to do with a failure
     here except show it, since no safety file was created.
+
+    Raises:
+        PermissionDenied: The owner holds no current CSO appointment in
+            `organisation`. Nothing was written. The check is here, at the
+            shared boundary, so no caller can create a file without it.
     """
+    if organisation.pk not in {choice.pk for choice in creation_organisations(owner)}:
+        raise PermissionDenied(NOT_APPOINTED)
+
+    # An operator names an organisation, and nothing there checks the name
+    # fits on one line, as a heading, a table cell and quoted YAML need. A
+    # name that does not is refused here, with nothing written, rather than
+    # written so it reads as something else.
+    hidden = [
+        name for character, name in INVISIBLE_CHARACTERS.items() if character in organisation.name
+    ]
+    problem = one_line_problem(organisation.name) or (
+        f"a character nobody can see: {', '.join(hidden)}" if hidden else None
+    )
+    if problem is not None:
+        raise ValidationError(
+            f"the organisation's name holds {problem}, so it cannot be written into "
+            "a safety file; an operator must correct the organisation's name"
+        )
+
     # Before anything is written, so a creator whose email cannot be written
     # into the file leaves no empty folder behind.
-    values = template_values(details, owner)
+    values = template_values(details, owner, organisation.name)
 
     # Reserve the directory atomically. Two requests can choose the same slug
     # between a filesystem check and Git init; only one may claim that path.
@@ -174,7 +218,7 @@ def create_safety_file(details: SafetyFileDetails, owner: User) -> SafetyFile:
         slug=slug,
         name=details.name,
         standard=details.standard,
-        organisation=details.organisation,
+        organisation=organisation.name,
         owner=owner,
     )
 
