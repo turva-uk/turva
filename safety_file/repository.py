@@ -45,6 +45,7 @@ from .errors import (
     UnreadableSourceError,
     ValidationError,
 )
+from .evidence import EvidenceRecord
 from .git import Author, Commit
 from .locking import RepositoryLock
 from .models import (
@@ -68,6 +69,7 @@ TEAM_PATH = Path(".turva") / "team.yaml"
 #: The NDA setting (ADR 0011). Absent until a CSO first sets it.
 CONFIDENTIALITY_PATH = Path(".turva") / "confidentiality.yaml"
 DELEGATION_PATH = Path(".turva") / "delegation.yaml"
+EVIDENCE_PATH = Path(".turva") / "evidence.yaml"
 DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
@@ -359,6 +361,7 @@ class SafetyFileRepository:
                     str(TEAM_PATH),
                     str(CONFIDENTIALITY_PATH),
                     str(DELEGATION_PATH),
+                    str(EVIDENCE_PATH),
                     str(MANIFEST_PATH),
                 ],
                 cwd=self.root,
@@ -740,6 +743,163 @@ class SafetyFileRepository:
                 problems.append(
                     f"{delegation.person.name} holds {delegation.mitigation_id} but is not "
                     "among the team's members"
+                )
+
+        return problems
+
+    def evidence(self) -> EvidenceRecord:
+        """Every evidence submission recorded in the file, decided or not (ADR 0018).
+
+        A file whose members have never submitted evidence has no
+        `.turva/evidence.yaml`, and so has none. A version-1 file has no
+        team or delegations, so it cannot hold one.
+        """
+        self._check_schema_version()
+        path = self.root / EVIDENCE_PATH
+        if not path.exists() and not path.is_symlink():
+            return EvidenceRecord()
+        if self.manifest.schema_version == 1:
+            raise ValidationError("A version-1 file cannot record evidence submissions")
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(".turva/evidence.yaml must be a file")
+        try:
+            return EvidenceRecord.from_dict(yaml.safe_load(path.read_text(encoding="utf-8")))
+        except yaml.YAMLError as exc:
+            raise ValidationError("The evidence YAML could not be read") from exc
+
+    def save_evidence(
+        self,
+        record: EvidenceRecord,
+        author: Author,
+        *,
+        message: str,
+        mitigation: Mitigation | None = None,
+    ) -> str | None:
+        """Record the file's evidence submissions, and a verified mitigation with them, in one commit.
+
+        A verification sets the mitigation's status and evidence in the same
+        commit as the decision, so the history never shows one without the
+        other. It never changes a hazard: a mitigation whose hazards differ
+        from the recorded ones is refused, so no reverse link is written.
+        Who may submit or decide is the application's decision.
+
+        Args:
+            record: Every submission the file now records, earlier ones
+                included and unchanged except for a decision or a
+                replacement added once.
+            author: The member who submitted, or the CSO who decided.
+            message: The commit message, saying what was sent or decided.
+            mitigation: The mitigation as a verification leaves it, or None
+                to leave every mitigation as it is.
+
+        Returns:
+            The new version, or None when nothing changed.
+
+        Raises:
+            ValidationError: The file does not validate, a submission does
+                not match the delegation it names, a recorded submission
+                would be deleted or changed, the mitigation would change a
+                hazard link or has no evidence, or Git ignores a path to be
+                written.
+        """
+        record = EvidenceRecord.from_dict(record.to_dict())
+        with self.edit():
+            if self.manifest.schema_version == 1:
+                raise ValidationError(
+                    "Adopt this safety file into an organisation with a file team before "
+                    "recording evidence."
+                )
+            self._refuse_invalid("recording evidence")
+            if problems := self._evidence_problems(self.delegations(), record):
+                raise ValidationError("; ".join(problems))
+            self._refuse_rewritten_evidence(self.evidence(), record)
+
+            paths = [str(EVIDENCE_PATH)]
+            if mitigation is not None:
+                mitigation.__post_init__()
+                recorded = self.mitigation(mitigation.id)
+                if sorted(mitigation.hazards) != sorted(recorded.hazards):
+                    raise ValidationError(
+                        f"Recording evidence never changes which hazards {mitigation.id} "
+                        "controls; nothing was written"
+                    )
+                if (
+                    mitigation.status in {"implemented", "verified"}
+                    and not mitigation.evidence.strip()
+                ):
+                    raise ValidationError(
+                        f"{mitigation.id}: an implemented or verified mitigation must record "
+                        "evidence"
+                    )
+                paths += [self.path_for(mitigation), str(HAZARD_LOG_PATH)]
+            for relative in paths:
+                self._refuse_ignored(Path(relative))
+
+            (self.root / EVIDENCE_PATH).write_text(
+                yaml.safe_dump(record.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            if mitigation is not None:
+                self._write_artefact(mitigation)
+                self._write_hazard_log()
+
+            return self._commit_read_back(paths, _commit_message(message), author=author)
+
+    @staticmethod
+    def _refuse_rewritten_evidence(previous: EvidenceRecord, record: EvidenceRecord) -> None:
+        """A recorded submission is never deleted, moved or changed, except once.
+
+        A waiting submission may gain a decision, or the id of the later
+        submission that replaced it, and nothing else. New submissions are
+        added after the recorded ones.
+        """
+        saved = record.submissions
+
+        for index, before in enumerate(previous.submissions):
+            after = saved[index] if index < len(saved) else None
+            if after == before:
+                continue
+            once = (
+                after is not None
+                and before.waiting
+                and not after.waiting
+                and replace(after, decision=None, replaced_by=None) == before
+            )
+            if not once:
+                raise ValidationError(
+                    f"A recorded submission for {before.mitigation_id} from {before.person.name} "
+                    "is never deleted or changed, except to record its decision; nothing was "
+                    "written"
+                )
+
+    def _evidence_problems(self, delegations: Delegations, record: EvidenceRecord) -> list[str]:
+        """What is wrong between the delegations, the mitigations and the submissions."""
+        known = {mitigation.id for mitigation in self.mitigations()}
+        by_id = {value.id: value for value in delegations.delegations}
+        problems: list[str] = []
+
+        for submission in record.submissions:
+            delegation = by_id.get(submission.delegation_id)
+            if delegation is None:
+                problems.append(
+                    f"A submission for {submission.mitigation_id} names a delegation this file "
+                    "does not have"
+                )
+                continue
+            if submission.mitigation_id not in known:
+                problems.append(
+                    f"A submission names a mitigation this file does not have: "
+                    f"{submission.mitigation_id}"
+                )
+            if submission.mitigation_id != delegation.mitigation_id:
+                problems.append(
+                    f"A submission for {submission.mitigation_id} names a delegation of "
+                    f"{delegation.mitigation_id}"
+                )
+            if submission.person != delegation.person:
+                problems.append(
+                    f"A submission from {submission.person.name} names a delegation to "
+                    f"{delegation.person.name}"
                 )
 
         return problems
@@ -1916,6 +2076,7 @@ class SafetyFileRepository:
         except ValidationError as exc:
             problems.append(str(exc))
         problems.extend(self._validate_delegations())
+        problems.extend(self._validate_evidence())
         return problems
 
     def _validate_delegations(self) -> list[str]:
@@ -1931,6 +2092,18 @@ class SafetyFileRepository:
             return ["Delegations are recorded, but the file has no team"]
 
         return self._delegation_problems(team, delegations)
+
+    def _validate_evidence(self) -> list[str]:
+        """The evidence record reads, and agrees with the delegations and mitigations."""
+        try:
+            record = self.evidence()
+            if not record.submissions:
+                return []
+            delegations = self.delegations()
+        except (ValidationError, SchemaVersionError) as exc:
+            return [str(exc)]
+
+        return self._evidence_problems(delegations, record)
 
     def _validate_sources(self, hazards: list[Hazard]) -> list[str]:
         """Layout rules 9 to 13, for supplier sources, extractions and decisions."""

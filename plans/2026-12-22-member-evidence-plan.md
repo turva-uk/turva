@@ -43,14 +43,15 @@ Documents only, so it is safe on `main` by itself.
 
 Storage only: after this phase the safety file can hold submissions, but nothing writes one and nothing reads them.
 
-- [ ] Add `safety_file/evidence.py`, beside `safety_file/delegation.py` and built the same way, with frozen dataclasses and Google style docstrings:
+- [x] Add `safety_file/evidence.py`, beside `safety_file/delegation.py` and built the same way, with frozen dataclasses and Google style docstrings:
   - **`Submission`** - an `id` (a UUID), the `delegation_id` it was sent under, the `mitigation_id`, the person (reusing `DelegatedPerson`), the `statement`, a tuple of `references`, `based_on` (the full version the member opened), `submitted_at`, and `outcome`, which is empty while waiting.
   - **`Decision`** - who decided (reusing `Actor`), when, `verified` or `returned`, and the reason, which is required when returned.
   - **Replaced** - a waiting submission replaced by a later one from the same person under the same delegation records the `id` of the one that replaced it, in a `replaced_by` field, so it can never also carry a decision.
   - **`EvidenceRecord`** - every submission, oldest first, each named once, with at most one waiting submission per delegation.
-- [ ] In `safety_file/repository.py`, read `.turva/evidence.yaml` (missing means none), add it to `validate()`, and refuse a file whose submissions name a delegation or mitigation the file does not have. Add one save that writes the evidence record, and the mitigation too when a verification changes it, in one attributable commit, and refuses any change to a recorded submission other than adding its outcome. Update `specifications/safety-file-layout.md` with the new file. There are no live safety files, so there is no schema version change, as in ADR 0016.
-- [ ] Tests in `safety_file/tests/test_evidence.py`: each field's checks, round trips, the one-waiting rule, a submission naming an unknown delegation or mitigation, and the guard refusing a deleted or changed submission. Run `./s/test safety_file -k "evidence or delegation"`.
-- [ ] `SAFETY.md` needs no change in this phase, since nothing writes or reads the record. The commit body says so.
+- [x] In `safety_file/repository.py`, read `.turva/evidence.yaml` (missing means none), add it to `validate()`, and refuse a file whose submissions name a delegation or mitigation the file does not have. Add one save that writes the evidence record, and the mitigation too when a verification changes it, in one attributable commit, and refuses any change to a recorded submission other than adding its outcome. Update `specifications/safety-file-layout.md` with the new file. There are no live safety files, so there is no schema version change, as in ADR 0016.
+- [x] Tests in `safety_file/tests/test_evidence.py`: each field's checks, round trips, the one-waiting rule, a submission naming an unknown delegation or mitigation, and the guard refusing a deleted or changed submission. Run `./s/test safety_file -k "evidence or delegation"`.
+- [x] `SAFETY.md` needs no change in this phase, since nothing writes or reads the record. The commit body says so.
+- [x] Built on 22 December 2026. The submission's outcome is a `decision` field, `null` until a CSO decides, beside `replaced_by`, so a submission is waiting while both are empty. A verification may leave the reason empty; a return needs one. `save_evidence` refuses a mitigation whose hazards differ from the recorded ones, so a verification can never write a reverse link. This worktree's `.venv` had no `pytest`; with your agreement, `uv pip install -r app/requirements.dev.txt` brought it up to date. Ran `./s/test safety_file -k "evidence or delegation"`: 61 passed, and `./s/test safety_file`: 1011 passed.
 
 ## Phase 3: submit, verify and return in the services
 
@@ -123,13 +124,15 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./
 
 ## Debrief
 
-Built on `feature/evidence-from-members-verified-or-returned`, unit 1.
+Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 2.
 
 ### Your call
 
 - [ ] **TH-011 has a new cause in `SAFETY.md`.** - Its cause now ends "A CSO may also verify a member's mitigation evidence without reading it, so the mitigation reads verified with nothing checked". Its severity and likelihood are unchanged. A Clinical Safety Officer approves a hazard's wording. (Unit 1.)
 - [ ] **`SAFETY.md` has a "Planned member evidence" section** - listing the planned TH-006, TH-008 and TH-001 controls from ADR 0018. It says they are not delivered and that TH-006 stays open. (Unit 1.)
+- [ ] **A verification may give no reason; a return must.** - The plan gives Return a Reason field and Verify only a confirmation, so the stored decision allows an empty reason when verified. The other choice is an optional reason on Verify too. My reading. (Unit 2.)
 
 ### Settled
 
 - [ ] **ADR 0018 records the `/g` answers of 22 December**, and supersedes nothing, since ADR 0015 already named #61 as the member's one write. (Unit 1.)
+- [ ] **A verification can never write a hazard link.** - `save_evidence` refuses a mitigation whose hazards differ from the recorded ones; `test_a_verification_that_would_change_a_hazard_or_lose_evidence_is_refused` covers it. (Unit 2.)
