@@ -174,9 +174,14 @@ export interface OrganisationMember {
   revision: number;
 }
 
+/** A standard a safety file is kept under, as Turva's API names it. */
+export type Standard = "DCB0160" | "DCB0129";
+
 export interface OrganisationSummary {
   id: string;
   name: string;
+  /** The standards it works to, in Turva's order. Its members see their guides. */
+  standards: Standard[];
   membership: OrganisationMember;
 }
 

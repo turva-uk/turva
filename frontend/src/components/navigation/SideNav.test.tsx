@@ -25,6 +25,17 @@ function OrganisationPageStandIn() {
   return null;
 }
 
+/** A guide, beneath Guides, as the guide page names itself. */
+function GuidePageStandIn() {
+  usePageSublink({
+    parent: "/guides",
+    to: "/guides/create-a-safety-file",
+    label: "Create a safety file",
+  });
+
+  return null;
+}
+
 /** A page two deep, as the clinical safety team page is: the file, then its team. */
 function FileTeamPageStandIn() {
   usePageSublink([
@@ -79,7 +90,7 @@ function SupplierItemPageStandIn() {
 }
 
 describe("SideNav", () => {
-  it("names the main navigation and lists its three links in order", () => {
+  it("names the main navigation and lists its four links in order", () => {
     renderWithRouter(<SideNav onSignOut={() => undefined} />);
 
     const navigation = screen.getByRole("navigation", { name: "Main navigation" });
@@ -88,6 +99,7 @@ describe("SideNav", () => {
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Safety files", "/safety-files"],
       ["Settings", "/settings"],
+      ["Guides", "/guides"],
       ["Organisations", "/organisations"],
     ]);
   });
@@ -110,7 +122,13 @@ describe("SideNav", () => {
       within(navigation)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Safety files", "Settings", "Organisations", "Riverbank Health Federation"]);
+    ).toEqual([
+      "Safety files",
+      "Settings",
+      "Guides",
+      "Organisations",
+      "Riverbank Health Federation",
+    ]);
     expect(organisation).toHaveAttribute("href", "/organisations/riverbank");
     expect(organisation).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Organisations" })).not.toHaveAttribute(
@@ -135,7 +153,14 @@ describe("SideNav", () => {
       within(navigation)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Safety files", "BP@Home", "Clinical safety team", "Settings", "Organisations"]);
+    ).toEqual([
+      "Safety files",
+      "BP@Home",
+      "Clinical safety team",
+      "Settings",
+      "Guides",
+      "Organisations",
+    ]);
     expect(team).toHaveAttribute("aria-current", "page");
     expect(file).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Safety files" })).not.toHaveAttribute(
@@ -164,7 +189,15 @@ describe("SideNav", () => {
       within(navigation)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Safety files", "BP@Home", "Hazards", "HAZ-001", "Settings", "Organisations"]);
+    ).toEqual([
+      "Safety files",
+      "BP@Home",
+      "Hazards",
+      "HAZ-001",
+      "Settings",
+      "Guides",
+      "Organisations",
+    ]);
     expect(hazard).toHaveAttribute("aria-current", "page");
     expect(hazards).not.toHaveAttribute("aria-current");
     expect(hazards.className).toMatch(/nestedTwice/);
@@ -195,12 +228,35 @@ describe("SideNav", () => {
       "SRC-001",
       "U-001",
       "Settings",
+      "Guides",
       "Organisations",
     ]);
     expect(item).toHaveAttribute("aria-current", "page");
     expect(document).not.toHaveAttribute("aria-current");
     expect(document.className).toMatch(/nestedThrice/);
     expect(item.className).toMatch(/nestedFourTimes/);
+  });
+
+  it("shows an open guide beneath Guides, marked as current", async () => {
+    renderWithRouter(
+      <NavSublinkProvider>
+        <SideNav onSignOut={() => undefined} />
+        <GuidePageStandIn />
+      </NavSublinkProvider>,
+      { initialRoute: "/guides/create-a-safety-file" },
+    );
+
+    const guide = await screen.findByRole("link", { name: "Create a safety file" });
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+
+    expect(
+      within(navigation)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Safety files", "Settings", "Guides", "Create a safety file", "Organisations"]);
+    expect(guide).toHaveAttribute("href", "/guides/create-a-safety-file");
+    expect(guide).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Guides" })).not.toHaveAttribute("aria-current");
   });
 
   it("shows no page sublink outside a provider", () => {
@@ -226,6 +282,7 @@ describe("SideNav", () => {
       "Safety files",
       "Settings",
       "Your profile",
+      "Guides",
       "Organisations",
     ]);
     expect(profile).toHaveAttribute("href", "/settings/profile");
@@ -301,6 +358,7 @@ describe("SideNav for an account whose email is not confirmed", () => {
 
     expect(within(navigation).queryByRole("link", { name: "Safety files" })).toBeNull();
     expect(within(navigation).queryByRole("link", { name: "Organisations" })).toBeNull();
+    expect(within(navigation).queryByRole("link", { name: "Guides" })).toBeNull();
     expect(within(navigation).getByRole("link", { name: "Settings" })).toBeInTheDocument();
     expect(within(navigation).getByRole("link", { name: "Your profile" })).toBeInTheDocument();
     expect(within(navigation).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
@@ -364,6 +422,7 @@ describe("NAVIGATION", () => {
     ).toEqual([
       ["Safety files", true],
       ["Settings", false],
+      ["Guides", true],
       ["Organisations", true],
     ]);
   });

@@ -1,0 +1,74 @@
+{
+  "guides/create-a-safety-file/01-start-a-new-file.png": [
+    {
+      "x": 0.232,
+      "y": 0.4141,
+      "width": 0.4303,
+      "height": 0.0525,
+      "action": "press"
+    }
+  ],
+  "guides/create-a-safety-file/02-system-name.png": [
+    {
+      "x": 0.2156,
+      "y": 0.4146,
+      "width": 0.7719,
+      "height": 0.0335,
+      "action": "type"
+    }
+  ],
+  "guides/create-a-safety-file/03-standard.png": [
+    {
+      "x": 0.2156,
+      "y": 0.4876,
+      "width": 0.7719,
+      "height": 0.0335,
+      "action": "choose"
+    }
+  ],
+  "guides/create-a-safety-file/04-organisation.png": [
+    {
+      "x": 0.2156,
+      "y": 0.5882,
+      "width": 0.7719,
+      "height": 0.0335,
+      "action": "type"
+    }
+  ],
+  "guides/create-a-safety-file/05-intended-use.png": [
+    {
+      "x": 0.2156,
+      "y": 0.6887,
+      "width": 0.7719,
+      "height": 0.1286,
+      "action": "type"
+    }
+  ],
+  "guides/create-a-safety-file/06-recorded-in-your-name.png": [
+    {
+      "x": 0.2156,
+      "y": 0.2191,
+      "width": 0.7719,
+      "height": 0.1285,
+      "action": "read"
+    }
+  ],
+  "guides/create-a-safety-file/07-create-the-file.png": [
+    {
+      "x": 0.7383,
+      "y": 0.9154,
+      "width": 0.1539,
+      "height": 0.0335,
+      "action": "press"
+    }
+  ],
+  "guides/create-a-safety-file/08-file-created.png": [
+    {
+      "x": 0.2156,
+      "y": 0.1404,
+      "width": 0.7719,
+      "height": 0.0757,
+      "action": "read"
+    }
+  ]
+}

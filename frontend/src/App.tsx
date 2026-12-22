@@ -31,6 +31,8 @@ import { OrganisationsPage } from "./pages/OrganisationsPage";
 import { OrganisationPage } from "./pages/OrganisationPage";
 import { InvitationPage } from "./pages/InvitationPage";
 import { FileTeamPage } from "./pages/FileTeamPage";
+import { GuidePage } from "./pages/GuidePage";
+import { GuidesPage } from "./pages/GuidesPage";
 import { SafetyFileSettingsPage } from "./pages/SafetyFileSettingsPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { VerificationConfirmPage, VerificationNoticePage } from "./pages/VerificationPage";
@@ -229,6 +231,22 @@ export function App() {
             element={
               <RequireSession>
                 <ProfilePage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/guides"
+            element={
+              <RequireSession verified>
+                <GuidesPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/guides/:slug"
+            element={
+              <RequireSession verified>
+                <GuidePage />
               </RequireSession>
             }
           />

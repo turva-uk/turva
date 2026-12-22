@@ -23,9 +23,10 @@ from app.organisations.services import (
     preview_invitation,
     revoke_invitation,
     update_membership,
+    update_standards,
 )
 from app.safetyfiles.access import can_manage_team, can_read, can_take_back_mitigation
-from app.safetyfiles.models import SafetyFile
+from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
 from app.safetyfiles.teams import save_file_team
 from safety_file.errors import SafetyFileError, ValidationError
 
@@ -79,6 +80,7 @@ class OrganisationListView(OrganisationView):
                 {
                     "id": str(member.organisation_id),
                     "name": member.organisation.name,
+                    "standards": member.organisation.standards,
                     "membership": member_data(member),
                 }
                 for member in members
@@ -188,6 +190,7 @@ class OrganisationDetailView(OrganisationView):
         payload = {
             "id": str(organisation.pk),
             "name": organisation.name,
+            "standards": organisation.standards,
             "membership": member_data(member),
             "members": [member_data(value) for value in listed_members(member, members)],
         }
@@ -218,6 +221,44 @@ class MembershipView(OrganisationView):
             organisation, request.user, member_id, **serializer.validated_data
         )
         return Response(member_data(member))
+
+
+class StandardsWriteSerializer(StrictWriteSerializer):
+    """The standards an administrator chose, and those their form showed."""
+
+    expected_standards = serializers.ListField(
+        child=serializers.ChoiceField(choices=STANDARD_CHOICES),
+        max_length=len(STANDARD_CHOICES),
+    )
+    standards = serializers.ListField(
+        child=serializers.ChoiceField(choices=STANDARD_CHOICES),
+        allow_empty=False,
+        max_length=len(STANDARD_CHOICES),
+    )
+
+    def validate_standards(self, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError("Choose each standard once.")
+
+        return value
+
+
+class StandardsView(OrganisationView):
+    """Any member reads the standards with the organisation; only an administrator changes them."""
+
+    def put(self, request, organisation_id):
+        organisation = get_object_or_404(Organisation, pk=organisation_id)
+        administrator(organisation, request.user)
+        serializer = StandardsWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        organisation = update_standards(
+            organisation,
+            request.user,
+            expected=serializer.validated_data["expected_standards"],
+            standards=serializer.validated_data["standards"],
+        )
+
+        return Response({"standards": organisation.standards})
 
 
 class InvitationWriteSerializer(StrictWriteSerializer):

@@ -1,0 +1,11 @@
+/* The highlights sit over the picture, placed by fractions of its size, and
+   a label may be as wide as the picture before it wraps. */
+.picture {
+  position: relative;
+  container-type: inline-size;
+}
+
+.screenshot {
+  border: 0.0625rem solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}

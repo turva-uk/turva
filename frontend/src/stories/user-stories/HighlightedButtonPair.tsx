@@ -18,7 +18,7 @@
 import { Box } from "@mantine/core";
 import { useLayoutEffect, useRef, useState } from "react";
 import ButtonPair from "@/components/button/ButtonPair";
-import Highlight from "./Highlight";
+import { Highlight } from "@/components/highlight";
 import classes from "./HighlightedButtonPair.module.css";
 import { buttonBox, type HighlightBox } from "./highlights";
 

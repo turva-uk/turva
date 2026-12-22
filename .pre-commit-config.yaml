@@ -26,10 +26,10 @@ repos:
         # delete the reasoning. Prettier still formats them.
         exclude: ^frontend/tsconfig.*\.json$
       - id: check-toml
-      # The default 500 KB for any new file, except the user story and plan
-      # screenshots, which check-screenshot-size checks instead.
+      # The default 500 KB for any new file, except the user story, guide and
+      # plan screenshots, which check-screenshot-size checks instead.
       - id: check-added-large-files
-        exclude: ^(frontend/public/user-stories|plans/screenshots)/.*\.png$
+        exclude: ^(frontend/public/(user-stories|guides)|plans/screenshots)/.*\.png$
       - id: check-merge-conflict
 
   # Secret scanning, on what is staged. It reads its rules from
@@ -173,8 +173,8 @@ repos:
   # Terraform's own formatter, for terraform/github/. It runs in the same
   # pinned image as ./s/terraform, which reads the pin from here, so CI and a
   # developer's machine need Docker but not Terraform.
-  # The user story screenshots are taken at double density, so they are
-  # sharp enough to show clients, and a tall page runs past 500 KB. So
+  # The user story and guide screenshots are taken at double density, so
+  # they are sharp enough to show clients, and a tall page runs past 500 KB. So
   # does a whole page shown in a plan, under plans/screenshots/. The same
   # check as check-added-large-files, under its own id so the reach check
   # can tell the two apart.
@@ -186,7 +186,7 @@ repos:
         additional_dependencies: [pre-commit-hooks==6.0.0]
         entry: check-added-large-files
         args: [--maxkb=2048]
-        files: ^(frontend/public/user-stories|plans/screenshots)/.*\.png$
+        files: ^(frontend/public/(user-stories|guides)|plans/screenshots)/.*\.png$
 
   - repo: local
     hooks:

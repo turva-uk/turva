@@ -20,7 +20,13 @@ from django.db import transaction
 from django.utils import timezone
 
 from app.accounts.models import User
-from app.organisations.models import Invitation, Membership, Organisation, OrganisationEvent
+from app.organisations.models import (
+    STANDARDS,
+    Invitation,
+    Membership,
+    Organisation,
+    OrganisationEvent,
+)
 from app.safetyfiles.delegation_index import index_delegations
 from app.safetyfiles.teams import (
     LeavingFailed,
@@ -72,6 +78,70 @@ def provision_organisation(name: str, initial_administrator: User):
         record_event(
             organisation, actor, "organisation.provisioned", actor.email, name=organisation.name
         )
+    return organisation
+
+
+def update_standards(
+    organisation, actor, *, expected: list[str], standards: list[str]
+) -> Organisation:
+    """Choose the standards an organisation works to.
+
+    Only an administrator may. The setting chooses which guides its members
+    see: it grants no access to a safety file and changes no file's own
+    standard. *expected* is what the administrator's form showed, so a
+    change saved by someone else since is refused rather than overwritten.
+
+    Args:
+        organisation: The organisation to change.
+        actor: The person saving, who must administer it.
+        expected: The standards the form was opened with.
+        standards: The standards to use from now on, at least one.
+
+    Returns:
+        The organisation, with its standards saved in Turva's order.
+
+    Raises:
+        PermissionDenied: The actor does not administer the organisation.
+        ValidationError: A standard is unknown, repeated or none is chosen.
+        OrganisationConflict: The standards changed after the form opened.
+    """
+    if not isinstance(standards, list) or not all(isinstance(value, str) for value in standards):
+        raise ValidationError("Choose the standards as a list.")
+    if unknown := sorted(set(standards) - set(STANDARDS)):
+        raise ValidationError(f"Turva does not know the standard {', '.join(unknown)}.")
+    if len(set(standards)) != len(standards):
+        raise ValidationError("Choose each standard once.")
+    if not standards:
+        raise ValidationError("Choose at least one standard.")
+
+    chosen = [value for value in STANDARDS if value in standards]
+
+    with transaction.atomic():
+        # The organisation row before the acting user's, as every change
+        # here locks them (ADR 0006).
+        organisation = Organisation.objects.select_for_update().get(pk=organisation.pk)
+        administrator(organisation, actor, lock=True)
+        previous = list(organisation.standards)
+        if not isinstance(expected, list) or sorted(expected) != sorted(previous):
+            raise OrganisationConflict(
+                "This organisation's standards changed after you opened them. "
+                "Reload before choosing again."
+            )
+        if chosen == previous:
+            # Nothing changed, so there is nothing to record.
+            return organisation
+
+        organisation.standards = chosen
+        organisation.save(update_fields=["standards"])
+        record_event(
+            organisation,
+            actor,
+            "organisation.standards_changed",
+            organisation.name,
+            standards=chosen,
+            previous=previous,
+        )
+
     return organisation
 
 

@@ -14,7 +14,7 @@
 
 import { Box } from "@mantine/core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Highlight from "../user-stories/Highlight";
+import { Highlight } from "@/components/highlight";
 import type { HighlightBox } from "../user-stories/highlights";
 import { boxInFrame, findLink } from "./frameBox";
 import type { RenderedEmail } from "./renderedEmails";

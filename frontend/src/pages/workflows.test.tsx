@@ -39,6 +39,9 @@ function start(path: string, mutate: (url: string, init: RequestInit) => Promise
   const fetcher = vi.fn(async (url: string, init: RequestInit = {}) => {
     if (init.method !== "GET") return mutate(url, init);
     if (url.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
+    // The person's organisations, which choose the guides they see.
+    if (url.endsWith("/organisations/"))
+      return json([{ id: "riverbank", name: "Riverbank", standards: ["DCB0160", "DCB0129"] }]);
     if (url.endsWith("/profile/options/"))
       return json({
         regulators: [{ value: "GMC", label: "General Medical Council (GMC)" }],
@@ -287,6 +290,33 @@ describe("safety file creation", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("links the create page to its guide, which opens beneath Guides", async () => {
+    const { actor } = start("/safety-files/new", async () => json({}, 201));
+
+    const link = await screen.findByRole("link", { name: "Guide: create a safety file" });
+    expect(link).toHaveAttribute("href", "/guides/create-a-safety-file");
+
+    await actor.click(link);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Create a safety file" }),
+    ).toBeVisible();
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(
+      within(navigation).getByRole("link", { name: "Create a safety file" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("lists the guides at /guides", async () => {
+    start("/guides", async () => json({}));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Guides" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Read the guide" })).toHaveAttribute(
+      "href",
+      "/guides/create-a-safety-file",
+    );
+  });
+
   it("names the page Create beneath Safety files in the side bar", async () => {
     start("/safety-files/new", async () => json({}, 201));
 
@@ -297,7 +327,7 @@ describe("safety file creation", () => {
       within(navigation)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Safety files", "Create", "Settings", "Organisations"]);
+    ).toEqual(["Safety files", "Create", "Settings", "Guides", "Organisations"]);
     expect(create).toHaveAttribute("href", "/safety-files/new");
     expect(create).toHaveAttribute("aria-current", "page");
     expect(within(navigation).getByRole("link", { name: "Safety files" })).not.toHaveAttribute(

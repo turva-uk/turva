@@ -17,7 +17,7 @@ const ROOT = path.resolve(import.meta.dirname, "../../..");
 /** The web container's log, from the Compose project the run started. */
 function webLog(): string {
   // COMPOSE_PROJECT_NAME and the stack's other settings come from
-  // s/user-stories/screenshots, through the environment.
+  // s/user-stories/throwaway-stack.sh, through the environment.
   return execFileSync("docker", ["compose", "logs", "--no-color", "--no-log-prefix", "web"], {
     cwd: ROOT,
     encoding: "utf8",

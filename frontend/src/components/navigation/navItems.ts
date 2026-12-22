@@ -29,6 +29,7 @@ export const NAVIGATION: readonly NavItem[] = [
     icon: "settings",
     children: [{ to: "/settings/profile", label: "Your profile" }],
   },
+  { to: "/guides", label: "Guides", icon: "book", confirmedOnly: true },
   {
     to: "/organisations",
     label: "Organisations",

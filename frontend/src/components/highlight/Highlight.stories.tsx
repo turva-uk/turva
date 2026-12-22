@@ -1,15 +1,17 @@
 /**
- * The highlight a user story step draws over its screenshot, on its own,
- * over real screenshots and the boxes the screenshot run recorded for them.
- * Hover over it for its tooltip, and press it to hide it for ten seconds.
+ * The highlight a user story step or a guide draws over its screenshot, on
+ * its own, over real screenshots and the boxes the screenshot run recorded
+ * for them. Hover over it for its tooltip, and press it to hide it for ten
+ * seconds.
  */
 
 import { Box } from "@mantine/core";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Image } from "@/components/images";
+import { highlightBoxes } from "@/stories/user-stories/highlights";
+import type { HighlightAction } from "./actions";
 import Highlight from "./Highlight";
-import { highlightBoxes } from "./highlights";
 
 /** The invitation modal, with "Send membership invitation" recorded. */
 const INVITE = "user-stories/cso-adds-a-colleague/06-invite-a-colleague.png";
@@ -22,10 +24,12 @@ type Props = {
   image: string;
   /** The label above the highlight, if any */
   label?: string;
+  /** What the reader does with the element, which sets the label */
+  action?: HighlightAction;
 };
 
 /** A screenshot with its recorded highlight over it, as a step shows it. */
-function OnScreenshot({ image, label }: Props) {
+function OnScreenshot({ image, label, action }: Props) {
   const [box] = highlightBoxes(image);
   const [loaded, setLoaded] = useState(false);
 
@@ -37,13 +41,13 @@ function OnScreenshot({ image, label }: Props) {
         onLoad={() => setLoaded(true)}
       />
       {/* Shown once the picture has loaded, as a step shows it. */}
-      {loaded && box && <Highlight box={box} label={label} />}
+      {loaded && box && <Highlight box={box} label={label} action={action} />}
     </Box>
   );
 }
 
 const meta: Meta<typeof OnScreenshot> = {
-  title: "User stories tools/Highlight",
+  title: "Highlight/Highlight",
   component: OnScreenshot,
   parameters: { layout: "padded" },
   args: { image: INVITE },
@@ -52,7 +56,27 @@ const meta: Meta<typeof OnScreenshot> = {
 export default meta;
 type Story = StoryObj<typeof OnScreenshot>;
 
-/** A short label above the element to press. */
+/** A guide's highlight on the element to read: "Read this". */
+export const Read: Story = {
+  args: { action: "read" },
+};
+
+/** A guide's highlight on the button to press: "Press this". */
+export const Press: Story = {
+  args: { action: "press" },
+};
+
+/** A guide's highlight on a field to type into: "Type here". */
+export const Type: Story = {
+  args: { action: "type" },
+};
+
+/** A guide's highlight on a choice to make: "Choose one". */
+export const Choose: Story = {
+  args: { action: "choose" },
+};
+
+/** A user story's free label above the element to press. */
 export const WithALabel: Story = {
   args: { label: "Press this" },
 };

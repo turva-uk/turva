@@ -8,6 +8,7 @@ setup() {
 	bin="${BATS_TEST_TMPDIR}/bin"
 	mkdir -p "${repo}/s/user-stories" "${repo}/s/utils" "${repo}/frontend" "${bin}"
 	cp "${BATS_TEST_DIRNAME}/../user-stories/screenshots" "${repo}/s/user-stories/screenshots"
+	cp "${BATS_TEST_DIRNAME}/../user-stories/throwaway-stack.sh" "${repo}/s/user-stories/throwaway-stack.sh"
 	cp "${BATS_TEST_DIRNAME}/../utils/frontend-directory.sh" "${repo}/s/utils/frontend-directory.sh"
 
 	# Each stand-in records what it was asked, with the settings the run

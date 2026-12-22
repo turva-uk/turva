@@ -14,5 +14,5 @@
     "noUnusedParameters": true,
     "types": ["node"]
   },
-  "include": ["playwright.user-stories.config.ts", "e2e"]
+  "include": ["playwright.user-stories.config.ts", "playwright.guides.config.ts", "e2e"]
 }

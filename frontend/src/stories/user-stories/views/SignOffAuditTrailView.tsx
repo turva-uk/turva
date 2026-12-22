@@ -17,7 +17,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import AuditTrailTable from "@/components/safety/AuditTrailTable";
 import SafetyStatusBadge from "@/components/safety/SafetyStatusBadge";
 import { PageHeader } from "@/components/typography";
-import Highlight from "../Highlight";
+import { Highlight } from "@/components/highlight";
 import type { HighlightBox } from "../highlights";
 import { SAMPLE_FILE, SIGNED_OFF_HISTORY } from "./signOffSample";
 
