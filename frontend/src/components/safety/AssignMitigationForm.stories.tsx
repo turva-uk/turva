@@ -44,7 +44,26 @@ type Story = StoryObj<typeof AssignMitigationForm>;
 
 export const Default: Story = {};
 
+/** Never delegated: a CSO on the team is offered the first delegation as a card. */
 export const NobodyYet: Story = { args: { delegations: [] } };
+
+/** Never delegated, seen by someone who may not delegate: the empty table, with no card. */
+export const NobodyYetReadOnly: Story = {
+  args: { delegations: [], canGive: false, choices: [] },
+};
+
+/** Nobody else can be offered: the card's button says so in a pop-up, with no form. */
+export const NobodyToOffer: Story = {
+  args: { delegations: [], choices: [] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Delegate to a member" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Delegate MIT-001" }));
+    await expect(dialog.getByRole("status")).toHaveTextContent("Nobody to delegate to");
+    await expect(dialog.queryByRole("combobox", { name: "Member" })).toBeNull();
+  },
+};
 
 /** Active, left the organisation, removed and promoted: who has or had access. */
 export const SeveralMembers: Story = {

@@ -14,7 +14,7 @@ cspell-files 101  # 90% of 113, measured 2026-12-14
 zizmor-files 5  # 90% of 6, measured 2026-12-10
 dev-details-files 972  # 90% of 1080, measured 2026-12-14
 safety-file-tests 756  # 90% of 841, measured 2026-12-21
-django-tests 1819  # 90% of 2022, measured 2026-12-21
+django-tests 2450  # 90% of 2723, measured 2026-12-22
 vitest-tests 2271  # 90% of 2524, measured 2026-12-21
 bats-tests 278  # 90% of 309, measured 2026-12-09
 bandit-test-lines 16768  # 90% of 18632, measured 2026-12-14

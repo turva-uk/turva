@@ -5,7 +5,9 @@
  * coloured icon beside a bold title, then the explanation beneath. For a
  * modal, and for the narrow 60:40 pages such as sign-in and email
  * confirmation, where a full `StateMessage` or `FormStatus` card is too big.
- * It is a status, so a screen reader announces it when it appears.
+ * It is a status, so a screen reader announces it when it appears. The
+ * `info` variant says why nothing can be done yet, where nothing went
+ * wrong, such as nobody being left to delegate a mitigation to.
  *
  * @example
  * ```tsx
@@ -20,20 +22,21 @@
 import { Box, Group, Stack } from "@mantine/core";
 import type { ReactElement, ReactNode } from "react";
 import Icon from "@/components/icons";
-import { IconAlertTriangle, IconCheck } from "@/components/icons/appIcons";
+import { IconAlertTriangle, IconCheck, IconInfoCircle } from "@/components/icons/appIcons";
 import { BodyText, BodyTextBold } from "@/components/typography";
 import { statusColours } from "@/styles/semanticColours";
 
 /** What kind of outcome the line reports. */
-export type StatusLineVariant = "success" | "warning";
+export type StatusLineVariant = "success" | "warning" | "info";
 
 const ICONS: Record<StatusLineVariant, ReactElement> = {
   success: <IconCheck />,
   warning: <IconAlertTriangle />,
+  info: <IconInfoCircle />,
 };
 
 export interface StatusLineProps {
-  /** Whether it went well, or needs attention */
+  /** Whether it went well, needs attention, or is only for information */
   variant: StatusLineVariant;
   /** What happened, in a few words */
   title: string;

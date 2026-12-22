@@ -24,4 +24,14 @@ describe("StatusLine", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(/^Delivery failed$/);
   });
+
+  it.each([
+    ["success", "tabler-icon-check"],
+    ["warning", "tabler-icon-alert-triangle"],
+    ["info", "tabler-icon-info-circle"],
+  ] as const)("draws the %s line with its own icon", (variant, icon) => {
+    renderWithMantine(<StatusLine variant={variant} title="Nobody to delegate to" />);
+
+    expect(screen.getByRole("status").querySelector(`.${icon}`)).not.toBeNull();
+  });
 });
