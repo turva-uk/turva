@@ -28,7 +28,7 @@ from app.api.tests.test_hazard_writes import VALUES as HAZARD
 from app.api.tests.test_mitigation_writes import VALUES as MITIGATION
 from app.api.tests.test_pdf_download import body, download
 from app.api.tests.test_pdf_download import builds as builds
-from app.api.tests.test_safety_files import a_safety_file, make_user
+from app.api.tests.test_safety_files import a_safety_file, an_older_file, make_user
 from app.organisations.models import Invitation, Membership
 from app.organisations.services import (
     accept_invitation,
@@ -82,7 +82,8 @@ def team_context():
     for user in (owner, colleague, unnamed):
         member = Membership.objects.create(organisation=organisation, user=user)
         members.append(appoint(organisation, admin, member))
-    file = a_safety_file(owner)
+    # An older owner-controlled file, so the tests can adopt it.
+    file = an_older_file(owner)
     save_hazard(
         file, owner, {**HAZARD, "owner": owner.email}, expected_head=file.repository().head_sha
     )

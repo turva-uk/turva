@@ -45,6 +45,8 @@ export interface DataTableControlledProps<T> {
   columns: Column<T>[];
   /** Row click handler */
   onRowClick?: (row: T) => void;
+  /** Whether a row may be opened, when only some may. See `DataTable`. */
+  canOpenRow?: (row: T) => boolean;
   /** Loading state */
   loading?: boolean;
   /** Error message */
@@ -103,6 +105,7 @@ function DataTableControlledInner<T>({
   data,
   columns,
   onRowClick,
+  canOpenRow,
   loading,
   error,
   emptyMessage,
@@ -177,6 +180,7 @@ function DataTableControlledInner<T>({
       data={filteredData}
       columns={columns}
       onRowClick={onRowClick}
+      canOpenRow={canOpenRow}
       loading={loading}
       error={error}
       // Once searched or filtered, an empty table answers the search,

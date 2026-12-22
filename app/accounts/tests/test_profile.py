@@ -296,12 +296,12 @@ class TestRegistrationReachesTheSafetyFile:
 
     def _safety_file_for(self, owner):
         """A file created by `owner`, appointed as a CSO, which keeps their registration."""
-        from app.organisations.testing import appointed_organisation
-        from app.safetyfiles.services import SafetyFileDetails, create_safety_file
+        from app.organisations.testing import appointed_organisation, create_in
+        from app.safetyfiles.services import SafetyFileDetails
 
         organisation = appointed_organisation(owner)
 
-        return create_safety_file(SafetyFileDetails(**self.DETAILS), owner, organisation)
+        return create_in(SafetyFileDetails(**self.DETAILS), owner, organisation)
 
     def test_the_registration_appears_in_the_risk_management_plan(self, user):
         user.professional_regulator = Regulator.GMC

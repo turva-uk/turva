@@ -13,6 +13,7 @@ import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -21,11 +22,13 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from app.accounts.models import User
-from app.organisations.models import Organisation
+from app.organisations.models import Membership, Organisation
 from app.safetyfiles.access import (  # noqa: F401 - shared public import
     check_responsible,
+    checked_csos,
     creation_organisations,
     edit_evidence,
+    identity_for,
     visible_to,
 )
 from app.safetyfiles.blocks import INVISIBLE_CHARACTERS
@@ -42,6 +45,7 @@ from app.safetyfiles.plain_fields import check_shown_as_typed
 from safety_file import Author, SafetyFileRepository
 from safety_file.errors import UnreadableSourceError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
+from safety_file.team import FileTeam
 from safety_file.words import Markdown, Words, one_line_problem
 
 logger = logging.getLogger(__name__)
@@ -168,30 +172,138 @@ def template_values(
 
 
 def create_safety_file(
-    details: SafetyFileDetails, owner: User, organisation: Organisation
+    details: SafetyFileDetails,
+    owner: User,
+    organisation: Organisation,
+    *,
+    expected_appointment: UUID | str,
+    reason: str,
 ) -> SafetyFile:
-    """Scaffold a repository and index it, in one of the owner's organisations.
+    """Scaffold a repository with its clinical safety team, and index it.
+
+    The file is created in `organisation`, one where the owner holds a
+    current CSO appointment, with the owner as its accountable CSO and the
+    team in its first version (ADR 0006, amended 22 December 2026). So a new
+    file is never outside the team it was created for.
 
     Returns the index row. Raises whatever the storage layer raises if the
     repository cannot be written - there is nothing useful to do with a failure
     here except show it, since no safety file was created.
 
+    Args:
+        details: What the owner typed.
+        owner: The person creating the file, its first accountable CSO.
+        organisation: The organisation chosen for the file.
+        expected_appointment: The owner's CSO appointment in `organisation`
+            as the form showed it, so a changed appointment is refused.
+        reason: The owner's reason for the team decision, recorded with it.
+
     Raises:
         PermissionDenied: The owner holds no current CSO appointment in
             `organisation`. Nothing was written. The check is here, at the
             shared boundary, so no caller can create a file without it.
+        StaleVersionError: The appointment changed after the form opened.
+            Nothing was written.
     """
-    if organisation.pk not in {choice.pk for choice in creation_organisations(owner)}:
-        raise PermissionDenied(NOT_APPOINTED)
+    with transaction.atomic():
+        # The organisation's row, then the owner's: the order `locked_file()`
+        # keeps, with no file row yet to lock. Withdrawing an appointment
+        # takes the organisation's row, so it waits until the file and its
+        # team are committed, or the check below sees it withdrawn.
+        locked = Organisation.objects.select_for_update().filter(pk=organisation.pk).first()
+        User.objects.select_for_update().get(pk=owner.pk)
+        if locked is None or locked.pk not in {
+            choice.pk for choice in creation_organisations(owner)
+        }:
+            raise PermissionDenied(NOT_APPOINTED)
 
-    # An operator names an organisation, and nothing there checks the name
-    # fits on one line, as a heading, a table cell and quoted YAML need. A
-    # name that does not is refused here, with nothing written, rather than
-    # written so it reads as something else.
-    hidden = [
-        name for character, name in INVISIBLE_CHARACTERS.items() if character in organisation.name
-    ]
-    problem = one_line_problem(organisation.name) or (
+        member = Membership.objects.get(organisation=locked, user=owner)
+        checked = checked_csos(locked, [str(member.pk)], {str(member.pk): expected_appointment})
+        team = FileTeam(
+            organisation_id=str(locked.pk),
+            organisation_name=locked.name,
+            accountable=identity_for(checked[str(member.pk)]),
+            collaborators=(),
+            members=(),
+            reason=reason,
+        )
+
+        _refuse_unstorable_organisation(locked.name)
+
+        # Before anything is written, so a creator whose email cannot be
+        # written into the file leaves no empty folder behind.
+        values = template_values(details, owner, locked.name)
+
+        # Reserve the directory atomically. Two requests can choose the same
+        # slug between a filesystem check and Git init; only one may claim
+        # that path.
+        settings.SAFETY_FILE_ROOT.mkdir(parents=True, exist_ok=True)
+        while True:
+            slug = allocate_slug(details.name)
+            try:
+                (settings.SAFETY_FILE_ROOT / slug).mkdir()
+                break
+            except FileExistsError:
+                continue
+        safety_file = SafetyFile(
+            slug=slug,
+            name=details.name,
+            standard=details.standard,
+            organisation=locked.name,
+            organisation_unit=locked,
+            team_managed=True,
+            owner=owner,
+        )
+
+        template_dir = settings.SAFETY_FILE_TEMPLATE_ROOT / _template_for(details.standard)
+
+        # The repository first, with its team in the same first commit. Its
+        # manifest carries the UUID allocated above, so the row and the
+        # repository agree on identity from the moment both exist.
+        SafetyFileRepository.create(
+            safety_file.repository_path,
+            name=details.name,
+            standard=details.standard,
+            template_dir=template_dir,
+            values=values,
+            author=author_for(owner),
+            project_id=str(safety_file.id),
+            team=team,
+        )
+
+        try:
+            with transaction.atomic():
+                safety_file.save()
+        except Exception:
+            # Deliberately not deleting the repository. It is the system of
+            # record, it is valid, and `reindex_safety_files` will adopt it
+            # with its team. Removing evidence to tidy up after a database
+            # error is the wrong instinct.
+            logger.exception(
+                "Indexing failed for safety file %s at %s. The repository exists and "
+                "is intact; run `manage.py reindex_safety_files` to adopt it.",
+                safety_file.id,
+                safety_file.repository_path,
+            )
+            raise
+
+    return safety_file
+
+
+def _refuse_unstorable_organisation(name: str) -> None:
+    """Refuse an organisation name a new safety file could not store as named.
+
+    An operator names an organisation, and nothing there checks the name
+    fits on one line, as a heading, a table cell and quoted YAML need. A
+    name that does not is refused here, with nothing written, rather than
+    written so it reads as something else.
+
+    Raises:
+        ValidationError: The name holds a line break, a control character or
+            a character nobody can see.
+    """
+    hidden = [label for character, label in INVISIBLE_CHARACTERS.items() if character in name]
+    problem = one_line_problem(name) or (
         f"a character nobody can see: {', '.join(hidden)}" if hidden else None
     )
     if problem is not None:
@@ -199,59 +311,6 @@ def create_safety_file(
             f"the organisation's name holds {problem}, so it cannot be written into "
             "a safety file; an operator must correct the organisation's name"
         )
-
-    # Before anything is written, so a creator whose email cannot be written
-    # into the file leaves no empty folder behind.
-    values = template_values(details, owner, organisation.name)
-
-    # Reserve the directory atomically. Two requests can choose the same slug
-    # between a filesystem check and Git init; only one may claim that path.
-    settings.SAFETY_FILE_ROOT.mkdir(parents=True, exist_ok=True)
-    while True:
-        slug = allocate_slug(details.name)
-        try:
-            (settings.SAFETY_FILE_ROOT / slug).mkdir()
-            break
-        except FileExistsError:
-            continue
-    safety_file = SafetyFile(
-        slug=slug,
-        name=details.name,
-        standard=details.standard,
-        organisation=organisation.name,
-        owner=owner,
-    )
-
-    template_dir = settings.SAFETY_FILE_TEMPLATE_ROOT / _template_for(details.standard)
-
-    # The repository first. Its manifest carries the UUID allocated above, so
-    # the row and the repository agree on identity from the moment both exist.
-    SafetyFileRepository.create(
-        safety_file.repository_path,
-        name=details.name,
-        standard=details.standard,
-        template_dir=template_dir,
-        values=values,
-        author=author_for(owner),
-        project_id=str(safety_file.id),
-    )
-
-    try:
-        with transaction.atomic():
-            safety_file.save()
-    except Exception:
-        # Deliberately not deleting the repository. It is the system of record,
-        # it is valid, and `reindex_safety_files` will adopt it. Removing
-        # evidence to tidy up after a database error is the wrong instinct.
-        logger.exception(
-            "Indexing failed for safety file %s at %s. The repository exists and "
-            "is intact; run `manage.py reindex_safety_files` to adopt it.",
-            safety_file.id,
-            safety_file.repository_path,
-        )
-        raise
-
-    return safety_file
 
 
 def save_hazard(

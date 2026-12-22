@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { ApiError } from "../api/client";
-import type { SafetyFile } from "../api/types";
+import type { ListedSafetyFile } from "../api/types";
 import { useSession } from "../auth/useSession";
 import ActionCard from "../components/action-card";
 import { ExtraButton } from "../components/button";
@@ -18,7 +18,7 @@ export function SafetyFilesPage() {
   // Only a person with a current CSO appointment may create a safety file,
   // so only they are offered the button and the first file's card.
   const mayCreate = Boolean(user?.can_create_safety_file);
-  const [files, setFiles] = useState<SafetyFile[] | null>(null);
+  const [files, setFiles] = useState<ListedSafetyFile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const createFile = () => void navigate("/safety-files/new");
 

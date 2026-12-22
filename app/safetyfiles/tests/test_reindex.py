@@ -16,12 +16,16 @@ from django.conf import settings
 from django.core.management import CommandError, call_command
 
 from app.accounts.models import User
-from app.organisations.testing import ORGANISATION, appointed_organisation
+from app.organisations.testing import (
+    ORGANISATION,
+    appointed_organisation,
+    create_in,
+    owner_controlled_file,
+)
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.services import (
     SafetyFileDetails,
     author_for,
-    create_safety_file,
     template_values,
 )
 from safety_file import SafetyFileRepository, git
@@ -61,7 +65,7 @@ class TestRebuildingTheIndex:
         This is what would happen after losing the database and restoring only
         the repositories, which is the backup strategy the architecture implies.
         """
-        original = create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        original = create_in(DETAILS, cso, appointed_organisation(cso))
         original_id, original_name = original.id, original.name
 
         SafetyFile.objects.all().delete()
@@ -84,7 +88,7 @@ class TestRebuildingTheIndex:
             models.SafetyFile, "save", lambda *a, **k: (_ for _ in ()).throw(RuntimeError())
         )
         with pytest.raises(RuntimeError):
-            create_safety_file(DETAILS, cso, appointed_organisation(cso))
+            create_in(DETAILS, cso, appointed_organisation(cso))
         monkeypatch.undo()
 
         assert SafetyFile.objects.count() == 0
@@ -95,7 +99,7 @@ class TestRebuildingTheIndex:
 
     def test_a_rebuilt_row_is_usable_immediately(self, client, cso):
         """Not just present in the table - the page has to render from it."""
-        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        safety_file = create_in(DETAILS, cso, appointed_organisation(cso))
         url = safety_file.get_absolute_url()
         SafetyFile.objects.all().delete()
         reindex(owner=cso.email)
@@ -106,7 +110,7 @@ class TestRebuildingTheIndex:
 
 class TestSafety:
     def test_dry_run_writes_nothing(self, cso):
-        create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        create_in(DETAILS, cso, appointed_organisation(cso))
         SafetyFile.objects.all().delete()
 
         output = reindex(owner=cso.email, dry_run=True)
@@ -121,7 +125,7 @@ class TestSafety:
         Inventing it would silently hand someone else's safety file to whoever
         happened to run the command.
         """
-        create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        create_in(DETAILS, cso, appointed_organisation(cso))
         SafetyFile.objects.all().delete()
 
         output = reindex()
@@ -137,7 +141,7 @@ class TestSafety:
         """Deleting the row would destroy the evidence that the file existed."""
         import shutil
 
-        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        safety_file = create_in(DETAILS, cso, appointed_organisation(cso))
         shutil.rmtree(safety_file.repository_path)
 
         output = reindex(owner=cso.email)
@@ -163,7 +167,7 @@ class TestSafety:
         Reported rather than resolved. Deciding an existing row is obsolete and
         deleting it is a destructive act, and not recovery.
         """
-        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        safety_file = create_in(DETAILS, cso, appointed_organisation(cso))
         slug, original_id = safety_file.slug, safety_file.id
 
         # Rebuild in place: same directory, new identity.
@@ -187,7 +191,7 @@ class TestSafety:
 
     def test_an_organisation_with_quotes_and_a_backslash_is_recovered(self, cso):
         """Rebuilding the index reads it back from the quoted `mkdocs.yml` line."""
-        create_safety_file(DETAILS, cso, appointed_organisation(cso, 'R&D "North" \\ Unit_1'))
+        create_in(DETAILS, cso, appointed_organisation(cso, 'R&D "North" \\ Unit_1'))
         SafetyFile.objects.all().delete()
 
         reindex(owner=cso.email)
@@ -196,7 +200,8 @@ class TestSafety:
 
     def test_a_file_whose_settings_do_not_load_is_named(self, cso):
         """Once indexed with a blank organisation and no word said."""
-        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        # Without a team, the organisation is read from the settings.
+        safety_file = owner_controlled_file(DETAILS, cso)
         settings_file = safety_file.repository_path / "mkdocs.yml"
         settings_file.write_text('site_name: "BP "Home" app"\n', encoding="utf-8")
         git.commit_all(
@@ -213,7 +218,8 @@ class TestSafety:
 
     def test_an_empty_copyright_line_is_an_empty_organisation(self, cso):
         """`copyright:` with nothing after it is YAML's null, never the word None."""
-        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        # Without a team, the organisation is read from the settings.
+        safety_file = owner_controlled_file(DETAILS, cso)
         settings_file = safety_file.repository_path / "mkdocs.yml"
         settings_file.write_text(
             settings_file.read_text(encoding="utf-8").replace(
@@ -233,7 +239,7 @@ class TestSafety:
 
     def test_a_renamed_system_updates_the_index(self, cso):
         """The manifest is authoritative; the row follows it."""
-        safety_file = create_safety_file(DETAILS, cso, appointed_organisation(cso))
+        safety_file = create_in(DETAILS, cso, appointed_organisation(cso))
         SafetyFile.objects.filter(pk=safety_file.pk).update(name="Stale name")
 
         output = reindex(owner=cso.email)

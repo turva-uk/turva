@@ -292,6 +292,14 @@ async function chooseOrganisation(actor: ReturnType<typeof userEvent.setup>) {
   await actor.click(await screen.findByRole("option", { name: "Riverbank Health Federation" }));
 }
 
+/** Give the reason for the new file's team decision. */
+async function giveReason(actor: ReturnType<typeof userEvent.setup>) {
+  await actor.type(
+    screen.getByRole("textbox", { name: "Reason for this team decision" }),
+    "The deploying organisation's CSO is accountable.",
+  );
+}
+
 describe("safety file creation", () => {
   it("shows the not-found page to a person with no CSO appointment", async () => {
     start("/safety-files/new", async () => json({}, 201), {
@@ -326,10 +334,10 @@ describe("safety file creation", () => {
   it("says whose name the file is recorded in, as a quiet note with a button to check the profile", async () => {
     start("/safety-files/new", async () => json({}, 201));
 
-    expect(
-      await screen.findByText(`Recorded in your name: ${person.full_name}`),
-    ).toBeInTheDocument();
-    const note = screen.getByTestId("guidance-note");
+    const note = (
+      await screen.findByText(`Recorded in your name: ${person.full_name}`)
+    ).closest<HTMLElement>('[data-testid="guidance-note"]');
+    if (!note) throw new Error("The recorded name is not in a guidance note");
     // A link drawn as an outline button, so it can open in a new tab and
     // "Create safety file" keeps the filled one.
     const check = within(note).getByRole("link", { name: "Check your profile" });
@@ -495,9 +503,10 @@ describe("safety file creation", () => {
     const writes: Record<string, unknown>[] = [];
     const { actor } = start("/safety-files/new", async (_, init) => {
       writes.push(JSON.parse(String(init.body)));
-      return json({ slug: "new-file" }, 201);
+      return json({ slug: "new-file", organisation: "Riverbank Health Federation" }, 201);
     });
     await chooseOrganisation(actor);
+    await giveReason(actor);
     await actor.type(screen.getByRole("textbox", { name: "System name" }), "Demo deployment");
     await actor.type(
       screen.getByRole("textbox", { name: "Intended use" }),
@@ -510,7 +519,10 @@ describe("safety file creation", () => {
       '[role="status"]',
     );
     if (!created) throw new Error("The created message is not a status message");
-    expect(created).toHaveTextContent("Demo deployment is created.");
+    // In the words the team page uses when it adopts a file.
+    expect(created).toHaveTextContent(
+      "Demo deployment is created in Riverbank Health Federation, with Anita Patel as its accountable CSO.",
+    );
     expectDirectlyBelowTitle(created);
     expect(writes).toEqual([
       {
@@ -518,12 +530,67 @@ describe("safety file creation", () => {
         standard: "DCB0160",
         organisation_id: "Riverbank Health Federation-id",
         intended_use: "Fictional remote monitoring.",
+        // The appointment the form showed, so a changed one is refused.
+        expected_appointment: "Riverbank Health Federation-appointment",
+        reason: "The deploying organisation's CSO is accountable.",
       },
     ]);
     // The new file opens on its overview, which counts no hazards yet.
     expect(
       await screen.findByText("0 hazards, 0 open, 0 blocking go-live."),
     ).toBeInTheDocument();
+  });
+
+  it("says the file becomes theirs for good and asks why, before it is sent", async () => {
+    const writes: unknown[] = [];
+    const { actor } = start("/safety-files/new", async (_, init) => {
+      writes.push(init.body);
+      return json({}, 201);
+    });
+    await chooseOrganisation(actor);
+    await actor.type(screen.getByRole("textbox", { name: "System name" }), "Demo");
+    await actor.type(
+      screen.getByRole("textbox", { name: "Intended use" }),
+      "Fictional remote monitoring.",
+    );
+
+    expect(
+      screen.getByText(
+        "Turva does not move a safety file between organisations. You become its accountable CSO, and can add colleagues on its clinical safety team page.",
+      ),
+    ).toBeInTheDocument();
+    await actor.click(screen.getByRole("textbox", { name: "Reason for this team decision" }));
+    await actor.tab();
+    expect(await screen.findByText("Give a reason for this team decision")).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Create safety file" }));
+    expect(await screen.findByText("Please check the highlighted fields")).toBeInTheDocument();
+    expect(writes).toHaveLength(0);
+  });
+
+  it("keeps the draft when the appointment changed after the form opened", async () => {
+    const { actor } = start("/safety-files/new", async () =>
+      json(
+        {
+          detail:
+            "Your CSO appointment in this organisation changed after this form opened. Nothing was saved. Reload the page to see your organisations.",
+        },
+        409,
+      ),
+    );
+    const name = await screen.findByRole("textbox", { name: "System name" });
+    await chooseOrganisation(actor);
+    await giveReason(actor);
+    await actor.type(name, "My draft");
+    await actor.type(
+      screen.getByRole("textbox", { name: "Intended use" }),
+      "Fictional remote monitoring.",
+    );
+    await actor.click(screen.getByRole("button", { name: "Create safety file" }));
+
+    const refused = await screen.findByRole("alert");
+    expectDirectlyBelowTitle(refused);
+    expect(refused).toHaveTextContent(/changed after this form opened\. Nothing was saved\./);
+    expect(name).toHaveValue("My draft");
   });
 
   it("retains entries after a storage failure and allows retry", async () => {
@@ -534,6 +601,7 @@ describe("safety file creation", () => {
     });
     const name = await screen.findByRole("textbox", { name: "System name" });
     await chooseOrganisation(actor);
+    await giveReason(actor);
     await actor.type(name, "My draft");
     // Every required field, so the form sends and the server refuses it.
     await actor.type(

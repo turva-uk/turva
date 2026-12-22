@@ -7,7 +7,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "@/test/test-utils";
 import SafetyCaseTable from "./SafetyCaseTable";
-import { SAMPLE_FILE, SAMPLE_FILES } from "@/test/safetyFile";
+import { SAMPLE_FILE, SAMPLE_FILES, SAMPLE_UNAVAILABLE_FILE } from "@/test/safetyFile";
 
 describe("SafetyCaseTable", () => {
   it("lists every file in the order given", () => {
@@ -40,6 +40,44 @@ describe("SafetyCaseTable", () => {
     );
 
     expect(screen.getAllByText("Under NDA: not shareable")).toHaveLength(1);
+  });
+
+  it("marks an unavailable file, with nothing known beyond its name and organisation", () => {
+    renderWithRouter(<SafetyCaseTable cases={[SAMPLE_UNAVAILABLE_FILE]} />);
+    const row = screen.getAllByRole("row")[1];
+
+    expect(row).toHaveTextContent("Community pharmacy referrals");
+    expect(row).toHaveTextContent("Unavailable");
+    expect(row).toHaveTextContent("Riverbank Health Federation");
+    expect(screen.getAllByText("Not known")).toHaveLength(3);
+    expect(screen.queryByText(/Invalid date/i)).not.toBeInTheDocument();
+  });
+
+  it("cannot open an unavailable file, and opens the others", async () => {
+    const onSelect = vi.fn();
+    renderWithRouter(
+      <SafetyCaseTable
+        cases={[SAMPLE_UNAVAILABLE_FILE, ...SAMPLE_FILES]}
+        onSelect={onSelect}
+      />,
+    );
+
+    const unavailable = screen.getByText("Community pharmacy referrals");
+    await userEvent.click(unavailable);
+
+    expect(onSelect).not.toHaveBeenCalled();
+    // No pointer says it is not a way in, as the other rows' pointer says they are.
+    expect(unavailable.closest("tr")).not.toHaveStyle({ cursor: "pointer" });
+    expect(screen.getByText("Digital growth charts").closest("tr")).toHaveStyle({
+      cursor: "pointer",
+    });
+    expect(
+      screen.queryByRole("button", { name: /Community pharmacy referrals/ }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Digital growth charts" }));
+
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(SAMPLE_FILES[1]);
   });
 
   it("has no status column, which Turva's files do not carry yet", () => {

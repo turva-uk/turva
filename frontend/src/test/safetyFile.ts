@@ -37,6 +37,7 @@ import type {
   SafetyFileDetail,
   SafetyProcess,
   ResponsiblePerson,
+  UnavailableSafetyFile,
   ReviewStatus,
   SupplierSource,
   UnreadableItem,
@@ -268,6 +269,14 @@ export const SAMPLE_FILES: SafetyFile[] = [
     updated_at: "2026-03-01T09:00:00Z",
   },
 ];
+
+/** A file the list shows as unavailable, because its team cannot be read. */
+export const SAMPLE_UNAVAILABLE_FILE: UnavailableSafetyFile = {
+  slug: "community-pharmacy-referrals",
+  name: "Community pharmacy referrals",
+  organisation: "Riverbank Health Federation",
+  unavailable: true,
+};
 
 /** What `hazard-options/` serves. */
 export const SAMPLE_HAZARD_OPTIONS: HazardOptions = {

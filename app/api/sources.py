@@ -14,12 +14,12 @@ import re
 
 from django.conf import settings
 from django.http import Http404, HttpResponse
-from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status
 from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from app.api.permissions import visible_file
 from app.api.serializers import (
     AssessmentWriteSerializer,
     CommitSerializer,
@@ -30,7 +30,7 @@ from app.api.serializers import (
     narrative_parts,
 )
 from app.api.views import RepositoryView
-from app.safetyfiles.access import can_edit, read_evidence, visible_to
+from app.safetyfiles.access import can_edit, read_evidence
 from app.safetyfiles.sources import (
     PagePictureError,
     SourceDetails,
@@ -211,7 +211,7 @@ class SourceListView(SourceRouteView):
     parser_classes = [MultiPartParser]
 
     def get(self, request: Request, slug: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         with read_evidence(safety_file, request.user) as repository:
             sources = repository.sources() if repository.supports_sources else []
             editable = can_edit(safety_file, request.user, repository)
@@ -233,7 +233,7 @@ class SourceListView(SourceRouteView):
             )
 
     def post(self, request: Request, slug: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         serializer = SourceUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
@@ -263,7 +263,7 @@ class SourceListView(SourceRouteView):
 
 class SourceDetailView(SourceRouteView):
     def get(self, request: Request, slug: str, source_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         with read_evidence(safety_file, request.user) as repository:
             if not repository.supports_sources:
@@ -292,7 +292,7 @@ class SourceDetailView(SourceRouteView):
 
 class SourceWithdrawView(SourceRouteView):
     def post(self, request: Request, slug: str, source_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         serializer = SourceWithdrawSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -340,7 +340,7 @@ class SourceOriginalView(ReadsTheOriginal):
         return super().handle_exception(exc)
 
     def get(self, request: Request, slug: str, source_id: str) -> HttpResponse:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         serializer = OriginalRequestSerializer(data=request.query_params.dict())
         serializer.is_valid(raise_exception=True)
@@ -367,7 +367,7 @@ class SupplierDocumentView(ReadsTheOriginal):
     """
 
     def get(self, request: Request, slug: str, source_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         serializer = OriginalRequestSerializer(data=request.query_params.dict())
         serializer.is_valid(raise_exception=True)
@@ -383,7 +383,7 @@ class SupplierPictureView(ReadsTheOriginal):
     """One picture from the supplier's Word document, decoded and drawn again as a PNG."""
 
     def get(self, request: Request, slug: str, source_id: str, number: int) -> HttpResponse:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         serializer = OriginalRequestSerializer(data=request.query_params.dict())
         serializer.is_valid(raise_exception=True)
@@ -416,7 +416,7 @@ class SupplierPagesView(DrawsThePages):
     """Every page's size in the supplier's PDF, as shown, for the reading pages' frame."""
 
     def get(self, request: Request, slug: str, source_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         serializer = OriginalRequestSerializer(data=request.query_params.dict())
         serializer.is_valid(raise_exception=True)
@@ -432,7 +432,7 @@ class SupplierPageView(DrawsThePages):
     """One page of the supplier's PDF, drawn as a fresh PNG."""
 
     def get(self, request: Request, slug: str, source_id: str, number: int) -> HttpResponse:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         serializer = OriginalRequestSerializer(data=request.query_params.dict())
         serializer.is_valid(raise_exception=True)
@@ -489,7 +489,7 @@ class ExtractionListView(ReadsTheOriginal):
     """A source's extraction runs, and recording a new one."""
 
     def get(self, request: Request, slug: str, source_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         with read_evidence(safety_file, request.user) as repository:
             if not repository.supports_sources:
@@ -504,7 +504,7 @@ class ExtractionListView(ReadsTheOriginal):
             )
 
     def post(self, request: Request, slug: str, source_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         serializer = ExtractionRecordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -522,7 +522,7 @@ class ExtractionPreviewView(ReadsTheOriginal):
     """What Turva would read, with its guessed map or the CSO's. Saves nothing."""
 
     def post(self, request: Request, slug: str, source_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         serializer = ExtractionPreviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -536,7 +536,7 @@ class ExtractionDetailView(SourceRouteView):
     """One recorded run: every candidate and every unreadable item."""
 
     def get(self, request: Request, slug: str, source_id: str, extraction_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         if not EXTRACTION_ID.fullmatch(extraction_id):
             raise Http404
@@ -565,7 +565,7 @@ class DecisionView(SourceRouteView):
     """Record one CSO decision about one item of a reading."""
 
     def post(self, request: Request, slug: str, source_id: str, extraction_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         _source_id(source_id)
         if not EXTRACTION_ID.fullmatch(extraction_id):
             raise Http404

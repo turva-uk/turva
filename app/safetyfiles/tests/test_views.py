@@ -15,9 +15,9 @@ from django.http import HttpResponse
 from django.urls import reverse
 
 from app.accounts.models import User
-from app.organisations.testing import appointed_organisation
+from app.organisations.testing import appointed_organisation, create_in, owner_controlled_file
 from app.safetyfiles.models import SafetyFile, Visibility
-from app.safetyfiles.services import SafetyFileDetails, create_safety_file
+from app.safetyfiles.services import SafetyFileDetails
 
 pytestmark = pytest.mark.django_db
 
@@ -67,7 +67,7 @@ def unverified(db):
 
 def a_safety_file(owner, **overrides) -> SafetyFile:
     details = SafetyFileDetails(**{**FORM, **overrides})
-    return create_safety_file(details, owner, appointed_organisation(owner))
+    return create_in(details, owner, appointed_organisation(owner))
 
 
 class TestListing:
@@ -201,7 +201,9 @@ class TestDetail:
         """
         import shutil
 
-        safety_file = a_safety_file(cso)
+        # An older owner-controlled file: this page looks files up with
+        # `visible_to()` alone, which cannot check a missing file's team.
+        safety_file = owner_controlled_file(SafetyFileDetails(**FORM), cso)
         shutil.rmtree(safety_file.repository_path)
 
         client.force_login(cso)

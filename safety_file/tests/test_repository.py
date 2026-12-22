@@ -28,7 +28,8 @@ from safety_file.render import (
     is_current_hazard_log,
     render_hazard_log,
 )
-from safety_file.repository import slugify
+from safety_file.repository import committed_organisation_id, slugify
+from safety_file.team import FileTeam, TeamPerson
 
 from .conftest import TEMPLATE_DIR
 
@@ -105,6 +106,136 @@ class TestCreation:
                 values={},  # nothing supplied
                 author=author,
             )
+
+
+class TestCreatedWithItsTeam:
+    """A new file can carry its clinical safety team from its first version (#268)."""
+
+    @staticmethod
+    def a_team() -> FileTeam:
+        return FileTeam(
+            organisation_id="0b6f1c2e-6a2f-4d8e-9a51-2f6c3d7e8a90",
+            organisation_name="Riverbank Health Federation",
+            accountable=TeamPerson(
+                user_id="1c7e2d3f-7b3a-4e9f-8b62-3a7d4e8f9ba1",
+                membership_id="2d8f3e4a-8c4b-4fa0-9c73-4b8e5f9a0cb2",
+                appointment_id="3e9a4f5b-9d5c-4ab1-8d84-5c9f6a0b1dc3",
+                name="Dr Anita Patel",
+                email="a.patel@riverbank.example.nhs.uk",
+            ),
+            collaborators=(),
+            members=(),
+            reason="The deploying organisation's CSO is accountable.",
+        )
+
+    def create(
+        self, root: Path, author: Author, values: dict[str, str], team: FileTeam | None
+    ) -> SafetyFileRepository:
+        return SafetyFileRepository.create(
+            root,
+            name="BP@Home remote blood pressure monitoring",
+            standard="DCB0160",
+            template_dir=TEMPLATE_DIR,
+            values=values,
+            author=author,
+            created=date(2026, 12, 22),
+            team=team,
+        )
+
+    def test_the_team_is_in_the_first_and_only_commit(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        repository = self.create(
+            tmp_path / "safety-file", author, template_values, team=self.a_team()
+        )
+
+        assert repository.team() == self.a_team()
+        assert repository.manifest.schema_version == 2
+        assert len(repository.history()) == 1
+        assert git.run(["status", "--porcelain"], cwd=repository.root).strip() == ""
+
+    def test_without_a_team_the_file_is_owner_controlled(self, repo: SafetyFileRepository) -> None:
+        assert repo.team() is None
+        assert repo.manifest.schema_version == 1
+
+    def test_a_team_git_would_ignore_is_refused_before_the_commit(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        template = tmp_path / "template"
+        shutil.copytree(TEMPLATE_DIR, template)
+        (template / ".gitignore").write_text(".turva/team.yaml\n", encoding="utf-8")
+
+        with pytest.raises(ValidationError, match="Git ignores the team"):
+            SafetyFileRepository.create(
+                tmp_path / "safety-file",
+                name="BP@Home remote blood pressure monitoring",
+                standard="DCB0160",
+                template_dir=template,
+                values=template_values,
+                author=author,
+                team=self.a_team(),
+            )
+
+        assert git.run(["log", "--oneline"], cwd=tmp_path / "safety-file", check=False) == ""
+
+
+class TestCommittedOrganisation:
+    """The organisation a file's last committed team names, read from Git alone."""
+
+    def created(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> SafetyFileRepository:
+        return TestCreatedWithItsTeam().create(
+            tmp_path / "safety-file", author, template_values, team=TestCreatedWithItsTeam.a_team()
+        )
+
+    def test_it_reads_the_committed_team(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        repository = self.created(tmp_path, author, template_values)
+
+        assert committed_organisation_id(repository.root) == "0b6f1c2e-6a2f-4d8e-9a51-2f6c3d7e8a90"
+
+    def test_an_uncommitted_change_to_the_team_does_not_change_it(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        repository = self.created(tmp_path, author, template_values)
+        (repository.root / ".turva" / "team.yaml").write_text(
+            "organisation_id: 9f0e1d2c-3b4a-4596-8877-665544332211\n", encoding="utf-8"
+        )
+
+        assert committed_organisation_id(repository.root) == "0b6f1c2e-6a2f-4d8e-9a51-2f6c3d7e8a90"
+
+    def test_a_missing_folder_gives_nothing(self, tmp_path: Path) -> None:
+        assert committed_organisation_id(tmp_path / "gone") is None
+
+    def test_a_repository_with_no_commit_gives_nothing(self, tmp_path: Path) -> None:
+        git.init(tmp_path / "empty")
+
+        assert committed_organisation_id(tmp_path / "empty") is None
+
+    def test_an_older_file_with_no_team_gives_nothing(self, repo: SafetyFileRepository) -> None:
+        assert committed_organisation_id(repo.root) is None
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "organisation_id: [not, a, value]\n",
+            "organisation_id: not-a-uuid\n",
+            "organisation_id: 0B6F1C2E-6A2F-4D8E-9A51-2F6C3D7E8A90\n",
+            "- a list, not a team\n",
+            "organisation_id: [\n",
+        ],
+        ids=["not text", "not a UUID", "not canonical", "not a mapping", "not YAML"],
+    )
+    def test_a_committed_team_without_a_usable_id_gives_nothing(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str], text: str
+    ) -> None:
+        repository = self.created(tmp_path, author, template_values)
+        (repository.root / ".turva" / "team.yaml").write_text(text, encoding="utf-8")
+        git.commit_all(repository.root, "test: an unreadable team", author)
+
+        assert committed_organisation_id(repository.root) is None
 
 
 class TestTypedDetailsInSettings:

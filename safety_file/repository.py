@@ -36,6 +36,7 @@ from .errors import (
     DuplicateSourceError,
     NotASafetyFileError,
     OriginalMismatchError,
+    SafetyFileError,
     SchemaVersionError,
     StaleVersionError,
     SupplierClashError,
@@ -124,6 +125,43 @@ def slugify(text: str, *, max_length: int = 50) -> str:
     if len(slug) > max_length:
         slug = slug[:max_length].rstrip("-")
     return slug or "untitled"
+
+
+def committed_organisation_id(root: Path) -> str | None:
+    """The organisation named by a file's team as it was last committed.
+
+    A file whose team cannot be read grants nothing, so Turva cannot check who
+    may open it. Before telling anyone such a file is unavailable, the caller
+    confirms which organisation it belongs to from Git, not from the index
+    alone. This reads only that one value from `.turva/team.yaml` at `HEAD`,
+    so uncommitted changes in the working tree do not change the answer, and
+    it makes none of the team's other checks.
+
+    Args:
+        root: The safety file's repository folder.
+
+    Returns:
+        The organisation's ID as a canonical UUID, or `None` when the folder,
+        its repository, its last commit, the committed team or the value in
+        it cannot be read.
+    """
+    root = Path(root)
+
+    try:
+        if not git.is_repository(root) or not git.is_commit(root, "HEAD"):
+            return None
+        data = yaml.safe_load(git.show(root, "HEAD", TEAM_PATH.as_posix()))
+    except SafetyFileError, OSError, yaml.YAMLError:
+        return None
+
+    value = data.get("organisation_id") if isinstance(data, dict) else None
+    try:
+        if not isinstance(value, str) or str(uuid.UUID(value)) != value:
+            return None
+    except ValueError:
+        return None
+
+    return value
 
 
 def document_path(path: str) -> str:
@@ -306,8 +344,16 @@ class SafetyFileRepository:
         author: Author,
         project_id: str | None = None,
         created: date | None = None,
+        team: FileTeam | None = None,
     ) -> SafetyFileRepository:
         """Scaffold a new safety file from a template and make the first commit.
+
+        With a `team`, the file is created as version 2, with its clinical
+        safety team in `.turva/team.yaml`, all in that one commit. So a
+        failure leaves no file without its team, and a file never exists,
+        even for a moment, outside the team it was created for. Without one,
+        it is an owner-controlled version 1 file, adopted later by
+        `save_team()`.
 
         Imported lazily to keep the module graph acyclic: scaffolding needs the
         repository, and the repository offers scaffolding as a constructor.
@@ -339,8 +385,9 @@ class SafetyFileRepository:
             },
             manifest=Manifest(
                 # Owner-only files stay version 1 until explicitly adopted.
-                # Version 2 requires the named team written by save_team().
-                schema_version=1,
+                # Version 2 requires the named team, written below or later
+                # by save_team().
+                schema_version=1 if team is None else 2,
                 project_id=project_id,
                 name=name,
                 standard=standard,
@@ -359,12 +406,32 @@ class SafetyFileRepository:
         # cannot drift from what `render_hazard_log` would say.
         repository._write_hazard_log()
 
+        if team is not None:
+            repository._write_first_team(team)
+
         git.commit_all(
             root,
             f"feat: create safety file for {name}",
             author=author,
         )
         return repository
+
+    def _write_first_team(self, team: FileTeam) -> None:
+        """Write a new file's team, to be committed with everything else.
+
+        Raises:
+            ValidationError: Git would ignore the team or the manifest, so the
+                first commit would leave them out.
+        """
+        team = FileTeam.from_dict(team.to_dict())
+        for path in (TEAM_PATH, MANIFEST_PATH):
+            if git.run(["check-ignore", "--", str(path)], cwd=self.root, check=False).strip():
+                raise ValidationError("Git ignores the team or manifest; nothing was written")
+
+        (self.root / TEAM_PATH).write_text(
+            yaml.safe_dump(team.to_dict(), sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
 
     # ---------------------------------------------------------------- manifest
 

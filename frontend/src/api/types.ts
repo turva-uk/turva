@@ -74,6 +74,22 @@ export interface SafetyFile {
   updated_at: string;
 }
 
+/**
+ * A safety file listed as unavailable: its team cannot be read from Git, so
+ * nobody's access to it can be checked, and it cannot be opened. Shown only
+ * to current CSOs in the organisation its last committed team names, with
+ * no more than the organisation's page shows about it.
+ */
+export interface UnavailableSafetyFile {
+  slug: string;
+  name: string;
+  organisation: string;
+  unavailable: true;
+}
+
+/** One row of the safety files list: a file to open, or one that is unavailable. */
+export type ListedSafetyFile = SafetyFile | UnavailableSafetyFile;
+
 /** Severity and likelihood, with risk level **derived** from them by the
  *  storage layer. The client never sends a risk level and cannot set one. */
 export interface Assessment {

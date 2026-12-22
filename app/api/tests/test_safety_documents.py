@@ -11,7 +11,7 @@ from django.urls import NoReverseMatch, reverse
 from app.api.tests.test_hazard_writes import VALUES as HAZARD
 from app.api.tests.test_organisations import adopt, appoint
 from app.api.tests.test_organisations import team_context as team_context
-from app.api.tests.test_safety_files import a_safety_file, make_user
+from app.api.tests.test_safety_files import a_safety_file, an_older_file, make_user
 from app.safetyfiles.documents import (
     DOCUMENTS,
     MAX_DEPTH,
@@ -590,14 +590,27 @@ def test_deeply_nested_content_is_refused_whole():
         render_document(nested, "index.md")
 
 
-def test_a_missing_repository_is_an_error_not_an_empty_document(client, owner, file):
+@pytest.mark.parametrize(
+    ("older", "status", "said"),
+    [(True, 503, "could not read the safety evidence"), (False, 404, None)],
+    ids=["older file", "file with a team"],
+)
+def test_a_missing_repository_is_an_error_not_an_empty_document(client, owner, older, status, said):
+    """An older file says its evidence cannot be read.
+
+    A file with a team is not found: nothing in Git confirms its
+    organisation, as decided on 22 December 2026.
+    """
     import shutil
 
+    file = an_older_file(owner) if older else a_safety_file(owner)
     shutil.rmtree(file.repository_path)
     client.force_login(owner)
     response = client.get(url(file, "overview"))
-    assert response.status_code == 503
-    assert "could not read the safety evidence" in response.json()["detail"]
+    assert response.status_code == status
+    if said:
+        assert said in response.json()["detail"]
+    assert "body" not in response.json()
 
 
 def test_tables_admonitions_and_heading_anchors_are_structured():

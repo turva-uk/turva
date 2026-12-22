@@ -3,13 +3,13 @@ import { useRef } from "react";
 import { Controller } from "react-hook-form";
 import { useNavigate } from "react-router";
 
-import type { OrganisationSummary } from "../api/types";
+import type { OrganisationSummary, SafetyFile } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { useSession } from "../auth/useSession";
 import { SelectField, TextAreaField, TextField } from "../components/form";
 import { Form, FormStatus, SubmitButton, useFormContext } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
-import { IconAlertTriangle, IconUser } from "../components/icons/appIcons";
+import { IconAlertTriangle, IconLock, IconUser } from "../components/icons/appIcons";
 import { GuidanceNote } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import { BodyText, ErrorMessage, PageHeader, TextLink } from "../components/typography";
@@ -19,7 +19,7 @@ import type { PageMessageInput } from "../components/page-message";
 import { createFile } from "../lib/safety";
 import type { SafetyFileInput } from "../lib/safety";
 
-const FIELDS = ["name", "standard", "organisation_id", "intended_use"] as const;
+const FIELDS = ["name", "standard", "organisation_id", "intended_use", "reason"] as const;
 
 const STANDARDS: { value: SafetyFileInput["standard"]; label: string }[] = [
   { value: "DCB0160", label: "DCB0160 - deploying a system" },
@@ -115,12 +115,17 @@ function CreateFields() {
             placeholder={
               organisations.loading ? "Loading your organisations…" : "Select an organisation"
             }
-            description="To add colleagues, adopt this file from its clinical safety team page after creating it."
             required
             disabled={organisations.loading || organisations.error !== null}
             data={choices}
             value={field.value || null}
-            onChange={(value) => field.onChange(value ?? "")}
+            onChange={(value) => {
+              // The appointment the form shows goes with the choice, so the
+              // server refuses the file if it changes before the save.
+              const chosen = organisations.data?.find((choice) => choice.id === value);
+              methods.setValue("expected_appointment", chosen?.membership.appointment_id ?? "");
+              field.onChange(value ?? "");
+            }}
             onBlur={field.onBlur}
             error={errors.organisation_id?.message}
           />
@@ -141,6 +146,22 @@ function CreateFields() {
           Could not load your organisations. {organisations.error} Reload the page to try again.
         </ErrorMessage>
       )}
+      {/* A quiet note rather than a warning: the choice is final, and
+          colleagues are added on the team page once the file exists. */}
+      <GuidanceNote
+        icon={<IconLock />}
+        title="You become its accountable CSO"
+        description="Turva does not move a safety file between organisations. You become its accountable CSO, and can add colleagues on its clinical safety team page."
+      />
+      <TextAreaField
+        label="Reason for this team decision"
+        required
+        autosize
+        minRows={3}
+        maxLength={2000}
+        {...methods.register("reason", { required: "Give a reason for this team decision" })}
+        error={errors.reason?.message}
+      />
       <TextAreaField
         label="Intended use"
         description="What the system is for, who uses it, and in what setting. Do not enter patient data."
@@ -163,8 +184,9 @@ function CreateFields() {
 export function SafetyFileCreatePage() {
   const { user } = useSession();
   const navigate = useNavigate();
-  // The new file's address, for opening it once the save has succeeded.
-  const created = useRef<string | null>(null);
+  // The new file, for opening it and saying where it is once the save has
+  // succeeded.
+  const created = useRef<SafetyFile | null>(null);
 
   // The side bar shows this page as "Create" beneath "Safety files".
   usePageSublink({ parent: "/safety-files", to: "/safety-files/new", label: "Create" });
@@ -172,7 +194,7 @@ export function SafetyFileCreatePage() {
   async function create(values: SafetyFileInput): Promise<FormSubmitResult<SafetyFileInput>> {
     try {
       const file = await createFile(values);
-      created.current = file.slug;
+      created.current = file;
 
       return { state: "success", message: { title: "Safety file created" } };
     } catch (error) {
@@ -191,17 +213,21 @@ export function SafetyFileCreatePage() {
             standard: "DCB0160",
             organisation_id: "",
             intended_use: "",
+            expected_appointment: "",
+            reason: "",
           }}
           onSubmit={create}
           onSuccess={(values) => {
-            if (!created.current) return;
+            const file = created.current;
+            if (!file) return;
 
+            // In the words the team page uses when it adopts a file.
             const flash: PageMessageInput = {
               variant: "success",
               title: "Safety file created",
-              description: `${values.name} is created.`,
+              description: `${values.name} is created in ${file.organisation}, with ${user?.full_name || user?.email || "you"} as its accountable CSO.`,
             };
-            void navigate(`/safety-files/${created.current}`, { state: { flash } });
+            void navigate(`/safety-files/${file.slug}`, { state: { flash } });
           }}
           submitLabel="Create safety file"
           submittingLabel="Creating…"

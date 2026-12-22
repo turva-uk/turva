@@ -3,11 +3,11 @@
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { Stack } from "@mantine/core";
 import ExtraButton from "@/components/button/ExtraButton";
 import SafetyCaseTable from "./SafetyCaseTable";
-import { SAMPLE_FILE, SAMPLE_FILES } from "@/test/safetyFile";
+import { SAMPLE_FILE, SAMPLE_FILES, SAMPLE_UNAVAILABLE_FILE } from "@/test/safetyFile";
 
 const meta: Meta<typeof SafetyCaseTable> = {
   title: "Safety/Safety case table",
@@ -47,6 +47,28 @@ export const WithAFileUnderAnNda: Story = {
     cases: [{ ...SAMPLE_FILE, under_nda: true }, ...SAMPLE_FILES.slice(1)],
     onSelect: fn(),
   },
+};
+
+/**
+ * A file whose team cannot be read, as its organisation's CSOs see it: its
+ * name and organisation, marked unavailable, with no way to open it.
+ */
+export const WithAnUnavailableFile: Story = {
+  args: { cases: [SAMPLE_UNAVAILABLE_FILE, ...SAMPLE_FILES], onSelect: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Unavailable")).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: /Community pharmacy referrals/ }),
+    ).toBeNull();
+    await userEvent.click(canvas.getByText("Community pharmacy referrals"));
+    await expect(args.onSelect).not.toHaveBeenCalled();
+  },
+};
+
+export const WithAnUnavailableFileDark: Story = {
+  ...WithAnUnavailableFile,
+  globals: { colorScheme: "dark" },
 };
 
 export const Empty: Story = {

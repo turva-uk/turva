@@ -205,6 +205,25 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 # -------------------------------------------------------------- safety files
 
 
+class UnavailableSafetyFileSerializer(serializers.ModelSerializer):
+    """A safety file listed as unavailable, because its team cannot be read.
+
+    Only what the organisation's page already shows about it: its name, its
+    address and its organisation. Nothing read from its repository, which
+    could not be read, and nothing that would let it be opened.
+    """
+
+    unavailable = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SafetyFile
+        fields = ("slug", "name", "organisation", "unavailable")
+        read_only_fields = fields
+
+    def get_unavailable(self, _: SafetyFile) -> bool:
+        return True
+
+
 class SafetyFileSerializer(serializers.ModelSerializer):
     """A safety file as the index knows it.
 
@@ -262,13 +281,20 @@ class SafetyFileCreateSerializer(serializers.Serializer):
 
     The organisation is chosen, never typed: `organisation_id` must be one of
     the organisations in the `organisations` context, the creator's own from
-    `creation_organisations()`, and validates to that `Organisation`.
+    `creation_organisations()`, and validates to that `Organisation`. The
+    file is created with its clinical safety team, so the team decision's
+    reason and the appointment the form showed come too.
     """
 
     name = serializers.CharField(max_length=200)
     standard = serializers.ChoiceField(choices=STANDARD_CHOICES, default="DCB0160")
     organisation_id = serializers.UUIDField()
     intended_use = serializers.CharField()
+    # The team decision the new file is created with (ADR 0006): the
+    # creator's appointment as the form showed it, and their reason, which
+    # is recorded with the team as evidence.
+    expected_appointment = serializers.UUIDField()
+    reason = serializers.CharField(max_length=2000)
 
     def validate_organisation_id(self, value: UUID) -> Organisation:
         organisations: list[Organisation] = self.context.get("organisations", [])
@@ -289,6 +315,11 @@ class SafetyFileCreateSerializer(serializers.Serializer):
 
     def validate_intended_use(self, value: str) -> str:
         _refuse_unstorable("The intended use", value, one_line=False)
+
+        return value
+
+    def validate_reason(self, value: str) -> str:
+        _refuse_unstorable("The reason", value, one_line=False)
 
         return value
 

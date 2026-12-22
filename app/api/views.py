@@ -19,7 +19,6 @@ from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError
 from django.http import FileResponse, Http404
 from django.middleware.csrf import get_token
-from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from rest_framework import status
@@ -38,7 +37,7 @@ from app.accounts.services import (
     send_confirmation,
 )
 from app.api.member_lists import delegations_of, member_choices
-from app.api.permissions import IsVerified, PrivateAPIView
+from app.api.permissions import IsVerified, PrivateAPIView, visible_file
 from app.api.serializers import (
     AssessmentSerializer,
     CommitSerializer,
@@ -56,6 +55,7 @@ from app.api.serializers import (
     SafetyDocumentWriteSerializer,
     SafetyFileCreateSerializer,
     SafetyFileSerializer,
+    UnavailableSafetyFileSerializer,
     UserSerializer,
     VerificationSerializer,
 )
@@ -69,6 +69,7 @@ from app.safetyfiles.access import (
     read_evidence,
     responsible_name,
     responsible_people,
+    unavailable_to,
 )
 from app.safetyfiles.document_changes import DocumentChanges, changes_since
 from app.safetyfiles.document_saves import SaveRefused
@@ -403,6 +404,13 @@ class ProfileOptionsView(APIView):
 # -------------------------------------------------------------- safety files
 
 
+#: Why a new file was refused when the creator's appointment changed after
+#: the form opened.
+APPOINTMENT_CHANGED = (
+    "Your CSO appointment in this organisation changed after this form opened. "
+    "Nothing was saved. Reload the page to see your organisations."
+)
+
 #: Why a person cannot create a safety file at all.
 NO_APPOINTMENT = "Creating a safety file needs a current CSO appointment in an organisation."
 
@@ -413,8 +421,19 @@ class SafetyFileListView(PrivateAPIView):
     permission_classes = [IsVerified]
 
     def get(self, request: Request) -> Response:
-        safety_files = visible_to(request.user).select_related("owner")
-        return Response(SafetyFileSerializer(safety_files, many=True).data)
+        safety_files = list(visible_to(request.user).select_related("owner"))
+        shown = {safety_file.pk for safety_file in safety_files}
+        # A file whose team cannot be read is listed, marked unavailable, for
+        # current CSOs in the organisation Git confirms, so it does not seem
+        # to vanish from the people responsible for it. It cannot be opened.
+        unavailable = unavailable_to(request.user, listed=shown)
+
+        return Response(
+            [
+                *SafetyFileSerializer(safety_files, many=True).data,
+                *UnavailableSafetyFileSerializer(unavailable, many=True).data,
+            ]
+        )
 
     def post(self, request: Request) -> Response:
         # Only a person with a current CSO appointment may create a safety
@@ -430,6 +449,8 @@ class SafetyFileListView(PrivateAPIView):
 
         values = dict(serializer.validated_data)
         organisation = values.pop("organisation_id")
+        expected_appointment = values.pop("expected_appointment")
+        reason = values.pop("reason")
         details = SafetyFileDetails(**values)
 
         try:
@@ -437,7 +458,15 @@ class SafetyFileListView(PrivateAPIView):
             # index row and leaves the repository intact if the index write
             # fails, and both of those are the difference between a safety file
             # existing and a row claiming one does.
-            safety_file = create_safety_file(details, request.user, organisation)
+            safety_file = create_safety_file(
+                details,
+                request.user,
+                organisation,
+                expected_appointment=expected_appointment,
+                reason=reason,
+            )
+        except StaleVersionError:
+            return Response({"detail": APPOINTMENT_CHANGED}, status=status.HTTP_409_CONFLICT)
         except PermissionDenied:
             # The appointment was withdrawn after the check above. The service
             # checks again before writing, so nothing was saved.
@@ -550,7 +579,7 @@ class RepositoryView(PrivateAPIView):
 
 class HazardListView(RepositoryView):
     def post(self, request: Request, slug: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         return self.write_hazard(request, safety_file)
 
 
@@ -572,7 +601,7 @@ class ResponsiblePeopleView(RepositoryView):
     """
 
     def get(self, request: Request, slug: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
 
         with read_evidence(safety_file, request.user) as repository:
             if not can_edit(safety_file, request.user, repository):
@@ -589,7 +618,7 @@ class ResponsiblePeopleView(RepositoryView):
 
 class MitigationListView(RepositoryView):
     def post(self, request: Request, slug: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         return _write_mitigation(request, safety_file)
 
 
@@ -623,7 +652,7 @@ class MitigationDetailView(RepositoryView):
 
     def get(self, request: Request, slug: str, mitigation_id: str) -> Response:
         """Read the mitigation, and with `?since=`, who changed what after that version."""
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         since = opened_version(request)
         with read_evidence(safety_file, request.user) as repository:
             mitigation = next((m for m in repository.mitigations() if m.id == mitigation_id), None)
@@ -667,7 +696,7 @@ class MitigationDetailView(RepositoryView):
             )
 
     def patch(self, request: Request, slug: str, mitigation_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         with read_evidence(safety_file, request.user) as repository:
             if not any(m.id == mitigation_id for m in repository.mitigations()):
                 raise Http404
@@ -678,7 +707,7 @@ class SafetyFilePDFView(RepositoryView):
     """A private download of the explicitly opened version, with no evidence writes."""
 
     def get(self, request: Request, slug: str) -> FileResponse:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         serializer = PDFRequestSerializer(data=request.query_params.dict())
         serializer.is_valid(raise_exception=True)
         download = safety_file_pdf(safety_file.repository(), **serializer.validated_data)
@@ -752,7 +781,7 @@ class SafetyFileDetailView(RepositoryView):
     def get(self, request: Request, slug: str) -> Response:
         # 404 rather than 403 for a file you may not see: a 403 confirms that
         # it exists.
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
 
         payload = {
             "safety_file": SafetyFileSerializer(safety_file).data,
@@ -807,7 +836,7 @@ class HazardDetailView(RepositoryView):
 
     def get(self, request: Request, slug: str, hazard_id: str) -> Response:
         """Read the hazard, and with `?since=`, who changed what after that version."""
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         since = opened_version(request)
         with read_evidence(safety_file, request.user) as repository:
             hazard = next((h for h in repository.hazards() if h.id == hazard_id), None)
@@ -840,7 +869,7 @@ class HazardDetailView(RepositoryView):
             )
 
     def patch(self, request: Request, slug: str, hazard_id: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         with read_evidence(safety_file, request.user) as repository:
             if not any(h.id == hazard_id for h in repository.hazards()):
                 raise Http404
@@ -863,7 +892,7 @@ class SafetyDocumentView(RepositoryView):
         who changed each part after it, so a conflict can be settled in the
         editor with each colleague's change named.
         """
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         document = BY_KEY.get(key)
         if document is None:
             raise Http404
@@ -876,7 +905,7 @@ class SafetyDocumentView(RepositoryView):
         Answers with the document as `get()` does, read afresh, so the page
         shows what Git now holds and the version to save against next.
         """
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         document = BY_KEY.get(key)
         if document is None:
             raise Http404

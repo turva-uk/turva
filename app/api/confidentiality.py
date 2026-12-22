@@ -11,13 +11,13 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from app.api.permissions import visible_file
 from app.api.serializers import StrictWriteSerializer
 from app.api.views import RepositoryView
 from app.safetyfiles.access import (
     can_manage_team,
     can_read,
     can_set_confidentiality,
-    visible_to,
 )
 from app.safetyfiles.confidentiality import set_confidentiality
 from app.safetyfiles.models import SafetyFile
@@ -61,7 +61,7 @@ class ConfidentialityView(RepositoryView):
         return Response(settings)
 
     def post(self, request: Request, slug: str) -> Response:
-        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+        safety_file = visible_file(request.user, slug)
         serializer = ConfidentialitySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
