@@ -114,7 +114,7 @@ Write "rigour" not "rigor", "judgement" not "judgment", "defence" not "defense".
 
 **`pyproject.toml` deliberately does not set `DJANGO_SETTINGS_MODULE`.** It is shared with the `safety_file` suite, which has no Django dependency and runs on the host. The container supplies it as an environment variable.
 
-**Email configuration is `MAILERS`, not `EMAIL_*`.** Django 6.1 deprecated the latter and the two cannot coexist - reading `settings.EMAIL_BACKEND` raises once `MAILERS` is defined. Note that non-SMTP backends reject SMTP options, so `OPTIONS` is only populated for the SMTP backend.
+**Email configuration is `MAILERS`, not `EMAIL_*`.** Django 6.1 deprecated the latter and the two cannot coexist - reading `settings.EMAIL_BACKEND` raises once `MAILERS` is defined. Note that non-SMTP backends reject SMTP options, so `OPTIONS` is only populated for the SMTP backend. The console is the default backend, and start-up accepts only the console, SMTP and in-memory ones. SMTP refuses to start without `SMTP_HOST` and `SMTP_FROM_ADDRESS`, and defaults to port 587 with TLS.
 
 ## Critical Context
 
