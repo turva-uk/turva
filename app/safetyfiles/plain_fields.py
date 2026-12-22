@@ -29,13 +29,17 @@ or email address made into a link to itself, and an ordinal's letters, the
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 import markdown
 from bs4 import BeautifulSoup, NavigableString, Tag
 
+from app.safetyfiles.document_saves import SaveRefused
 from app.safetyfiles.documents import (
+    CALLOUT_EXTENSIONS,
     DEFAULT_SITE,
     MARKDOWN_EXTENSIONS,
     MARKED_READER_EXTENSION_CONFIGS,
@@ -47,6 +51,7 @@ from app.safetyfiles.documents import (
     STRICT_SITE,
     SiteReading,
 )
+from safety_file.models import Hazard, Mitigation
 from safety_file.render import log_paragraphs, log_words
 
 #: Turva's document page reads the log this way, and with underline and
@@ -54,17 +59,75 @@ from safety_file.render import log_paragraphs, log_words
 READER = SiteReading(tuple(MARKDOWN_EXTENSIONS), READER_EXTENSION_CONFIGS)
 MARKED_READER = SiteReading(tuple(MARKED_READER_EXTENSIONS), MARKED_READER_EXTENSION_CONFIGS)
 
+
+def _without_callouts(reading: SiteReading) -> SiteReading:
+    """Turva's reader for a file whose site draws no callout."""
+    return SiteReading(
+        tuple(name for name in reading.extensions if name not in CALLOUT_EXTENSIONS),
+        reading.configs,
+    )
+
+
+#: The names of the readings below, as `page_readings()` and
+#: `pdf_readings()` choose them.
+PDF = "the PDF download"
+PDF_MARKED = "the PDF download, with underline and strikethrough"
+PDF_PLAIN = "the PDF download, with no callouts"
+PDF_PLAIN_MARKED = "the PDF download, with no callouts and with underline and strikethrough"
+PAGE = "Turva's document page"
+PAGE_MARKED = "Turva's document page, with underline and strikethrough"
+PAGE_PLAIN = "Turva's document page, with no callouts"
+PAGE_PLAIN_MARKED = "Turva's document page, with no callouts and with underline and strikethrough"
+OLDER_SITE = "an older safety file's own site"
+
 #: Every reading of the log, by the name a failure reports. The PDF reads
 #: as a file's strict or plain site does, with or without the marks.
 READINGS: dict[str, SiteReading] = {
-    "the PDF download": STRICT_SITE,
-    "the PDF download, with underline and strikethrough": MARKED_SITE,
-    "the PDF download, with no callouts": PLAIN_SITE,
-    "the PDF download, with no callouts and with underline and strikethrough": (PLAIN_MARKED_SITE),
-    "Turva's document page": READER,
-    "Turva's document page, with underline and strikethrough": MARKED_READER,
-    "an older safety file's own site": DEFAULT_SITE,
+    PDF: STRICT_SITE,
+    PDF_MARKED: MARKED_SITE,
+    PDF_PLAIN: PLAIN_SITE,
+    PDF_PLAIN_MARKED: PLAIN_MARKED_SITE,
+    PAGE: READER,
+    PAGE_MARKED: MARKED_READER,
+    PAGE_PLAIN: _without_callouts(READER),
+    PAGE_PLAIN_MARKED: _without_callouts(MARKED_READER),
+    OLDER_SITE: DEFAULT_SITE,
 }
+
+
+def page_readings(site: SiteReading | None) -> tuple[str, ...]:
+    """The reading Turva's document page gives a file whose site reads as *site*.
+
+    Args:
+        site: From `site_reading_at()`, or None when Turva cannot tell.
+
+    Returns:
+        Its name in `READINGS`, as a tuple for `differences()`.
+    """
+    marks = site is not None and site.marks
+    callouts = site is None or site.callouts
+    if callouts:
+        return (PAGE_MARKED if marks else PAGE,)
+
+    return (PAGE_PLAIN_MARKED if marks else PAGE_PLAIN,)
+
+
+def pdf_readings(site: SiteReading | None) -> tuple[str, ...]:
+    """The reading the PDF download gives a file whose site reads as *site*.
+
+    Args:
+        site: From `site_reading_at()`, or None when Turva cannot tell.
+
+    Returns:
+        Its name in `READINGS`, as a tuple for `differences()`.
+    """
+    marks = site is not None and site.marks
+    callouts = site is None or site.callouts
+    if callouts:
+        return (PDF_MARKED if marks else PDF,)
+
+    return (PDF_PLAIN_MARKED if marks else PDF_PLAIN,)
+
 
 #: Where a field sits in the log. A title is in a table cell and in bold;
 #: an owner in a table cell and on a list item; a mitigation's title on a
@@ -122,27 +185,101 @@ class _Formatted(Exception):
         self.name = name
 
 
-def differences(text: str, context: Context) -> list[Difference]:
+def differences(
+    text: str, context: Context, readings: Iterable[str] = tuple(READINGS)
+) -> list[Difference]:
     """Every reader that would not show *text*, written in *context*, as typed.
 
     Args:
         text: The field as recorded.
         context: Where in the log it is written.
+        readings: Which readings to check, by their names in `READINGS`.
+            Every one, unless a caller shows the log only one way.
 
     Returns:
         One entry for each reader that shows it differently. Empty when
         every reader shows it as typed.
     """
-    wanted = Shown(expected(text, context))
+    names = tuple(readings)
     found: list[Difference] = []
 
     if UNSHOWABLE.search(text):
-        return [Difference(reader, Shown(text, "control character")) for reader in READINGS]
+        return [Difference(reader, Shown(text, "control character")) for reader in names]
 
-    for reader, reading in READINGS.items():
-        shown = read_back(text, context, reading)
-        if shown != wanted:
+    for reader in names:
+        shown = _read_back_as(text, context, reader)
+        if shown != Shown(expected(text, context)):
             found.append(Difference(reader, shown))
+
+    return found
+
+
+#: Where the log writes each field of a hazard, with the words a person
+#: reads for it. A title is in the summary table and in bold; an owner in
+#: the table and on a list item.
+HAZARD_FIELDS: dict[str, tuple[str, tuple[Context, ...]]] = {
+    "title": ("title", ("cell", "strong")),
+    "owner": ("owner", ("cell", "item")),
+    "cause": ("cause", ("block",)),
+    "effect": ("effect", ("block",)),
+    "harm": ("potential harm", ("block",)),
+    "justification": ("justification of residual risk", ("block",)),
+}
+
+#: Where the log writes each field of a mitigation: its title, on the
+#: list item under each hazard it is linked to.
+MITIGATION_FIELDS: dict[str, tuple[str, tuple[Context, ...]]] = {
+    "title": ("title", ("item",)),
+}
+
+
+@dataclass(frozen=True)
+class Unfaithful:
+    """A hazard's or mitigation's field that some reading would not show as typed.
+
+    Attributes:
+        record: The hazard's or mitigation's identifier, such as "HAZ-001".
+        field: The field's name in the record, such as "harm".
+        label: The words a person reads for it, such as "potential harm".
+        unshowable: Whether it holds a character no reading can show.
+        differences: Each reading that shows it differently.
+    """
+
+    record: str
+    field: str
+    label: str
+    unshowable: bool
+    differences: tuple[Difference, ...]
+
+
+def unfaithful_fields(
+    record: Hazard | Mitigation, readings: Iterable[str] = tuple(READINGS)
+) -> list[Unfaithful]:
+    """Every field of *record* that the log could not show as typed.
+
+    Args:
+        record: A hazard or a mitigation, as saved or about to be.
+        readings: Which readings to check, by their names in `READINGS`.
+
+    Returns:
+        One entry for each field some reading shows differently, in the
+        order the log writes them. Empty when every field reads as typed.
+    """
+    names = tuple(readings)
+    fields = HAZARD_FIELDS if isinstance(record, Hazard) else MITIGATION_FIELDS
+    found: list[Unfaithful] = []
+
+    for field, (label, contexts) in fields.items():
+        text = getattr(record, field) or ""
+        if not text.strip():
+            continue
+
+        seen = [
+            difference for context in contexts for difference in differences(text, context, names)
+        ]
+        if seen:
+            unshowable = bool(UNSHOWABLE.search(text))
+            found.append(Unfaithful(record.id, field, label, unshowable, tuple(seen)))
 
     return found
 
@@ -157,6 +294,86 @@ def expected(text: str, context: Context) -> str:
     lines = [_spaced(line) for line in text.split("\n")]
 
     return "\n\n".join(line for line in lines if line)
+
+
+def first_unfaithful(
+    hazards: list[Hazard], mitigations: list[Mitigation], readings: Iterable[str]
+) -> str | None:
+    """The first field in a hazard log that a view could not show as typed.
+
+    Run wherever a committed log is shown or exported, with the reading
+    that view uses, so a reader setting or a Python-Markdown upgrade the
+    escaping does not handle is caught before anyone reads the log.
+
+    Args:
+        hazards: Every hazard in the safety file.
+        mitigations: Every mitigation in the safety file. Only those linked
+            to a hazard are in the log, so only those are checked.
+        readings: The view's readings, by their names in `READINGS`.
+
+    Returns:
+        The field in words, such as "HAZ-003's cause", or None when every
+        field reads as typed.
+    """
+    names = tuple(readings)
+    linked = {mitigation_id for hazard in hazards for mitigation_id in hazard.mitigations}
+    records: list[Hazard | Mitigation] = [
+        *hazards,
+        *(mitigation for mitigation in mitigations if mitigation.id in linked),
+    ]
+
+    for record in records:
+        found = unfaithful_fields(record, names)
+        if found:
+            return f"{record.id}'s {found[0].label}"
+
+    return None
+
+
+def check_shown_as_typed(record: Hazard | Mitigation) -> None:
+    """Refuse to save *record* when the log could not show a field of it as typed.
+
+    Every reading is checked, not only the ones the file is read with today,
+    because a file's site settings can change after the save.
+
+    Args:
+        record: The hazard or mitigation about to be saved.
+
+    Raises:
+        SaveRefused: A field would read differently somewhere. Nothing was
+            saved.
+    """
+    found = unfaithful_fields(record)
+    if not found:
+        return
+
+    named = _named([f"the {field.label}" for field in found])
+    one = len(found) == 1
+    if any(field.unshowable for field in found):
+        raise SaveRefused(
+            f"Nothing was saved. {named[0].upper()}{named[1:]} {'holds' if one else 'hold'} a "
+            "character that cannot be shown, such as one copied from another program. Retype "
+            f"{'it' if one else 'them'} and save again."
+        )
+
+    raise SaveRefused(
+        f"Nothing was saved. Turva cannot show {named} exactly as typed, so the hazard log "
+        f"would say something different. Change {'it' if one else 'them'} and save again."
+    )
+
+
+def _named(things: list[str]) -> str:
+    """Things in a sentence: "a", "a and b", "a, b and c"."""
+    if len(things) == 1:
+        return things[0]
+
+    return f"{', '.join(things[:-1])} and {things[-1]}"
+
+
+@lru_cache(maxsize=2048)
+def _read_back_as(text: str, context: Context, reader: str) -> Shown:
+    """`read_back()` with the reading named, remembered, since a page checks every field."""
+    return read_back(text, context, READINGS[reader])
 
 
 def read_back(text: str, context: Context, reading: SiteReading) -> Shown:
