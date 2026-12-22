@@ -25,5 +25,6 @@ These are project-maintainer runbooks, not a general production installation gui
 - [Test deployment](test-deployment.md): the fictional-data test instance.
 - [GitHub settings](github-settings.md): reviewed repository administration through Terraform.
 - [Public website](public-website.md): the GitHub Pages and DNS configuration for this site.
+- [Writing a guide](writing-a-guide.md): adding a guide to the app, and citing NHS England in it.
 
 For the hosting options and planned launch dates, return to the [Turva homepage](index.md). Hosting enquiries go to [sales@turva.org](mailto:sales@turva.org).

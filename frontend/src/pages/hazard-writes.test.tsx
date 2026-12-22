@@ -783,7 +783,15 @@ it("names the hazard three deep in the side bar: its file, Hazards, then the haz
     within(navigation)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Safety files", file.name, "Hazards", "HAZ-001", "Settings", "Organisations"]);
+  ).toEqual([
+    "Safety files",
+    file.name,
+    "Hazards",
+    "HAZ-001",
+    "Settings",
+    "Guides",
+    "Organisations",
+  ]);
   expect(hazardLink).toHaveAttribute("href", "/safety-files/demo/hazards/HAZ-001");
   expect(hazardLink).toHaveAttribute("aria-current", "page");
   expect(within(navigation).getByRole("link", { name: "Hazards" })).not.toHaveAttribute(
@@ -803,7 +811,7 @@ it("names a new hazard's form beneath Hazards in the side bar, with no link back
     within(navigation)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Safety files", file.name, "Hazards", "Settings", "Organisations"]);
+  ).toEqual(["Safety files", file.name, "Hazards", "Settings", "Guides", "Organisations"]);
   expect(within(navigation).getByRole("link", { name: "Hazards" })).toHaveAttribute(
     "aria-current",
     "page",

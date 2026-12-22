@@ -47,6 +47,7 @@ nav:
       - Malware scanning: malware-scanning.md
       - GitHub settings: github-settings.md
       - Public website: public-website.md
+      - Writing a guide: writing-a-guide.md
       - Code reference:
           - Codebase overview: code/index.md
           - Safety file storage layer: code/safety-file/index.md

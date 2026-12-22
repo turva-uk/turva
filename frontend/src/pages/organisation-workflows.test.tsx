@@ -229,6 +229,7 @@ it("names the file and its team beneath Safety files in the side bar, with no li
     ["Fictional deployment", "/safety-files/demo"],
     ["Clinical safety team", "/safety-files/demo/team"],
     ["Settings", "/settings"],
+    ["Guides", "/guides"],
     ["Organisations", "/organisations"],
   ]);
   expect(team).toHaveAttribute("aria-current", "page");

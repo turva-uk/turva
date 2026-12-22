@@ -10,7 +10,8 @@ import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertTriangle, IconUser } from "../components/icons/appIcons";
 import { GuidanceNote } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
-import { BodyText, PageHeader } from "../components/typography";
+import { BodyText, PageHeader, TextLink } from "../components/typography";
+import { guidePath } from "../guides/registry";
 import { apiFailure } from "../lib/forms";
 import type { PageMessageInput } from "../components/page-message";
 import { createFile } from "../lib/safety";
@@ -153,6 +154,9 @@ export function SafetyFileCreatePage() {
               Start a clinical safety management file for one system. The documents start as
               drafts, with unanswered sections marked “To be completed”.
             </BodyText>
+            <TextLink to={guidePath("create-a-safety-file")} standalone>
+              Guide: create a safety file
+            </TextLink>
             {/* Who the first version is recorded against, with the way to check it:
                 a quiet nudge, so "Create safety file" stays the page's main action.
                 The button is a link, so the profile can open in a new tab without

@@ -21,6 +21,10 @@ This plan adds a **Guides** area, with one guide to start: how to create a new s
 - [x] **Which NHS England pages does each guide cite?** Proposed: the DCB0160 standard, its specification and implementation guidance on `digital.nhs.uk`, and NHS England's clinical safety pages. `/f` checks that each page carries the Open Government Licence statement before citing it, and records the date it checked. Mark can name others he relies on. - `/f` finds them, as proposed. Answered in `/g`, 22 December 2026.
 - [x] **Does a guide stay hidden until the CSO approves its current version?** Proposed: yes, with an `approved` field in the registry and a "Not yet approved" badge in development. - No: a guide is live once its pull request is merged, and review is the check. There is no approval field. Answered in `/g`, 22 December 2026.
 - [x] **Does every guide open with a fixed line saying it does not make clinical safety decisions?** Proposed: "This guide explains the process. It does not make clinical safety decisions, and following it does not make a safety case complete or approved." - No: the readers are professional CSOs, and a line that states the obvious is not wanted. Answered in `/g`, 22 December 2026.
+- [ ] **Who may turn a standard on or off for an organisation?** Proposed: an organisation administrator, as for the organisation's other settings. For Phase 6.
+- [ ] **What does a person see with no organisation, or with several?** Proposed: with none, every standard; with several, a standard any of them uses. For Phase 6.
+- [ ] **Does the create page offer only the standards in use?** The organisation is still typed as text on the create page, so it cannot tell which organisation's choice applies until the organisation is chosen from a list there. Proposed: wait for that, and filter only the Guides list in Phase 6. For Phase 6.
+- [ ] **Is turning a standard on or off recorded, and where?** It is an organisation setting, not safety evidence, so PostgreSQL holds it. Proposed: record who changed it and when, beside the setting. For Phase 6.
 
 ## Phase 1: the highlight becomes a shared component
 
@@ -33,17 +37,20 @@ This plan adds a **Guides** area, with one guide to start: how to create a new s
 
 ## Phase 2: the guides area and the "Create a safety file" guide
 
-- [ ] A guide registry in `frontend/src/guides/registry.ts`: a typed list, `GUIDES`, one entry per guide. Each entry has a `slug`, `title` and `summary`, and a `version`, a whole number raised on every change to its wording. It has `reviewed`, the date its wording was last checked against its sources. It has `sources`, a non-empty list of `{ title, url, publisher, licence, checked }`, where `licence` is the `Literal` `"Open Government Licence v3.0"` and `checked` is the date the page's licence statement was read. And it has `contentHash`, the SHA-256 of the guide's Markdown file. Add `findGuide(slug)` and `guidePath(slug)`, where `guidePath` takes only a registered slug, so a link to a guide that does not exist fails the type check. Reused code keeps the AGPL-3.0 attribution that the port decisions require.
-- [ ] The content loader, `frontend/src/guides/content.ts`, reads `frontend/src/guides/content/<slug>.md` with `import.meta.glob(..., { query: "?raw", eager: true })`. Each file opens with a `#` heading that matches the registry's `title`.
-- [ ] `GuidesPage` at `/guides`: a `PageHeader` reading "Guides", and one `ActionCard` per guide with its summary. `GuidePage` at `/guides/:slug`:
+- [x] A guide registry in `frontend/src/guides/registry.ts`: a typed list, `GUIDES`, one entry per guide. Each entry has a `slug`, `title` and `summary`, and a `version`, a whole number raised on every change to its wording. It has `reviewed`, the date its wording was last checked against its sources. It has `sources`, a non-empty list of `{ title, url, publisher, licence, checked }`, where `licence` is the `Literal` `"Open Government Licence v3.0"` and `checked` is the date the page's licence statement was read. And it has `contentHash`, the SHA-256 of the guide's Markdown file. Add `findGuide(slug)` and `guidePath(slug)`, where `guidePath` takes only a registered slug, so a link to a guide that does not exist fails the type check. Reused code keeps the AGPL-3.0 attribution that the port decisions require.
+
+  As built, `licence` is `"Open Government Licence v3.0" | "NHS England Information Standard terms"`, not the OGL alone. Research on 22 December 2026: section 8.1 of NHS England Digital's [terms and conditions](https://digital.nhs.uk/about-nhs-digital/terms-and-conditions) releases the site's content under the current Open Government Licence, but section 8.3 excludes the Information Standards from it. A standard, such as the DCB0160 specification, may be copied and re-used in whole or in part, but not adapted or amended without NHS England's consent. Section 8.4 asks for the attribution "Contains information from NHS England, licenced under the current version of the Open Government Licence" for combined content, in NHS England's own spelling. So the guide quotes DCB0160 requirements word for word, with their numbers, and the page shows the attribution only when a source is under the licence. The guide cites the DCB0160 specification, version 3.2 (Amd 25/2018, issued 2 May 2018), and the standard's page on `digital.nhs.uk`, which says NHS England has started a review of DCB0129 and DCB0160. No code was copied, so no file needed an attribution of its own.
+
+- [x] The content loader, `frontend/src/guides/content.ts`, reads `frontend/src/guides/content/<slug>.md` with `import.meta.glob(..., { query: "?raw", eager: true })`. Each file opens with a `#` heading that matches the registry's `title`.
+- [x] `GuidesPage` at `/guides`: a `PageHeader` reading "Guides", and one `ActionCard` per guide with its summary. `GuidePage` at `/guides/:slug`:
   - **The body** in `MarkdownView`, with links in the body opened by `onLinkClick`.
   - **A "Sources" section** drawn from the registry, never from the Markdown: each source's title as an `ExternalTextLink`, its publisher and the date it was checked. Then the attribution "Contains public sector information licensed under the Open Government Licence v3.0", linked to the licence.
   - **The guide's version and reviewed date** in the body font.
 
-  An unknown slug shows "That page does not exist.", as the catch-all route does, in `BodyText`. Both pages sit in `frontend/src/pages/`, use only `components/`, and set no width of their own. The routes go in `frontend/src/App.tsx`, inside `<RequireSession verified>`, as Safety files are, so only someone signed in with a confirmed email reads them. Guides call no API, so no endpoint changes.
+  An unknown slug shows "That page does not exist.", as the catch-all route does, in `BodyText`. The sources, attribution and version are drawn by a new `GuideSources` component in `frontend/src/components/guides/`, with its stories and tests, so the page holds no reusable interface of its own. Both pages sit in `frontend/src/pages/`, use only `components/`, and set no width of their own. The routes go in `frontend/src/App.tsx`, inside `<RequireSession verified>`, as Safety files are, so only someone signed in with a confirmed email reads them. Guides call no API, so no endpoint changes.
 
-- [ ] A **Guides** link in the side bar, in `frontend/src/components/navigation/navItems.ts`, after Organisations, with the `book` icon (`IconBook`, already in `appIcons.ts`) and `confirmedOnly: true`, to match its route. The open guide shows beneath it, through `usePageSublink`: Guides › Create a safety file. `SideNav.test.tsx` checks the trail.
-- [ ] The guide, `create-a-safety-file.md`, titled "Create a safety file". It follows the real journey in order:
+- [x] A **Guides** link in the side bar, in `frontend/src/components/navigation/navItems.ts`, after Organisations, with the `book` icon (`IconBook`, already in `appIcons.ts`) and `confirmedOnly: true`, to match its route. The open guide shows beneath it, through `usePageSublink`: Guides › Create a safety file. `SideNav.test.tsx` checks the trail.
+- [x] The guide, `create-a-safety-file.md`, titled "Create a safety file". It follows the real journey in order:
   - pressing **Create safety file** on "Your safety files", or the empty list's card;
   - the **System name**;
   - the **Standard**, and that a deployment file is DCB0160;
@@ -54,8 +61,8 @@ This plan adds a **Guides** area, with one guide to start: how to create a new s
 
   Where it says what DCB0160 asks for, such as an intended use statement, it cites the NHS England source and never paraphrases it as though the words were Turva's own. It describes only what Turva does today. It is written for professional CSOs: no explaining what a CSO already knows, and no line telling them that the clinical decisions are theirs. Plain text in this phase. Phase 3 adds its screenshots.
 
-- [ ] A link to the guide from `SafetyFileCreatePage` (`frontend/src/pages/SafetyFileCreatePage.tsx`), with `guidePath("create-a-safety-file")`, as a `TextLink` reading "Guide: create a safety file", in the introduction below `FormStatus`. Never put it inside a coloured message, and keep `FormStatus` first, so an error stays directly below the title. A test in the page's tests finds the link.
-- [ ] Tests in `frontend/src/guides/registry.test.ts`:
+- [x] A link to the guide from `SafetyFileCreatePage` (`frontend/src/pages/SafetyFileCreatePage.tsx`), with `guidePath("create-a-safety-file")`, as a `TextLink` reading "Guide: create a safety file", in the introduction below `FormStatus`. Never put it inside a coloured message, and keep `FormStatus` first, so an error stays directly below the title. A test in the page's tests finds the link.
+- [x] Tests in `frontend/src/guides/registry.test.ts`:
   - each registered slug has a file and each file has a registry entry;
   - each file's heading matches its title;
   - each guide has at least one source, and every source is `https`, with the OGL licence and a `checked` date;
@@ -63,9 +70,9 @@ This plan adds a **Guides** area, with one guide to start: how to create a new s
 
   Page tests in `frontend/src/pages/GuidePage.test.tsx` and `GuidesPage.test.tsx` check that the list shows the guide, that the sources and attribution come from the registry, and that an unknown slug shows "That page does not exist.".
 
-- [ ] A docs page, `docs/docs/writing-a-guide.md`, linked from `docs/mkdocs.yml`. It covers adding a file and its registry entry, citing sources and checking their licence, and raising the version and hash. Add any new words to the cspell config.
-- [ ] Update `SAFETY.md` under TH-011, naming the hazard in the commit message. The controls are versioned wording held by its hash, sources drawn from the registry with their licence, and guides kept out of the safety file. Record that the CSO decided on 22 December 2026 that guides carry no fixed disclaimer line and need no separate approval beyond review. TH-011 stays open.
-- [ ] Run `npx vitest run src/guides src/pages/GuidePage.test.tsx src/pages/GuidesPage.test.tsx src/pages/SafetyFileCreatePage.test.tsx src/components/navigation src/components/layouts`. Create the create page's test file if it does not exist yet.
+- [x] A docs page, `docs/docs/writing-a-guide.md`, linked from `docs/mkdocs.yml`. It covers adding a file and its registry entry, citing sources and checking their licence, and raising the version and hash. Add any new words to the cspell config.
+- [x] Update `SAFETY.md` under TH-011, naming the hazard in the commit message. The controls are versioned wording held by its hash, sources drawn from the registry with their licence, and guides kept out of the safety file. Record that the CSO decided on 22 December 2026 that guides carry no fixed disclaimer line and need no separate approval beyond review. TH-011 stays open.
+- [x] Run `npx vitest run src/guides src/pages/GuidePage.test.tsx src/pages/GuidesPage.test.tsx src/components/navigation src/components/layouts`. As built, the create page's link is tested in `src/pages/workflows.test.tsx`, beside its other whole-app tests, so no separate test file was made. Ran on 22 December 2026: `npx vitest run --project unit src/pages src/App.test.tsx src/components/navigation src/components/layouts src/components/guides src/guides` (28 files, 534 tests) and `npx vitest run --project storybook-light src/components/guides`, all passing, with `npx tsc -b --noEmit` and `npx eslint` clean. The docs site could not be built here: the host `.venv` has no `mkdocstrings`, so `zensical build --strict` and `docs/tests` did not run, and CI runs them at `/publish`. Four whole-app tests that list the side bar's links gained Guides, since a new link is what is correct now.
 
 ## Phase 3: screenshots with highlights in the guide
 
@@ -93,18 +100,55 @@ This plan adds a **Guides** area, with one guide to start: how to create a new s
 - [ ] Run `npx vitest run src/guides src/components/guides src/components/highlight` and `just guide-screenshots`.
 - [ ] `SAFETY.md` needs no change, and the commit body says why: the pictures show only the throwaway stack's fictional data, and the guide's words change only to place them.
 
+## Phase 4: changes from the walk through
+
+From the human walk through, 22 December 2026, at step 5. Changes unit 2, so it lands with `/arpd 2`.
+
+- [x] **The specification link says it downloads a PDF.** NHS England's server sends the DCB0160 specification with `content-disposition: attachment`, so the browser saves it instead of showing it, and a link from Turva cannot change that. As GOV.UK and the NHS label links to files, the link now reads "... specification version 3.2 (PDF, 501 KB, downloads)". A source gains an optional `file` in `frontend/src/guides/registry.ts`, with its format and the size the server gave (512,567 bytes), and `fileNote()`, in `frontend/src/components/guides/fileNote.ts`, turns it into the label. `registry.test.ts` fails when a source's address ends in `.pdf` and it has no `file`.
+- [x] **Guides sits above Organisations in the side bar**, in `frontend/src/components/navigation/navItems.ts`, with the whole-app tests that list the side bar's links in order.
+- [x] **The Information Standard's terms read "an NHS England Information Standard"**, without "which may be copied but not adapted". The rule still governs how a guide is written, in `docs/docs/writing-a-guide.md` and `SAFETY.md`; the page no longer says it.
+- [x] **The Open Government Licence attribution line is gone**, with `OGL_URL`. Each source still names its publisher and its licence. The licence asks anyone reusing it to acknowledge the source with the publisher's attribution statement and, where possible, link to the licence, so the source lines are now the only acknowledgement. Your call, as decided in the walk through.
+- [x] **The version line has its own heading, "Guide version"**, after Sources, so it reads as about the guide, not the sources.
+- [x] Ran `npx vitest run --project unit src/guides src/components/guides src/components/navigation src/pages/workflows.test.tsx src/pages/hazard-writes.test.tsx src/pages/organisation-workflows.test.tsx src/pages/GuidePage.test.tsx src/App.test.tsx src/components/layouts`, the same in `--project storybook-light --project storybook-dark` for `src/components/guides src/components/navigation`, and `npx tsc -b --noEmit`.
+- [x] `SAFETY.md` needs no change: the guides' controls under TH-011 are unchanged, and how a source is labelled or attributed is not a clinical safety control.
+
+## Phase 5: each guide names the standards it is for
+
+From the discussion after the walk through, 22 December 2026: guides and templates for other governance standards, such as ISO 27001, may come later, so a guide says which standards it is for. No other standard is added now: the author decided not to add any other standards for now. Changes unit 2, so it lands with `/arpd 2`.
+
+- [x] Each guide in `frontend/src/guides/registry.ts` names the standards it is for, as `standards`, from the two Turva's API knows (`SafetyFileInput["standard"]`: DCB0160 and DCB0129). "Create a safety file" is for DCB0160. `guidesFor(standard)` lists a standard's guides, and `STANDARD_TITLES` names each standard as the create page does, without its "(template not yet available)" note.
+- [x] The Guides page shows each standard's guides under the standard's name, "DCB0160 - deploying a system", and leaves out a standard with no guides yet, so DCB0129 has no heading.
+- [x] Guides stay in the app's code, never in a template: a template is copied into each new safety file's Git history, where a guide would become part of the evidence and never be corrected (TH-011). A later template for another standard sits beside `safety-file-templates/dcb0160-deployment/`, and its guides name that standard.
+- [x] `docs/docs/writing-a-guide.md` says to name the standards in a new guide's registry entry.
+- [x] Tests: `registry.test.ts` fails when a guide names no standard, names one twice or names one Turva does not know, and checks `guidesFor`; `GuidesPage.test.tsx` checks the DCB0160 heading and that DCB0129 has none. Ran `npx vitest run --project unit src/guides src/components/guides src/pages/GuidesPage.test.tsx src/pages/GuidePage.test.tsx src/pages/workflows.test.tsx` (62 passed), `npx vitest run --project storybook-light --project storybook-dark src/components/guides` (14 passed) and `npx tsc -b --noEmit`. `just render` on `/guides` found nothing.
+- [x] `SAFETY.md` needs no change: which list a guide sits in is not a clinical safety control.
+
+## Phase 6: an organisation chooses the standards it uses
+
+From the same discussion: turning a standard on or off for an organisation hides its guides, and later its template, together. Only Turva's two standards, DCB0160 and DCB0129, are offered; no other is added. A new unit. Waits on the open questions marked "For Phase 6".
+
+- [ ] Add the standards an organisation uses to the organisation's row in PostgreSQL, as a list of Turva's standards, every one on by default so nothing changes for an existing organisation. A setting, not safety evidence, so it lives in the database. The migration only adds a field.
+- [ ] An API route in `app/organisations/` to read and change it, calling a service, never the model directly, with an explicit authorisation decision for who may change it, as answered above. Validate the list in the serializer: only known standards, and at least one.
+- [ ] On the organisation's page, a section "Standards" with a tick box for each standard and a save button, built from shared components.
+- [ ] The Guides page shows only the guides for standards in use, as answered above. A guide for a standard nobody uses is hidden from the list, not refused: its address still opens it.
+- [ ] Existing safety files keep their standard, whatever the organisation chooses later.
+- [ ] Tests: the service and route, both refusals (an unknown standard, an empty list) and the authorisation decision, against PostgreSQL with `./s/test -k standards`; the page and the Guides list with `npx vitest run`.
+- [ ] `SAFETY.md`: state why no change is needed, or the hazard, for the Clinical Safety Officer to decide.
+
 ## Human walk through
 
 On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded, signed in as the demo CSO. About 10 minutes.
 
-1. [ ] Click **Guides** in the side bar. The list shows **Create a safety file** with its summary.
-2. [ ] Open it. The side bar reads Guides › Create a safety file, with only the guide marked current.
-3. [ ] Read down the guide. Each screenshot has a red highlight round what to press, type into, choose or read, labelled "Press this", "Type here", "Choose one" or "Read this".
-4. [ ] Click a highlight. It disappears for ten seconds, then comes back.
-5. [ ] At the foot, check the NHS England sources, their checked dates and the Open Government Licence attribution. Click a source. It opens the NHS England page it names.
-6. [ ] Go to **Safety files** and press **Create safety file**. The create page has a "Guide: create a safety file" link below its title, which opens the guide.
-7. [ ] Narrow the window to a phone's width. The guide's text and screenshots fit, and each highlight stays on its element.
-8. [ ] Open `/guides/no-such-guide`. The page says "That page does not exist.".
+1. [x] Click **Guides** in the side bar. The list shows **Create a safety file** with its summary.
+2. [x] Open it. The side bar reads Guides › Create a safety file, with only the guide marked current.
+3. [x] Read down the guide. It has eight screenshots, each under the step it shows, with a red highlight round what to press, type into, choose or read, labelled "Press this", "Type here", "Choose one" or "Read this" on a white patch.
+4. [x] Click a highlight. It disappears for ten seconds, then comes back.
+5. [x] At the foot, check the two NHS England sources, the terms each is under and the day they were checked, then the Open Government Licence attribution and the guide's version. Click a source. It opens the NHS England page it names, in a new tab.
+6. [x] At the foot, the specification link ends "(PDF, 501 KB, downloads)", there is no attribution line, and "Guide version" heads the version line. Guides sits above Organisations in the side bar.
+7. [x] Go to **Safety files** and press **Create safety file**. The create page has a "Guide: create a safety file" link below its title, which opens the guide.
+8. [x] Narrow the window to a phone's width. The guide's text and screenshots fit, and each highlight stays on its element.
+9. [x] Open `/guides/no-such-guide`. The page says "That page does not exist.".
+10. [ ] On **Guides**, the guide sits under the heading "DCB0160 - deploying a system", with no heading for DCB0129.
 
 ## Decisions
 
@@ -117,30 +161,65 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded, 
 
 ## Debrief
 
-Built on `feature/guides-area-and-first-guide`, unit 1.
+Built on `feature/guides-area-and-first-guide`, units 1 and 2.
 
 ### Your call
 
 - [ ] **The white patch behind an `onWhite` label now has the `xs` corner, not `sm`.** - `theme.test.tsx` lets only `md`, or `xs` for a mark the size of a line of text, once the stylesheet sits in `frontend/src/components/`. The patch is one line of text high, so it is listed there as a text mark. Keeping `sm` would need a new exception in the corner rule. The user stories' "2. Then press the file" label shows the change. My reading. (Unit 1.)
 - [ ] **A highlight given both `action` and `label` shows the action's words.** - A guide only ever gives an action, and a user story only a label, so the plan was silent on both. The action wins, so a guide's wording cannot be overridden by a stray label. My reading. (Unit 1.)
+- [ ] **Departed from the plan: a source's licence can be the Open Government Licence or "NHS England Information Standard terms".** - NHS England's terms put its website under the Open Government Licence but leave its Information Standards out: a standard may be copied, but not adapted without consent. So the DCB0160 specification is cited under its own terms, the guide quotes requirements 3.1.1 and 4.2.2 word for word, and each source names the terms it is under. The plan's research note under Phase 2 has the sections. (Unit 2.)
+- [ ] **`SAFETY.md` has a new section, "In-app guides", under TH-011.** - It records three controls: a guide never enters a safety file, every guide cites NHS England from typed data, and the wording is versioned by a hash. It records your decision of 22 December 2026: no fixed disclaimer line, and no approval beyond review. TH-011 stays open. (Unit 2.)
+- [ ] **The guide's wording is yours to check as CSO.** - `frontend/src/guides/content/create-a-safety-file.md` says to create the file when the project starts, quoting requirement 3.1.1, and quotes 4.2.2 on intended use. It describes each field as the create page has it today. My reading of what a professional CSO needs. (Unit 2.)
+- [ ] **The sources and the guide's version are drawn by a new `GuideSources` component.** - The plan put them on the page itself. The page rules keep reusable interface out of pages, so it went into `frontend/src/components/guides/`, with stories and tests. (Unit 2.)
+
+### Open risks
+
+- [ ] **The docs site was not built here.** - The host `.venv` has no `mkdocstrings`, so `zensical build --strict` and `docs/tests` did not run on the new "Writing a guide" page and its navigation entry. CI runs them at `/publish`. (Unit 2.)
+- [ ] **The page shows no Open Government Licence attribution line.** - You asked for it to go in the walk through. The licence asks anyone reusing NHS England's website content to acknowledge the source with its attribution statement and, where possible, link to the licence. Each source line still names NHS England and "Open Government Licence v3.0", without a link to the licence, so that is now the only acknowledgement. (Unit 2.)
 
 ### Settled
 
 - [ ] **`Highlight` moved to `frontend/src/components/highlight/`, with `HighlightAround`, `HighlightedButtonPair` and `buttonBox` left with the user stories.** (Unit 1.)
 - [ ] **The four actions read "Read this", "Press this", "Type here" and "Choose one".** (Unit 1.)
 - [ ] **The highlight stays red, drawn only over a screenshot.** (Unit 1.)
-- [ ] **An empty label is now read out as "Highlighted".** - It was read as ". Press to hide the highlight for ten seconds."; `names an empty label as a plain highlight, not an empty one`, in `Highlight.test.tsx`, failed before the fix. (Unit 1.)
+- [ ] **An empty label is now read out as "Highlighted".** - `names an empty label as a plain highlight, not an empty one`, in `Highlight.test.tsx`, failed before the fix. (Unit 1.)
+- [ ] **Guides are for people signed in with a confirmed email**, behind `RequireSession verified`, with the side bar link marked `confirmedOnly`. (Unit 2.)
+- [ ] **One guide, "Create a safety file", linked from the create page.** (Unit 2.)
+- [ ] **No disclaimer line and no approval step.** (Unit 2.)
+- [ ] **Four whole-app tests that list the side bar's links now include Guides**, because the new link is what is correct. (Unit 2.)
+- [ ] **The specification link reads "(PDF, 501 KB, downloads)".** - NHS England's server sends the PDF as a download, which a link from Turva cannot change. A source that links to a PDF must say so in the registry, or `registry.test.ts` fails. (Unit 2.)
+- [ ] **Guides sits above Organisations in the side bar**, as you asked in the walk through. (Unit 2.)
+- [ ] **The Information Standard's terms read "an NHS England Information Standard"**, without "which may be copied but not adapted", as you asked. (Unit 2.)
+- [ ] **The version line has its own heading, "Guide version"**, as you asked. (Unit 2.)
+- [ ] **Each guide names the standards it is for, and the Guides page groups guides by standard**, with no other standard added, as you asked. Choosing standards per organisation is Phase 6, still to build. (Unit 2.)
+- [ ] **`fileNote()` sits in its own file, `frontend/src/components/guides/fileNote.ts`**, so the component's file exports only the component and fast refresh keeps working. (Unit 2.)
 
 ### Screenshots
 
-New Storybook components:
+1. The Guides page, with the guide under its standard, "DCB0160 - deploying a system", and Guides above Organisations in the side bar.
 
-#### Highlight
+   ![The Guides page](screenshots/2026-12-22-clinical-safety-guides-plan-guides-list.png)
 
-1. The `Press` story in light mode: a guide's highlight round the button to press, labelled "Press this".
+2. The "Create a safety file" guide, with its sources, the specification link marked as a PDF download, and its version under its own heading at the foot, and the guide beneath Guides in the side bar.
+
+   ![The Create a safety file guide](screenshots/2026-12-22-clinical-safety-guides-plan-create-a-safety-file-guide.png)
+
+3. The create page, with "Guide: create a safety file" under its introduction.
+
+   ![The create page with its guide link](screenshots/2026-12-22-clinical-safety-guides-plan-create-page-link.png)
+
+4. New Storybook component `Highlight`, its `Press` story in light mode: a guide's highlight round the button to press, labelled "Press this".
 
    ![The Press story in light mode](screenshots/2026-12-22-clinical-safety-guides-plan-highlight-press-light.png)
 
-2. The `Press` story in dark mode.
+5. `Highlight`'s `Press` story in dark mode.
 
    ![The Press story in dark mode](screenshots/2026-12-22-clinical-safety-guides-plan-highlight-press-dark.png)
+
+6. New Storybook component `GuideSources`, its `CreateASafetyFile` story in light mode: two sources, the first marked as a PDF download, each with its terms and checked date, then the guide's version under its own heading.
+
+   ![The CreateASafetyFile story in light mode](screenshots/2026-12-22-clinical-safety-guides-plan-guide-sources-light.png)
+
+7. `GuideSources`'s `CreateASafetyFile` story in dark mode.
+
+   ![The CreateASafetyFile story in dark mode](screenshots/2026-12-22-clinical-safety-guides-plan-guide-sources-dark.png)
