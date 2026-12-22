@@ -17,6 +17,7 @@ The outcome is one question, asked once, on the create form: a drop-down of the 
 - [x] **What happens to Django's older server-rendered create page?** - It is left for a later fix, noted in `local/todo.md`. Django still serves it at `/safety-files/new/` through Caddy (`app/safetyfiles/views.py`, `safety_file_create`), with a typed organisation. Because the rule lives in `create_safety_file()`, the page cannot get round it: Phase 1 makes its save refuse with a message instead. Answered in `/g`, 22 December 2026.
 - [x] **Does `SAFETY.md` change?** - Yes: Phase 2 adds a control to TH-005, "every new safety file is created in an organisation where its creator holds a current CSO appointment, with its clinical safety team in its first version, checked as later adoption is and never taken from typed text". TH-005's scores stay at severity 2 and likelihood 3, since the change uses the existing checks. Decided by the Clinical Safety Officer in `/g`, 22 December 2026.
 
+- [x] **Is user story 8 retaken to show the create form?** - No. Raised while building Phase 3: story 8 adopts the seeded demo file, an older owner-controlled file, and adoption still works for those. Stories 9 to 14 build on that file, so moving story 8 to a new file would mean rewriting them too. Story 8 stays as it is. Answered 22 December 2026.
 - [x] **What does a broken new file show?** - Raised while building Phase 2. A file with a team is checked from its team in Git, so when its repository cannot be read, nobody's access can be checked and it was "not found" to everyone, its accountable CSO included. Current CSOs in the file's organisation are told it is unavailable (503), with no evidence and no team; everyone else is told it is not found. The organisation's page already lists unreadable files, so this tells them nothing new. Decided by the Clinical Safety Officer, 22 December 2026.
 
 ## Phase 1: the organisation is chosen from a drop-down
@@ -60,20 +61,55 @@ Run 22 December 2026: `./s/test app` 2738 passed and 7 skipped; `./s/test safety
 
 ## Phase 3: user stories
 
-- [ ] Retake user story 8, `frontend/src/stories/user-stories/Journey8AdministratorAppointsTheCso.stories.tsx`, whose steps 8 to 11 adopt the file from the clinical safety team page. The file is now in its team from the moment it is created, so the story shows the create form's choice, and the team page is where the colleague is named.
-- [ ] Add Storybook stories for the create form: nothing chosen, an organisation chosen with the reason and the note, and a failed load of the choices. Light and dark.
-- [ ] Run `npx vitest run src/stories/user-stories`.
+- [x] Retake user story 8, `frontend/src/stories/user-stories/Journey8AdministratorAppointsTheCso.stories.tsx`, whose steps 8 to 11 adopt the file from the clinical safety team page. The file is now in its team from the moment it is created, so the story shows the create form's choice, and the team page is where the colleague is named. **Not retaken**, as decided in the open questions: story 8 adopts the seeded demo file, an older owner-controlled file, which adoption still serves, and stories 9 to 14 build on it.
+- [x] Add Storybook stories for the create form: nothing chosen, an organisation chosen with the reason and the note, and a failed load of the choices. Light and dark. The form moved out of the page into a Storybook component, `frontend/src/components/safety/SafetyFileCreateForm.tsx`, which takes the organisations as props, with stories for nothing chosen, an organisation chosen, loading, a failed load and no organisation to choose, and its own tests. The page reads the organisations and saves.
+- [x] Run `npx vitest run src/stories/user-stories`.
+
+Built 22 December 2026. Run: `npx vitest run --project unit src/stories/user-stories` 116 passed; `src/components/safety/SafetyFileCreateForm.test.tsx` 7 passed; the stories in `storybook-light` and `storybook-dark` 10 passed; `src/pages/workflows.test.tsx` 22 passed.
+
+## Phase 4: the Safety files page reads the session again
+
+From the walk through, 22 December 2026: "The Create safety file button stays after a CSO appointment is withdrawn". Changes unit 1.
+
+The app reads the session once, on a full page load. Moving between pages in the side bar keeps it, so after an appointment is withdrawn the **Create safety file** button stays on the Safety files page until a reload. The server refuses the save either way, and nothing is written, but the button should follow the server.
+
+- [x] In `frontend/src/pages/SafetyFilesPage.tsx`, call the session's `refresh()` once when the page opens, so `can_create_safety_file` is read from the server each time the list is opened. Keep the button hidden while `user.can_create_safety_file` is false. A background `refresh()` keeps the page mounted, so nothing on the page is lost.
+- [x] Leave the create page's own guard as it is. Refreshing there after a refusal would swap the page for the not-found page and lose the person's entries, which the refusal message promises to keep.
+- [x] Test in `frontend/src/pages/SafetyFilesPage.test.tsx` that the page reads the session again when it opens. The whole flow is tested in `frontend/src/pages/workflows.test.tsx`, beside the other create form tests, where the real session provider runs: the form is open, the appointment ends, and **Cancel** goes back to a list with no **Create safety file** button or card. Both tests failed with the fix switched off.
+- [x] Run `npx vitest run --project unit src/pages/SafetyFilesPage.test.tsx src/pages/workflows.test.tsx src/App.test.tsx`.
+- [x] `SAFETY.md`: no change. The server's refusal is the control, and this only stops the page offering a button the server would refuse.
+
+Built 22 December 2026. Run: `npx vitest run --project unit src/pages/SafetyFilesPage.test.tsx src/pages/workflows.test.tsx src/App.test.tsx` 59 passed.
+
+## Phase 5: a broken file is unavailable only where Git confirms its organisation, and is listed
+
+From the Debrief, 22 December 2026: "A file listed in the wrong organisation by a stale index tells that organisation's CSOs it is unavailable" and "The Safety files list still leaves out a broken file with a team". Changes unit 2.
+
+A Clinical Safety Officer decided in `/g`, 22 December 2026, that the index alone is not enough to tell anyone a file is unavailable. The organisation must be confirmed from Git, and when it cannot be, the answer is "not found" to everyone. A broken file that is confirmed is listed, marked unavailable, for current CSOs in its organisation.
+
+- [x] In `safety_file/`, add a read of the organisation ID from the last committed `.turva/team.yaml`, taken from Git's HEAD rather than the working tree, so a dirty tree does not change the answer. It returns the ID only, without the full team checks, and `None` when the repository, the commit or the field cannot be read. Type it and give it a Google-style docstring.
+- [x] In `app/safetyfiles/access.py`, `unreadable_in_own_organisation()` returns True only when that ID matches the organisation the index names, as well as the checks it makes now. A missing repository, or an ID that differs, gives False, so the routes say "not found". Update its docstring.
+- [x] Add a shared query beside it for the files a person is told are unavailable: team-managed, in an organisation where they hold a current CSO appointment, not in `visible_to()`, and passing the same check. Keep the check in one place, so the list and the routes cannot disagree.
+- [x] `SafetyFileListView.get` adds those files to the list, each with `unavailable: true`. Built with no `unavailable` key on the other files, which keep their shape, so nothing else that reads a file changes. The serializer gives an unavailable file only what the organisation's page already shows: its name, slug and organisation.
+- [x] Frontend: built as a separate `UnavailableSafetyFile` type, and `ListedSafetyFile` for a list row, with an `isUnavailable()` guard in `@/lib/safety`, since an unavailable file has none of a file's other fields. `SafetyCaseTable` shows such a row with an "Unavailable" status badge and no link or row action, so it cannot be opened from the list. Add a story for it, light and dark, and a component test. Built with a new `UnavailableBadge`, made as `NdaBadge` is, and a `canOpenRow` option on the shared `DataTable` and `DataTableControlled`, so a row it refuses has no click, pointer or keyboard button.
+- [x] Tests, in `app/api/tests/test_safety_files.py`, class `TestABrokenFileWithATeam`: a missing repository is "not found" to everyone, the accountable CSO included; a dirty tree or unreadable team whose committed team names the organisation is still unavailable; an index naming another organisation gives "not found" to that organisation's CSOs; the list shows a confirmed broken file as unavailable to a current CSO there, and leaves it out for a CSO elsewhere and for an administrator with no appointment. In `safety_file/tests/`, cover the committed organisation read, including a dirty tree and a missing commit.
+- [x] Update any test of a broken team file that expects 503 for a missing repository, saying so in the Debrief as a deliberate change.
+- [x] Run `./s/test app -k "broken or unavailable or SafetyFileList"`, `./s/test safety_file -k team`, and `npx vitest run --project unit src/pages/SafetyFilesPage.test.tsx src/components/safety` with the new stories in `storybook-light` and `storybook-dark`.
+- [x] `SAFETY.md`: update the TH-005 paragraph of 22 December 2026, scores unchanged, to say the organisation is confirmed from Git's last committed team, a missing repository says not found to everyone, and a confirmed broken file is listed as unavailable. Update the same words in the ADR 0006 amendment. A Clinical Safety Officer decided this in `/g`.
+
+Built 22 December 2026. Run: `./s/test app` 2772 passed, 7 skipped, before the one deliberate test change, then `./s/test app/api/tests/test_safety_files.py app/api/tests/test_safety_documents.py app/api/tests/test_hazard_writes.py app/api/tests/test_mitigation_writes.py app/api/tests/test_sources.py` 350 passed; `./s/test safety_file -k "Committed or Team"` 73 passed; `npx vitest run --project unit src/components/tables src/components/safety src/pages/SafetyFilesPage.test.tsx src/pages/workflows.test.tsx src/lib src/App.test.tsx src/theme.test.tsx` 1159 passed; the changed stories in `storybook-light` and `storybook-dark` 130 passed; `tsc`, eslint and prettier clean.
 
 ## Human walk through
 
 On the plan's branch, with the stack up and the demo data seeded, signed in as the demo account. First give the demo account a second, fictional organisation it administers without a CSO appointment: `./s/manage provision_organisation --name "Hillside Fictional Practice" --administrator a.patel@riverbank.example.nhs.uk`. About 10 minutes.
 
-1. [ ] Open **Safety files**, then **Create safety file**. The Organisation drop-down has nothing chosen. It lists Riverbank Health Federation, and not Hillside Fictional Practice. There is no box to type an organisation.
-2. [ ] Fill in a system name, an intended use and a reason, choose **Riverbank Health Federation**, then click **Create safety file**. The new file opens, saying it was created in Riverbank Health Federation with you as accountable CSO. Its clinical safety team card shows the team, not "Adopt into an organisation".
-3. [ ] Open the file's clinical safety case report. It says "deployed by Riverbank Health Federation", exactly as the organisation is named in Turva.
-4. [ ] **Steps 4 to 6 change access: undo them afterwards.** Open the create form and fill it in. In a second tab, on the Riverbank Health Federation organisation page, withdraw your own CSO appointment. Back in the first tab, click **Create safety file**. The Organisation field says you do not hold a current CSO appointment in this organisation, and nothing was saved.
-5. [ ] Reload the Safety files page. There is no **Create safety file** button, and no new file in the list.
-6. [ ] Go to `/safety-files/new` in the address bar. The not-found page shows. Reappoint yourself on the organisation page.
+1. [x] Open **Safety files**, then **Create safety file**. The Organisation drop-down has nothing chosen. It lists Riverbank Health Federation, and not Hillside Fictional Practice. There is no box to type an organisation.
+2. [x] Fill in a system name, an intended use and a reason, choose **Riverbank Health Federation**, then click **Create safety file**. The new file opens, saying it was created in Riverbank Health Federation with you as accountable CSO. Its clinical safety team card shows the team, not "Adopt into an organisation".
+3. [x] Open the file's clinical safety case report. It says "deployed by Riverbank Health Federation", exactly as the organisation is named in Turva.
+4. [x] **Steps 4 to 6 change access: undo them afterwards.** Open **Safety files**, then **Create safety file**, as in step 1, and fill it in, choosing Riverbank Health Federation. In a second tab, on the Riverbank Health Federation organisation page, withdraw your own CSO appointment. Back in the first tab, click **Create safety file**. Under the title, "Could not create the safety file" says creating one needs a current CSO appointment in an organisation, and your entries are kept. Nothing was saved. (The demo account then holds no appointment anywhere, so the whole page refuses. Someone still appointed elsewhere sees the refusal on the Organisation field instead, which the tests cover.)
+5. [x] Open **Safety files** from the side bar, without reloading. There is no **Create safety file** button, and no new file in the list.
+6. [x] Go to `/safety-files/new` in the address bar. The not-found page shows. Reappoint yourself on the organisation page.
+7. [ ] **This step leaves a file unreadable: undo it afterwards.** Reappoint yourself as CSO in Riverbank Health Federation, and create a throwaway file there. On the dev box, write any text into that file's `.turva/team.yaml` in its repository, without committing it. Open **Safety files**: the file is listed with an **Unavailable** badge, "Not known" beside it, and nothing happens when you click it. Go to its address: "This safety file cannot be read" shows. Put the team back with `git checkout -- .turva/team.yaml` in its repository.
 
 ## Decisions
 
@@ -85,45 +121,60 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 
 ## Debrief
 
-Built on `feature/organisation-chosen-on-create`, unit 1.
+Built on `feature/organisation-chosen-on-create`, units 1 to 3.
 
 ### Your call
 
-- [ ] **An organisation name that cannot be stored is refused.** - The plan was silent. `create_safety_file()` refuses an organisation whose name holds a line break or a character nobody can see, and writes nothing. The old form refused these when they were typed, but an operator names organisations now and `provision_organisation()` checks neither. The person sees the general "could not create the safety file" message. The other choice is a check in `provision_organisation()`, which would need its own change. My reading. (Unit 1.)
-- [ ] **A stale session gets a message, not an empty drop-down.** - The review found that a person whose appointment ends after the page loads would see a drop-down with nothing in it. The form now says "You do not hold a current CSO appointment in any organisation, so you cannot create a safety file. Reload the page." My reading of the wording. (Unit 1.)
-- [ ] **Departed from the plan: the page's tests sit in `workflows.test.tsx`.** - The plan named a new `SafetyFileCreatePage.test.tsx`. The create form's other tests were already in `frontend/src/pages/workflows.test.tsx`, which renders the whole app, so the new ones went beside them. (Unit 1.)
+- [ ] **A new badge, "Unavailable", in the outstanding colour.** - `UnavailableBadge` in `frontend/src/components/safety/`, made as `NdaBadge` is, with its own stories and test. Its tooltip says to ask an administrator to inspect the repository. The other columns of an unavailable file say "Not known". My reading of the wording and colour. (Unit 2, Phase 5.)
+- [x] **The Create safety file button stayed after the CSO appointment was withdrawn.** - Found in the walk through, step 5: the button went only after a full reload, because the app reads the session once. The server refused the save throughout. Change: the Safety files page reads the session again when it opens, in Phase 4. Answered 22 December 2026.
+- [x] **An organisation name that cannot be stored is refused.** - The plan was silent. `create_safety_file()` refuses an organisation whose name holds a line break or a character nobody can see, and writes nothing. The old form refused these when they were typed, but an operator names organisations now and `provision_organisation()` checks neither. The person sees the general "could not create the safety file" message. The other choice is a check in `provision_organisation()`, which would need its own change. My reading. (Unit 1.) Kept as built. Answered in `/g`, 22 December 2026.
+- [x] **A stale session gets a message, not an empty drop-down.** - The review found that a person whose appointment ends after the page loads would see a drop-down with nothing in it. The form now says "You do not hold a current CSO appointment in any organisation, so you cannot create a safety file. Reload the page." My reading of the wording. (Unit 1.) My call, wording: kept. Settled in `/g`, 22 December 2026.
+- [x] **Departed from the plan: the page's tests sit in `workflows.test.tsx`.** - The plan named a new `SafetyFileCreatePage.test.tsx`. The create form's other tests were already in `frontend/src/pages/workflows.test.tsx`, which renders the whole app, so the new ones went beside them. (Unit 1.) My call, technical. Settled in `/g`, 22 December 2026.
 
-- [ ] **Departed from the plan: the shared CSO checks live in `access.py`.** - The plan put them in `teams.py`. `teams.py` imports from `services.py`, so `create_safety_file()` could not import from it without a cycle. `checked_csos()` and `identity_for()` now sit in `app/safetyfiles/access.py`, and `save_file_team()` calls them unchanged. (Unit 2.)
-- [ ] **The note on the form says "You become its accountable CSO", with a lock icon.** - The plan gave the description only. I chose the title and the icon, to say the choice is final. My reading. (Unit 2.)
-- [ ] **A file listed in the wrong organisation by a stale index tells that organisation's CSOs it is unavailable.** - The unavailable check reads the organisation from the index, since the team cannot be read. It says only that a file with that name exists and cannot be read, which the organisation's page already lists, and grants nothing. (Unit 2.)
+- [x] **Departed from the plan: the shared CSO checks live in `access.py`.** - The plan put them in `teams.py`. `teams.py` imports from `services.py`, so `create_safety_file()` could not import from it without a cycle. `checked_csos()` and `identity_for()` now sit in `app/safetyfiles/access.py`, and `save_file_team()` calls them unchanged. (Unit 2.) My call, technical. Settled in `/g`, 22 December 2026.
+- [x] **The note on the form says "You become its accountable CSO", with a lock icon.** - The plan gave the description only. I chose the title and the icon, to say the choice is final. My reading. (Unit 2.) Seen in the walk through, steps 1 and 2, with no change asked. Settled in `/g`, 22 December 2026.
+- [x] **A file listed in the wrong organisation by a stale index tells that organisation's CSOs it is unavailable.** - The unavailable check reads the organisation from the index, since the team cannot be read. It says only that a file with that name exists and cannot be read, which the organisation's page already lists, and grants nothing. (Unit 2.) Change: say unavailable only when the file's last committed team in Git names the same organisation, so a missing repository says not found to everyone, in Phase 5. Answered in `/g`, 22 December 2026.
 
 ### Worth a second look
 
-- [ ] **Every API route that opens a file now goes through `visible_file()`.** - 26 lookups in `app/api/views.py`, `sources.py` and `confidentiality.py` changed from `get_object_or_404(visible_to(...))`. A route missed would still say "not found" for a broken file, but never grant more. `TestABrokenFileWithATeam` in `app/api/tests/test_safety_files.py` covers who is told. (Unit 2.)
-- [ ] **Tests of a broken older file now run on both kinds of file.** - The commit failure, dirty tree, missing repository and broken evidence tests are parametrised: an older file still gets 409 or "repository missing", and a file with a team gets the unavailable answer. `test_a_failed_commit_never_shows_a_source` changed on purpose from 404 to 503. (Unit 2.)
+- [ ] **The new guide to creating a safety file still describes the free-text Organisation box.** - It came from `main` while this branch was synced. Its Organisation section says to enter the organisation's name and adopt the file later, and its screenshot `04-organisation.png` shows the old text box; it says nothing of the reason for the team decision either. `frontend/src/guides/content/create-a-safety-file.md`, and `frontend/e2e/guides/create-a-safety-file.spec.ts`, which fills the old box to take the screenshots. Not changed here. (Unit 1 and unit 2, found at the sync.)
+- [ ] **The shared table can now refuse to open some rows.** - `canOpenRow` on `DataTable` and `DataTableControlled`, in `frontend/src/components/tables/`. A row it refuses has no click, no pointer and no keyboard button, as a table or as cards. Every other table leaves it out, so nothing else changes. Proved by `draws a row it may not open without a click, a pointer or a button` in `DataTable.test.tsx`. (Unit 2, Phase 5.)
+- [x] **Found, not part of this work: a file under an NDA cannot be opened from the list with the keyboard.** - The first cell is a keyboard button only when it holds plain text, and an NDA file's name sits beside its badge, so its row has no button. A mouse still opens it. `OpenableCell` in `frontend/src/components/tables/OpenableCell.tsx`. Not changed here. (Unit 2, Phase 5.) Added to the to-do list, as asked, 22 December 2026.
+- [ ] **A failed session read on opening the list keeps the old answer.** - If the read fails, the page keeps the session it had, so the create button can stay, and the app shows "Turva is unavailable" with a retry, as every failed session read does. The server still refuses the save. (Unit 1, Phase 4.)
+- [x] **Every API route that opens a file now goes through `visible_file()`.** - 26 lookups in `app/api/views.py`, `sources.py` and `confidentiality.py` changed from `get_object_or_404(visible_to(...))`. A route missed would still say "not found" for a broken file, but never grant more. `TestABrokenFileWithATeam` in `app/api/tests/test_safety_files.py` covers who is told. (Unit 2.) My call, technical: the tests named cover who is told. Settled in `/g`, 22 December 2026.
+- [x] **Tests of a broken older file now run on both kinds of file.** - The commit failure, dirty tree, missing repository and broken evidence tests are parametrised: an older file still gets 409 or "repository missing", and a file with a team gets the unavailable answer. `test_a_failed_commit_never_shows_a_source` changed on purpose from 404 to 503. (Unit 2.) My call, technical. Settled in `/g`, 22 December 2026.
+
+- [x] **Departed from the plan: user story 8 is not retaken.** - As answered in the open questions, it still shows a real flow, adopting an older file. Showing the create form in a user story would mean moving stories 9 to 14 onto a new file. (Unit 3.) Settled in discussion before the build.
 
 ### Open risks
 
-- [ ] **An appointment withdrawn at the same moment can still create a file.** - Until Phase 2, `create_safety_file()` checks the appointment without the organisation's row lock. A file created in that moment names the organisation but gives nobody access, so it is no worse than today's typed name. Phase 2 checks it under the lock. (Unit 1, closed by unit 2.)
-- [ ] **The older server-rendered pages still say "not found" for a broken file with a team.** - They look files up with `visible_to()` alone. Retiring them is already noted for later. (Unit 2.)
-- [ ] **The Safety files list still leaves out a broken file with a team.** - Its CSOs can open it by its address, or find it on the organisation's page, and are told it is unavailable. Listing it as unavailable would be a further change. (Unit 2.)
-- [ ] **Two frontend tests timed out once under load.** - `SupplierSourcePages.test.tsx` and `HazardForm.test.tsx` failed in the full run of the pages, the app and the library, then passed when run alone. Neither touches this work. (Unit 1.)
+- [x] **An appointment withdrawn at the same moment can still create a file.** - Until Phase 2, `create_safety_file()` checks the appointment without the organisation's row lock. A file created in that moment names the organisation but gives nobody access, so it is no worse than today's typed name. Phase 2 checks it under the lock. (Unit 1, closed by unit 2.) Closed by unit 2. Settled in `/g`, 22 December 2026.
+- [x] **The older server-rendered pages still say "not found" for a broken file with a team.** - They look files up with `visible_to()` alone. Retiring them is already noted for later. (Unit 2.) Added to the `local/todo.md` item about the older server-rendered pages. Answered in `/g`, 22 December 2026.
+- [x] **The Safety files list still leaves out a broken file with a team.** - Its CSOs can open it by its address, or find it on the organisation's page, and are told it is unavailable. Listing it as unavailable would be a further change. (Unit 2.) Change: list it as unavailable to current CSOs in its organisation, with no link, in Phase 5. Answered in `/g`, 22 December 2026.
+- [x] **Two frontend tests timed out once under load.** - `SupplierSourcePages.test.tsx` and `HazardForm.test.tsx` failed in the full run of the pages, the app and the library, then passed when run alone. Neither touches this work. (Unit 1.) My call, technical: left for the full run at `/publish`. Settled in `/g`, 22 December 2026.
 
 ### Settled
 
-- [ ] **The drop-down lists only current CSO appointments, with nothing chosen.** (Unit 1.)
-- [ ] **There is no "None" option, and the API refuses a typed organisation.** (Unit 1.)
-- [ ] **No create button or card, and the not-found page, without an appointment.** (Unit 1.)
-- [ ] **`create_safety_file()` makes the check**, so every caller goes through it. (Unit 1.)
-- [ ] **Django's older create page refuses its save**, and retiring it is in `local/todo.md`. (Unit 1.)
-- [ ] **The older page's create tests were replaced on purpose**, by one that shows it refuses. (Unit 1.)
-- [ ] **`test_without_a_registration_the_field_is_visibly_outstanding` changed on purpose.** It checks the values written, since a creator without a registration can no longer create a file. (Unit 1.)
-- [ ] **A new file is in its team from its first commit**, with the owner as accountable CSO and their reason, under the organisation's row lock. (Unit 2.)
-- [ ] **A changed appointment is refused with 409 and nothing written**, and the form keeps the draft. (Unit 2.)
-- [ ] **A broken file with a team says unavailable to current CSOs in its organisation**, as decided on 22 December 2026, and not found to everyone else. (Unit 2.)
-- [ ] **TH-005 gains the control, with its scores unchanged**, and ADR 0006 is amended. (Unit 2.)
-- [ ] **Tests of older files use `owner_controlled_file()`**, a test helper that writes one as Turva used to, since new files can no longer be created without a team. (Unit 2.)
-- [ ] **Review fix: the stale-session message**, proved by `says so when the session is out of date and no organisation can be chosen`, which failed first. (Unit 1.)
+- [ ] **Synced onto `main` on 22 December 2026, keeping both sides.** `main` added standards to each organisation, a guide link on the create page, and a submit button that can always be pressed. The guide link moved into `SafetyFileCreateForm` with the rest of the form (unit 3). The test organisations carry standards (units 1 and 3). Two tests that expected a greyed-out button now press it and expect "Please check the highlighted fields" and nothing sent: `will not send the form until an organisation is chosen` (unit 1) and `says the file becomes theirs for good and asks why, before it is sent` (unit 2), in `workflows.test.tsx`. Run after: `./s/test app` 2789 passed, 7 skipped; `npx vitest run --project unit` 3903 passed, with one hazard-writes test timing out under load and passing on its own; the safety and table stories in `storybook-light` and `storybook-dark` 722 passed; `tsc` clean.
+- [ ] **The review of unit 2 changed one thing**: `unavailable_to()` skips the files already listed, rather than reading their teams again and dropping them after. (Unit 2, Phase 5.)
+- [ ] **A broken file is unavailable only where Git confirms its organisation, and is listed**, as decided in `/g` on 22 December 2026. `committed_organisation_id()` in `safety_file/repository.py` reads the organisation from the team at `HEAD`, and `unreadable_in_own_organisation()` and `unavailable_to()` in `app/safetyfiles/access.py` share one check. `SAFETY.md` TH-005 and the ADR 0006 amendment say so, with scores unchanged. (Unit 2, Phase 5.)
+- [ ] **Tests changed on purpose: a missing repository of a file with a team is now "not found".** `TestABrokenFileWithATeam` breaks the team with an uncommitted change in place of deleting the repository, and adds the missing repository and the wrong organisation as not found. `test_a_missing_repository_is_not_a_missing_hazard` and `test_a_missing_repository_is_an_error_not_an_empty_document` expect 404 for a file with a team, and still 503 for an older file. The two new not-found tests failed with the Git check switched off. (Unit 2, Phase 5.)
+- [ ] **Rendered**: the table story with an unavailable file and the badge story, at 320, 390, 768 and 1440 wide and 200% zoom, light and dark, with 0 findings. (Unit 2, Phase 5.)
+- [ ] **The Safety files page reads the session again each time it opens**, so the create button follows the server without a reload. The page stays on screen while it reads, and the create page's own guard is unchanged, so a refusal there keeps the entries. Proved by `drops the create button once the session says the appointment has ended` in `frontend/src/pages/workflows.test.tsx` and `reads the session again when it opens` in `SafetyFilesPage.test.tsx`, which both failed with the fix switched off, and by walk through step 5. Rendered at 320, 390, 768 and 1440 wide and 200% zoom, light and dark, with 0 findings. (Unit 1, Phase 4.)
+- [x] **The drop-down lists only current CSO appointments, with nothing chosen.** (Unit 1.) Settled in discussion before the build.
+- [x] **There is no "None" option, and the API refuses a typed organisation.** (Unit 1.) Settled in discussion before the build.
+- [x] **No create button or card, and the not-found page, without an appointment.** (Unit 1.) Settled in discussion before the build.
+- [x] **`create_safety_file()` makes the check**, so every caller goes through it. (Unit 1.) Settled in discussion before the build.
+- [x] **Django's older create page refuses its save**, and retiring it is in `local/todo.md`. (Unit 1.) Settled in discussion before the build.
+- [x] **The older page's create tests were replaced on purpose**, by one that shows it refuses. (Unit 1.) Settled in discussion before the build.
+- [x] **`test_without_a_registration_the_field_is_visibly_outstanding` changed on purpose.** It checks the values written, since a creator without a registration can no longer create a file. (Unit 1.) Settled in discussion before the build.
+- [x] **A new file is in its team from its first commit**, with the owner as accountable CSO and their reason, under the organisation's row lock. (Unit 2.) Settled in discussion before the build.
+- [x] **A changed appointment is refused with 409 and nothing written**, and the form keeps the draft. (Unit 2.) Settled in discussion before the build.
+- [x] **A broken file with a team says unavailable to current CSOs in its organisation**, as decided on 22 December 2026, and not found to everyone else. (Unit 2.) Settled in discussion before the build, and narrowed in Phase 5 to an organisation Git confirms.
+- [x] **TH-005 gains the control, with its scores unchanged**, and ADR 0006 is amended. (Unit 2.) Settled in discussion before the build.
+- [x] **Tests of older files use `owner_controlled_file()`**, a test helper that writes one as Turva used to, since new files can no longer be created without a team. (Unit 2.) Settled in discussion before the build.
+- [x] **The create form is a Storybook component**, `SafetyFileCreateForm`, with five stories and its own tests, and the page keeps the reading and saving. (Unit 3.) Settled in discussion before the build.
+- [x] **Review fix: the stale-session message**, proved by `says so when the session is out of date and no organisation can be chosen`, which failed first. (Unit 1.) Settled in discussion before the build.
 
 ### Screenshots
 
@@ -134,3 +185,21 @@ Built on `feature/organisation-chosen-on-create`, unit 1.
 2. The create form after unit 2, with the note that the file becomes yours and the reason box.
 
    ![The create form with the team note and reason](screenshots/2026-12-22-organisation-chosen-on-create-plan-team-and-reason.png)
+
+3. The new Storybook component with an organisation chosen and the reason given, light and dark.
+
+   ![The create form component with an organisation chosen, light](screenshots/2026-12-22-organisation-chosen-on-create-plan-story-chosen-light.png)
+
+   ![The create form component with an organisation chosen, dark](screenshots/2026-12-22-organisation-chosen-on-create-plan-story-chosen-dark.png)
+
+4. The component when the organisations could not be read, 390 wide, light and dark.
+
+   ![The create form component after a failed load, light](screenshots/2026-12-22-organisation-chosen-on-create-plan-story-load-failed-light.png)
+
+   ![The create form component after a failed load, dark](screenshots/2026-12-22-organisation-chosen-on-create-plan-story-load-failed-dark.png)
+
+5. The safety files table with an unavailable file, light at 1440 wide and dark at 320 wide.
+
+   ![The table with an unavailable file, light](screenshots/2026-12-22-organisation-chosen-on-create-plan-story-unavailable-light.png)
+
+   ![The table with an unavailable file, dark, as cards](screenshots/2026-12-22-organisation-chosen-on-create-plan-story-unavailable-dark.png)
