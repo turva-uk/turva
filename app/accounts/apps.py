@@ -6,3 +6,7 @@ class AccountsConfig(AppConfig):
     name = "app.accounts"
     label = "accounts"
     verbose_name = "Accounts"
+
+    def ready(self) -> None:
+        # Registers the system check that refuses to start with console email.
+        from . import checks  # noqa: F401

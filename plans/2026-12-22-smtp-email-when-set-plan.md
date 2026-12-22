@@ -52,20 +52,21 @@ This plan makes the console the default, so Turva sends real email only when the
 
 ## Phase 3: A production installation never sends only to its log
 
-- [ ] **Add the production check**, beside the scanner's: a check in `app/accounts/checks.py`, registered from the accounts app's `ready()` as `app/safetyfiles/apps.py` registers `scanners`. With `DEBUG` off it reports the console backend, as the `Error` `accounts.E001`. It leaves the in-memory backend alone, as the open questions decided, because CI's stack runs with `DEBUG` off and that backend. Its message says invitations, password reset links and scanner alerts would go only to the log, and its hint names `EMAIL_BACKEND` and the `SMTP_*` settings. It comes after Phase 2 because test.turva.org runs with `DEBUG` off: before the chart sends by SMTP, an error here would stop it starting.
-- [ ] **Test it**, in `app/accounts/tests/test_checks.py`: the check reports the console backend with `DEBUG` off, and reports nothing with `DEBUG` on, with SMTP or with the in-memory backend.
-- [ ] **Update `SAFETY.md` under TH-012**, as the last open question decided: in "Supplier documents that can harm a computer", the bullet saying a production installation will not start without `SCANNER_ALERT_EMAILS` adds that it will not start while its mail goes only to the log either. The commit message and the description's `### Your call` name TH-012.
-- [ ] **Run the targeted tests**: `./s/test -k "checks or scanner"`, then `./s/manage check --deploy` with `DEBUG=false` and the console backend, to see the new check report.
+- [x] **Add the production check**, beside the scanner's: a check in `app/accounts/checks.py`, registered from the accounts app's `ready()` as `app/safetyfiles/apps.py` registers `scanners`. With `DEBUG` off it reports the console backend, as the `Error` `accounts.E001`. It leaves the in-memory backend alone, as the open questions decided, because CI's stack runs with `DEBUG` off and that backend. Its message says invitations, password reset links and scanner alerts would go only to the log, and its hint names `EMAIL_BACKEND` and the `SMTP_*` settings. It comes after Phase 2 because test.turva.org runs with `DEBUG` off: before the chart sends by SMTP, an error here would stop it starting. Built on 22 December 2026 as `email_is_sent`.
+- [x] **Test it**, in `app/accounts/tests/test_checks.py`: the check reports the console backend with `DEBUG` off, and reports nothing with `DEBUG` on, with SMTP or with the in-memory backend. Built with a fifth test, that the check is registered.
+- [x] **Update `SAFETY.md` under TH-012**, as the last open question decided: in "Supplier documents that can harm a computer", the bullet saying a production installation will not start without `SCANNER_ALERT_EMAILS` adds that it will not start while its mail goes only to the log either. The commit message and the description's `### Your call` name TH-012.
+- [x] **Run the targeted tests**: `./s/test -k "checks or scanner"`, then `./s/manage check --deploy` with `DEBUG=false` and the console backend, to see the new check report. Run on 22 December 2026: `./s/test app/accounts/tests/test_checks.py app/safetyfiles/tests/test_scanners.py`, 18 passed, and `manage.py check --deploy` in the `web` container with `DEBUG=false` and the console backend reported `accounts.E001`.
 
 ## Human walk through
 
 On the plan's branch, with the stack up, your own Mailgun sandbox login to hand and an address authorised on the sandbox. About 10 minutes.
 
-1. [ ] Remove `EMAIL_BACKEND` and the `SMTP_*` lines from `app/.env` and run `./s/up -d`. Register a fictional account, then run `./s/mail --open`: the confirmation email is shown, so the console is the default.
-2. [ ] Set `EMAIL_BACKEND` to the SMTP backend, with no `SMTP_HOST`, and run `./s/up -d`. The `web` container does not start, and `./s/logs web` names `SMTP_HOST` as missing.
-3. [ ] Add the sandbox's host, login, password and from address, run `./s/up -d`, then register another fictional account with your authorised address. Its confirmation email arrives in that mailbox, perhaps in spam.
-4. [ ] Set `EMAIL_BACKEND` to `console.EmailBackend` with a typo and run `./s/up -d`. The container does not start, and the log names the three accepted backends.
-5. [ ] Put `app/.env` back as you want it and run `./s/up -d`.
+1. [x] Remove `EMAIL_BACKEND` and the `SMTP_*` lines from `app/.env` and run `./s/up -d`. Register a fictional account, then run `./s/mail --open`: the confirmation email is shown, so the console is the default.
+2. [x] Set `EMAIL_BACKEND` to the SMTP backend, with no `SMTP_HOST`, and run `./s/up -d`. The `web` container does not start, and `./s/logs web` names `SMTP_HOST` as missing.
+3. [x] Add the sandbox's host, login, password and from address, run `./s/up -d`, then register another fictional account with your authorised address. Its confirmation email arrives in that mailbox, perhaps in spam.
+4. [x] Set `EMAIL_BACKEND` to `console.EmailBackend` with a typo and run `./s/up -d`. The container does not start, and the log names the three accepted backends.
+5. [x] Run `docker compose exec -T -e DEBUG=false -e EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend web python manage.py check`. It reports `accounts.E001`: with `DEBUG` off, email would only be written to the log. It may report the scanner's checks too, since your `app/.env` is set up for development.
+6. [ ] Put `app/.env` back as you want it and run `./s/up -d`.
 
 ## Decisions
 
@@ -74,18 +75,21 @@ On the plan's branch, with the stack up, your own Mailgun sandbox login to hand 
 
 ## Debrief
 
-Built on `feature/email-smtp-when-set`, units 1 and 2.
+Built on `feature/email-smtp-when-set`, units 1 to 3.
 
 ### Your call
 
-- [ ] **Departed from the plan: `ci.yml` is unchanged.** - The plan said to add `SMTP_HOST` and `SMTP_FROM_ADDRESS` to CI's deployment check. CI copies `app/.env.cicd` to `app/.env`, which already sets both, so the check gets them without a change. A comment in `app/.env.cicd` now says the deployment check reads them. (Unit 1.)
-- [ ] **A blank `SMTP_FROM_ADDRESS` gives `noreply@turva.org` when SMTP is not in use.** - The plan was silent. Before, a blank value gave an empty sender. With SMTP, a blank value stops start-up, as the plan says. My reading. (Unit 1.)
-- [ ] **An administrator adds four keys to `turva-runtime` before test.turva.org's next deployment.** - `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM_ADDRESS`, as the new "Email" section of `docs/docs/test-deployment.md` says. Without them, the deployment's Secret check stops the deployment before anything is stopped. (Unit 2.)
+- [x] **Departed from the plan: `ci.yml` is unchanged.** - The plan said to add `SMTP_HOST` and `SMTP_FROM_ADDRESS` to CI's deployment check. CI copies `app/.env.cicd` to `app/.env`, which already sets both, so the check gets them without a change. A comment in `app/.env.cicd` now says the deployment check reads them. (Unit 1.) My call, technical: CI already gets both values from `app/.env.cicd`, 23 December 2026.
+- [x] **A blank `SMTP_FROM_ADDRESS` gives `noreply@turva.org` when SMTP is not in use.** - The plan was silent. Before, a blank value gave an empty sender. With SMTP, a blank value stops start-up, as the plan says. My reading. (Unit 1.) My call, technical: it matches the sender Turva used before a blank value crept in, 23 December 2026.
+- [x] **An administrator adds four keys to `turva-runtime` before test.turva.org's next deployment.** - `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM_ADDRESS`, as the new "Email" section of `docs/docs/test-deployment.md` says. Without them, the deployment's Secret check stops the deployment before anything is stopped. (Unit 2.) Flag it at the top of the pull request, for whoever deploys next. Answered in `/g`, 23 December 2026. The four keys were then added to test.turva.org's `turva-runtime`, from the Mailgun sandbox, on 23 December 2026, so the pull request says they are in place.
+- [x] **`SAFETY.md` changed under TH-012.** - The bullet saying a production installation will not start without `SCANNER_ALERT_EMAILS` now adds that it will not start while its email goes only to the log (`accounts.E001`). You decided the check as Clinical Safety Officer when we ran the grill me skill; the wording is mine. (Unit 3.) Approved as written, the Clinical Safety Officer's decision. Answered in `/g`, 23 December 2026.
 
 ### Open risks
 
-- [ ] **`./s/checks/helm-chart` has not run.** - Helm is not installed on this machine, so CI's chart job is the first to render and lint the chart with the new `check_mail`. (Unit 2.)
+- [x] **`./s/checks/helm-chart` has not run.** - Helm is not installed on this machine, so CI's chart job is the first to render and lint the chart with the new `check_mail`. (Unit 2.) My call, technical: left for CI's chart job at `/publish`, which must pass before merge, 23 December 2026.
+- [x] **The full local gates did not run before publishing.** - `./s/lint`, `./s/test` and `./s/frontend` were skipped at the author's request, so CI's run on the pull request is the first full run. Each unit's targeted tests and pre-commit hooks passed. Skipped at the author's request in `/publish`, 23 December 2026.
 
 ### Settled
 
-- [ ] **The two fictional passwords in `test_email_settings.py` carry `# nosec B105`**, as the other test fixtures do, after Bandit stopped the first commit. (Unit 1.)
+- [x] **The production check refuses the console only, not the in-memory backend**, which CI's stack runs with `DEBUG` off. (Unit 3.) Settled in discussion before the build, in `/g` on 22 December 2026.
+- [x] **The two fictional passwords in `test_email_settings.py` carry `# nosec B105`**, as the other test fixtures do, after Bandit stopped the first commit. (Unit 1.) My call, technical, 23 December 2026.
