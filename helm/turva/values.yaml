@@ -10,5 +10,9 @@ signatureSize: 2Gi
 databaseSize: 10Gi
 # Which colours risk badges are drawn in: colour-blind, or nhs for NHS Digital's exact set.
 riskColours: colour-blind
+# Email goes out by SMTP. The host, login and sending address are in the
+# existingSecret, so a change of provider or domain needs no chart change.
+smtpPort: 587
+smtpUseTls: true
 serving: false
 migrate: false

@@ -82,10 +82,38 @@ check_scanner() {
 		exit 1
 	fi
 }
+# Every pod sends email by SMTP, with its login from the Secret, since the
+# application refuses to start the SMTP backend without a host.
+check_mail() {
+	local rendered="$1"
+	local phase="$2"
+	local config
+	local setting
+	local key
+
+	config=$(document "$rendered" ConfigMap turva-web) || {
+		echo "${phase}: no turva-web ConfigMap" >&2
+		exit 1
+	}
+	for setting in \
+		'  EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend' \
+		'  SMTP_PORT: "587"' \
+		'  SMTP_USE_TLS: "true"'; do
+		require "$config" "$setting" "${phase}: turva-web"
+	done
+
+	for key in SMTP_HOST SMTP_USER SMTP_PASSWORD SMTP_FROM_ADDRESS; do
+		if ! grep -qE "^ +key: ${key}$" <<<"$(document "$rendered" CronJob turva-scanner-watch)"; then
+			echo "${phase}: scanner-watch does not read ${key} from the Secret" >&2
+			exit 1
+		fi
+	done
+}
 helm lint helm/turva --strict --set-string "imageTag=$sha"
 for phase in 'serving=false,migrate=false' 'serving=false,migrate=true' 'serving=true,migrate=false'; do
 	rendered=$(helm template turva helm/turva --namespace turva-test --set-string "imageTag=$sha" --set "$phase")
 	check_scanner "$rendered" "$phase"
+	check_mail "$rendered" "$phase"
 done
 if helm template turva helm/turva --set-string "imageTag=$sha" --set serving=true,migrate=true >/dev/null 2>&1; then
 	echo 'The chart must refuse serving while migrations are enabled.' >&2

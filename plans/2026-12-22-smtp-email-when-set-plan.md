@@ -44,11 +44,11 @@ This plan makes the console the default, so Turva sends real email only when the
 
 ## Phase 2: test.turva.org sends by SMTP
 
-- [ ] **Let the chart send by SMTP.** In `helm/turva/templates/config.yaml`, replace the hard-coded console backend with the SMTP backend, and add `SMTP_PORT` and `SMTP_USE_TLS` from new values in `helm/turva/values.yaml` (587, true). The host is not a value: it is in the Secret, as the next step says. Rewrite the comment above them.
-- [ ] **Read the login from the Secret.** In `helm/turva/templates/_helpers.tpl`, add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM_ADDRESS` from `turva-runtime`, as `SCANNER_ALERT_EMAILS` is read. `s/deployment/apply-test`'s key check finds them by their `key:` lines, so the next deployment stops, before anything stops, until an administrator adds them. Adding them on the server is an administrator's job, done by hand as `docs/docs/test-deployment.md` says, not by this plan.
-- [ ] **Update the bats tests** that list the Secret's keys, in `s/tests/deploy-test.bats` and `s/tests/test-host-install.bats`.
-- [ ] **Update `docs/docs/test-deployment.md`**: add a step beside the `SCANNER_ALERT_EMAILS` one for adding the four keys without printing them, with the same root-only patch file. Replace the paragraph saying console mail is the initial backend, and step 5's "read the alerts in the logs until SMTP is set up", with how mail is sent now. Say that while the sandbox is in use, only its authorised recipients receive anything, so each tester's address and every `SCANNER_ALERT_EMAILS` address must be authorised in Mailgun, and that the mail tends to land in spam.
-- [ ] **Run the targeted tests**: `./s/test s/tests`, and the chart's render and lint as CI's chart job runs them.
+- [x] **Let the chart send by SMTP.** In `helm/turva/templates/config.yaml`, replace the hard-coded console backend with the SMTP backend, and add `SMTP_PORT` and `SMTP_USE_TLS` from new values in `helm/turva/values.yaml` (587, true). The host is not a value: it is in the Secret, as the next step says. Rewrite the comment above them.
+- [x] **Read the login from the Secret.** In `helm/turva/templates/_helpers.tpl`, add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM_ADDRESS` from `turva-runtime`, as `SCANNER_ALERT_EMAILS` is read. `s/deployment/apply-test`'s key check finds them by their `key:` lines, so the next deployment stops, before anything stops, until an administrator adds them. Adding them on the server is an administrator's job, done by hand as `docs/docs/test-deployment.md` says, not by this plan.
+- [x] **Update the bats tests** that list the Secret's keys, in `s/tests/deploy-test.bats` and `s/tests/test-host-install.bats`. Built on 22 December 2026, with a new test in `deploy-test.bats`, "a Secret without the SMTP login stops nothing", seen to fail with `SMTP_HOST` taken out of the chart.
+- [x] **Update `docs/docs/test-deployment.md`**: add a step beside the `SCANNER_ALERT_EMAILS` one for adding the four keys without printing them, with the same root-only patch file. Replace the paragraph saying console mail is the initial backend, and step 5's "read the alerts in the logs until SMTP is set up", with how mail is sent now. Say that while the sandbox is in use, only its authorised recipients receive anything, so each tester's address and every `SCANNER_ALERT_EMAILS` address must be authorised in Mailgun, and that the mail tends to land in spam. Built on 22 December 2026 as a new "Email" section before "Malware scanner". `s/checks/helm-chart` also gained `check_mail`, which checks in every phase that the chart sends by SMTP on port 587 with TLS, and that the scanner's watch reads the four keys from the Secret.
+- [x] **Run the targeted tests**: `./s/test s/tests`, and the chart's render and lint as CI's chart job runs them. Run on 22 December 2026: `./s/test s/tests`, 372 passed. `./s/checks/helm-chart` could not run: Helm is not installed on this machine, so CI's chart job is the first to run it.
 
 ## Phase 3: A production installation never sends only to its log
 
@@ -74,12 +74,17 @@ On the plan's branch, with the stack up, your own Mailgun sandbox login to hand 
 
 ## Debrief
 
-Built on `feature/email-smtp-when-set`, unit 1.
+Built on `feature/email-smtp-when-set`, units 1 and 2.
 
 ### Your call
 
 - [ ] **Departed from the plan: `ci.yml` is unchanged.** - The plan said to add `SMTP_HOST` and `SMTP_FROM_ADDRESS` to CI's deployment check. CI copies `app/.env.cicd` to `app/.env`, which already sets both, so the check gets them without a change. A comment in `app/.env.cicd` now says the deployment check reads them. (Unit 1.)
 - [ ] **A blank `SMTP_FROM_ADDRESS` gives `noreply@turva.org` when SMTP is not in use.** - The plan was silent. Before, a blank value gave an empty sender. With SMTP, a blank value stops start-up, as the plan says. My reading. (Unit 1.)
+- [ ] **An administrator adds four keys to `turva-runtime` before test.turva.org's next deployment.** - `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM_ADDRESS`, as the new "Email" section of `docs/docs/test-deployment.md` says. Without them, the deployment's Secret check stops the deployment before anything is stopped. (Unit 2.)
+
+### Open risks
+
+- [ ] **`./s/checks/helm-chart` has not run.** - Helm is not installed on this machine, so CI's chart job is the first to render and lint the chart with the new `check_mail`. (Unit 2.)
 
 ### Settled
 

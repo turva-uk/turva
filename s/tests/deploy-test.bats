@@ -8,7 +8,7 @@ setup() {
 	root="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
 	export DEPLOY_ROOT="$root"
 	export DEPLOY_LOG="${BATS_TEST_TMPDIR}/deployment.log"
-	export SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SCANNER_ALERT_EMAILS SECRET_KEY'
+	export SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SCANNER_ALERT_EMAILS SECRET_KEY SMTP_FROM_ADDRESS SMTP_HOST SMTP_PASSWORD SMTP_USER'
 
 	# The server's installed copies, as the deploy script finds them.
 	export CHART_DIR="${BATS_TEST_TMPDIR}/chart"
@@ -274,10 +274,19 @@ PY
 }
 
 @test "a Secret without a key the chart reads stops nothing" {
-	run env SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SECRET_KEY' bash "${BATS_TEST_TMPDIR}/orchestrate"
+	run env SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SECRET_KEY SMTP_FROM_ADDRESS SMTP_HOST SMTP_PASSWORD SMTP_USER' bash "${BATS_TEST_TMPDIR}/orchestrate"
 
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"lacks SCANNER_ALERT_EMAILS"* ]]
+	[[ "$output" == *"Nothing was stopped."* ]]
+	run ! grep -qE 'scale|^helm ' "$DEPLOY_LOG"
+}
+
+@test "a Secret without the SMTP login stops nothing" {
+	run env SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SCANNER_ALERT_EMAILS SECRET_KEY' bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"lacks SMTP_FROM_ADDRESS SMTP_HOST SMTP_PASSWORD SMTP_USER."* ]]
 	[[ "$output" == *"Nothing was stopped."* ]]
 	run ! grep -qE 'scale|^helm ' "$DEPLOY_LOG"
 }
