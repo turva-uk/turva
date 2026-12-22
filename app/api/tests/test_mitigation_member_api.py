@@ -12,8 +12,8 @@ from app.api.tests.test_organisations import team_context, team_values
 from app.api.tests.test_safety_files import a_safety_file, make_user
 from app.organisations.models import Membership
 from app.safetyfiles.services import save_hazard, save_mitigation
-from app.safetyfiles.teams import save_file_team
-from app.safetyfiles.tests.test_mitigation_members import REASON, context, give
+from app.safetyfiles.teams import give_mitigation, save_file_team
+from app.safetyfiles.tests.test_mitigation_members import REASON, context, give, take_back
 
 pytestmark = pytest.mark.django_db
 
@@ -155,9 +155,10 @@ def test_a_member_reads_only_the_mitigation_they_were_given(client, context):
 
     assert response.status_code == 200, response.content
     body = response.json()
-    assert set(body) == {"safety_file", "mitigation", "head_sha"}
+    assert set(body) == {"safety_file", "mitigation", "ask", "head_sha"}
     assert body["safety_file"] == {"name": context["file"].name, "slug": context["file"].slug}
     assert body["mitigation"]["id"] == "MIT-001"
+    assert body["ask"] == REASON
     assert response["Cache-Control"] == "private, no-store"
     assert client.get(member_url(context["file"], "MIT-002")).status_code == 404
     assert client.get(detail_url(context)).status_code == 404
@@ -172,6 +173,47 @@ def test_a_member_read_is_refused_after_taking_back(client, context):
     client.force_login(context["engineer"])
 
     assert client.get(member_url(context["file"])).status_code == 404
+
+
+def give_with_ask(context, ask, membership=None):
+    file = context["file"]
+
+    return give_mitigation(
+        file,
+        context["owner"],
+        membership_id=str((membership or context["engineer_membership"]).pk),
+        mitigation_id="MIT-001",
+        ask=ask,
+        expected_head=file.repository().head_sha,
+    )
+
+
+def test_a_member_delegated_again_reads_only_the_new_ask(client, context):
+    """Nothing from a removed delegation is read out once access is given again."""
+    give_with_ask(context, "Fictional: check last week's readings.")
+    take_back(context)
+    give_with_ask(context, "Fictional: check this week's readings.")
+    client.force_login(context["engineer"])
+
+    response = client.get(member_url(context["file"]))
+
+    assert response.status_code == 200, response.content
+    assert response.json()["ask"] == "Fictional: check this week's readings."
+
+
+def test_two_members_of_one_mitigation_each_read_only_their_own_ask(client, context):
+    second = make_user("second-engineer@supplier.example.com")
+    membership = Membership.objects.create(organisation=context["organisation"], user=second)
+    give_with_ask(context, "Fictional: check the alert wording.")
+    give_with_ask(context, "Fictional: check the alert timing.", membership=membership)
+
+    client.force_login(context["engineer"])
+    first = client.get(member_url(context["file"])).json()
+    client.force_login(second)
+    other = client.get(member_url(context["file"])).json()
+
+    assert first["ask"] == "Fictional: check the alert wording."
+    assert other["ask"] == "Fictional: check the alert timing."
 
 
 def test_a_member_read_is_refused_across_files(client, context):
@@ -206,6 +248,7 @@ def test_the_inbox_lists_only_the_mitigations_given_to_me(client, context):
             "mitigation_id": "MIT-001",
             "title": MITIGATION["title"],
             "status": MITIGATION["status"],
+            "new": True,
         }
     ]
     assert a_cso == []

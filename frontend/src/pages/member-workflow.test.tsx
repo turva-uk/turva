@@ -100,6 +100,10 @@ function json(body: unknown, status = 200) {
 function server() {
   let given = false;
   let removed = false;
+  let seen = false;
+  // What the CSO typed as the delegation ask, as the delegation record keeps it.
+  let ask = "";
+  const seenPosts: string[] = [];
   let signedIn: User = person;
   const working = (): MitigationDelegation[] =>
     given || removed
@@ -107,7 +111,7 @@ function server() {
           {
             ...choice,
             id: "4d6f8a0c-2e4b-4a6c-8e0a-2c4e6a8c0e19",
-            ask: "Runs the daily report.",
+            ask,
             access: given ? "active" : "removed",
           },
         ]
@@ -115,12 +119,28 @@ function server() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
+      if (init.method === "POST" && url.endsWith("/as-member/seen/")) {
+        if (signedIn !== member || !given) return json({ detail: "Not found." }, 404);
+        seen = true;
+        seenPosts.push(url);
+        return new Response(null, { status: 204 });
+      }
       if (init.method === "POST") {
+        // A new delegation is new again.
+        seen = false;
         given = !url.endsWith("/take-back/");
+        if (given) ask = (JSON.parse(String(init.body)) as { reason: string }).reason;
         removed = !given;
         return json({ delegations: working(), head_sha: head });
       }
       if (url.endsWith("/auth/session/")) return json({ user: signedIn, authenticated: true });
+      if (url.endsWith("/inbox/")) {
+        const count = signedIn === member && given && !seen ? 1 : 0;
+        return json({
+          total: count,
+          sources: count ? [{ source: "delegation_notice", kind: "notice", count }] : [],
+        });
+      }
       if (url.endsWith("/mitigations/given-to-me/"))
         return json({
           mitigations:
@@ -132,13 +152,19 @@ function server() {
                     mitigation_id: mitigation.id,
                     title: mitigation.title,
                     status: mitigation.status,
+                    new: !seen,
                   },
                 ]
               : [],
         });
       if (url.endsWith("/mitigations/MIT-001/as-member/"))
         return signedIn === member && given
-          ? json({ safety_file: { name: file.name, slug: "demo" }, mitigation, head_sha: head })
+          ? json({
+              safety_file: { name: file.name, slug: "demo" },
+              mitigation,
+              ask,
+              head_sha: head,
+            })
           : json({ detail: "Not found." }, 404);
       if (url.endsWith("/mitigations/MIT-001/"))
         return signedIn === person
@@ -161,6 +187,7 @@ function server() {
   );
 
   return {
+    seenPosts,
     as(user: User, path: string) {
       cleanup();
       signedIn = user;
@@ -190,7 +217,7 @@ function server() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("gives a mitigation, the member reads it from the inbox, and taking it back refuses them", async () => {
+it("gives a mitigation, the member is told and reads it from the inbox, and taking it back refuses them", async () => {
   const app = server();
 
   let actor = app.as(person, "/safety-files/demo/mitigations/MIT-001");
@@ -215,7 +242,19 @@ it("gives a mitigation, the member reads it from the inbox, and taking it back r
   expect(screen.getByText("Active")).toBeInTheDocument();
 
   actor = app.as(member, "/inbox");
-  await actor.click(await screen.findByText(`${mitigation.id}: ${mitigation.title}`));
+  // The envelope counts the delegation, and the inbox marks it new.
+  expect(await screen.findByRole("button", { name: "Inbox (1 waiting)" })).toBeInTheDocument();
+  expect(await screen.findByText("New")).toBeInTheDocument();
+  // The mitigation and its file, and nothing more: its status is on its own page.
+  expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+    "Mitigation",
+    "Safety file",
+  ]);
+  expect(screen.queryByText(/nothing else in its safety file/)).not.toBeInTheDocument();
+  // The name and its badge are still the row's button, the keyboard's way in.
+  const row = screen.getByRole("button", { name: `${mitigation.id}: ${mitigation.title} New` });
+  row.focus();
+  await actor.keyboard("{Enter}");
   expect(
     await screen.findByRole("heading", {
       level: 1,
@@ -223,11 +262,29 @@ it("gives a mitigation, the member reads it from the inbox, and taking it back r
     }),
   ).toBeInTheDocument();
   expect(screen.getByText(/nothing else in the safety file/)).toBeInTheDocument();
+  // The member reads what the CSO asked them to do.
+  expect(
+    screen.getByRole("heading", { name: "What you have been asked to do" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Runs the daily report.")).toBeInTheDocument();
+  // Neither reminder sentence is on the member's page.
+  expect(screen.queryByText(/never change a risk assessment/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/not approval to deploy/)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: `${mitigation.id}, ${file.name}` })).toHaveAttribute(
     "aria-current",
     "page",
   );
   expect(screen.queryByRole("button", { name: /Edit mitigation/ })).not.toBeInTheDocument();
+  // Opening it marked it seen, so the envelope asks again and shows no number.
+  await waitFor(() =>
+    expect(app.seenPosts).toEqual([
+      expect.stringMatching(/\/safety-files\/demo\/mitigations\/MIT-001\/as-member\/seen\/$/),
+    ]),
+  );
+  expect(await screen.findByRole("button", { name: "Inbox" })).toBeInTheDocument();
+  await actor.click(screen.getByRole("button", { name: "Inbox" }));
+  expect(await screen.findByText(`${mitigation.id}: ${mitigation.title}`)).toBeInTheDocument();
+  expect(screen.queryByText("New")).not.toBeInTheDocument();
 
   actor = app.as(person, "/safety-files/demo/mitigations/MIT-001");
   await actor.click(await screen.findByRole("button", { name: `Actions for ${choice.name}` }));

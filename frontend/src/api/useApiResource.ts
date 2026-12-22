@@ -10,6 +10,12 @@ export interface ApiResource<T> {
   loading: boolean;
   /** Fetch it again, such as after a change made on the page. */
   reload: () => void;
+  /**
+   * Fetch it again and keep showing what is there until the answer comes,
+   * for a list brought up to date while someone is reading it. A failure
+   * still replaces it with the error, as any failed fetch does.
+   */
+  refresh: () => void;
 }
 
 /**
@@ -27,9 +33,20 @@ export interface ApiResource<T> {
  * overwrite the one they are now looking at.
  */
 export function useApiResource<T>(path: string, notFoundMessage?: string): ApiResource<T> {
-  const [attempt, setAttempt] = useState(0);
-  const reload = useCallback(() => setAttempt((value) => value + 1), []);
-  const [state, setState] = useState<Omit<ApiResource<T>, "reload"> & { path: string }>({
+  // Each fetch after the first is an attempt; a quiet one keeps the data
+  // on screen while it loads.
+  const [attempt, setAttempt] = useState({ count: 0, quiet: false });
+  const reload = useCallback(
+    () => setAttempt((value) => ({ count: value.count + 1, quiet: false })),
+    [],
+  );
+  const refresh = useCallback(
+    () => setAttempt((value) => ({ count: value.count + 1, quiet: true })),
+    [],
+  );
+  const [state, setState] = useState<
+    Omit<ApiResource<T>, "reload" | "refresh"> & { path: string }
+  >({
     path,
     data: null,
     error: null,
@@ -44,8 +61,14 @@ export function useApiResource<T>(path: string, notFoundMessage?: string): ApiRe
     // loads, which reads as though the new page is showing the old page's
     // data. On a safety file detail page that would mean one file's hazards
     // under another file's heading.
+    // A quiet refresh of the same path keeps what is showing, which is
+    // still this path's data, so nothing from another page can appear.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState({ path, data: null, error: null, loading: true });
+    setState((previous) =>
+      attempt.quiet && previous.path === path && previous.data !== null
+        ? previous
+        : { path, data: null, error: null, loading: true },
+    );
 
     api
       .get<T>(path, controller.signal)
@@ -71,6 +94,6 @@ export function useApiResource<T>(path: string, notFoundMessage?: string): ApiRe
   // Effects run after paint. Never present old evidence or a risk preview for
   // even one render under a new path/selection (TH-001/TH-008).
   return state.path === path
-    ? { ...state, reload }
-    : { data: null, error: null, loading: true, reload };
+    ? { ...state, reload, refresh }
+    : { data: null, error: null, loading: true, reload, refresh };
 }

@@ -1,19 +1,35 @@
 import { Box, Stack } from "@mantine/core";
+import { useEffect } from "react";
 import { useNavigate } from "react-router";
 
 import type { MitigationGivenToMe } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
+import { NewBadge } from "../components/badge";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import { DataTable } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
-import { BodyText, EmptyState, Heading, PageHeader } from "../components/typography";
+import { EmptyState, Heading, PageHeader } from "../components/typography";
+import { onInboxCountChanged } from "../lib/inbox";
 
 const COLUMNS: Column<MitigationGivenToMe>[] = [
   {
     header: "Mitigation",
-    render: (item) => `${item.mitigation_id}: ${item.title}`,
+    // A delegation not yet opened is marked after the name, and the word,
+    // not the badge's colour, says it is new. A fragment, so the table still
+    // draws the cell as the row's button for a keyboard, named with both.
+    render: (item) => (
+      <>
+        <span>{`${item.mitigation_id}: ${item.title}`}</span>
+        {item.new && (
+          <>
+            {" "}
+            <NewBadge />
+          </>
+        )}
+      </>
+    ),
     accessor: (item) => item.mitigation_id,
   },
   {
@@ -21,19 +37,25 @@ const COLUMNS: Column<MitigationGivenToMe>[] = [
     render: (item) => item.file_name,
     accessor: (item) => item.file_name,
   },
-  { header: "Status", render: (item) => item.status, accessor: (item) => item.status },
 ];
 
 /**
  * The inbox the ribbon's envelope opens: the mitigations the signed-in
  * person has been given to work on (ADR 0015), each opening the member's
- * read of it.
+ * read of it. Those not yet opened come first, marked New, in the server's
+ * order. The list is fetched again whenever the envelope's count changes,
+ * so the page and the envelope agree without a reload.
  */
 export function InboxPage() {
   const navigate = useNavigate();
-  const { data, error } = useApiResource<{ mitigations: MitigationGivenToMe[] }>(
+  const { data, error, refresh } = useApiResource<{ mitigations: MitigationGivenToMe[] }>(
     "/mitigations/given-to-me/",
   );
+
+  // When the envelope's count changes, such as a mitigation delegated while
+  // this page is open, fetch the list again so the two agree. Quietly: the
+  // list stays on screen until the new one arrives.
+  useEffect(() => onInboxCountChanged(refresh), [refresh]);
 
   return (
     <Box>
@@ -56,9 +78,6 @@ export function InboxPage() {
         {data && data.mitigations.length > 0 && (
           <Stack gap="xs">
             <Heading>Mitigations given to you</Heading>
-            <BodyText>
-              You can read each of these, and nothing else in its safety file.
-            </BodyText>
             <DataTable<MitigationGivenToMe>
               data={data.mitigations}
               columns={COLUMNS}

@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { renderWithMantine } from "@/test/test-utils";
-import InboxButton from "./InboxButton";
+import InboxButton, { WAITING_COLOUR } from "./InboxButton";
 
 describe("InboxButton", () => {
   it.each(["hover", "focus"] as const)("explains the envelope on %s", async (interaction) => {
@@ -35,6 +35,19 @@ describe("InboxButton", () => {
 
     expect(screen.getByTestId("inbox-count")).toHaveTextContent("3");
     expect(screen.getByRole("button", { name: "Inbox (3 waiting)" })).toBeInTheDocument();
+  });
+
+  it("turns the envelope yellow while anything is waiting, and white otherwise", () => {
+    const { rerender } = renderWithMantine(
+      <InboxButton label="Inbox" count={1} onClick={() => undefined} />,
+    );
+    const envelope = () => screen.getByRole("button").querySelector("svg");
+
+    expect(envelope()).toHaveAttribute("stroke", WAITING_COLOUR);
+
+    rerender(<InboxButton label="Inbox" count={0} onClick={() => undefined} />);
+
+    expect(envelope()).toHaveAttribute("stroke", "var(--mantine-color-white)");
   });
 
   it("shows ten or more as 9+", () => {

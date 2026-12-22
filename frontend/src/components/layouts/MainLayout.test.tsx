@@ -240,6 +240,44 @@ describe("MainLayout's envelope and footer", () => {
     expect(screen.getByRole("contentinfo")).toHaveTextContent("Signed in as Dr Anita Patel");
   });
 
+  it("shows on the envelope how many things are waiting", async () => {
+    screenIs("wide");
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            total: 3,
+            sources: [{ source: "delegation_notice", kind: "notice", count: 3 }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithRouter(
+      <MainLayout signedIn onSignOut={() => undefined} signedInAs="Dr Anita Patel">
+        <p>The page</p>
+      </MainLayout>,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Inbox (3 waiting)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("inbox-count")).toHaveTextContent("3");
+  });
+
+  it("asks nothing for somebody signed out", () => {
+    screenIs("wide");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithRouter(
+      <MainLayout signedIn={false} onSignOut={() => undefined}>
+        <p>The page</p>
+      </MainLayout>,
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("shows neither to somebody signed out", () => {
     screenIs("wide");
     renderWithRouter(

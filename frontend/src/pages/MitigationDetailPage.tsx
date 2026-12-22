@@ -19,7 +19,7 @@ import AuditTrailTable from "../components/safety/AuditTrailTable";
 import { usePageSublink } from "../components/navigation";
 import { useReplaceableMessage } from "../components/page-message";
 import MitigationDetail from "../components/safety/MitigationDetail";
-import { BodyText, Heading, PageHeader } from "../components/typography";
+import { Heading, PageHeader } from "../components/typography";
 import {
   getMitigation,
   giveMitigation,
@@ -257,8 +257,6 @@ function Mitigation({
           <Heading>Mitigation history</Heading>
           <AuditTrailTable history={data.history} label="Mitigation history" />
         </Stack>
-
-        <BodyText>This is recorded evidence, not approval to deploy.</BodyText>
       </Stack>
     </Box>
   );

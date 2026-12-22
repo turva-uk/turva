@@ -5,7 +5,8 @@
  * side bar on the left and the page beside it; on a narrow screen the side
  * bar folds away behind the ribbon's burger button and opens as a drawer.
  * Somebody signed in also sees the inbox envelope on the right of the
- * ribbon, and a footer saying who they are. Somebody signed out sees the
+ * ribbon, with how many things are waiting on them from `useInbox`, and a
+ * footer saying who they are. Somebody signed out sees the
  * ribbon and the page alone.
  *
  * A public page, such as sign-in, registration, email confirmation or
@@ -41,6 +42,7 @@ import Footer from "@/components/footer/Footer";
 import InboxButton from "@/components/inbox/InboxButton";
 import NavSublinkProvider from "@/components/navigation/NavSublinkProvider";
 import { PageMessageDisplay, PageMessageProvider } from "@/components/page-message";
+import { useInbox } from "@/lib/inbox";
 import SideNav from "@/components/navigation/SideNav";
 import TopRibbon from "@/components/ribbon/TopRibbon";
 import {
@@ -98,6 +100,8 @@ export default function MainLayout({
   const framed = signedIn && publicPages === 0;
   const showSideBar = framed && !collapsed;
   const showBurger = framed && collapsed;
+  // Asked only while the envelope shows, so a public page fetches nothing.
+  const waiting = useInbox(framed);
 
   const openHelp = help.open;
   const openDrawer = drawer.open;
@@ -148,7 +152,11 @@ export default function MainLayout({
                 <Group gap="sm" wrap="nowrap">
                   <KeyboardHelp opened={helpOpen} onOpen={help.open} onClose={help.close} />
                   {framed && (
-                    <InboxButton label="Inbox" onClick={() => void navigate("/inbox")} />
+                    <InboxButton
+                      label="Inbox"
+                      count={waiting}
+                      onClick={() => void navigate("/inbox")}
+                    />
                   )}
                 </Group>
               }

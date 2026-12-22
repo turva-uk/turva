@@ -407,6 +407,8 @@ export interface TakeBackMitigationInput {
 export interface MemberMitigation {
   safety_file: { name: string; slug: string };
   mitigation: Mitigation;
+  /** What the CSO asked this member to do, from their own delegation; may be empty. */
+  ask: string;
   head_sha: string;
 }
 
@@ -417,6 +419,8 @@ export interface MitigationGivenToMe {
   mitigation_id: string;
   title: string;
   status: string;
+  /** Whether the person has not yet opened its delegation. The server lists new ones first. */
+  new: boolean;
 }
 
 export interface MitigationDetail {
