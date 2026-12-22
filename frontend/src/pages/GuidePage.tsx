@@ -1,15 +1,18 @@
 import { Stack } from "@mantine/core";
 import { useNavigate, useParams } from "react-router";
 
-import { GuideSources } from "../components/guides";
+import { GuideScreenshot, GuideSources } from "../components/guides";
 import { usePageSublink } from "../components/navigation";
 import { BodyText, MarkdownView, PageHeader } from "../components/typography";
-import { guideBody } from "../guides/content";
+import { guideBlocks, guideBody } from "../guides/content";
+import { guideHighlights } from "../guides/highlights";
 import { findGuide } from "../guides/registry";
 
 /**
- * One guide, at `/guides/<slug>`: its text, then its sources and its
- * version. The side bar shows it beneath "Guides".
+ * One guide, at `/guides/<slug>`: its text and screenshots, then its
+ * sources and its version. The side bar shows it
+ * beneath "Guides". Each screenshot carries the highlights the screenshot
+ * run recorded for it.
  *
  * A link in the guide to a page of Turva opens in this tab. A link to
  * anywhere else, such as NHS England's site, opens in a new tab, so the
@@ -40,7 +43,19 @@ export function GuidePage() {
   return (
     <Stack gap="lg">
       <PageHeader title={guide.title} />
-      <MarkdownView source={body} onLinkClick={openLink} />
+      {guideBlocks(body).map((block, index) =>
+        block.kind === "screenshot" ? (
+          <GuideScreenshot
+            key={block.image}
+            image={block.image}
+            alt={block.alt}
+            highlights={guideHighlights(block.image)}
+          />
+        ) : (
+          // The text between two screenshots never moves.
+          <MarkdownView key={`text-${index}`} source={block.markdown} onLinkClick={openLink} />
+        ),
+      )}
       <GuideSources guide={guide} />
     </Stack>
   );

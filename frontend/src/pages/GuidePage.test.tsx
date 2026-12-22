@@ -1,5 +1,6 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { findGuide } from "@/guides/registry";
 import { renderWithRouter } from "@/test/test-utils";
 import { GuidePage } from "./GuidePage";
 
@@ -22,7 +23,37 @@ describe("GuidePage", () => {
       "href",
       expect.stringContaining("0160252018spec.pdf"),
     );
-    expect(screen.getByText(/^Version 1, reviewed/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        new RegExp(`^Version ${findGuide("create-a-safety-file")?.version}, reviewed`),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows each screenshot in its place, with its highlight once it has loaded", () => {
+    renderWithRouter(<GuidePage />, {
+      routePath: "/guides/:slug",
+      initialRoute: "/guides/create-a-safety-file",
+    });
+
+    const pictures = screen.getAllByRole("img");
+    expect(pictures).toHaveLength(8);
+
+    const systemName = screen.getByRole("img", {
+      name: "The create page, with a system name typed into the System name field",
+    });
+    const heading = screen.getByRole("heading", { level: 2, name: "System name" });
+    const next = screen.getByRole("heading", { level: 2, name: "Standard" });
+    expect(heading.compareDocumentPosition(systemName)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(systemName.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    fireEvent.load(systemName);
+
+    expect(
+      screen.getByRole("button", {
+        name: "Type here. Press to hide the highlight for ten seconds.",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("puts the sources, then the guide's version, after the guide's text", () => {

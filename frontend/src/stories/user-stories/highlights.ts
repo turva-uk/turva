@@ -8,26 +8,13 @@
  */
 
 import HIGHLIGHTS from "./highlights.json";
-import type { HighlightBox } from "@/components/highlight";
+import { isHighlightBox, type HighlightBox } from "@/components/highlight";
 
 export type { HighlightBox };
 
-/** Whether *value* is a box of four fractions. */
-function isBox(value: unknown): value is HighlightBox {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-
-  const box = value as Record<string, unknown>;
-
-  return ["x", "y", "width", "height"].every(
-    (side) => typeof box[side] === "number" && box[side] >= 0 && box[side] <= 1,
-  );
-}
-
 const BOXES: ReadonlyMap<string, readonly HighlightBox[]> = new Map(
   Object.entries(HIGHLIGHTS as Record<string, unknown>).flatMap(([image, boxes]) =>
-    Array.isArray(boxes) && boxes.length > 0 && boxes.every(isBox)
+    Array.isArray(boxes) && boxes.length > 0 && boxes.every(isHighlightBox)
       ? [[image, boxes as HighlightBox[]] as const]
       : [],
   ),

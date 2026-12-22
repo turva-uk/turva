@@ -5,4 +5,4 @@ export {
   isHighlightAction,
   type HighlightAction,
 } from "./actions";
-export { slideInside, type HighlightBox } from "./box";
+export { isHighlightBox, slideInside, type HighlightBox } from "./box";

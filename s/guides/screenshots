@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Retakes the screenshots the in-app guides show, into
+# frontend/public/guides/, on a throwaway stack.
+#
+# Usage: s/guides/screenshots [playwright arguments]
+#
+# A build step, not a test. Each guide's spec walks the task through the
+# real app and photographs it, recording where each highlight goes in
+# frontend/src/guides/highlights.json. It runs on the same throwaway stack
+# as the user stories' screenshots, as s/user-stories/throwaway-stack.sh
+# sets out, taken down at the end. Safe to run twice: each run overwrites
+# the pictures the last one took. Arguments pass through to Playwright,
+# such as a spec's name to retake one guide.
+set -euo pipefail
+
+main() {
+	local root
+
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+	cd "${root}"
+
+	# SC1091: the pre-commit hook checks only the files that changed, so it
+	# cannot follow this one unless it changed too.
+	# shellcheck source=s/user-stories/throwaway-stack.sh disable=SC1091
+	source s/user-stories/throwaway-stack.sh
+
+	photograph_on_throwaway_stack turva-guides playwright.guides.config.ts "$@"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi

@@ -185,6 +185,12 @@ user-story-screenshots *args:
     @./s/user-stories/screenshots {{args}}
 
 
+alias gss := guide-screenshots
+# Retake the in-app guides' screenshots, on a throwaway stack
+guide-screenshots *args:
+    @./s/guides/screenshots {{args}}
+
+
 alias ep := email-preview
 # Render the styled emails with sample values, for Storybook's email previews
 email-preview:

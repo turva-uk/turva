@@ -1,32 +1,65 @@
 /**
- * Takes one screenshot for a Storybook user story.
+ * Takes one screenshot for a Storybook user story, or for an in-app guide.
  *
- * `name` is the image's place beneath `public/user-stories/`, without its
- * `.png`: `someone-signs-in/01-the-sign-in-page`. The story's steps
- * name the same path.
+ * `name` is the image's place beneath its folder, without its `.png`:
+ * `someone-signs-in/01-the-sign-in-page` beneath `public/user-stories/`.
+ * The story's steps, or the guide's text, name the same path.
  *
  * Given a `highlight`, it also records where each element sits in the
- * picture, as fractions of the picture's width and height, in
- * `src/stories/user-stories/highlights.json`. The step draws its highlight
- * there, so a retake keeps it on the element.
+ * picture, as fractions of the picture's width and height, in the
+ * folder's highlights file. A highlight can say what it asks the reader
+ * to do, such as `{ on: button, action: "press" }`, and a guide's always
+ * does. The step or guide draws its highlight there, so a retake keeps it
+ * on the element.
  */
 
 import fs from "fs";
 import path from "path";
 import type { Locator, Page } from "@playwright/test";
+import type { HighlightAction } from "../../src/components/highlight/actions";
 
-const OUTPUT = "public/user-stories";
+/** Where a run's pictures go, and where it records their highlights. */
+export type ShotFolder = {
+  /** The pictures' folder, and the start of each picture's recorded name */
+  pictures: "user-stories" | "guides";
+  /** Where each highlighted element sits, by the picture it is in */
+  highlights: string;
+};
 
-/** Where each highlighted element sits, by the picture it is in. */
-const HIGHLIGHTS = "src/stories/user-stories/highlights.json";
+/** The user stories' pictures, which Storybook shows. */
+export const USER_STORIES: ShotFolder = {
+  pictures: "user-stories",
+  highlights: "src/stories/user-stories/highlights.json",
+};
+
+/** The in-app guides' pictures. Each of their highlights has an action. */
+export const GUIDES: ShotFolder = {
+  pictures: "guides",
+  highlights: "src/guides/highlights.json",
+};
 
 /** A box as fractions of the picture's width and height, from its top left. */
 type Box = { x: number; y: number; width: number; height: number };
 
+/** A box with what it asks the reader to do, when that was given. */
+type Recorded = Box & { action?: HighlightAction };
+
+/** An element to point at, with what it asks the reader to do. */
+export type ActionHighlight = { on: Locator; action: HighlightAction };
+
+type Highlight = Locator | ActionHighlight;
+
 type ShotOptions = {
   /** The element, or elements in order, to point at, such as the button to press */
-  highlight?: Locator | readonly Locator[];
+  highlight?: Highlight | readonly Highlight[];
+  /** Where the picture goes: the user stories' folder unless given */
+  folder?: ShotFolder;
 };
+
+/** Whether *highlight* carries an action. */
+function hasAction(highlight: Highlight): highlight is ActionHighlight {
+  return "action" in highlight;
+}
 
 /** The width every screenshot is taken at, as the config sets. */
 const WIDTH = 1280;
@@ -39,26 +72,32 @@ function fraction(value: number, whole: number): number {
   return Math.round((value / whole) * 10_000) / 10_000;
 }
 
-/** Where *highlight* sits in a window *height* pixels high. */
-async function boxOf(highlight: Locator, height: number): Promise<Box> {
-  const box = await highlight.boundingBox();
+/** Where *highlight* sits in a window *height* pixels high, with its action. */
+async function boxOf(highlight: Highlight, height: number): Promise<Recorded> {
+  const element = hasAction(highlight) ? highlight.on : highlight;
+  const box = await element.boundingBox();
 
   if (box === null) {
     throw new Error("The element to highlight is not on the page.");
   }
 
-  return {
+  const recorded: Recorded = {
     x: fraction(box.x, WIDTH),
     y: fraction(box.y, height),
     width: fraction(box.width, WIDTH),
     height: fraction(box.height, height),
   };
+
+  return hasAction(highlight) ? { ...recorded, action: highlight.action } : recorded;
 }
 
-/** Records *boxes* for *image*, or takes its old ones away when there are none. */
-function record(image: string, boxes: readonly Box[]): void {
-  const highlights: Record<string, readonly Box[]> = fs.existsSync(HIGHLIGHTS)
-    ? (JSON.parse(fs.readFileSync(HIGHLIGHTS, "utf8")) as Record<string, readonly Box[]>)
+/**
+ * Records *boxes* for *image* in *file*, or takes its old ones away when
+ * there are none.
+ */
+function record(file: string, image: string, boxes: readonly Recorded[]): void {
+  const highlights: Record<string, readonly Recorded[]> = fs.existsSync(file)
+    ? (JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, readonly Recorded[]>)
     : {};
 
   if (boxes.length === 0) {
@@ -71,7 +110,7 @@ function record(image: string, boxes: readonly Box[]): void {
     Object.entries(highlights).sort(([a], [b]) => a.localeCompare(b, "en-GB")),
   );
 
-  fs.writeFileSync(HIGHLIGHTS, `${JSON.stringify(sorted, null, 2)}\n`);
+  fs.writeFileSync(file, `${JSON.stringify(sorted, null, 2)}\n`);
 }
 
 export async function shot(page: Page, name: string, options: ShotOptions = {}): Promise<void> {
@@ -91,18 +130,24 @@ export async function shot(page: Page, name: string, options: ShotOptions = {}):
   await page.setViewportSize({ width: WIDTH, height });
   await page.waitForTimeout(200);
 
-  const highlights = options.highlight === undefined ? [] : [options.highlight].flat();
-  const boxes: Box[] = [];
+  const folder = options.folder ?? USER_STORIES;
+  const highlights: readonly Highlight[] =
+    options.highlight === undefined ? [] : [options.highlight].flat();
+  const boxes: Recorded[] = [];
+
+  if (folder === GUIDES && !highlights.every(hasAction)) {
+    throw new Error(`Every highlight in a guide says what it asks: ${name}`);
+  }
 
   for (const highlight of highlights) {
     boxes.push(await boxOf(highlight, height));
   }
 
   await page.screenshot({
-    path: path.join(OUTPUT, `${name}.png`),
+    path: path.join("public", folder.pictures, `${name}.png`),
     animations: "disabled",
   });
-  record(`user-stories/${name}.png`, boxes);
+  record(folder.highlights, `${folder.pictures}/${name}.png`, boxes);
 
   await page.setViewportSize({ width: WIDTH, height: MIN_HEIGHT });
 }

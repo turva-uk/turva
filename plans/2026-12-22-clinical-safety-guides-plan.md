@@ -76,11 +76,20 @@ This plan adds a **Guides** area, with one guide to start: how to create a new s
 
 ## Phase 3: screenshots with highlights in the guide
 
-- [ ] Guide screenshots are taken like the user stories': `frontend/e2e/guides/create-a-safety-file.spec.ts` walks the real app on the throwaway stack and calls `shot()`. Teach `shot()` in `frontend/e2e/user-stories/shot.ts` two things, with the user stories' calls unchanged. It takes an output root, `public/guides` for guides. Each highlight can carry its action: `highlight: { on: locator, action: "press" }`. A guide's boxes and actions are recorded in `frontend/src/guides/highlights.json`, apart from the user stories' file, so neither run rewrites the other's.
-- [ ] A recipe, `just guide-screenshots`, runs the guide specs on the same throwaway stack as `s/user-stories/screenshots`. Take the stack's set-up and tear-down into a shared script in `s/user-stories/`, so the two runs build it the same way, and add `s/guides/screenshots` for the guides. The pictures are committed under `frontend/public/guides/<slug>/`, light only, at 1280 pixels wide. No image server and no bucket are needed.
-- [ ] A `GuideScreenshot` component in `frontend/src/components/guides/`, with a story and a test. It draws the picture with its alt text, and a `Highlight` over each recorded box, labelled by its action. Its caption is the alt text, so a reader who cannot see the picture still knows what it points at.
-- [ ] The guide page draws screenshots. `content.ts` splits a guide's Markdown into blocks. A line that is only a Markdown image, `![Alt text](create-a-safety-file/02-system-name.png)`, becomes a `GuideScreenshot`, and everything between those lines goes to `MarkdownView`. So a guide's text stays plain Markdown, and the spec that takes a picture says where its highlights go and what each asks.
-- [ ] The guide's screenshots, one for each step the guide names. The spec signs in as a fictional CSO with no safety files and creates a file for a made-up system:
+- [x] Guide screenshots are taken like the user stories': `frontend/e2e/guides/create-a-safety-file.spec.ts` walks the real app on the throwaway stack and calls `shot()`. Teach `shot()` in `frontend/e2e/user-stories/shot.ts` two things, with the user stories' calls unchanged. It takes an output root, `public/guides` for guides. Each highlight can carry its action: `highlight: { on: locator, action: "press" }`. A guide's boxes and actions are recorded in `frontend/src/guides/highlights.json`, apart from the user stories' file, so neither run rewrites the other's.
+
+  As built, `shot()` takes `folder: GUIDES` in place of a bare output root, where `GUIDES` names both the pictures' folder and the highlights file, so the two can never be paired wrongly. A guide's highlight without an action throws, so every recorded guide box says what it asks.
+
+- [x] A recipe, `just guide-screenshots`, runs the guide specs on the same throwaway stack as `s/user-stories/screenshots`. Take the stack's set-up and tear-down into a shared script in `s/user-stories/`, so the two runs build it the same way, and add `s/guides/screenshots` for the guides.
+
+  As built, the shared script is `s/user-stories/throwaway-stack.sh`, sourced by both, with `s/tests/guide-screenshots.bats` beside the user stories' bats test. The guides' pictures are taken at double density, as the user stories' are, so the `check-screenshot-size` hook and the floors reach check now cover `frontend/public/guides/` too, with the 2048 KB limit. The pictures are committed under `frontend/public/guides/<slug>/`, light only, at 1280 pixels wide. No image server and no bucket are needed.
+
+- [x] A `GuideScreenshot` component in `frontend/src/components/guides/`, with a story and a test. It draws the picture with its alt text, and a `Highlight` over each recorded box, labelled by its action. Its caption is the alt text, so a reader who cannot see the picture still knows what it points at.
+
+  As built, the alt text is the picture's only description: a visible caption repeating it would be read out twice. Every label sits on the white patch, because the pictures are light and a bare label crossed the field descriptions above the highlighted fields.
+
+- [x] The guide page draws screenshots. `content.ts` splits a guide's Markdown into blocks. A line that is only a Markdown image, `![Alt text](create-a-safety-file/02-system-name.png)`, becomes a `GuideScreenshot`, and everything between those lines goes to `MarkdownView`. So a guide's text stays plain Markdown, and the spec that takes a picture says where its highlights go and what each asks.
+- [x] The guide's screenshots, one for each step the guide names. The spec signs in as a fictional CSO with no safety files and creates a file for a made-up system:
   - **Create safety file** on the empty list (press);
   - the **System name** field (type);
   - the **Standard** choice (choose);
@@ -92,13 +101,18 @@ This plan adds a **Guides** area, with one guide to start: how to create a new s
 
   Raise the guide's `version` and `contentHash` for the added images.
 
-- [ ] Tests in `frontend/src/guides/screenshots.test.ts`, failing when:
+  As built, the CSO is the made-up Sam Okafor of the made-up Hillside Community Health, who creates an account through the screens and confirms its email from the throwaway stack's log, as the colleague in the user stories does. The made-up system is WoundWatch community wound photography. The guide is now version 2. Several pictures are the same page with a different highlight, so their files are identical, and Git stores each once.
+
+- [x] Tests in `frontend/src/guides/screenshots.test.ts`, failing when:
   - a guide names a picture that is not in `public/guides/`;
   - a picture has no recorded highlight, or a recorded highlight belongs to no picture;
   - a picture has no alt text;
   - an action is not one of the four.
-- [ ] Run `npx vitest run src/guides src/components/guides src/components/highlight` and `just guide-screenshots`.
-- [ ] `SAFETY.md` needs no change, and the commit body says why: the pictures show only the throwaway stack's fictional data, and the guide's words change only to place them.
+- [x] Run `npx vitest run src/guides src/components/guides src/components/highlight` and `just guide-screenshots`.
+
+  Ran on 22 December 2026: `just guide-screenshots` (1 spec passed, 8 pictures); `npx vitest run --project unit src/guides src/components/guides src/components/highlight src/pages src/App.test.tsx src/components/navigation src/components/layouts src/stories/user-stories src/theme.test.tsx` (763 passed, 6 timed out under load, and those 4 files passed when rerun alone, 50 tests); `npx vitest run --project storybook-light --project storybook-dark src/components/guides src/components/highlight` (32 passed); `bats s/tests/user-story-screenshots.bats s/tests/guide-screenshots.bats s/tests/floors-reach.bats`; `s/floors/reach`; `npx tsc -b --noEmit`; `shellcheck`. `just user-story-screenshots` was not run again: it shares the stack script the guides run proved, and its bats test passes.
+
+- [x] `SAFETY.md` needs no change, and the commit body says why: the pictures show only the throwaway stack's fictional data, and the guide's words change only to place them.
 
 ## Phase 4: changes from the walk through
 
@@ -137,7 +151,7 @@ From the same discussion: turning a standard on or off for an organisation hides
 
 ## Human walk through
 
-On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded, signed in as the demo CSO. About 10 minutes.
+On `feature/guides-area-and-first-guide`, with the stack up (`./s/up -d`) and the demo data seeded (`./s/seed-demo`), signed in as the demo CSO. About 10 minutes.
 
 1. [x] Click **Guides** in the side bar. The list shows **Create a safety file** with its summary.
 2. [x] Open it. The side bar reads Guides › Create a safety file, with only the guide marked current.
@@ -161,7 +175,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded, 
 
 ## Debrief
 
-Built on `feature/guides-area-and-first-guide`, units 1 and 2.
+Built on `feature/guides-area-and-first-guide`, units 1 to 3.
 
 ### Your call
 
@@ -171,10 +185,14 @@ Built on `feature/guides-area-and-first-guide`, units 1 and 2.
 - [ ] **`SAFETY.md` has a new section, "In-app guides", under TH-011.** - It records three controls: a guide never enters a safety file, every guide cites NHS England from typed data, and the wording is versioned by a hash. It records your decision of 22 December 2026: no fixed disclaimer line, and no approval beyond review. TH-011 stays open. (Unit 2.)
 - [ ] **The guide's wording is yours to check as CSO.** - `frontend/src/guides/content/create-a-safety-file.md` says to create the file when the project starts, quoting requirement 3.1.1, and quotes 4.2.2 on intended use. It describes each field as the create page has it today. My reading of what a professional CSO needs. (Unit 2.)
 - [ ] **The sources and the guide's version are drawn by a new `GuideSources` component.** - The plan put them on the page itself. The page rules keep reusable interface out of pages, so it went into `frontend/src/components/guides/`, with stories and tests. (Unit 2.)
+- [ ] **Every label on a guide's screenshot sits on the white patch.** - The plan did not say. Laid straight over the picture, "Type here" crossed the field description above the System name field, so `GuideScreenshot` always passes `onWhite`. My reading. (Unit 3.)
+- [ ] **A guide's screenshot has alt text and no visible caption.** - The plan said the caption is the alt text. A visible caption repeating it would be read out twice, so the alt text alone describes each picture. My reading. (Unit 3.)
+- [ ] **The guide is now version 2.** - The plan asked to raise it for the pictures. Version 1 was never published, so you may prefer to keep it at 1 until the guide first ships. (Unit 3.)
 
 ### Open risks
 
 - [ ] **The docs site was not built here.** - The host `.venv` has no `mkdocstrings`, so `zensical build --strict` and `docs/tests` did not run on the new "Writing a guide" page and its navigation entry. CI runs them at `/publish`. (Unit 2.)
+- [ ] **`just user-story-screenshots` was not run again after its stack set-up moved into `s/user-stories/throwaway-stack.sh`.** - The guides run used the same script end to end and took its pictures, and `s/tests/user-story-screenshots.bats` passes, but the user stories' own run, which takes several minutes, was not repeated. (Unit 3.)
 - [ ] **The page shows no Open Government Licence attribution line.** - You asked for it to go in the walk through. The licence asks anyone reusing NHS England's website content to acknowledge the source with its attribution statement and, where possible, link to the licence. Each source line still names NHS England and "Open Government Licence v3.0", without a link to the licence, so that is now the only acknowledgement. (Unit 2.)
 
 ### Settled
@@ -187,12 +205,16 @@ Built on `feature/guides-area-and-first-guide`, units 1 and 2.
 - [ ] **One guide, "Create a safety file", linked from the create page.** (Unit 2.)
 - [ ] **No disclaimer line and no approval step.** (Unit 2.)
 - [ ] **Four whole-app tests that list the side bar's links now include Guides**, because the new link is what is correct. (Unit 2.)
+- [ ] **Eight screenshots, taken by `just guide-screenshots` on a throwaway stack**, as a made-up CSO of a made-up organisation creating a made-up system. (Unit 3.)
+- [ ] **The screenshot size check and the floors reach check now cover `frontend/public/guides/`**, at the user stories' 2048 KB limit. (Unit 3.)
+- [ ] **The guide page test now reads the version from the registry**, since unit 3 changed the version that was written into it. (Unit 3.)
 - [ ] **The specification link reads "(PDF, 501 KB, downloads)".** - NHS England's server sends the PDF as a download, which a link from Turva cannot change. A source that links to a PDF must say so in the registry, or `registry.test.ts` fails. (Unit 2.)
 - [ ] **Guides sits above Organisations in the side bar**, as you asked in the walk through. (Unit 2.)
 - [ ] **The Information Standard's terms read "an NHS England Information Standard"**, without "which may be copied but not adapted", as you asked. (Unit 2.)
 - [ ] **The version line has its own heading, "Guide version"**, as you asked. (Unit 2.)
 - [ ] **Each guide names the standards it is for, and the Guides page groups guides by standard**, with no other standard added, as you asked. Choosing standards per organisation is Phase 6, still to build. (Unit 2.)
 - [ ] **`fileNote()` sits in its own file, `frontend/src/components/guides/fileNote.ts`**, so the component's file exports only the component and fast refresh keeps working. (Unit 2.)
+- [ ] **The guide's screenshots were retaken after Guides moved above Organisations**, so the side bar in each picture matches the app. (Unit 3.)
 
 ### Screenshots
 
@@ -200,26 +222,38 @@ Built on `feature/guides-area-and-first-guide`, units 1 and 2.
 
    ![The Guides page](screenshots/2026-12-22-clinical-safety-guides-plan-guides-list.png)
 
-2. The "Create a safety file" guide, with its sources, the specification link marked as a PDF download, and its version under its own heading at the foot, and the guide beneath Guides in the side bar.
+2. The foot of the "Create a safety file" guide: its last screenshot, with the created message to read, then its sources, with the specification link marked as a PDF download, and the guide's version under its own heading.
 
    ![The Create a safety file guide](screenshots/2026-12-22-clinical-safety-guides-plan-create-a-safety-file-guide.png)
 
-3. The create page, with "Guide: create a safety file" under its introduction.
+3. The top of the guide, beneath Guides in the side bar, with its first two screenshots: each under the step it shows, with its highlight labelled on a white patch.
+
+   ![The guide with its screenshots](screenshots/2026-12-22-clinical-safety-guides-plan-guide-with-screenshots.png)
+
+4. The create page, with "Guide: create a safety file" under its introduction.
 
    ![The create page with its guide link](screenshots/2026-12-22-clinical-safety-guides-plan-create-page-link.png)
 
-4. New Storybook component `Highlight`, its `Press` story in light mode: a guide's highlight round the button to press, labelled "Press this".
+5. New Storybook component `Highlight`, its `Press` story in light mode: a guide's highlight round the button to press, labelled "Press this".
 
    ![The Press story in light mode](screenshots/2026-12-22-clinical-safety-guides-plan-highlight-press-light.png)
 
-5. `Highlight`'s `Press` story in dark mode.
+6. `Highlight`'s `Press` story in dark mode.
 
    ![The Press story in dark mode](screenshots/2026-12-22-clinical-safety-guides-plan-highlight-press-dark.png)
 
-6. New Storybook component `GuideSources`, its `CreateASafetyFile` story in light mode: two sources, the first marked as a PDF download, each with its terms and checked date, then the guide's version under its own heading.
+7. New Storybook component `GuideSources`, its `CreateASafetyFile` story in light mode: two sources, the first marked as a PDF download, each with its terms and checked date, then the guide's version under its own heading.
 
    ![The CreateASafetyFile story in light mode](screenshots/2026-12-22-clinical-safety-guides-plan-guide-sources-light.png)
 
-7. `GuideSources`'s `CreateASafetyFile` story in dark mode.
+8. `GuideSources`'s `CreateASafetyFile` story in dark mode.
 
    ![The CreateASafetyFile story in dark mode](screenshots/2026-12-22-clinical-safety-guides-plan-guide-sources-dark.png)
+
+9. New Storybook component `GuideScreenshot`, its `Type` story in light mode: a guide's picture with "Type here" on its white patch.
+
+   ![The Type story in light mode](screenshots/2026-12-22-clinical-safety-guides-plan-guide-screenshot-light.png)
+
+10. `GuideScreenshot`'s `Type` story in dark mode. The picture stays light, as it was taken.
+
+    ![The Type story in dark mode](screenshots/2026-12-22-clinical-safety-guides-plan-guide-screenshot-dark.png)

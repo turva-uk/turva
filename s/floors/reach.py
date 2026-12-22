@@ -128,7 +128,7 @@ EDITOR_CORPUS = r"^frontend/src/components/markdown-editor/fixtures/"
 UNTIDIED = rf"\.(svg|cjs)$|{EDITOR_CORPUS}"
 
 # Screenshots large enough to need a higher limit than every other file.
-SCREENSHOTS = r"^(frontend/public/user-stories|plans/screenshots)/.*\.png$"
+SCREENSHOTS = r"^(frontend/public/(user-stories|guides)|plans/screenshots)/.*\.png$"
 
 RULES = [
     Rule(
