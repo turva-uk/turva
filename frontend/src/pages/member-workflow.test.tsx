@@ -267,6 +267,9 @@ it("gives a mitigation, the member is told and reads it from the inbox, and taki
     screen.getByRole("heading", { name: "What you have been asked to do" }),
   ).toBeInTheDocument();
   expect(screen.getByText("Runs the daily report.")).toBeInTheDocument();
+  // Neither reminder sentence is on the member's page.
+  expect(screen.queryByText(/never change a risk assessment/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/not approval to deploy/)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: `${mitigation.id}, ${file.name}` })).toHaveAttribute(
     "aria-current",
     "page",

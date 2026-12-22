@@ -122,10 +122,10 @@ From the walk through, 22 December 2026: the Delegation ask the CSO types when d
 
 From the walk through, 22 December 2026: the CSO's mitigation page and the member's page for it end with "Mitigation status and links never change a risk assessment automatically. Verification is recorded judgement, not certification by Turva." and "This is recorded evidence, not approval to deploy." Both have been there since 11 November 2026. They describe how Turva works rather than what the page is for, and on the member's page they sit below a mitigation the member cannot act on. Removed from both pages, as decided in the walk through. A new unit.
 
-- [ ] In `frontend/src/components/safety/MitigationDetail.tsx`, remove the "Mitigation status and links never change ..." paragraph under the linked hazards. It goes wherever `MitigationDetail` is drawn: the CSO's mitigation page and the member's page.
-- [ ] Remove "This is recorded evidence, not approval to deploy." from `frontend/src/pages/MitigationDetailPage.tsx` and `frontend/src/pages/MemberMitigationPage.tsx`.
-- [ ] Tests: `MitigationDetail.test.tsx` and `mitigation-writes.test.tsx` assert each sentence is gone, changed on purpose from asserting it is there; `member-workflow.test.tsx` checks neither is on the member's page. Render both pages at 320 and 1440 wide, light and dark.
-- [ ] `SAFETY.md`: a line under TH-001 and TH-008 recording that the two reminder sentences are gone from the mitigation pages, decided by the Clinical Safety Officer on 22 December 2026, and that the controls they described are unchanged: a mitigation's status and links never change a risk level, which is always derived (TH-008), an implemented or verified mitigation still needs an evidence statement, and every PDF page still says "DRAFT - not approval to deploy" (TH-001). The hazards stay open. Name it in the commit message.
+- [x] In `frontend/src/components/safety/MitigationDetail.tsx`, remove the "Mitigation status and links never change ..." paragraph under the linked hazards. It goes wherever `MitigationDetail` is drawn: the CSO's mitigation page and the member's page.
+- [x] Remove "This is recorded evidence, not approval to deploy." from `frontend/src/pages/MitigationDetailPage.tsx` and `frontend/src/pages/MemberMitigationPage.tsx`.
+- [x] Tests: `MitigationDetail.test.tsx` and `mitigation-writes.test.tsx` assert each sentence is gone, changed on purpose from asserting it is there; `member-workflow.test.tsx` checks neither is on the member's page. Render both pages at 320 and 1440 wide, light and dark.
+- [x] `SAFETY.md`: a line under TH-001 and TH-008 recording that the two reminder sentences are gone from the mitigation pages, decided by the Clinical Safety Officer on 22 December 2026, and that the controls they described are unchanged: a mitigation's status and links never change a risk level, which is always derived (TH-008), an implemented or verified mitigation still needs an evidence statement, and every PDF page still says "DRAFT - not approval to deploy" (TH-001). The hazards stay open. Name it in the commit message.
 
 ## Human walk through
 
@@ -137,9 +137,9 @@ On the plan's branch, with the stack up and migrated (`./s/manage migrate`), the
 4. [x] Open the inbox. MIT-001 is listed with a **New** badge, with its safety file beside it and no status.
 5. [x] Open MIT-001, then go back to the inbox. The badge has gone, and the envelope is white with no number.
 6. [x] As the CSO, delegate MIT-002 to the member. As the member, stay on the inbox without clicking for up to a minute. The envelope shows **1**, and without a reload the list catches up: MIT-002 is marked new, listed above MIT-001.
-7. [ ] As the member, open MIT-001. Under "What you have been asked to do" is the Delegation ask the CSO typed in step 1.
-8. [ ] On the member's page for MIT-001, and on MIT-001's own page as the CSO, there is no "never change a risk assessment automatically" sentence and no "not approval to deploy" sentence.
-9. [ ] As the CSO, remove the member's access to MIT-002 without them opening it. As the member, move to another page. The number has gone and MIT-002 is no longer in the inbox.
+7. [x] As the member, open MIT-001. Under "What you have been asked to do" is the Delegation ask the CSO typed in step 1.
+8. [x] On the member's page for MIT-001, and on MIT-001's own page as the CSO, there is no "never change a risk assessment automatically" sentence and no "not approval to deploy" sentence.
+9. [x] As the CSO, remove the member's access to MIT-002 without them opening it. As the member, move to another page. The number has gone and MIT-002 is no longer in the inbox.
 
 ## Decisions
 
@@ -151,45 +151,48 @@ On the plan's branch, with the stack up and migrated (`./s/manage migrate`), the
 
 ## Debrief
 
-Built on `feature/inbox-delegation-notice`, units 1 to 3. Phases 3 to 5 came from the walk through and are folded into unit 2. Phase 6 is unit 3; Phase 7 is not built yet.
+Built on `feature/inbox-delegation-notice`, units 1 to 4. Phases 3 to 5 came from the walk through and are folded into unit 2. Phase 6 is unit 3, and Phase 7 is unit 4.
 
 ### Your call
 
-- [ ] **The "New" badge is the brand purple, not blue.** - In `/g` I called the badge palette's `info` colour "the primary blue". It is Turva's brand purple, which the palette keeps for unread things, so `NewBadge` uses it as you chose. Mantine draws every Turva badge in capitals, so it reads "NEW", like the Active badge. (Unit 2.)
-- [ ] **`SAFETY.md` gains a TH-006 paragraph.** - It records the envelope's count, the New mark and the seen record as a notice that grants and removes nothing, and that the seen record is not evidence. TH-006 stays open. A Clinical Safety Officer decides whether that is right. (Unit 2.)
-- [ ] **A waiting envelope is the ribbon's paler yellow, not the logo's.** - You asked for the count to sit closer and heavier, and I also turned the envelope yellow while anything is waiting, as discussed. The logo's yellow is 2.82:1 on the purple ribbon, below the 3:1 an icon needs, so it is secondary 4, the burger's yellow, at 3.22:1. (Phase 3, unit 2.)
+- [x] **The "New" badge is the brand purple, not blue.** - In `/g` I called the badge palette's `info` colour "the primary blue". It is Turva's brand purple, which the palette keeps for unread things, so `NewBadge` uses it as you chose. Mantine draws every Turva badge in capitals, so it reads "NEW", like the Active badge. (Unit 2.) Settled in discussion before the build: you chose the badge palette's `info` colour in `/g`. Answered in `/g`, 22 December 2026.
+- [x] **`SAFETY.md` gains a TH-006 paragraph.** - It records the envelope's count, the New mark and the seen record as a notice that grants and removes nothing, and that the seen record is not evidence. TH-006 stays open. A Clinical Safety Officer decides whether that is right. (Unit 2.) Accepted as written, with TH-006 still open, including the line on the member seeing their own ask. Answered in `/g`, 22 December 2026.
+- [x] **A waiting envelope is the ribbon's paler yellow, not the logo's.** - You asked for the count to sit closer and heavier, and I also turned the envelope yellow while anything is waiting, as discussed. The logo's yellow is 2.82:1 on the purple ribbon, below the 3:1 an icon needs, so it is secondary 4, the burger's yellow, at 3.22:1. (Phase 3, unit 2.) Closed in the walk through: step 3 showed the yellow envelope with its bold count, and you ticked it. Answered in `/g`, 22 December 2026.
+
+- [x] **`SAFETY.md` records that the two reminder sentences are gone.** - A paragraph under "Mitigation authoring and reciprocal-link evidence" names both sentences, says you decided on 22 December 2026 that the pages say what they are for, and says the controls are unchanged: a risk level is always derived (TH-008), an implemented or verified mitigation still needs an evidence statement, and every PDF page still says "DRAFT - not approval to deploy" (TH-001). The hazards stay open. (Phase 7, unit 4.) Settled in discussion before the build: you decided in the walk through to remove both sentences from both pages, and the paragraph records that decision. Answered in `/g`, 22 December 2026.
 
 ### Worth a second look
 
-- [ ] **You chose to count from the files, and to refresh every minute.** - Each refresh of the envelope opens every safety file that holds one of the person's delegations, so a member with delegations in many files makes that many repository reads a minute. Counting `IndexedDelegation` rows alone would cost one query, but a stale row could then show work that is not there. Fine at the size Turva is now. (Unit 1.)
-- [ ] **`useApiResource` gains a quiet `refresh()`**, which every page could use. - It keeps the same path's data on screen while it fetches, and a failure still shows the error, so a failed fetch never looks like an empty list (TH-001). Only the inbox uses it so far. (Phase 5, unit 2.)
-- [ ] **An open inbox catches up only when the count changes.** - The count is of delegations not yet opened, so removing access to one the member has already opened leaves the count as it was, and an inbox left open keeps that row until the member moves page. Opening the row then says the mitigation was taken back. Asking for the list every minute as well would close the gap, at the cost of a second read of every file each minute. My reading. (Phase 5, unit 2.)
+- [x] **You chose to count from the files, and to refresh every minute.** - Each refresh of the envelope opens every safety file that holds one of the person's delegations, so a member with delegations in many files makes that many repository reads a minute. Counting `IndexedDelegation` rows alone would cost one query, but a stale row could then show work that is not there. Fine at the size Turva is now. (Unit 1.) Settled in discussion before the build. Answered in `/g`, 22 December 2026.
+- [x] **`useApiResource` gains a quiet `refresh()`**, which every page could use. - It keeps the same path's data on screen while it fetches, and a failure still shows the error, so a failed fetch never looks like an empty list (TH-001). Only the inbox uses it so far. (Phase 5, unit 2.) My call, technical. Answered in `/g`, 22 December 2026.
+- [x] **An open inbox catches up only when the count changes.** - The count is of delegations not yet opened, so removing access to one the member has already opened leaves the count as it was, and an inbox left open keeps that row until the member moves page. Opening the row then says the mitigation was taken back. Asking for the list every minute as well would close the gap, at the cost of a second read of every file each minute. My reading. (Phase 5, unit 2.) Kept as built: opening the row still refuses, and moving page clears it. Answered in `/g`, 22 December 2026.
 
-- [ ] **The member sees only their own ask, and nothing from a removed delegation.** - `own_active_delegations` in `app/safetyfiles/inbox.py` now hands back each delegation rather than its ID, so the member's read takes the ask from it after the same `member_mitigations` check. Two members of one mitigation each read their own, and one delegated again after removal reads only the new ask. (Phase 6, unit 3.)
+- [x] **The member sees only their own ask, and nothing from a removed delegation.** - `own_active_delegations` in `app/safetyfiles/inbox.py` now hands back each delegation rather than its ID, so the member's read takes the ask from it after the same `member_mitigations` check. Two members of one mitigation each read their own, and one delegated again after removal reads only the new ask. (Phase 6, unit 3.) My call, technical: the plan's Phase 6 asked for exactly this, and the walk through's step 7 showed it. Answered in `/g`, 22 December 2026.
 
 ### Open risks
 
-- [ ] **A stack made before #361 needs migrating and a fresh demo.** - This worktree's dev database was behind: `./s/manage migrate` added #361's membership tenure and delegation index as well as this branch's table. Its demo safety file's team record predated #361 and no longer read, so the walk through ran on a demo rebuilt with `./s/seed-demo --force` and adopted into Riverbank Test Organisation, with a fictional member, and the renders on a separate fictional file. (Unit 2.)
+- [x] **A stack made before #361 needs migrating and a fresh demo.** - This worktree's dev database was behind: `./s/manage migrate` added #361's membership tenure and delegation index as well as this branch's table. Its demo safety file's team record predated #361 and no longer read, so the walk through ran on a demo rebuilt with `./s/seed-demo --force` and adopted into Riverbank Test Organisation, with a fictional member, and the renders on a separate fictional file. (Unit 2.) My call, technical: the walk through ran on the migrated, reseeded demo. Answered in `/g`, 22 December 2026.
 
-- [ ] **Some page tests time out when the machine is busy.** - With the load average at 26, a run of eight frontend folders at once failed 10 tests in `src/pages`, among them `mitigation-writes.test.tsx`, `hazard-writes.test.tsx` and `workflows.test.tsx`, which this branch does not touch. Run by folder they all passed: `src/pages` (410 passed) and the other seven folders (421 passed). It looks like timing under load, for CI to confirm at `/publish`. (Unit 2.)
+- [x] **Some page tests time out when the machine is busy.** - With the load average at 26, a run of eight frontend folders at once failed 10 tests in `src/pages`, among them `mitigation-writes.test.tsx`, `hazard-writes.test.tsx` and `workflows.test.tsx`, which this branch does not touch. Run by folder they all passed: `src/pages` (410 passed) and the other seven folders (421 passed). It looks like timing under load, for CI to confirm at `/publish`. (Unit 2.) My call, technical: left for CI to confirm at `/publish`. Answered in `/g`, 22 December 2026.
 
 ### Settled
 
-- [ ] **Whether a member has opened a delegation is a `DelegationSeen` row**, not a commit, and `reindex_safety_files` leaves it alone. (Unit 1.)
-- [ ] **ADR 0016 says the seen record is not evidence.** (Unit 1.)
-- [ ] **Only the member's own `POST .../as-member/seen/` marks it**, with the CSRF token, and everyone else gets 404. Their read of the mitigation marks nothing. (Unit 1.)
-- [ ] **`GET mitigations/given-to-me/` gains `new` on each item and lists new ones first**, so `test_the_inbox_lists_only_the_mitigations_given_to_me` now expects `new` on purpose. (Unit 1.)
-- [ ] **The models' module docstring now names `DelegationSeen` and `ScannerAlertState`** as operational state that Git does not hold, found in the review. (Unit 1.)
-- [ ] **The envelope asks on each page, each minute while visible and on return to the tab**, and keeps its last number quietly when a fetch fails. (Unit 2.)
-- [ ] **A new row stays the keyboard's way into the inbox row**, found in the review: drawn as a separate group, the badge had stopped the name being a button. `member-workflow.test.tsx` failed before the fix and opens the row with Enter now. (Unit 2.)
-- [ ] **The member workflow test in `member-workflow.test.tsx` changed on purpose**: its fake server now answers `GET /inbox/` and the seen mark. (Unit 2.)
-- [ ] **The count sits bold at the envelope's corner, 3px right of where it was first put**, and "9+" stays on one line. Checked at 2, 6, 9, 11 and 88 waiting, in light and dark. (Phase 3, unit 2.)
-- [ ] **The ribbon contrast test in `theme.test.tsx` now covers both ribbons**, changed on purpose from the burger's light ribbon alone, and also checks the logo's yellow is too faint for the purple one. (Phase 3, unit 2.)
-- [ ] **The inbox no longer shows a mitigation's status, or the sentence under its heading**, as you asked in the walk through. The API still sends `status`. (Phase 4, unit 2.)
-- [ ] **The branch is synced onto the latest `main`**, where `SAFETY.md` kept both `main`'s new "Responsible person chosen from the team" section and this branch's TH-006 paragraph, which stays beside the delegation paragraphs it follows. `./s/test -k "inbox or delegation or member or sources"` passed 261 after the sync. (Unit 2.)
-- [ ] **The ask sits under "What you have been asked to do", above the mitigation's details**, kept to the lines the CSO typed, and left out when it is empty. `MemberMitigationPage.test.tsx` and both new API tests failed with their change undone. Rendered at 320, 390, 768 and 1440 wide and 200% zoom, in light and dark, with no findings. (Phase 6, unit 3.)
-- [ ] **The read in `test_a_member_reads_only_the_mitigation_they_were_given` now expects `ask`**, changed on purpose, and the fake server in `member-workflow.test.tsx` now keeps the ask the CSO types. (Phase 6, unit 3.)
-- [ ] **Each new test failed with its change undone**: the envelope's colour, the inbox's two columns, the list catching up, the quiet refresh and the count signal sent only on a change. (Phases 3 to 5, unit 2.)
+- [x] **Whether a member has opened a delegation is a `DelegationSeen` row**, not a commit, and `reindex_safety_files` leaves it alone. (Unit 1.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **ADR 0016 says the seen record is not evidence.** (Unit 1.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **Only the member's own `POST .../as-member/seen/` marks it**, with the CSRF token, and everyone else gets 404. Their read of the mitigation marks nothing. (Unit 1.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **`GET mitigations/given-to-me/` gains `new` on each item and lists new ones first**, so `test_the_inbox_lists_only_the_mitigations_given_to_me` now expects `new` on purpose. (Unit 1.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The models' module docstring now names `DelegationSeen` and `ScannerAlertState`** as operational state that Git does not hold, found in the review. (Unit 1.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The envelope asks on each page, each minute while visible and on return to the tab**, and keeps its last number quietly when a fetch fails. (Unit 2.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **A new row stays the keyboard's way into the inbox row**, found in the review: drawn as a separate group, the badge had stopped the name being a button. `member-workflow.test.tsx` failed before the fix and opens the row with Enter now. (Unit 2.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The member workflow test in `member-workflow.test.tsx` changed on purpose**: its fake server now answers `GET /inbox/` and the seen mark. (Unit 2.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The count sits bold at the envelope's corner, 3px right of where it was first put**, and "9+" stays on one line. Checked at 2, 6, 9, 11 and 88 waiting, in light and dark. (Phase 3, unit 2.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The ribbon contrast test in `theme.test.tsx` now covers both ribbons**, changed on purpose from the burger's light ribbon alone, and also checks the logo's yellow is too faint for the purple one. (Phase 3, unit 2.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The inbox no longer shows a mitigation's status, or the sentence under its heading**, as you asked in the walk through. The API still sends `status`. (Phase 4, unit 2.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The branch is synced onto the latest `main`**, where `SAFETY.md` kept both `main`'s new "Responsible person chosen from the team" section and this branch's TH-006 paragraph, which stays beside the delegation paragraphs it follows. `./s/test -k "inbox or delegation or member or sources"` passed 261 after the sync. (Unit 2.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The ask sits under "What you have been asked to do", above the mitigation's details**, kept to the lines the CSO typed, and left out when it is empty. `MemberMitigationPage.test.tsx` and both new API tests failed with their change undone. Rendered at 320, 390, 768 and 1440 wide and 200% zoom, in light and dark, with no findings. (Phase 6, unit 3.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **The read in `test_a_member_reads_only_the_mitigation_they_were_given` now expects `ask`**, changed on purpose, and the fake server in `member-workflow.test.tsx` now keeps the ask the CSO types. (Phase 6, unit 3.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **Three tests changed on purpose to check the sentences are gone**: "does not end with a reminder of how Turva works" in `MitigationDetail.test.tsx`, which asserted the sentence was there, the saved page in `mitigation-writes.test.tsx`, and the member's page in `member-workflow.test.tsx`. All three failed with the old pages put back. Both pages rendered at 320, 390, 768 and 1440 wide and 200% zoom, in light and dark, with no findings. (Phase 7, unit 4.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
+- [x] **Each new test failed with its change undone**: the envelope's colour, the inbox's two columns, the list catching up, the quiet refresh and the count signal sent only on a change. (Phases 3 to 5, unit 2.) Settled as built, with no question needed. Answered in `/g`, 22 December 2026.
 
 ### Screenshots
 
@@ -201,18 +204,22 @@ Built on `feature/inbox-delegation-notice`, units 1 to 3. Phases 3 to 5 came fro
 
    ![The waiting envelope on the ribbon](screenshots/2026-12-21-inbox-delegation-notice-plan-envelope-waiting.png)
 
-3. The member's page for MIT-001, with what they were asked to do above the mitigation's details.
+3. The member's page for MIT-001, with what they were asked to do above the mitigation's details, and no reminder sentences at the end.
 
    ![The member's page with the delegation ask](screenshots/2026-12-21-inbox-delegation-notice-plan-member-ask.png)
+
+4. MIT-001's own page as the CSO, which now ends with its history.
+
+   ![The CSO's mitigation page](screenshots/2026-12-21-inbox-delegation-notice-plan-cso-mitigation.png)
 
 ### New Storybook components
 
 #### NewBadge
 
-4\. The badge after a mitigation's name, in light mode.
+5\. The badge after a mitigation's name, in light mode.
 
 ![NewBadge in light mode](screenshots/2026-12-21-inbox-delegation-notice-plan-new-badge-light.png)
 
-5\. The badge after a mitigation's name, in dark mode.
+6\. The badge after a mitigation's name, in dark mode.
 
 ![NewBadge in dark mode](screenshots/2026-12-21-inbox-delegation-notice-plan-new-badge-dark.png)

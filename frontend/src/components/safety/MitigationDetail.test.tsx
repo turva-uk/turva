@@ -308,7 +308,10 @@ describe("MitigationDetail", () => {
     expect(screen.getByText("No linked hazards recorded.")).toBeInTheDocument();
   });
 
-  it("says links and status never change a risk assessment", () => {
+  it("does not end with a reminder of how Turva works", () => {
+    // The CSO decided on 22 December 2026 that the page says what it is for,
+    // so the reminder that status and links never change a risk assessment
+    // is gone. The rule itself is unchanged: a risk level is always derived.
     renderWithMantine(
       <MitigationDetail
         narrative={NO_NARRATIVE_READING}
@@ -318,9 +321,8 @@ describe("MitigationDetail", () => {
       />,
     );
 
-    expect(
-      screen.getByText(/never change a risk assessment automatically/),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/never change a risk assessment/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/not certification by Turva/)).not.toBeInTheDocument();
   });
 
   it("can leave the title to the page header", () => {

@@ -201,10 +201,6 @@ export default function MitigationDetail({
             />
           </Box>
         )}
-        <BodyText c="dimmed">
-          Mitigation status and links never change a risk assessment automatically. Verification
-          is recorded judgement, not certification by Turva.
-        </BodyText>
       </Stack>
 
       {hasNarrative(narrative) && (

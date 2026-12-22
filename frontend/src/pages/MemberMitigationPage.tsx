@@ -105,7 +105,6 @@ export function MemberMitigationPage() {
           reference={data.head_sha}
           showTitle={false}
         />
-        <BodyText>This is recorded evidence, not approval to deploy.</BodyText>
       </Stack>
     </Box>
   );

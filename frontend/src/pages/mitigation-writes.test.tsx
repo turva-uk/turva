@@ -423,9 +423,8 @@ it("shows the opening and saved versions in the body font, in full on hover", as
   const line = screen.getByText("Version:").closest(".mantine-Group-root");
   expect(line).toHaveTextContent(/^Version:\s*2, reference a{8}$/);
   expect(screen.queryByText(/Repository version/)).not.toBeInTheDocument();
-  expect(
-    screen.getByText("This is recorded evidence, not approval to deploy."),
-  ).toBeInTheDocument();
+  // The page ends with its history: the reminder sentence is gone.
+  expect(screen.queryByText(/not approval to deploy/)).not.toBeInTheDocument();
   const saved = screen.getByText("a".repeat(8));
   expect(saved.closest("code")).toBeNull();
   expect(saved).toHaveAttribute("title", `Saved version ${head}`);
