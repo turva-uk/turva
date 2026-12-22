@@ -17,7 +17,8 @@ pytestmark = pytest.mark.django_db
 
 VALUES = {
     "title": "Fictional daily safety-netting",
-    "owner": "responsible@riverbank.example.nhs.uk",
+    # The file owner below: a file with no team may name only its owner (#330).
+    "owner": "owner@riverbank.example.nhs.uk",
     "control_type": "procedural",
     "status": "proposed",
     "hazards": ["HAZ-001"],
@@ -99,11 +100,33 @@ def test_names_the_responsible_person_when_they_may_edit_the_file(client, owner,
     assert detail["owner_name"]
 
 
+#: An address with no account, as a record saved before #330 could name.
+NO_ACCOUNT = "responsible@riverbank.example.nhs.uk"
+
+
+def record_owner(file, address):
+    """Name an owner the way an older record could, before the save checked it (#330).
+
+    Saves now refuse an owner who is not on the file's team, but records
+    written before that still name one, and their page must still show them.
+    """
+    repository = file.repository()
+    mitigation = repository.mitigation("MIT-001")
+    mitigation.owner = address
+    repository.save_mitigation(
+        mitigation,
+        author=Author(name="Fictional operator", email="operator@riverbank.example.nhs.uk"),
+    )
+
+
 def test_gives_no_name_for_an_address_with_no_account(client, owner, file):
     client.force_login(owner)
     create(client, file)
+    record_owner(file, NO_ACCOUNT)
+
     detail = client.get(url(file, "MIT-001")).json()
-    assert detail["mitigation"]["owner"] == VALUES["owner"]
+
+    assert detail["mitigation"]["owner"] == NO_ACCOUNT
     assert detail["owner_name"] is None
 
 
@@ -111,8 +134,11 @@ def test_gives_no_name_for_an_account_that_may_not_edit_the_file(client, owner, 
     """Typing an address must not reveal who holds an account."""
     other = make_user("other@riverbank.example.nhs.uk")
     client.force_login(owner)
-    create(client, file, owner=other.email)
+    create(client, file)
+    record_owner(file, other.email)
+
     detail = client.get(url(file, "MIT-001")).json()
+
     assert detail["mitigation"]["owner"] == other.email
     assert detail["owner_name"] is None
 
@@ -121,13 +147,16 @@ def test_names_a_person_with_no_account_from_the_mitigations_own_history(client,
     """The history sent with the page already shows this name and address."""
     client.force_login(owner)
     create(client, file)
+    record_owner(file, NO_ACCOUNT)
     repository = file.repository()
     mitigation = repository.mitigation("MIT-001")
     mitigation.evidence = "Recorded by the responsible person."
     repository.save_mitigation(
-        mitigation, author=Author(name="Joseph Okafor", email=VALUES["owner"].upper())
+        mitigation, author=Author(name="Joseph Okafor", email=NO_ACCOUNT.upper())
     )
+
     detail = client.get(url(file, "MIT-001")).json()
+
     assert detail["history"][0]["author_name"] == "Joseph Okafor"
     assert detail["owner_name"] == "Joseph Okafor"
 

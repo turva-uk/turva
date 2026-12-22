@@ -1,8 +1,8 @@
 /**
  * MitigationForm Component
  *
- * Add or change one mitigation: its title, status, responsible person and
- * control type; its implementation and verification evidence; the hazards
+ * Add or change one mitigation: its title, status, responsible person,
+ * chosen from the file's clinical safety team, and control type; its implementation and verification evidence; the hazards
  * it addresses; and its narrative. The fields, and the version opened, keep
  * `MitigationDetail`'s order. The narrative is edited part by part, as in
  * `HazardForm`: a part the editor cannot keep exactly is locked on its own
@@ -45,6 +45,7 @@
 
 import { Box, Fieldset, Group, Stack } from "@mantine/core";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -90,17 +91,22 @@ import FieldClash from "./FieldClash";
 import NarrativeField from "./NarrativeField";
 import NewerVersionNote from "./NewerVersionNote";
 import { narrativeSave } from "./narrativeSave";
+import ResponsiblePersonField from "./ResponsiblePersonField";
 import { useClashChoices } from "./useClashChoices";
+import type { ResponsibleChoices } from "./useResponsiblePeople";
 
 /** Each field's label on the form, for a clash and its message. */
 const LABELS: Readonly<Record<MitigationFormField, string>> = {
   title: "Mitigation title",
   status: "Mitigation status",
-  owner: "Responsible email address",
+  owner: "Responsible person",
   control_type: "Control type",
   hazards: "Linked hazards",
   evidence: "Implementation and verification evidence",
 };
+
+/** Said under the field when a save is tried with nobody chosen. */
+const CHOOSE_OWNER = "Choose the person responsible for this mitigation.";
 
 /** Whether two drafts hold the same words, choices and hazards, field by field. */
 function sameMitigationDraft(a: MitigationDraft, b: MitigationDraft): boolean {
@@ -125,6 +131,8 @@ export interface MitigationFormProps {
   hazards: Hazard[];
   /** What `mitigation-options/` serves: the statuses and control types */
   options: MitigationOptions;
+  /** Who the mitigation may name as responsible, from `useResponsiblePeople` (#330) */
+  responsible: ResponsibleChoices;
   /** Receives a complete write input. The caller owns the opened version, errors and navigation. A page guards the draft with `useDirtyFormNavigation`, fed by `onDraftChange`. */
   onSubmit: (mitigation: MitigationInput) => void;
   /**
@@ -264,7 +272,7 @@ function ReadOnlyMitigation({
       </Box>
       <TextField label="Mitigation title" value={record.title} readOnly />
       <TextField label="Recorded status" value={record.status} readOnly />
-      <TextField label="Responsible email address" value={record.owner} readOnly />
+      <TextField label="Responsible person" value={record.owner} readOnly />
       <TextField label="Recorded control type" value={record.control_type} readOnly />
       <OpenedVersion version={version} reference={reference} />
       <TextAreaField
@@ -288,6 +296,7 @@ function EditableMitigationForm({
   initial,
   hazards,
   options,
+  responsible,
   onSubmit,
   onDraftChange,
   onCancel,
@@ -306,6 +315,14 @@ function EditableMitigationForm({
   newerVersionSaved = false,
 }: Omit<MitigationFormProps, "initial"> & { initial: MitigationDraft }) {
   const [value, setValue] = useState<MitigationDraft>(initial);
+  // A stable setter for the responsible person, so a keystroke in another
+  // field does not draw its slow select again.
+  const setOwner = useCallback(
+    (email: string) => {
+      if (!readOnly) setValue((current) => ({ ...current, owner: email }));
+    },
+    [readOnly],
+  );
   const [tried, setTried] = useState(false);
   const [narrativeDraft, setNarrativeDraft] = useState<DocumentDraft | null>(null);
   // The latest callback, so a page passing a new one on every render is not
@@ -491,19 +508,14 @@ function EditableMitigationForm({
             )}
             {slot(
               "owner",
-              <TextField
-                label="Responsible email address"
-                type="email"
-                required
-                readOnly={readOnly}
-                description="This records responsibility. It does not invite anyone or grant access."
+              <ResponsiblePersonField
+                choices={responsible}
                 value={value.owner}
-                onChange={(event) => set("owner", event.currentTarget.value)}
+                onChange={setOwner}
+                readOnly={readOnly}
                 error={
                   fieldErrors["owner"] ??
-                  (tried && !value.owner.trim()
-                    ? "Give the email address of the responsible person."
-                    : undefined)
+                  (tried && !value.owner.trim() ? CHOOSE_OWNER : undefined)
                 }
               />,
             )}

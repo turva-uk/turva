@@ -92,6 +92,11 @@ urlpatterns = [
         name="safety-document",
     ),
     path(
+        "safety-files/<slug:slug>/responsible-people/",
+        views.ResponsiblePeopleView.as_view(),
+        name="responsible-people",
+    ),
+    path(
         "safety-files/<slug:slug>/mitigations/",
         views.MitigationListView.as_view(),
         name="mitigation-list",

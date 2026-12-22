@@ -83,8 +83,12 @@ def team_context():
         member = Membership.objects.create(organisation=organisation, user=user)
         members.append(appoint(organisation, admin, member))
     file = a_safety_file(owner)
-    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
-    save_mitigation(file, owner, MITIGATION, expected_head=file.repository().head_sha)
+    save_hazard(
+        file, owner, {**HAZARD, "owner": owner.email}, expected_head=file.repository().head_sha
+    )
+    save_mitigation(
+        file, owner, {**MITIGATION, "owner": owner.email}, expected_head=file.repository().head_sha
+    )
     return {
         "admin": admin,
         "organisation": organisation,

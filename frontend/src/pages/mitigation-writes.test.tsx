@@ -148,6 +148,8 @@ function start({
       return json({ mitigation: recorded, head_sha: "b".repeat(40) }, editing ? 200 : 201);
     }
     if (url.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
+    if (url.endsWith("/responsible-people/"))
+      return json({ people: [{ name: "Anita Patel", email: person.email }], head_sha: head });
     if (url.endsWith("/mitigation-options/"))
       return json({
         statuses: ["proposed", "implemented", "verified", "withdrawn"],

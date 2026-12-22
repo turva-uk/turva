@@ -106,7 +106,7 @@ def test_a_changed_file_cannot_be_returned_under_an_old_page_version(client, own
     client.force_login(owner)
     old = file.repository().head_sha
     body(download(client, file))
-    save_hazard(file, owner, VALUES, expected_head=old)
+    save_hazard(file, owner, {**VALUES, "owner": owner.email}, expected_head=old)
     assert download(client, file, old).status_code == 409
     latest = download(client, file)
     assert latest["X-Turva-Source-Commit"] != old
@@ -121,7 +121,7 @@ def test_a_commit_during_render_keeps_the_original_captured_evidence(
     old = file.repository().head_sha
 
     def build_and_edit(job, directory):
-        save_hazard(file, owner, VALUES, expected_head=old)
+        save_hazard(file, owner, {**VALUES, "owner": owner.email}, expected_head=old)
         return original(job, directory)
 
     monkeypatch.setattr(pdf_export, "run_pdf_worker", build_and_edit)

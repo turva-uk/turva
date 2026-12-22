@@ -34,6 +34,7 @@ export {
   previewExtraction,
   recordDecision,
   recordExtraction,
+  responsiblePeoplePath,
   saveDocument,
   supplierPageUrl,
   supplierPictureUrl,
@@ -92,6 +93,7 @@ export {
   isControlType,
   isHazardStatus,
   isMitigationStatus,
+  isResponsiblePeople,
   isSafetyFileStatus,
 } from "./types";
 export type {
@@ -139,6 +141,8 @@ export type {
   MitigationStatus,
   MitigationWrite,
   MyAssignment,
+  ResponsiblePeople,
+  ResponsiblePerson,
   Post,
   ProcessStep,
   RecordChanges,

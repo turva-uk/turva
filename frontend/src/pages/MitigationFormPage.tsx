@@ -26,6 +26,7 @@ import { usePageSublink } from "../components/navigation";
 import type { DocumentConflict } from "../components/markdown-editor/conflictEditing";
 import MitigationForm from "../components/safety/MitigationForm";
 import { reopenNarrative } from "../components/safety/reopenNarrative";
+import { useResponsiblePeople } from "../components/safety/useResponsiblePeople";
 import { BodyText, PageHeader } from "../components/typography";
 import type { PageMessageInput } from "../components/page-message";
 import { NEWER_EDITS_NOT_SAVED, useDirtyFormNavigation } from "../components/warnings";
@@ -263,6 +264,7 @@ function MitigationEditor({
 }) {
   const navigate = useNavigate();
   const { user } = useSession();
+  const responsible = useResponsiblePeople(file.slug);
   // A new mitigation names the person recording it as responsible, and,
   // when opened from a hazard, links that hazard, as this page always has.
   const [blank] = useState(() =>
@@ -530,6 +532,7 @@ function MitigationEditor({
           initial={reopened?.initial ?? current.source ?? blank}
           hazards={current.hazards}
           options={options}
+          responsible={responsible}
           onSubmit={(input) => void save(input)}
           onDraftChange={(changed) => {
             leaving.noteEdit();

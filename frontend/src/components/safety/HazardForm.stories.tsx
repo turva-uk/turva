@@ -18,6 +18,7 @@ import {
   MITIGATED_HAZARD,
   RAISED_HAZARD,
   SAMPLE_HAZARD_OPTIONS,
+  SAMPLE_RESPONSIBLE,
   SAMPLE_HEAD,
   SAMPLE_NARRATIVE,
   samplePreview,
@@ -46,6 +47,7 @@ const meta: Meta<typeof HazardForm> = {
   ],
   args: {
     options: SAMPLE_HAZARD_OPTIONS,
+    responsible: SAMPLE_RESPONSIBLE,
     previewAssessment: samplePreview,
     onSubmit: fn(),
     onCancel: fn(),

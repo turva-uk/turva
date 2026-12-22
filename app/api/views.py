@@ -59,12 +59,14 @@ from app.api.serializers import (
     VerificationSerializer,
 )
 from app.safetyfiles.access import (
+    ResponsiblePersonRefused,
     can_edit,
     can_give_mitigation,
     can_manage_team,
     name_from_history,
     read_evidence,
     responsible_name,
+    responsible_people,
 )
 from app.safetyfiles.document_changes import DocumentChanges, changes_since
 from app.safetyfiles.document_saves import SaveRefused
@@ -513,6 +515,8 @@ class RepositoryView(PrivateAPIView):
                 hazard_id=hazard_id,
                 narrative=narrative,
             )
+        except ResponsiblePersonRefused as exc:
+            return Response({"owner": [str(exc)]}, status=400)
         except (ValidationError, InvalidRiskScore) as exc:
             return Response({"non_field_errors": [str(exc)]}, status=400)
         return Response(
@@ -536,6 +540,30 @@ class MitigationOptionsView(APIView):
         )
 
 
+class ResponsiblePeopleView(RepositoryView):
+    """Who this file's hazards and mitigations may name as responsible.
+
+    Only somebody who may edit the file gets the list. Anyone else, a
+    reader of a public file included, gets a 404, so the route never says
+    who holds an account. See `responsible_people` for who is on it.
+    """
+
+    def get(self, request: Request, slug: str) -> Response:
+        safety_file = get_object_or_404(visible_to(request.user), slug=slug)
+
+        with read_evidence(safety_file, request.user) as repository:
+            if not can_edit(safety_file, request.user, repository):
+                raise Http404
+            people = responsible_people(safety_file, repository)
+
+            return Response(
+                {
+                    "people": [{"name": person.name, "email": person.email} for person in people],
+                    "head_sha": repository.head_sha,
+                }
+            )
+
+
 class MitigationListView(RepositoryView):
     def post(self, request: Request, slug: str) -> Response:
         safety_file = get_object_or_404(visible_to(request.user), slug=slug)
@@ -557,6 +585,8 @@ def _write_mitigation(request, safety_file, mitigation_id=None):
             mitigation_id=mitigation_id,
             narrative=narrative,
         )
+    except ResponsiblePersonRefused as exc:
+        return Response({"owner": [str(exc)]}, status=400)
     except ValidationError as exc:
         return Response({"non_field_errors": [str(exc)]}, status=400)
     return Response(

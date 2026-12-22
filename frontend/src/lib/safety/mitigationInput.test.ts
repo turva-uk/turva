@@ -79,7 +79,7 @@ describe("mitigationProblems", () => {
   it("names each missing required field", () => {
     expect(mitigationProblems(blankMitigation())).toEqual([
       "Give the mitigation a title.",
-      "Give the email address of the responsible person.",
+      "Choose the person responsible for this mitigation.",
       "Choose a control type.",
     ]);
   });

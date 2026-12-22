@@ -341,6 +341,20 @@ export interface NarrativeParts {
   callouts?: boolean;
 }
 
+/** Somebody a hazard or mitigation may name as responsible (#330). */
+export interface ResponsiblePerson {
+  /** The account's current name, empty when it has none */
+  name: string;
+  /** The account's address, which the record stores */
+  email: string;
+}
+
+/** What `safety-files/<slug>/responsible-people/` serves: the file's live team. */
+export interface ResponsiblePeople {
+  people: ResponsiblePerson[];
+  head_sha: string;
+}
+
 export interface HazardOptions {
   severity: { value: string; label: string }[];
   likelihood: { value: string; label: string }[];

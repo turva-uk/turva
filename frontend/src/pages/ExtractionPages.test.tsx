@@ -450,7 +450,16 @@ const FILE = {
   head_sha: SAMPLE_HEAD,
 };
 
-/** Answers the reading, the file's hazard log, the hazard options and any level asked for. */
+/** Who the file may name as responsible: the person signed in, and a colleague. */
+const TEAM_PEOPLE = {
+  people: [
+    { name: "Anita Patel", email: "anita@riverbank.example.nhs.uk" },
+    { name: "Joseph Okafor", email: "j.okafor@riverbank.example.nhs.uk" },
+  ],
+  head_sha: SAMPLE_HEAD,
+};
+
+/** Answers the reading, the file's hazard log, the hazard options, the team and any level asked for. */
 function answerTheTeam(detail: ExtractionDetail = TEAM_DETAIL) {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path === "/auth/session/") return Promise.resolve(SIGNED_IN);
@@ -459,6 +468,7 @@ function answerTheTeam(detail: ExtractionDetail = TEAM_DETAIL) {
     if (path.includes("/document/pages/?")) return Promise.resolve(SAMPLE_SUPPLIER_PDF);
     if (/\/extractions\/EXT-[0-9]{3}\/$/.test(path)) return Promise.resolve(detail);
     if (path.startsWith("/hazard-options/")) return Promise.resolve(SAMPLE_HAZARD_OPTIONS);
+    if (path.endsWith("/responsible-people/")) return Promise.resolve(TEAM_PEOPLE);
     const scores = /severity=(\d)&likelihood=(\d)/.exec(path);
     if (scores) {
       return samplePreview(Number(scores[1]) as RiskScore, Number(scores[2]) as RiskScore);
@@ -670,9 +680,17 @@ it("adds a row to the hazard log drafted from the supplier's words, with scores 
     "Growth misjudged.",
   );
   await userEvent.type(screen.getByLabelText(/^Potential harm/), "Delayed referral.");
-  const owner = screen.getByLabelText(/^Responsible email address/);
-  await userEvent.clear(owner);
-  await userEvent.type(owner, "anita@riverbank.example.nhs.uk");
+  // The person adding it is named until they choose someone else from the team.
+  const owner = screen.getByRole("combobox", { name: "Responsible person" });
+  await waitFor(() =>
+    expect(owner).toHaveValue("Anita Patel (anita@riverbank.example.nhs.uk)"),
+  );
+  await userEvent.click(owner);
+  await userEvent.click(
+    await screen.findByRole("option", {
+      name: "Joseph Okafor (j.okafor@riverbank.example.nhs.uk)",
+    }),
+  );
   // Initial severity and likelihood, then residual: the CSO's own choices.
   const chosen = ["3", "2", "3", "1"];
   for (const [index, field] of scores.entries()) {
@@ -692,6 +710,7 @@ it("adds a row to the hazard log drafted from the supplier's words, with scores 
     decision: "promoted",
     new_hazard: {
       title: "Wrong centile shown",
+      owner: "j.okafor@riverbank.example.nhs.uk",
       cause: "A fault in the calculation library.",
       effect: "Growth misjudged.",
       harm: "Delayed referral.",

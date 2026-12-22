@@ -27,7 +27,7 @@ from django.utils import timezone
 
 from app.accounts.models import User
 from app.safetyfiles import scanners
-from app.safetyfiles.access import can_edit, edit_evidence, read_evidence
+from app.safetyfiles.access import can_edit, check_responsible, edit_evidence, read_evidence
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.narratives import NARRATIVE_AS_PARTS, proven_narrative
 from app.safetyfiles.scanners import LoggedScanner
@@ -515,6 +515,12 @@ def record_supplier_decision(
             raise ValidationError(NARRATIVE_AS_PARTS)
 
     with edit_evidence(safety_file, actor, expected_head) as repository:
+        if new_hazard is not None and "owner" in new_hazard:
+            new_hazard = {
+                **new_hazard,
+                "owner": check_responsible(safety_file, repository, new_hazard["owner"], None),
+            }
+
         promoted = (
             _promoted_hazard(new_hazard, repository.next_hazard_id())
             if new_hazard is not None

@@ -24,6 +24,7 @@ import { StateMessage } from "../components/message-cards";
 import type { DocumentConflict } from "../components/markdown-editor/conflictEditing";
 import HazardForm from "../components/safety/HazardForm";
 import { reopenNarrative } from "../components/safety/reopenNarrative";
+import { useResponsiblePeople } from "../components/safety/useResponsiblePeople";
 import { usePageSublink } from "../components/navigation";
 import { NEWER_EDITS_NOT_SAVED, useDirtyFormNavigation } from "../components/warnings";
 import { ExternalTextLink, PageHeader } from "../components/typography";
@@ -262,6 +263,7 @@ function HazardEditor({
 }) {
   const navigate = useNavigate();
   const { user } = useSession();
+  const responsible = useResponsiblePeople(file.slug);
   // A new hazard names the person recording it as responsible, until they
   // change it, as this page always has.
   const [blank] = useState(() => ({ ...blankHazard(), owner: user?.email ?? "" }));
@@ -515,6 +517,7 @@ function HazardEditor({
           key={current.head}
           initial={reopened?.initial ?? current.source ?? blank}
           options={options}
+          responsible={responsible}
           onSubmit={(input) => void save(input)}
           onDraftChange={(changed) => {
             leaving.noteEdit();

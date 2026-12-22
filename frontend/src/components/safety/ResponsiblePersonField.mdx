@@ -1,0 +1,19 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Safety/Responsible person field/Guide" />
+
+# Responsible person field
+
+The responsible person for a hazard or mitigation is chosen from a list, never typed. The list is the safety file's clinical safety team: the CSOs named on the file who still hold the appointment the team named. A file with no team yet lists its owner alone. So a misspelt address cannot be saved, and the record always names somebody who can act on it.
+
+## How it behaves
+
+- **Each person shows by name and email address.** An account with no name shows its address alone.
+- **Typing narrows the list**, by name or address.
+- **A person who has left the team is kept.** The field shows their address as the record holds it, marked "(no longer on the team)" in the box itself. The mark waits until the team has loaded, so a slow or failed load never calls anyone a leaver. Saving without changing it keeps them, so an edit to another field never clears a recorded judgement. Choosing somebody else takes them off for good.
+- **The server checks the choice again when the record is saved.** If somebody left the team while the form was open, the save is refused and the message shows on the field.
+- **While the list loads, the field waits.** If it cannot load, the field says why and offers nobody. An empty list would look like a team of nobody.
+
+## Use it
+
+A page calls `useResponsiblePeople(slug)` and passes the result to `HazardForm` or `MitigationForm` as `responsible`. The forms pass it on to this field, so stories and tests give whatever choices they need.

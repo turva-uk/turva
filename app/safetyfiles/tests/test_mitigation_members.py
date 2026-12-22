@@ -51,7 +51,8 @@ def context(team_context):
     save_mitigation(
         file,
         team_context["owner"],
-        {**MITIGATION, "title": "Fictional second control"},
+        # A team file may name only a CSO on its team (#330).
+        {**MITIGATION, "title": "Fictional second control", "owner": team_context["owner"].email},
         expected_head=file.repository().head_sha,
     )
     engineer = make_user("engineer@supplier.example.com")
@@ -219,8 +220,12 @@ def test_a_mitigation_member_cannot_reach_another_files_mitigation(context):
     """A grant names its own file's team record, so the same ID elsewhere is refused."""
     owner = context["owner"]
     other = a_safety_file(owner)
-    save_hazard(other, owner, HAZARD, expected_head=other.repository().head_sha)
-    save_mitigation(other, owner, MITIGATION, expected_head=other.repository().head_sha)
+    # A file with no team may name only its owner (#330).
+    named = {"owner": owner.email}
+    save_hazard(other, owner, {**HAZARD, **named}, expected_head=other.repository().head_sha)
+    save_mitigation(
+        other, owner, {**MITIGATION, **named}, expected_head=other.repository().head_sha
+    )
     save_file_team(other, owner, **team_values(context, expected_head=other.repository().head_sha))
     give(context)
 

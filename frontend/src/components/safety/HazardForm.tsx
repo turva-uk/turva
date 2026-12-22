@@ -1,7 +1,8 @@
 /**
  * HazardForm Component
  *
- * Add or change one hazard: its title, status and owner; its cause,
+ * Add or change one hazard: its title, status and responsible person, chosen
+ * from the file's clinical safety team; its cause,
  * effect and harm; a severity and likelihood before and after
  * mitigation; the justification for its residual risk; and its narrative,
  * edited part by part as a document is, in `NarrativeField`. A part the
@@ -38,6 +39,7 @@
 
 import { Button, Fieldset, Stack } from "@mantine/core";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -89,15 +91,17 @@ import { NotScoredBadge } from "./HazardScores";
 import NarrativeField from "./NarrativeField";
 import NewerVersionNote from "./NewerVersionNote";
 import { narrativeSave } from "./narrativeSave";
+import ResponsiblePersonField from "./ResponsiblePersonField";
 import RiskScoreBadge from "./RiskScoreBadge";
 import { useAssessmentPreview, type PreviewAssessment } from "./useAssessmentPreview";
 import { useClashChoices } from "./useClashChoices";
+import type { ResponsibleChoices } from "./useResponsiblePeople";
 
 /** Each field's label on the form, for a clash and its message. */
 const LABELS: Readonly<Record<HazardFormField, string>> = {
   title: "Hazard title",
   status: "Hazard status",
-  owner: "Responsible email address",
+  owner: "Responsible person",
   cause: "Cause",
   effect: "Effect on the care pathway",
   harm: "Potential harm",
@@ -240,6 +244,8 @@ export interface HazardFormProps {
   initial?: Hazard | HazardDraft;
   /** What `hazard-options/` serves: the scores' words and the statuses */
   options: HazardOptions;
+  /** Who the hazard may name as responsible, from `useResponsiblePeople` (#330) */
+  responsible: ResponsibleChoices;
   /**
    * Asks the server for a pair's level. Defaults to `previewAssessment`
    * in `@/lib/safety`; stories and tests pass a stand-in.
@@ -398,7 +404,7 @@ function ReadOnlyHazard({
       />
       <TextAreaField label="Hazard" value={record.title} readOnly autosize minRows={1} />
       <TextField label="Recorded status" value={record.status} readOnly />
-      <TextField label="Owner's email" value={record.owner} readOnly />
+      <TextField label="Responsible person" value={record.owner} readOnly />
       {"id" in record && (
         <BodyText>
           {record.id}. Created {record.created}; updated {record.updated}. Recorded mitigation
@@ -458,6 +464,7 @@ function ReadOnlyHazard({
 function EditableHazardForm({
   initial,
   options,
+  responsible,
   previewAssessment = askTheServer,
   onSubmit,
   onDraftChange,
@@ -480,6 +487,14 @@ function EditableHazardForm({
   newerVersionSaved = false,
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
+  // A stable setter for the responsible person, so a keystroke in another
+  // field does not draw its slow select again.
+  const setOwner = useCallback(
+    (email: string) => {
+      if (!readOnly) setValue((current) => ({ ...current, owner: email }));
+    },
+    [readOnly],
+  );
   const [tried, setTried] = useState(false);
   const [narrativeDraft, setNarrativeDraft] = useState<DocumentDraft | null>(null);
   // The latest callback, so a page passing a new one on every render is not
@@ -539,7 +554,7 @@ function EditableHazardForm({
 
     return `Higher than your initial ${score}. Say why in the risk justification, or swap the scores if they are the wrong way round.`;
   }
-  if (!value.owner.trim()) problems.push("Give the email address of the hazard's owner.");
+  if (!value.owner.trim()) problems.push("Choose the person responsible for this hazard.");
 
   const statuses = options.statuses.map((status) => ({
     value: status,
@@ -707,14 +722,11 @@ function EditableHazardForm({
             )}
             {slot(
               "owner",
-              <TextField
-                label="Responsible email address"
-                type="email"
-                required
-                readOnly={readOnly}
-                description="This records responsibility. It does not invite anyone or grant access."
+              <ResponsiblePersonField
+                choices={responsible}
                 value={value.owner}
-                onChange={(event) => set("owner", event.currentTarget.value)}
+                onChange={setOwner}
+                readOnly={readOnly}
                 error={fieldErrors["owner"]}
               />,
             )}

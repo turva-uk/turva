@@ -180,6 +180,8 @@ function start({
       return json({ hazard: recorded, head_sha: "b".repeat(40) }, editing ? 200 : 201);
     }
     if (url.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
+    if (url.endsWith("/responsible-people/"))
+      return json({ people: [{ name: "Anita Patel", email: person.email }], head_sha: head });
     if (url.endsWith("/hazard-options/"))
       return json({
         severity: [
@@ -306,6 +308,24 @@ it("does not assume a low risk and saves only after a deliberate whole-form acti
   expect(writes[0]).not.toHaveProperty("mitigations");
   expect(writes[0]).not.toHaveProperty("risk_level");
 }, 20_000);
+
+it("shows a refused responsible person on the field and keeps the draft (#330)", async () => {
+  const refusal = "Choose someone on this file's clinical safety team.";
+  const { actor, writes } = start({
+    editing: true,
+    write: () => json({ owner: [refusal] }, 400),
+  });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  const owner = screen.getByRole("combobox", { name: "Responsible person" });
+  await waitFor(() => expect(owner).toHaveValue(`Anita Patel (${person.email})`));
+  await actor.clear(title);
+  await actor.type(title, "Kept draft");
+  await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+
+  await waitFor(() => expect(owner).toHaveAccessibleDescription(new RegExp(refusal)));
+  expect(writes).toHaveLength(1);
+  expect(title).toHaveValue("Kept draft");
+});
 
 /** Answers the first `refusals` saves with a 409, then saves. */
 function refusing(refusals: number) {
