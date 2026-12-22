@@ -51,6 +51,7 @@ const meta: Meta<typeof HazardForm> = {
     previewAssessment: samplePreview,
     onSubmit: fn(),
     onCancel: fn(),
+    onProblems: fn(),
   },
 };
 
@@ -199,9 +200,12 @@ export const ReopenedOnNewerVersion: Story = {
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Save hazard" }));
     await expect(args.onSubmit).not.toHaveBeenCalled();
-    await expect(
-      await canvas.findByRole("alert", { name: "Hazard validation problems" }),
-    ).toHaveTextContent("Potential harm: choose which to keep.");
+    // Each choice still to make shows its error, and the page is told
+    // how many fields need attention.
+    await expect(args.onProblems).toHaveBeenCalled();
+    await expect(harm.getByRole("radiogroup")).toHaveAccessibleDescription(
+      /Choose which to keep\./,
+    );
 
     // No field until the person chooses to edit their version.
     await expect(harm.queryByRole("textbox", { name: "Potential harm" })).toBeNull();

@@ -369,9 +369,13 @@ it("reopens on the newer version, taking a field only they changed and asking ab
   );
 
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
-  expect(
-    await screen.findByText("Implementation and verification evidence: choose which to keep."),
-  ).toBeVisible();
+  // The page counts the choice still to make; the choice shows its error.
+  const problems = (
+    await screen.findByText("Please check the highlighted fields")
+  ).closest<HTMLElement>('[role="alert"]');
+  expect(problems).toHaveTextContent("1 field needs attention.");
+  expect(problems).toHaveFocus();
+  expect(clash).toHaveAccessibleDescription(/Choose which to keep\./);
   expect(writes).toHaveLength(1);
 
   await actor.click(within(clash).getByRole("radio", { name: /Keep your version/ }));

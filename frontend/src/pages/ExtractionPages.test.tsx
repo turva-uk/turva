@@ -1126,6 +1126,39 @@ async function completeTheForm(): Promise<void> {
   }
 }
 
+describe("pressing Save on the add form with a field empty", () => {
+  it("says directly below the title how many fields need attention, and moves focus there on every press", async () => {
+    answerTheTeam();
+    const post = vi.spyOn(api, "post");
+    show(`${RUN}/C-001/add`);
+
+    await screen.findByRole("heading", { level: 1, name: "Add it to the hazard log" });
+    await completeTheForm();
+    await userEvent.clear(screen.getByLabelText(/^Hazard title/));
+    const save = screen.getByRole("button", { name: "Save hazard" });
+
+    await userEvent.click(save);
+
+    const count = (
+      await screen.findByText("Please check the highlighted fields")
+    ).closest<HTMLElement>('[role="alert"]');
+    if (!count) throw new Error("The count is not an alert");
+    expect(count).toHaveTextContent("1 field needs attention.");
+    expectDirectlyBelowTitle(count);
+    await waitFor(() => expect(count).toHaveFocus());
+
+    screen.getByLabelText(/^Hazard title/).focus();
+    await userEvent.click(save);
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Please check the highlighted fields").closest('[role="alert"]'),
+      ).toHaveFocus(),
+    );
+    expect(post).not.toHaveBeenCalled();
+  }, 20_000);
+});
+
 describe("leaving a row's decision with unsaved work (TH-013)", () => {
   const ROW = `${RUN}/C-002`;
   const EXCLUDED = { decision: SAMPLE_EXCLUSION, hazard: null, head_sha: "e".repeat(40) };

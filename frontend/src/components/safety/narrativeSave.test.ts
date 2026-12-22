@@ -6,6 +6,7 @@ import {
   UncheckedPartsError,
   type SaveEntry,
 } from "@/components/markdown-editor/blocks";
+import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
 import { SAMPLE_NARRATIVE } from "@/test/safetyFile";
 
 import { narrativeSave } from "./narrativeSave";
@@ -45,12 +46,20 @@ describe("narrativeSave", () => {
     });
   });
 
-  it("stops on an unticked part, which the editor has already shown", () => {
+  it("stops on unticked parts, which the editor has already shown, saying how many", () => {
     const unticked = draft(true, () => {
-      throw new UncheckedPartsError([4]);
+      throw new UncheckedPartsError([4, 6]);
     });
 
-    expect(narrativeSave(SAMPLE_NARRATIVE, unticked)).toEqual({ kind: "stop" });
+    expect(narrativeSave(SAMPLE_NARRATIVE, unticked)).toEqual({ kind: "stop", count: 2 });
+  });
+
+  it("stops on carried-over changes still to decide, saying how many", () => {
+    const undecided = draft(true, () => {
+      throw new UndecidedChangesError(3);
+    });
+
+    expect(narrativeSave(SAMPLE_NARRATIVE, undecided)).toEqual({ kind: "stop", count: 3 });
   });
 
   it("refuses a save the browser cannot prove, saying why", () => {

@@ -10,15 +10,20 @@
 
 import type { NarrativeParts } from "@/api/types";
 import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
-import type { SaveEntry } from "@/components/markdown-editor/blocks";
+import { type SaveEntry, UncheckedPartsError } from "@/components/markdown-editor/blocks";
+import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
 
 import { refusalOf } from "./documentSaveOutcome";
 
 export type NarrativeSave =
   /** Send these entries, or leave the narrative out when there are none */
   | { kind: "send"; entries?: SaveEntry[] }
-  /** Do not save: the editor has shown why beside the part, such as an unticked box */
-  | { kind: "stop" }
+  /**
+   * Do not save: the editor has shown why beside each part, such as an
+   * unticked box. `count` is how many parts need attention, for the page's
+   * message below its title.
+   */
+  | { kind: "stop"; count: number }
   /** Do not save: Turva could not prove the narrative's save, and says why */
   | { kind: "refused"; failure: EditorIntegrityFailure };
 
@@ -39,10 +44,14 @@ export function narrativeSave(
   try {
     return { kind: "send", entries: draft.prepareSave() };
   } catch (error) {
+    if (error instanceof UncheckedPartsError)
+      return { kind: "stop", count: error.blocks.length };
+    if (error instanceof UndecidedChangesError) return { kind: "stop", count: error.count };
+
     const outcome = refusalOf(error);
 
     return outcome.kind === "refused"
       ? { kind: "refused", failure: outcome.failure }
-      : { kind: "stop" };
+      : { kind: "stop", count: 1 };
   }
 }

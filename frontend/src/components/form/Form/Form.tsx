@@ -31,6 +31,7 @@ import FormContext, {
   type FormStatusMessage,
   type FormContextValue,
 } from "./FormContext";
+import { problemsMessage } from "./problemsMessage";
 import ConfirmModal from "@/components/confirm-modal/ConfirmModal";
 import { useDirtyFormNavigation } from "@/components/warnings";
 
@@ -265,10 +266,7 @@ export default function Form<T extends FieldValues>({
     const count = Object.keys(errors).length;
 
     setFormState("validation_error");
-    setStatusMessage({
-      title: "Please check the highlighted fields",
-      description: count === 1 ? "1 field needs attention." : `${count} fields need attention.`,
-    });
+    setStatusMessage(problemsMessage(count));
   }, []);
 
   const handleValidated = useCallback(

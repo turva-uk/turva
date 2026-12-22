@@ -53,14 +53,23 @@ async function choose(name: string, option: string) {
 
 describe("MitigationForm", () => {
   it("assumes no control type, and saves only once the required fields are given", async () => {
-    const { onSubmit } = renderForm({ initial: blankMitigation("cso@example.test") });
+    const onProblems = vi.fn();
+    const { onSubmit } = renderForm({
+      initial: blankMitigation("cso@example.test"),
+      onProblems,
+    });
 
     expect(screen.getByRole("combobox", { name: "Control type" })).toHaveValue("");
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
     expect(onSubmit).not.toHaveBeenCalled();
+    // The title and the control type: each error beside its field, and the
+    // count for the page. No list of problems at the bottom.
+    expect(onProblems).toHaveBeenCalledExactlyOnceWith(2, false);
     expect(
-      screen.getByRole("alert", { name: "Mitigation validation problems" }),
-    ).toHaveTextContent("Choose a control type.");
+      screen.getByRole("textbox", { name: "Mitigation title" }),
+    ).toHaveAccessibleDescription(/Give the mitigation a title\./);
+    expect(screen.getByText("Choose a control type.")).toBeVisible();
+    expect(screen.queryByRole("alert", { name: "Mitigation validation problems" })).toBeNull();
 
     await userEvent.type(
       screen.getByRole("textbox", { name: "Mitigation title" }),
@@ -282,9 +291,11 @@ describe("MitigationForm", () => {
   });
 
   it("saves an unlocked part only once it is ticked as checked", async () => {
+    const onProblems = vi.fn();
     const { onSubmit } = renderForm({
       initial: FLAGGING_MITIGATION,
       narrative: SAMPLE_NARRATIVE,
+      onProblems,
     });
 
     await unlockPart(SAMPLE_PLAIN_PART);
@@ -293,7 +304,9 @@ describe("MitigationForm", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(box).toHaveFocus();
+    expect(onProblems).toHaveBeenCalledExactlyOnceWith(1, false);
+    expect(box).not.toHaveFocus();
+    expect(await screen.findByText(/Tick this box/)).toBeInTheDocument();
 
     await userEvent.click(box);
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
@@ -306,26 +319,32 @@ describe("MitigationForm", () => {
     });
   });
 
-  it("moves to an unticked part even while another field is still missing", async () => {
+  it("counts an unticked part and a missing field together", async () => {
+    const onProblems = vi.fn();
     const { onSubmit } = renderForm({
       initial: { ...FLAGGING_MITIGATION, title: "" },
       narrative: SAMPLE_NARRATIVE,
+      onProblems,
     });
 
     await unlockPart(SAMPLE_PLAIN_PART);
-    const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
+    await screen.findByRole("checkbox", { name: "I have checked this part" });
     await userEvent.click(screen.getByRole("button", { name: "Save mitigation" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(box).toHaveFocus();
+    expect(onProblems).toHaveBeenCalledExactlyOnceWith(2, false);
+    expect(await screen.findByText(/Tick this box/)).toBeInTheDocument();
+    expect(screen.getByText("Give the mitigation a title.")).toBeVisible();
   });
 
   it("hands a narrative save Turva cannot prove to the page, and sends nothing", async () => {
     const onNarrativeRefused = vi.fn();
+    const onProblems = vi.fn();
     const { onSubmit } = renderForm({
       initial: FLAGGING_MITIGATION,
       narrative: SAMPLE_NARRATIVE,
       onNarrativeRefused,
+      onProblems,
     });
 
     await deletePart(SAMPLE_HTML_PART);
@@ -341,6 +360,8 @@ describe("MitigationForm", () => {
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onNarrativeRefused).toHaveBeenCalledTimes(1);
+    // Nothing else needs attention, so the refusal is the only message.
+    expect(onProblems).not.toHaveBeenCalled();
     expect(onNarrativeRefused.mock.calls[0]![0]).toMatchObject({ kind: "not-saved" });
     expect(onNarrativeRefused.mock.calls[0]![0].detail).toContain(
       "starts with spaces or a tab",

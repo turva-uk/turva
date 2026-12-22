@@ -236,10 +236,11 @@ export interface DocumentDraft {
   undecided: number;
   /**
    * The entries a save sends. Throws `UncheckedPartsError`, after showing
-   * an error beside each unticked box and moving to the first;
-   * `UndecidedChangesError`, after showing an error on each carried-over
-   * change still to decide and moving to the first; or `DocumentIntegrityError` when the save cannot be
-   * proven right.
+   * an error beside each unticked box; `UndecidedChangesError`, after
+   * showing an error on each carried-over change still to decide; or
+   * `DocumentIntegrityError` when the save cannot be proven right. Focus
+   * stays where it is: the page says how many parts need attention,
+   * directly below its title, and moves focus there.
    */
   prepareSave: () => SaveEntry[];
 }
@@ -423,9 +424,10 @@ function OpenedDocumentEditor({
         const left = undecided();
 
         // Every carried-over change is decided, one by one, before a save.
+        // The page says how many need attention, directly below its title,
+        // and moves focus there; each change shows its own error.
         if (left > 0) {
           setSaveTried(true);
-          focusFirstUndecided(editor);
           throw new UndecidedChangesError(left);
         }
 
@@ -453,10 +455,7 @@ function OpenedDocumentEditor({
             callouts,
           });
         } catch (error) {
-          if (error instanceof UncheckedPartsError) {
-            setErrors(new Set(error.blocks));
-            focusFirstUnchecked(editor, error.blocks);
-          }
+          if (error instanceof UncheckedPartsError) setErrors(new Set(error.blocks));
           throw error;
         }
       },
@@ -704,20 +703,6 @@ function carriedParts(
 }
 
 /**
- * Move onto the first button of the first carried-over change still to
- * decide, in document order, as a form moves to its first error.
- */
-function focusFirstUndecided(editor: Editor): void {
-  const first = editor.view.dom.querySelector<HTMLElement>(
-    '[data-carried-change][data-decision="undecided"]',
-  );
-
-  // The part's first choice.
-  first?.querySelector<HTMLElement>('input[type="radio"]')?.focus();
-}
-
-/** Move to the first unticked box, as a form moves to its first error. */
-/**
  * Whether two documents hold the same parts, leaving out new empty
  * paragraphs: a save stores nothing for one, so it is not a change.
  */
@@ -749,20 +734,6 @@ function withoutBlankLines(doc: PmNode): PmNode[] {
   });
 
   return parts;
-}
-
-function focusFirstUnchecked(editor: Editor, ids: readonly number[]): void {
-  const [first] = ids;
-
-  if (first === undefined) return;
-
-  const part = String(first);
-
-  editor.view.dom
-    .querySelector<HTMLInputElement>(
-      `[data-unlocked-part="${part}"] input[type="checkbox"], [data-locked-part="${part}"] input[type="checkbox"]`,
-    )
-    ?.focus();
 }
 
 interface MarkdownEditorOptions {

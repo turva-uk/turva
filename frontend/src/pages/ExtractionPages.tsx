@@ -42,7 +42,7 @@ import type {
 } from "../api/types";
 import { useSession } from "../auth/useSession";
 import { ButtonPair } from "../components/button";
-import { FormStatus } from "../components/form/Form";
+import { FormStatus, useProblemsStatus } from "../components/form/Form";
 import {
   EditorIntegrityAlert,
   type EditorIntegrityFailure,
@@ -857,6 +857,9 @@ function OpenedPromotion({
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // How many fields need attention, after a press of Save that found
+  // problems, said directly below the title.
+  const problems = useProblemsStatus();
   const [unsaved, setUnsaved] = useState(false);
   // Where the hazard was added, when the save answered once more was typed:
   // the page stays, and the draft can no longer be saved from here.
@@ -940,6 +943,7 @@ function OpenedPromotion({
     setSaving(true);
     setFailure(null);
     setRefused(null);
+    problems.clear();
     try {
       const saved = await recordDecision(
         slug,
@@ -993,6 +997,7 @@ function OpenedPromotion({
           />
         )}
         {refused && <EditorIntegrityAlert failure={refused} />}
+        {problems.status}
         {failure && (
           <FormStatus
             variant="error"
@@ -1047,6 +1052,14 @@ function OpenedPromotion({
           onNarrativeRefused={(why) => {
             setFailure(null);
             setRefused(why);
+          }}
+          onProblems={(count, narrativeRefused) => {
+            // One message about the press: the count replaces an earlier
+            // failure, and a refusal the narrative no longer gives. A
+            // refusal in the same press keeps the focus, above the count.
+            setFailure(null);
+            if (!narrativeRefused) setRefused(null);
+            problems.report(count, { takesFocus: !narrativeRefused });
           }}
           comparison={
             read && (

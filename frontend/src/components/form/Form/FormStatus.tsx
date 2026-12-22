@@ -81,6 +81,7 @@ interface FormStatusPropsFromContext {
   description?: never;
   onDismiss?: never;
   action?: never;
+  takesFocus?: never;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
 }
@@ -98,6 +99,12 @@ interface FormStatusPropsManual {
   action?: FormStatusAction;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
+  /**
+   * A failure takes focus as it appears, so it is heard. False leaves the
+   * focus alone, for a failure shown beneath a louder alert that has taken
+   * focus already. Defaults to true.
+   */
+  takesFocus?: boolean;
   /**
    * Leave the page where it is as the card appears. For news that arrives
    * on its own, such as a newer version saved while somebody types further
@@ -163,6 +170,7 @@ function FormStatusCard({
   action,
   retainsDraft = false,
   stayPut = false,
+  takesFocus = true,
 }: {
   variant: FormStatusVariant;
   title: string;
@@ -171,6 +179,7 @@ function FormStatusCard({
   action?: FormStatusAction;
   retainsDraft?: boolean;
   stayPut?: boolean;
+  takesFocus?: boolean;
 }) {
   const config = VARIANT_CONFIG[variant];
   const ref = useRef<HTMLDivElement>(null);
@@ -193,7 +202,7 @@ function FormStatusCard({
   useEffect(() => {
     // Focus at once, as the card appears, so nothing else is focused in
     // between; the scroll waits for the layout to settle.
-    if (failure) ref.current?.focus({ preventScroll: true });
+    if (failure && takesFocus) ref.current?.focus({ preventScroll: true });
     if (stayPut && !failure) return;
 
     const id = requestAnimationFrame(() => {
@@ -203,7 +212,7 @@ function FormStatusCard({
       });
     });
     return () => cancelAnimationFrame(id);
-  }, [reducedMotion, failure, stayPut]);
+  }, [reducedMotion, failure, stayPut, takesFocus]);
 
   return (
     // The role sits on the element that takes focus, so a screen reader
@@ -301,6 +310,7 @@ export default function FormStatus(props: FormStatusProps) {
         action={props.action}
         retainsDraft={props.retainsDraft}
         stayPut={props.stayPut}
+        takesFocus={props.takesFocus}
       />
     );
   }
