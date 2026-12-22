@@ -2,9 +2,9 @@
  * EvidenceSubmissionsTable Component Tests
  */
 
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   SAMPLE_REPLACED_SUBMISSION,
@@ -92,5 +92,97 @@ describe("EvidenceSubmissionsTable", () => {
     );
 
     expect(screen.getByText("No longer has access")).toBeInTheDocument();
+  });
+
+  describe("for a CSO who may decide", () => {
+    const WAITING = { ...SAMPLE_WAITING_SUBMISSION, can_decide: true };
+
+    function renderDeciding(
+      onVerify = vi.fn(async () => null as string | null),
+      onReturn = vi.fn(async () => ({
+        state: "success" as const,
+        message: { title: "Returned" },
+      })),
+    ) {
+      renderWithMantine(
+        <EvidenceSubmissionsTable
+          mitigationId="MIT-001"
+          submissions={[WAITING, SAMPLE_RETURNED_SUBMISSION]}
+          onVerify={onVerify}
+          onReturn={onReturn}
+        />,
+      );
+
+      return { onVerify, onReturn };
+    }
+
+    it("offers Verify and Return only on the submission it may decide", async () => {
+      renderDeciding();
+
+      expect(screen.getAllByRole("button", { name: /^Actions for .* evidence$/ })).toHaveLength(
+        1,
+      );
+      await userEvent.click(
+        screen.getByRole("button", { name: "Actions for Sam Rivers's evidence" }),
+      );
+      expect(await screen.findByRole("menuitem", { name: "Verify" })).toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: "Return" })).toBeInTheDocument();
+    });
+
+    it("verifies only once confirmed, and keeps the pop-up open on a failure", async () => {
+      const { onVerify } = renderDeciding(vi.fn(async () => "Somebody saved first."));
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Actions for Sam Rivers's evidence" }),
+      );
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Verify" }));
+      const dialog = await screen.findByRole("dialog", {
+        name: "Verify the evidence for MIT-001?",
+      });
+      expect(onVerify).not.toHaveBeenCalled();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Verify" }));
+
+      expect(onVerify).toHaveBeenCalledExactlyOnceWith(WAITING);
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Somebody saved first.",
+      );
+      expect(dialog).toBeInTheDocument();
+    });
+
+    it("returns only with a reason, sent without its surrounding spaces", async () => {
+      const { onReturn } = renderDeciding();
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Actions for Sam Rivers's evidence" }),
+      );
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Return" }));
+      const dialog = within(
+        await screen.findByRole("dialog", { name: "Return the evidence for MIT-001" }),
+      );
+      const reason = dialog.getByRole("textbox", { name: /^Reason/ });
+      await userEvent.type(reason, "   ");
+      // Return can be pressed with no reason: the press sends nothing and says why in the pop-up.
+      await userEvent.click(dialog.getByRole("button", { name: "Return" }));
+      expect(reason).toHaveAttribute("aria-invalid", "true");
+      const problems = await dialog.findByTestId("form-status-narrow");
+      expect(problems).toHaveTextContent(
+        "Please check the highlighted fields. 1 field needs attention.",
+      );
+      // The message takes focus a frame after the press, before anyone could type again.
+      await waitFor(() => expect(problems).toHaveFocus());
+      expect(onReturn).not.toHaveBeenCalled();
+
+      await userEvent.type(reason, "Say which test.  ");
+      await userEvent.click(dialog.getByRole("button", { name: "Return" }));
+      expect(onReturn).toHaveBeenCalledExactlyOnceWith(WAITING, "Say which test.");
+    });
+
+    it("offers nothing to decide without the handlers", () => {
+      renderWithMantine(
+        <EvidenceSubmissionsTable mitigationId="MIT-001" submissions={[WAITING]} />,
+      );
+
+      expect(screen.queryByRole("button", { name: /evidence$/ })).not.toBeInTheDocument();
+    });
   });
 });

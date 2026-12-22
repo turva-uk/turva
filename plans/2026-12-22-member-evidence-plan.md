@@ -86,10 +86,11 @@ Storage only: after this phase the safety file can hold submissions, but nothing
 
 ## Phase 6: the CSO verifies or returns on the mitigation's page
 
-- [ ] On `frontend/src/pages/MitigationDetailPage.tsx`, add an "Evidence submissions" section below Delegation, shown when there are submissions: a table with Member, Sent, Outcome badge and an `EllipsisMenu` on the latest waiting submission, for a CSO on the team only, holding "Verify" and "Return". Each row opens to show the statement and references as typed. A row whose member no longer has access says so in the Outcome column, and stays decidable.
-- [ ] "Verify" opens a `ConfirmModal` that says what verifying records, and what it changes in the mitigation, in plain words, with no claim that Turva has checked the control. "Return" opens a `FormModal` with a required **Reason** field. Both close on success and say "Verified" or "Returned" under the page's title, as delegating says "Delegated". A 409 keeps the modal open and says the file changed first.
-- [ ] Tests beside each changed file, and in `frontend/src/pages/mitigation-members.test.tsx`: a CSO verifies, the mitigation shows its new status, and a reader who cannot decide sees no menu. Update the stories, run `npx vitest run --project unit` on those paths and `src/pages/`, and the Storybook checks in light and dark. Render the mitigation page with `just render`, in light only.
-- [ ] `SAFETY.md`: record the delivered interface control under TH-006 and TH-001.
+- [x] On `frontend/src/pages/MitigationDetailPage.tsx`, add an "Evidence submissions" section below Delegation, shown when there are submissions: a table with Member, Sent, Outcome badge and an `EllipsisMenu` on the latest waiting submission, for a CSO on the team only, holding "Verify" and "Return". Each row opens to show the statement and references as typed. A row whose member no longer has access says so in the Outcome column, and stays decidable.
+- [x] "Verify" opens a `ConfirmModal` that says what verifying records, and what it changes in the mitigation, in plain words, with no claim that Turva has checked the control. "Return" opens a `FormModal` with a required **Reason** field. Both close on success and say "Verified" or "Returned" under the page's title, as delegating says "Delegated". A 409 keeps the modal open and says the file changed first.
+- [x] Tests beside each changed file, and in `frontend/src/pages/mitigation-members.test.tsx`: a CSO verifies, the mitigation shows its new status, and a reader who cannot decide sees no menu. Update the stories, run `npx vitest run --project unit` on those paths and `src/pages/`, and the Storybook checks in light and dark. Render the mitigation page with `just render`, in light only.
+- [x] `SAFETY.md`: record the delivered interface control under TH-006 and TH-001.
+- [x] Built on 22 December 2026, in `EvidenceSubmissionsTable.tsx`, which takes `onVerify` and `onReturn` and shows a row's menu only where the server sends `can_decide`. Opening a row was built in Phase 5. A refused verify shows its reason in the pop-up with `FormStatusNarrow`, since a large message card does not go in a modal. `evidence-identity.test.tsx` and `mitigation-writes.test.tsx` gained `submissions: []` in their fictional server's answer, since the server now always sends it. Ran `npx vitest run --project unit src/pages src/components/safety src/components/form src/lib src/test`: under load three tests timed out at 5 seconds, a different three each run, and passed when run on their own; `npx vitest run --project unit src/pages/mitigation-members.test.tsx src/components/safety/EvidenceSubmissionsTable`: all passing; the table and form stories in both schemes: 4 files, 24 tests passed; `./s/frontend typecheck` and lint, clean. Rendered the mitigation page at 320 and 1440 wide in light: no findings.
 
 ## Phase 7: show waiting and returned evidence in the inbox
 
@@ -110,12 +111,12 @@ Built only once the inbox work for #385 has merged into `main`. If it has not, `
 
 On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./s/seed-demo --force`). The seed gives the demo CSO a clinical safety team and a fictional ordinary member with one mitigation delegated to them; the seed prints both sign-ins. About 15 minutes.
 
-1. [ ] Signed in as the member, Joseph Okafor, open the inbox and then MIT-001. Below it is a "Your evidence" section with an empty form, and an empty "Evidence submissions" table.
-2. [ ] Click into the Evidence field and leave it empty. It says to write what shows it is in place, and the "Send evidence" button stays unavailable.
+1. [ ] Signed in as the member, Joseph Okafor, open the inbox and then MIT-001. "What you have been asked to do" shows the fictional ask. Further down is a "Your evidence" section with an empty form, and an empty "Evidence submissions" table.
+2. [ ] Leave the Evidence field empty and press "Send evidence". Nothing is sent: "Please check the highlighted fields", with "1 field needs attention.", appears at the top of the form, and the Evidence field says to write what shows it is in place.
 3. [ ] Write a short statement, add two references, one of them a web address, and send it. "Evidence sent" appears under the title, the form is blank again, and a "Waiting" row appears in the table. Open the row: the web address is plain text, not a link.
-4. [ ] Sign in as the CSO and open the inbox. The submission is listed. Open it: the mitigation's page shows it under "Evidence submissions", with the statement and references as typed.
-5. [ ] Choose "Return" from the row's menu and give a reason. "Returned" appears under the page's title. As the member, open the inbox: the returned submission is listed. Open it: the submission reads "Returned", with your reason.
-6. [ ] As the member, send a corrected submission. As the CSO, choose "Verify" and accept the confirmation. "Verified" appears under the title, and the mitigation's status and evidence have changed. Open a hazard it controls: its scores are unchanged.
+4. [ ] Sign in as the CSO and open MIT-001 from the safety file's mitigations. The submission is under "Evidence submissions", below Delegation. Open its row: the statement and references are as typed. (Until Phase 7 is built, the inbox does not list it.)
+5. [ ] Choose "Return" from the row's menu and press "Return" with no reason: nothing is sent, and the pop-up says "Please check the highlighted fields". Then give a reason and press it again. "Returned" appears under the page's title. As the member, open MIT-001: the submission reads "Returned", with your reason.
+6. [ ] As the member, send a corrected submission. As the CSO, choose "Verify": the confirmation says Turva has not checked the control. Accept it. "Verified" appears under the title, and the mitigation's status and evidence have changed. Open a hazard it controls: its scores are unchanged.
 7. [ ] As the member, start a new draft. As the CSO, in another browser, remove the member's access. As the member, send the draft: it is refused, and every word you wrote is still in the form.
 8. [ ] As the CSO, download the PDF. Its delegations list shows each submission, with who decided and why.
 
@@ -127,7 +128,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./
 
 ## Debrief
 
-Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 5.
+Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 6.
 
 ### Your call
 
@@ -142,6 +143,10 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 5.
 - [ ] **A returned submission is red, "Returned", and a replaced one yellow, "Replaced".** - Waiting is the warning colour and only Verified is green, so unchecked evidence never looks checked. The plan named the words, not the colours. My reading. (Unit 5.)
 - [ ] **The form starts with one empty reference field.** - With a bin beside each and "Add a reference" below. The other choice is no field until "Add a reference" is pressed. My reading. (Unit 5.)
 - [ ] **The demo member is Joseph Okafor, the demo's fictional digital lead**, delegated MIT-001 with a fictional ask, and he signs in with the demo password. The demo's organisation, Riverbank Health Federation, is provisioned with Dr Anita Patel as administrator and appointed CSO. (Unit 5.)
+- [ ] **`SAFETY.md` records the CSO's side under TH-006 and TH-001.** - A paragraph under "Member evidence" says who is offered Verify and Return, what the confirmation says and that a refusal keeps the pop-up open. TH-006 stays open. (Unit 6.)
+- [ ] **The Verify confirmation's words.** - "MIT-001 will read verified, with Joseph Okafor's statement and references as its evidence, recorded as your judgement. Turva has not checked that the control works. No hazard's scores change." The button is the ordinary colour, not red. My reading. (Unit 6.)
+- [ ] **The evidence section shows only once something has been sent.** - As the plan said, so a mitigation nobody has sent evidence for shows no empty table. (Unit 6.)
+- [ ] **On the member's page, the "Please check the highlighted fields" message shows at the top of the evidence form, not under the page's title.** The new rule in `AGENTS.md` puts it below the page's title, but the older rule keeps an error about one part of a page with that part, and the form is one section of a longer page. I left it with the form, where the field is. Moving it under the title would put it a screen away from the field on a phone. My reading. (Unit 5.)
 
 ### Settled
 
@@ -153,6 +158,16 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 5.
 - [ ] **The prototype `AssignmentTable` went**, with its tests, stories and samples, since no page used it and the Delegation table does its job. Its two cases in `ProposedWorkflows.integrity.test.tsx` went too, and the evidence form's cases moved into `EvidenceSubmissionForm.test.tsx`; the workshop cases there stay. (Unit 5.)
 - [ ] **Two rows from the same member open with buttons of the same name**, the member's, in the keyboard pass. Each opens its own row, but a screen reader hears two "Joseph Okafor" buttons. (Unit 5.)
 - [ ] **The host's frontend packages were out of date**, missing `fast-check` and `@mantine/dropzone`, so `./s/frontend install` ran before the type check. (Unit 5.)
+- [ ] **Two other page tests' fictional servers now send `submissions: []`**, `evidence-identity.test.tsx` and `mitigation-writes.test.tsx`, since the real server always sends it. (Unit 6.)
+- [ ] **Under load, the full unit run timed out three tests at 5 seconds**, a different three each time, in files this work did not change as well as ones it did. Each passed on its own. CI runs the full suite at `/publish`. (Unit 6.)
+- [ ] **The branch moved onto `main` after #392 merged**, on 22 December 2026, clashing in seven files. Both sides were kept: the member's read sends `ask` and `submissions`, the routes hold the inbox's and the evidence's, and `SAFETY.md` keeps the inbox paragraph above "Member evidence". The member's page shows "What you have been asked to do" above the mitigation, and drops the "recorded evidence, not approval to deploy" line, as `main` did. `MemberMitigationPage.test.tsx`, new on `main`, gained `submissions: []` in unit 5. (Units 1, 3, 4 and 5.)
+- [ ] **The member's page was trimmed and its evidence renamed during the walk through**, as you asked on 22 December 2026, so the page states what is there without explaining access or process:
+  - The opening line is only "From the safety file BP@Home remote blood pressure monitoring.", without "You were given this mitigation to work on, so you can read it, but nothing else in the safety file."
+  - The mitigation's own evidence is headed "Evidence on record", with the line "What the safety file holds for MIT-001 now. Evidence you send replaces it once a CSO verifies it." The CSO's page keeps "Implementation and verification evidence". `MitigationDetail` takes `evidenceHeading` and `evidenceNote` for it.
+  - Linked hazards reads only "Recorded against HAZ-001.", without "You were given this mitigation alone, so the hazards are not shown."
+  - The evidence form no longer ends with "A CSO on the safety file's team reads your evidence for MIT-001, then verifies it or returns it to you with a reason.", so it no longer takes `mitigationId`.
+  - Tests check each: `MitigationDetail.test.tsx`, `EvidenceSubmissionForm.test.tsx` and `member-workflow.test.tsx`. (Unit 5.)
+- [ ] **The branch moved onto `main` again on 23 December 2026, after #396 let every submit button be pressed on an incomplete form.** The evidence form and the Return pop-up are built on the shared `Form` and `FormModal`, so they took it with no change: a press with the field empty sends nothing, marks the field and says "Please check the highlighted fields" with the count. `main` had also given the old `AssignmentEvidenceForm` a count; it stays deleted, as unit 5 replaced it. `EvidenceSubmissionForm.test.tsx` now presses the button rather than checking it is unavailable (unit 5), and the Return test waits for the message to take focus before typing again, since it takes focus a frame after the press (unit 6). (Units 5 and 6.)
 
 ### Screenshots
 
@@ -183,3 +198,15 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 5.
 7. The evidence standing badges, in Storybook, in dark.
 
    ![The evidence standing badges, dark](screenshots/2026-12-22-member-evidence-plan-badges-dark.png)
+
+8. The mitigation's page as the CSO, with the waiting submission's menu, in light.
+
+   ![The CSO's mitigation page](screenshots/2026-12-22-member-evidence-plan-cso-page.png)
+
+9. The evidence submissions table as a CSO sees it, in Storybook, in light.
+
+   ![The submissions table for a CSO, light](screenshots/2026-12-22-member-evidence-plan-submissions-cso-light.png)
+
+10. The evidence submissions table as a CSO sees it, in Storybook, in dark.
+
+    ![The submissions table for a CSO, dark](screenshots/2026-12-22-member-evidence-plan-submissions-cso-dark.png)

@@ -179,6 +179,7 @@ function start({
         can_give: false,
         delegations: [],
         member_choices: [],
+        submissions: [],
         mitigation: recorded,
         owner_name: ownerName,
         hazards: [hazard],

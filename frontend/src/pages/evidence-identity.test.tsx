@@ -71,6 +71,7 @@ function server() {
     can_give: false,
     delegations: [],
     member_choices: [],
+    submissions: [],
   };
   const fetcher = vi.fn(async (url: string) => {
     if (url.includes("hazard-options")) return response(SAMPLE_HAZARD_OPTIONS);

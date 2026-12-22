@@ -6,7 +6,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { expect, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import EvidenceSubmissionsTable from "./EvidenceSubmissionsTable";
 import {
   SAMPLE_REPLACED_SUBMISSION,
@@ -52,6 +52,54 @@ export const Opened: Story = {
     const [first] = canvas.getAllByRole("button", { name: SAMPLE_WAITING_SUBMISSION.name });
     if (first) await userEvent.click(first);
     await expect(await body.findByRole("dialog")).toBeInTheDocument();
+  },
+};
+
+/** A CSO on the team: the waiting submission has Verify and Return in its menu. */
+export const ForACso: Story = {
+  args: {
+    submissions: [
+      { ...SAMPLE_WAITING_SUBMISSION, can_decide: true },
+      SAMPLE_RETURNED_SUBMISSION,
+    ],
+    onVerify: fn(async () => null),
+    onReturn: fn(async () => ({ state: "success" as const, message: { title: "Returned" } })),
+  },
+};
+
+/** Verify asks first, saying what it records and that Turva has not checked the control. */
+export const Verifying: Story = {
+  ...ForACso,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      canvas.getByRole("button", {
+        name: `Actions for ${SAMPLE_WAITING_SUBMISSION.name}'s evidence`,
+      }),
+    );
+    await userEvent.click(await body.findByRole("menuitem", { name: "Verify" }));
+    await expect(
+      await body.findByRole("dialog", { name: "Verify the evidence for MIT-001?" }),
+    ).toBeInTheDocument();
+  },
+};
+
+/** Return asks for a reason, which the member sees. */
+export const Returning: Story = {
+  ...ForACso,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      canvas.getByRole("button", {
+        name: `Actions for ${SAMPLE_WAITING_SUBMISSION.name}'s evidence`,
+      }),
+    );
+    await userEvent.click(await body.findByRole("menuitem", { name: "Return" }));
+    await expect(
+      await body.findByRole("dialog", { name: "Return the evidence for MIT-001" }),
+    ).toBeInTheDocument();
   },
 };
 
