@@ -21,6 +21,7 @@ from safety_file import Author, SafetyFileRepository, git
 from safety_file.errors import NotASafetyFileError, SchemaVersionError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
 from safety_file.render import (
+    GENERATED_BANNER,
     WORD_WRITINGS,
     WordWriting,
     draws_callouts,
@@ -644,6 +645,77 @@ class TestHazardLogGeneration:
     ) -> None:
         repo.save_hazard(hazard, author)
         assert repo.is_clean, "the regenerated log was left uncommitted"
+
+
+class TestAnEmptyHazardLogWrittenBeforeTheShortWording:
+    """A file with no hazards, made before its log lost a second paragraph.
+
+    Its committed log still holds that paragraph. There are no live safety
+    files, so the old wording is not accepted: the log is out of date, and
+    Turva withholds it and refuses a PDF until the first hazard rewrites it.
+    """
+
+    OLD_PARAGRAPH = (
+        "An empty hazard log is not evidence of a safe system. It means the "
+        "hazard identification described in the clinical risk management plan "
+        "has not yet been done."
+    )
+
+    @staticmethod
+    def _current(repository: SafetyFileRepository, log: str) -> bool:
+        return is_current_hazard_log(
+            log,
+            hazards=repository.hazards(),
+            mitigations=repository.mitigations(),
+            name=repository.manifest.name,
+            callouts=draws_callouts(repository.site_settings_at(repository.head_sha)),
+        )
+
+    def test_the_old_empty_log_is_not_current(
+        self, repo: SafetyFileRepository, author: Author
+    ) -> None:
+        path = repo.root / "docs" / "hazards" / "index.md"
+        today = path.read_text(encoding="utf-8")
+        old = "\n".join(
+            [
+                GENERATED_BANNER,
+                "",
+                "# Hazard log",
+                "",
+                f"Clinical safety hazards for **{repo.manifest.name}**.",
+                "",
+                "No hazards have been recorded yet.",
+                "",
+                self.OLD_PARAGRAPH,
+                "",
+            ]
+        )
+        path.write_text(old, encoding="utf-8")
+        git.commit_all(repo.root, "chore: the log as an older Turva wrote it", author=author)
+
+        committed = repo.committed_text(
+            repo.head_sha, "docs/hazards/index.md", max_bytes=len(old.encode())
+        )
+
+        assert repo.hazards() == []
+        assert self.OLD_PARAGRAPH in committed
+        assert not self._current(repo, committed)
+        assert self._current(repo, today)
+
+    def test_the_first_hazard_rewrites_it(
+        self, repo: SafetyFileRepository, hazard: Hazard, author: Author
+    ) -> None:
+        path = repo.root / "docs" / "hazards" / "index.md"
+        path.write_text(
+            path.read_text(encoding="utf-8") + f"\n{self.OLD_PARAGRAPH}\n", encoding="utf-8"
+        )
+        git.commit_all(repo.root, "chore: the log as an older Turva wrote it", author=author)
+
+        repo.save_hazard(hazard, author)
+        log = path.read_text(encoding="utf-8")
+
+        assert self.OLD_PARAGRAPH not in log
+        assert self._current(repo, log)
 
 
 class TestTheHazardLogShowsTheWordsTyped:
