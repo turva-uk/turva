@@ -113,10 +113,10 @@ From the walk through, 22 December 2026: with the inbox open, a new delegation t
 
 From the walk through, 22 December 2026: the Delegation ask the CSO types when delegating is saved with the delegation in `.turva/delegation.yaml` (ADR 0016), and shown on the Delegation table, the Clinical safety team page and the PDF, but never to the member. Their page for the mitigation reads `GET .../as-member/`, which returns the mitigation alone, and the inbox shows only the mitigation and its file. The gap came in with #361. It matters for #386 too: its email leaves the ask out because it "stays in Turva, behind the member's access check". A new unit.
 
-- [ ] In `app/api/members.py`, `MemberMitigationView` also returns `ask`: the ask of the signed-in person's own active delegation of that mitigation, found from the file's delegations as `own_active_delegations` in `app/safetyfiles/inbox.py` does (or a sibling that returns the delegation, not only its ID), inside the same `repository.snapshot()` and after the same `member_mitigations` check, so nobody else's delegation, and nothing from a removed one, is ever read out. An empty ask is sent as an empty string.
-- [ ] In `frontend/src/api/types.ts`, add `ask: string` to `MemberMitigation`, and in `frontend/src/pages/MemberMitigationPage.tsx` show it under a heading "What you have been asked to do", above the mitigation's details, as plain body text kept to its line breaks. With an empty ask the section is left out rather than shown empty. The page says what it is, not where it is stored.
-- [ ] Tests: in `app/api/tests/test_mitigation_member_api.py`, the member's read returns their own ask; after access is removed and the mitigation delegated to them again, it returns the new ask; a second member delegated the same mitigation sees only their own. In `member-workflow.test.tsx`, the ask the CSO typed is shown on the member's page. Render the member's page at 320 and 1440 wide, light and dark.
-- [ ] `SAFETY.md`: a line in the TH-006 paragraph added on 22 December 2026, saying the member now sees the ask written for them on their page, behind the same check as the mitigation, and that nothing else about access changes. TH-006 stays open. Name it in the commit message.
+- [x] In `app/api/members.py`, `MemberMitigationView` also returns `ask`: the ask of the signed-in person's own active delegation of that mitigation, found from the file's delegations as `own_active_delegations` in `app/safetyfiles/inbox.py` does (or a sibling that returns the delegation, not only its ID), inside the same `repository.snapshot()` and after the same `member_mitigations` check, so nobody else's delegation, and nothing from a removed one, is ever read out. An empty ask is sent as an empty string.
+- [x] In `frontend/src/api/types.ts`, add `ask: string` to `MemberMitigation`, and in `frontend/src/pages/MemberMitigationPage.tsx` show it under a heading "What you have been asked to do", above the mitigation's details, as plain body text kept to its line breaks. With an empty ask the section is left out rather than shown empty. The page says what it is, not where it is stored.
+- [x] Tests: in `app/api/tests/test_mitigation_member_api.py`, the member's read returns their own ask; after access is removed and the mitigation delegated to them again, it returns the new ask; a second member delegated the same mitigation sees only their own. In `member-workflow.test.tsx`, the ask the CSO typed is shown on the member's page. Render the member's page at 320 and 1440 wide, light and dark.
+- [x] `SAFETY.md`: a line in the TH-006 paragraph added on 22 December 2026, saying the member now sees the ask written for them on their page, behind the same check as the mitigation, and that nothing else about access changes. TH-006 stays open. Name it in the commit message.
 
 ## Phase 7: the mitigation pages drop two reminder sentences
 
@@ -151,7 +151,7 @@ On the plan's branch, with the stack up and migrated (`./s/manage migrate`), the
 
 ## Debrief
 
-Built on `feature/inbox-delegation-notice`, units 1 and 2. Phases 3 to 5 came from the walk through and are folded into unit 2; Phases 6 and 7 are not built yet.
+Built on `feature/inbox-delegation-notice`, units 1 to 3. Phases 3 to 5 came from the walk through and are folded into unit 2. Phase 6 is unit 3; Phase 7 is not built yet.
 
 ### Your call
 
@@ -164,6 +164,8 @@ Built on `feature/inbox-delegation-notice`, units 1 and 2. Phases 3 to 5 came fr
 - [ ] **You chose to count from the files, and to refresh every minute.** - Each refresh of the envelope opens every safety file that holds one of the person's delegations, so a member with delegations in many files makes that many repository reads a minute. Counting `IndexedDelegation` rows alone would cost one query, but a stale row could then show work that is not there. Fine at the size Turva is now. (Unit 1.)
 - [ ] **`useApiResource` gains a quiet `refresh()`**, which every page could use. - It keeps the same path's data on screen while it fetches, and a failure still shows the error, so a failed fetch never looks like an empty list (TH-001). Only the inbox uses it so far. (Phase 5, unit 2.)
 - [ ] **An open inbox catches up only when the count changes.** - The count is of delegations not yet opened, so removing access to one the member has already opened leaves the count as it was, and an inbox left open keeps that row until the member moves page. Opening the row then says the mitigation was taken back. Asking for the list every minute as well would close the gap, at the cost of a second read of every file each minute. My reading. (Phase 5, unit 2.)
+
+- [ ] **The member sees only their own ask, and nothing from a removed delegation.** - `own_active_delegations` in `app/safetyfiles/inbox.py` now hands back each delegation rather than its ID, so the member's read takes the ask from it after the same `member_mitigations` check. Two members of one mitigation each read their own, and one delegated again after removal reads only the new ask. (Phase 6, unit 3.)
 
 ### Open risks
 
@@ -185,6 +187,8 @@ Built on `feature/inbox-delegation-notice`, units 1 and 2. Phases 3 to 5 came fr
 - [ ] **The ribbon contrast test in `theme.test.tsx` now covers both ribbons**, changed on purpose from the burger's light ribbon alone, and also checks the logo's yellow is too faint for the purple one. (Phase 3, unit 2.)
 - [ ] **The inbox no longer shows a mitigation's status, or the sentence under its heading**, as you asked in the walk through. The API still sends `status`. (Phase 4, unit 2.)
 - [ ] **The branch is synced onto the latest `main`**, where `SAFETY.md` kept both `main`'s new "Responsible person chosen from the team" section and this branch's TH-006 paragraph, which stays beside the delegation paragraphs it follows. `./s/test -k "inbox or delegation or member or sources"` passed 261 after the sync. (Unit 2.)
+- [ ] **The ask sits under "What you have been asked to do", above the mitigation's details**, kept to the lines the CSO typed, and left out when it is empty. `MemberMitigationPage.test.tsx` and both new API tests failed with their change undone. Rendered at 320, 390, 768 and 1440 wide and 200% zoom, in light and dark, with no findings. (Phase 6, unit 3.)
+- [ ] **The read in `test_a_member_reads_only_the_mitigation_they_were_given` now expects `ask`**, changed on purpose, and the fake server in `member-workflow.test.tsx` now keeps the ask the CSO types. (Phase 6, unit 3.)
 - [ ] **Each new test failed with its change undone**: the envelope's colour, the inbox's two columns, the list catching up, the quiet refresh and the count signal sent only on a change. (Phases 3 to 5, unit 2.)
 
 ### Screenshots
@@ -197,14 +201,18 @@ Built on `feature/inbox-delegation-notice`, units 1 and 2. Phases 3 to 5 came fr
 
    ![The waiting envelope on the ribbon](screenshots/2026-12-21-inbox-delegation-notice-plan-envelope-waiting.png)
 
+3. The member's page for MIT-001, with what they were asked to do above the mitigation's details.
+
+   ![The member's page with the delegation ask](screenshots/2026-12-21-inbox-delegation-notice-plan-member-ask.png)
+
 ### New Storybook components
 
 #### NewBadge
 
-3\. The badge after a mitigation's name, in light mode.
+4\. The badge after a mitigation's name, in light mode.
 
 ![NewBadge in light mode](screenshots/2026-12-21-inbox-delegation-notice-plan-new-badge-light.png)
 
-4\. The badge after a mitigation's name, in dark mode.
+5\. The badge after a mitigation's name, in dark mode.
 
 ![NewBadge in dark mode](screenshots/2026-12-21-inbox-delegation-notice-plan-new-badge-dark.png)

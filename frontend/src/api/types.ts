@@ -407,6 +407,8 @@ export interface TakeBackMitigationInput {
 export interface MemberMitigation {
   safety_file: { name: string; slug: string };
   mitigation: Mitigation;
+  /** What the CSO asked this member to do, from their own delegation; may be empty. */
+  ask: string;
   head_sha: string;
 }
 

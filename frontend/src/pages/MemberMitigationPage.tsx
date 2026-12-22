@@ -11,7 +11,7 @@ import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import MitigationDetail from "../components/safety/MitigationDetail";
-import { BodyText, PageHeader } from "../components/typography";
+import { BodyText, Heading, PageHeader } from "../components/typography";
 import { inboxChanged } from "../lib/inbox";
 
 /**
@@ -25,7 +25,8 @@ const NOT_FOUND =
 
 /**
  * A member's read of one mitigation they were given (ADR 0015): that
- * mitigation and nothing else of the safety file. The server decides; a
+ * mitigation and nothing else of the safety file, with what the CSO asked
+ * them to do, left out when the ask is empty. The server decides; a
  * mitigation taken back answers as not found.
  */
 export function MemberMitigationPage() {
@@ -89,6 +90,12 @@ export function MemberMitigationPage() {
           From the safety file {file.name}. You were given this mitigation to work on, so you
           can read it, but nothing else in the safety file.
         </BodyText>
+        {data.ask.trim() && (
+          <Stack gap="xs">
+            <Heading>What you have been asked to do</Heading>
+            <BodyText preserveLines>{data.ask}</BodyText>
+          </Stack>
+        )}
         <MitigationDetail
           narrative={NO_NARRATIVE}
           slug={slug}

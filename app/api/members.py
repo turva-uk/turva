@@ -26,7 +26,7 @@ from app.safetyfiles.access import (
     can_take_back_mitigation,
     member_mitigations,
 )
-from app.safetyfiles.inbox import mark_seen, mitigations_given_to
+from app.safetyfiles.inbox import mark_seen, mitigations_given_to, own_active_delegations
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.teams import give_mitigation, take_back_mitigation
 from safety_file.errors import ValidationError
@@ -128,17 +128,22 @@ class MemberMitigationView(RepositoryView):
     """A member's read of one mitigation they were given, and nothing else.
 
     No hazards, no history and no other record: the file's name and slug
-    for the page's trail, the mitigation and the version read.
+    for the page's trail, the mitigation, what the member was asked to do
+    and the version read. The ask is the member's own active delegation's,
+    read after the same check, so nobody else's ask and nothing from a
+    removed delegation is ever sent.
     """
 
     def get(self, request: Request, slug: str, mitigation_id: str) -> Response:
         safety_file = get_object_or_404(SafetyFile, slug=slug)
         repository = safety_file.repository()
         with repository.snapshot():
+            delegations = repository.delegations()
             if mitigation_id not in member_mitigations(
-                repository.team(), repository.delegations(), request.user
+                repository.team(), delegations, request.user
             ):
                 raise Http404
+            own = own_active_delegations(delegations, str(request.user.pk)).get(mitigation_id)
             mitigation = next(
                 (value for value in repository.mitigations() if value.id == mitigation_id), None
             )
@@ -149,6 +154,7 @@ class MemberMitigationView(RepositoryView):
                 {
                     "safety_file": {"name": safety_file.name, "slug": safety_file.slug},
                     "mitigation": MitigationSerializer(mitigation).data,
+                    "ask": own.ask if own is not None else "",
                     "head_sha": repository.head_sha,
                 }
             )

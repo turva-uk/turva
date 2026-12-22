@@ -23,7 +23,7 @@ from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from app.organisations.models import Membership
 from app.safetyfiles.access import current_actor, member_mitigations
 from app.safetyfiles.models import DelegationSeen, SafetyFile
-from safety_file.delegation import Delegations
+from safety_file.delegation import Delegation, Delegations
 from safety_file.errors import SafetyFileError
 
 #: Whoever is making the request, signed in or not.
@@ -51,21 +51,22 @@ class GivenMitigation:
     new: bool
 
 
-def own_active_delegations(delegations: Delegations, user_id: str) -> dict[str, str]:
+def own_active_delegations(delegations: Delegations, user_id: str) -> dict[str, Delegation]:
     """The person's active delegation of each mitigation, by mitigation ID.
 
     A person holds at most one active delegation of a mitigation, which the
-    storage layer and `give_mitigation` both enforce.
+    storage layer and `give_mitigation` both enforce. Only their own are
+    returned, so a caller never reads out another member's ask.
 
     Args:
         delegations: Every delegation the file records.
         user_id: The person's account ID.
 
     Returns:
-        Each mitigation ID mapped to the ID of that person's active delegation.
+        Each mitigation ID mapped to that person's active delegation of it.
     """
     return {
-        value.mitigation_id: value.id
+        value.mitigation_id: value
         for value in delegations.active
         if value.person.user_id == user_id
     }
@@ -115,7 +116,7 @@ def mitigations_given_to(actor: Actor) -> list[GivenMitigation]:
                         mitigation_id=mitigation.id,
                         title=mitigation.title,
                         status=mitigation.status,
-                        new=(safety_file.pk, own[mitigation.id]) not in seen,
+                        new=(safety_file.pk, own[mitigation.id].id) not in seen,
                     )
                     for mitigation in repository.mitigations()
                     if mitigation.id in held
@@ -155,7 +156,7 @@ def mark_seen(safety_file: SafetyFile, actor: Actor, mitigation_id: str) -> bool
         delegations = repository.delegations()
         if mitigation_id not in member_mitigations(repository.team(), delegations, current):
             return False
-        delegation_id = own_active_delegations(delegations, str(current.pk))[mitigation_id]
+        delegation_id = own_active_delegations(delegations, str(current.pk))[mitigation_id].id
 
     # Two openings at once both try to insert; the constraint keeps one.
     DelegationSeen.objects.bulk_create(

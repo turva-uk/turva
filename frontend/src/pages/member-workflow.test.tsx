@@ -101,6 +101,8 @@ function server() {
   let given = false;
   let removed = false;
   let seen = false;
+  // What the CSO typed as the delegation ask, as the delegation record keeps it.
+  let ask = "";
   const seenPosts: string[] = [];
   let signedIn: User = person;
   const working = (): MitigationDelegation[] =>
@@ -109,7 +111,7 @@ function server() {
           {
             ...choice,
             id: "4d6f8a0c-2e4b-4a6c-8e0a-2c4e6a8c0e19",
-            ask: "Runs the daily report.",
+            ask,
             access: given ? "active" : "removed",
           },
         ]
@@ -127,6 +129,7 @@ function server() {
         // A new delegation is new again.
         seen = false;
         given = !url.endsWith("/take-back/");
+        if (given) ask = (JSON.parse(String(init.body)) as { reason: string }).reason;
         removed = !given;
         return json({ delegations: working(), head_sha: head });
       }
@@ -156,7 +159,12 @@ function server() {
         });
       if (url.endsWith("/mitigations/MIT-001/as-member/"))
         return signedIn === member && given
-          ? json({ safety_file: { name: file.name, slug: "demo" }, mitigation, head_sha: head })
+          ? json({
+              safety_file: { name: file.name, slug: "demo" },
+              mitigation,
+              ask,
+              head_sha: head,
+            })
           : json({ detail: "Not found." }, 404);
       if (url.endsWith("/mitigations/MIT-001/"))
         return signedIn === person
@@ -254,6 +262,11 @@ it("gives a mitigation, the member is told and reads it from the inbox, and taki
     }),
   ).toBeInTheDocument();
   expect(screen.getByText(/nothing else in the safety file/)).toBeInTheDocument();
+  // The member reads what the CSO asked them to do.
+  expect(
+    screen.getByRole("heading", { name: "What you have been asked to do" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Runs the daily report.")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: `${mitigation.id}, ${file.name}` })).toHaveAttribute(
     "aria-current",
     "page",
