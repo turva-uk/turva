@@ -24,6 +24,7 @@ from app.safetyfiles.pdf_export import _site_shows_marks, run_pdf_worker, safety
 from app.safetyfiles.pdf_worker import (
     FAVICON,
     MADE_WITH,
+    NARRATIVE_AS_WRITTEN,
     article_html,
     build,
     built_path,
@@ -461,18 +462,27 @@ def test_links_are_references_not_uncontrolled_file_fetches(site):
         deny_resources("https://untrusted.example.org/secret")
 
 
-def test_appendices_include_recorded_narratives_without_interpreting_html(site):
-    job = {
+#: The reader a hazard's page draws a narrative with, as the export sends it.
+PAGE_READER = {
+    "extensions": ["admonition", "pymdownx.details", "pymdownx.superfences", "tables", "toc"],
+    "configs": {},
+}
+
+
+def narrative_job(hazard_body: str, *, formatted: bool, mitigation_body: str = "") -> dict:
+    return {
         "name": "Fictional deployment",
         "head": "a" * 40,
         "committed_at": "2026-11-11",
         "author_name": "Fictional tester",
         "author_email": "tester@example.org",
+        "narrative_reader": PAGE_READER,
         "hazards": [
             {
                 "id": "HAZ-001",
                 "title": "Fictional hazard",
-                "body": "<script>recorded as text</script>",
+                "body": hazard_body,
+                "narrative": {"source": hazard_body, "formatted": formatted},
             }
         ],
         "mitigations": [
@@ -486,16 +496,136 @@ def test_appendices_include_recorded_narratives_without_interpreting_html(site):
                 "updated": "2026-11-11",
                 "hazards": ["HAZ-001"],
                 "evidence": "Fictional pilot report",
-                "body": "Additional implementation detail",
+                "body": mitigation_body,
+                "narrative": {"source": mitigation_body, "formatted": True},
             }
         ],
     }
+
+
+def test_appendices_include_recorded_narratives_without_interpreting_html(site):
+    """Raw HTML a page cannot draw is never run: its source is printed under the warning."""
+    job = narrative_job(
+        "<script>recorded as text</script>",
+        formatted=False,
+        mitigation_body="Additional implementation detail",
+    )
+
     output = document_html(job, site)
+
     assert "<script>" not in output
-    assert "&lt;script&gt;" in output
+    assert (
+        f'<p class="warning">{NARRATIVE_AS_WRITTEN}</p>'
+        '<pre class="recorded">&lt;script&gt;recorded as text&lt;/script&gt;</pre>'
+    ) in output
+    assert output.count(NARRATIVE_AS_WRITTEN) == 1
     assert "Fictional pilot report" in output
-    assert "Additional implementation detail" in output
+    assert '<div class="narrative"><p>Additional implementation detail</p></div>' in output
     assert "Attachments are references, not embedded" in output
+    assert "Recorded Markdown text, not interpreted HTML" not in output
+    assert "<h3>Recorded narrative</h3>" in output
+
+
+def test_a_narrative_is_formatted_with_its_headings_beneath_its_records():
+    body = (
+        "## How this was identified\n\n- *First* check\n- See [the report](https://example.org)\n"
+    )
+
+    output = pdf_worker.narrative_html(
+        narrative_job(body, formatted=True)["hazards"][0], narrative_job(body, formatted=True)
+    )
+
+    assert output.startswith('<div class="narrative"><h4 id="narrative-HAZ-001-')
+    assert ">How this was identified</h4>" in output
+    assert "<li><em>First</em> check</li>" in output
+    assert '<a href="https://example.org">the report</a>' in output
+    assert "##" not in output
+
+
+def test_a_narrative_outside_the_allowlist_is_printed_as_written():
+    """Even where the page drew it, anything the PDF does not allow falls back whole."""
+    body = 'Fictional text\n\n<div onclick="run()">Not run</div>\n'
+    job = narrative_job(body, formatted=True)
+
+    output = pdf_worker.narrative_html(job["hazards"][0], job)
+
+    assert output.startswith(f'<p class="warning">{NARRATIVE_AS_WRITTEN}</p>')
+    assert "onclick=" not in output.replace("onclick=&quot;", "")
+    assert "&lt;div onclick=&quot;run()&quot;&gt;Not run&lt;/div&gt;" in output
+
+
+def test_a_narrative_the_page_cannot_draw_is_sent_to_be_printed_as_written(settings, monkeypatch):
+    from app.safetyfiles import pdf_export
+    from app.safetyfiles.documents import unavailable
+
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "unshown-demo")
+    hazard = repository.hazards()[0]
+    monkeypatch.setattr(
+        pdf_export, "shown_reading", lambda *args, **kwargs: unavailable("too-complex")
+    )
+
+    sent = pdf_export._narrative(repository, hazard, None)
+
+    assert sent["formatted"] is False
+    assert sent["source"]
+
+
+def test_a_narrative_the_page_draws_whole_is_sent_to_be_formatted(settings):
+    from app.safetyfiles import pdf_export
+    from app.safetyfiles.documents import site_reading_at
+
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "shown-demo")
+    hazard = repository.hazards()[0]
+
+    sent = pdf_export._narrative(
+        repository, hazard, site_reading_at(repository, repository.head_sha)
+    )
+
+    assert sent == {"source": hazard.body, "formatted": True}
+
+
+def test_an_empty_narrative_says_so():
+    job = narrative_job("", formatted=True)
+
+    assert pdf_worker.narrative_html(job["hazards"][0], job) == "<p>Not recorded.</p>"
+
+
+def test_the_export_formats_narratives_as_their_pages_do(settings):
+    """Issue #279: no Markdown symbols in a formatted narrative; a locked part is its raw text.
+
+    The page shows an image or HTML, which an editor would lock, as its raw
+    text in place, so the download does too, with the rest formatted.
+    """
+    from dataclasses import replace
+
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "narrative-demo")
+    author = Author("Fictional CSO", "cso@riverbank.example.nhs.uk")
+    first, second, third = repository.hazards()[:3]
+    repository.save_hazard(
+        replace(
+            first,
+            body="## Fictional heading\n\n- *Stressed* item\n- [A link](https://example.org)\n",
+        ),
+        author,
+    )
+    repository.save_hazard(replace(second, body="![A fictional chart](chart.png)\n"), author)
+    repository.save_hazard(replace(third, body='<span title="x">Fictional HTML</span>\n'), author)
+
+    result = safety_file_pdf(repository, expected_head=repository.head_sha)
+    text = "\n".join(
+        page.extract_text() for page in PdfReader(BytesIO(result.path.read_bytes())).pages
+    )
+    appendix = text[
+        text.index("Additional hazard narratives", text.index("Controlled contents") + 1) :
+    ]
+
+    assert "Fictional heading" in appendix
+    assert "## Fictional heading" not in appendix
+    assert "*Stressed*" not in appendix
+    assert "[A link]" not in appendix
+    assert "Turva cannot show this narrative's formatting faithfully" not in appendix
+    assert "![A fictional chart](chart.png)" in appendix
+    assert '<span title="x">Fictional HTML</span>' in appendix
 
 
 def test_worker_receives_no_application_secrets_and_rejects_incomplete_output(

@@ -1112,6 +1112,19 @@ def _reader(marks: bool, callouts: bool = True) -> tuple[list[str], dict[str, di
     return extensions, configs
 
 
+def page_reader(site: SiteReading | None) -> tuple[list[str], dict[str, dict]]:
+    """The reader a page draws a file's documents and narratives with.
+
+    Args:
+        site: From `site_reading_at()`, or None when Turva cannot tell.
+
+    Returns:
+        Its extensions and their settings, so the PDF reads a narrative as
+        the page does.
+    """
+    return _reader(site is not None and site.marks, site is None or site.callouts)
+
+
 def _structure(source: str, extensions: list[str], configs: dict[str, dict]) -> list[dict]:
     structure = _Structure()
 

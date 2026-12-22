@@ -50,25 +50,28 @@ This phase starts only once the narrative save proof work ([#260](https://github
 
 ## Phase 3: Narratives shown formatted in the PDF
 
-- [ ] **Render each narrative through the same checked conversion as the pages**, in `app/safetyfiles/pdf_worker.py`. `recorded()` currently escapes the narrative into a `<pre>` box. Instead, render each hazard's and mitigation's `body` with the reader the hazard and mitigation pages use once #260 has moved them onto `render_document()`, so the PDF and the page read a narrative alike. Walk the result with the same tag, attribute and class allowlist `article_html` uses. Move that walk into one function both call, so a page and a narrative can never be checked differently. Lower each narrative's headings by two levels, so a narrative's `##` sits beneath its hazard's own heading rather than beside it. A narrative holding anything outside the allowlist is printed whole as escaped source, in the `<pre class="recorded">` box `recorded()` draws today, under a warning: "Turva cannot show this narrative's formatting faithfully, so its recorded text is shown as written. Review its markup before relying on it." Nothing in it is run or fetched, and the PDF is still produced. A narrative is shown either formatted or as source, never partly formatted. The pages themselves keep failing the export as they do now.
+- [x] **Render each narrative through the same checked conversion as the pages**, in `app/safetyfiles/pdf_worker.py`. `recorded()` currently escapes the narrative into a `<pre>` box. Instead, render each hazard's and mitigation's `body` with the reader the hazard and mitigation pages use once #260 has moved them onto `render_document()`, so the PDF and the page read a narrative alike. Walk the result with the same tag, attribute and class allowlist `article_html` uses. Move that walk into one function both call, so a page and a narrative can never be checked differently. Lower each narrative's headings by two levels, so a narrative's `##` sits beneath its hazard's own heading rather than beside it. A narrative holding anything outside the allowlist is printed whole as escaped source, in the `<pre class="recorded">` box `recorded()` draws today, under a warning: "Turva cannot show this narrative's formatting faithfully, so its recorded text is shown as written. Review its markup before relying on it." Nothing in it is run or fetched, and the PDF is still produced. A narrative is shown either formatted or as source, never partly formatted. The pages themselves keep failing the export as they do now.
 
-- [ ] **Change the appendix wording.** Remove "Recorded Markdown text, not interpreted HTML" and retitle "Recorded narrative (Markdown)" as "Recorded narrative". Implementation evidence is a plain field, so it keeps showing exactly as typed, with its line breaks, under its own heading.
+  Built: the export, in `pdf_export.py`, sends the worker each narrative as `shown_source()` writes it, with every part an editor would lock as raw text, as the page reads it, and whether the page draws it whole, from `shown_reading()`. It also sends the page's reader, from a new `page_reader()` in `documents.py`, since the worker imports no Django code. The worker's `narrative_html()` builds it with that reader and holds it to `checked_html()`, the walk `article_html()` now shares. Since #260 the page shows an image, HTML or a footnote as its raw text in place, rather than refusing it, so the PDF does too, and the warning is kept for a narrative the page reports too complex or unrepresentable, or one whose built HTML falls outside the allowlist. `narratives.py` joins the export's fingerprint.
 
-- [ ] **Write a new ADR** in `specifications/adr/`, the next number after 0014, recording that narratives are rich text in the PDF as in the app, and why, and that one it cannot show faithfully is printed as source under a warning rather than stopping the export, and mark the narrative sentence of ADR 0005 as revised by it. Add it to `specifications/adr/index.md`.
+- [x] **Change the appendix wording.** Remove "Recorded Markdown text, not interpreted HTML" and retitle "Recorded narrative (Markdown)" as "Recorded narrative". Implementation evidence is a plain field, so it keeps showing exactly as typed, with its line breaks, under its own heading.
 
-- [ ] **Update `SAFETY.md`**: add to Phase 2's dated paragraph that narratives in the PDF are converted by the same checked reader as the app's pages, and that a narrative it cannot show faithfully is printed as escaped source under a warning, so a narrative never prints differently from what the app shows (TH-007). No hazard row or score changes.
+- [x] **Write a new ADR** in `specifications/adr/`, the next number after 0014, recording that narratives are rich text in the PDF as in the app, and why, and that one it cannot show faithfully is printed as source under a warning rather than stopping the export, and mark the narrative sentence of ADR 0005 as revised by it. Add it to `specifications/adr/index.md`. Written as ADR 0017, "Narratives are formatted in the PDF, as on their pages".
 
-- [ ] **Test it**: in `app/safetyfiles/tests/test_pdf_export.py`, a narrative with a heading, a list, emphasis and a link prints formatted with no `#`, `*` or `[` left in the extracted text, and a narrative holding unsupported HTML prints as escaped source under the warning, with the rest of the PDF formatted. Update `test_appendices_include_recorded_narratives_without_interpreting_html` to expect the warning beside that source: raw HTML in a narrative must still never run.
+- [x] **Update `SAFETY.md`**: add to Phase 2's dated paragraph that narratives in the PDF are converted by the same checked reader as the app's pages, and that a narrative it cannot show faithfully is printed as escaped source under a warning, so a narrative never prints differently from what the app shows (TH-007). No hazard row or score changes.
+
+- [x] **Test it**: in `app/safetyfiles/tests/test_pdf_export.py`, a narrative with a heading, a list, emphasis and a link prints formatted with no `#`, `*` or `[` left in the extracted text, and a narrative holding unsupported HTML prints as escaped source under the warning, with the rest of the PDF formatted. Update `test_appendices_include_recorded_narratives_without_interpreting_html` to expect the warning beside that source: raw HTML in a narrative must still never run. Built: the demo export also shows an image and HTML as their raw text, as the page does, with no warning; the worker's tests cover a narrative formatted with its headings lowered, one outside the allowlist printed as written, an empty one, and the export's decision for a narrative the page cannot draw.
 
 ## Human walk through
 
 On the plan's branch, with the stack up and the demo data seeded, signed in as the demo account. About 10 minutes. A save refused for a character nobody can see is covered by the tests: the form cannot easily be made to send one.
 
-1. [ ] Run `./s/manage hazard_log_report`. Each safety file is listed, the demo's as "written as a save writes it now", and it ends "Nothing was written."
-2. [ ] Open a hazard in the demo safety file and edit it. Set its cause to two lines: `1. Check *before* the weekly batch` and `2. See <s>the report</s> (c) $x$`. Save. The hazard's page shows both lines as typed.
-3. [ ] Open the Hazard log page. In that hazard's detail, the cause reads exactly as typed, on two lines, with the stars, the angle brackets, `(c)` and the dollars showing and no italics, strikethrough or list.
-4. [ ] Download the draft PDF. In the hazard log, the cause reads the same as on the page.
-5. [ ] Set the hazard's title to `Dose *must* be checked` and save. The summary table and the detail on the Hazard log page show the stars, not italics.
+1. [x] Run `./s/manage hazard_log_report`. Each safety file is listed, the demo's as "written as a save writes it now", and it ends "Nothing was written."
+2. [x] Open a hazard in the demo safety file and edit it. Set its cause to two lines: `1. Check *before* the weekly batch` and `2. See <s>the report</s> (c) $x$`. Save. The hazard's page shows both lines as typed.
+3. [x] Open the Hazard log page, under the safety file's Documents. In that hazard's detail, the cause reads exactly as typed, on two lines, with the stars, the angle brackets, `(c)` and the dollars showing and no italics, strikethrough or list.
+4. [x] Download the draft PDF. In the hazard log, the cause reads the same as on the page.
+5. [x] Set the hazard's title to `Dose *must* be checked` and save. The summary table and the detail on the Hazard log page show the stars, not italics.
+6. [x] In the PDF, find "Additional hazard narratives". Each demo hazard's narrative shows its headings, lists and emphasis formatted, with no `##` or `*`, and no warning.
 
 ## Decisions
 
@@ -79,3 +82,48 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 - **Phase 1 goes ahead now, and Phases 2 and 3 wait for #260.** Phase 1 touches only `safety_file/render.py` and new modules, which the narrative save proof work does not. Phase 2 shares its save services and `SAFETY.md` paragraphs. Phase 3 uses the narrative reader that work's Phase 4 gives the pages. Waiting means each is built once, on top of the code it depends on.
 
 - **The app's own narrative view is left to #260.** Today the hazard and mitigation pages render narratives in the browser with `marked`, while the PDF uses Python-Markdown. #260's Phase 4 moves the pages onto the server's reader, which closes that gap, so this plan does not repeat it.
+
+## Debrief
+
+Built on `feature/text-shown-as-typed`, units 1 to 3, on draft pull request #325.
+
+### Your call
+
+- [x] **`SAFETY.md` changed: a dated paragraph under "Text shows the same everywhere".** - It names the new controls against TH-001, TH-007 and TH-010, and says the stale-log check for TH-008 is unchanged. No hazard row, wording or score changes. A Clinical Safety Officer decides it. (Units 2 and 3.) Kept as written. Answered in `/g`, 22 December 2026.
+- [x] **Departed from the plan: an image or HTML in a narrative prints as its raw text in place, not the whole narrative under the warning.** - Since #260 the page shows any part an editor would lock as its raw text, so the PDF does the same and matches the page. The other choice is the plan's: the whole narrative as written, under the warning. The warning is kept for a narrative the page cannot draw at all, or whose HTML falls outside the PDF's allowlist. (Unit 3.) Kept as built: raw text in place. Answered in `/g`, 22 December 2026.
+- [x] **A save checks every reading, not only the ones the file is read with today.** - A file's site settings can change after the save, and the escaping is proven against every reading anyway. The other choice is to check only the file's current readings. My reading. (Unit 2.) My call, technical.
+- [x] **The log also escapes the marks only an older safety file's own website reads**, such as `$x$`, `==x==` and `(c)`, as character references. - Only the log does this, so the editor's words from #282 are unchanged. Without it, a save holding `(c)` in a cause would be refused. My reading. (Unit 1.) My call, technical.
+- [x] **A log written between #282 and this change is still accepted.** - Those logs escape names, titles and owners but not longer text. A third writing, `"lines"`, recognises them from the same risk derivation, and the next save rewrites them. The other choice is to show them as out of date until saved. My reading. (Unit 1.) My call, technical.
+
+### Open risks
+
+- [x] **The host `safety_file` suite did not run on the host.** - This worktree's `.venv` has no `python-docx`, which `main` now needs, so the storage tests ran in the `web` container instead. CI's "Safety file storage layer" check passed. (Unit 1.) Closed: CI's storage layer check ran the suite and passed.
+- [x] **A refused save was not seen in the form.** - A browser cannot easily send a control character, so the API tests cover it. The forms already show a 422 in their status message. (Unit 2.) My call, technical: the API tests cover the refusal.
+
+### Settled
+
+- [x] **Rebuilt on `main`'s escaper, `safety_file/words.py`**, so one escaper writes every typed field. (Unit 1.) Settled in discussion before the build.
+- [x] **A log written before is still shown and exported**, as #282 chose, and refreshed at the next save. (Unit 1.) Settled in discussion before the build.
+- [x] **Each line of longer text is its own paragraph.** (Unit 1.) Settled in discussion before the build.
+- [x] **A bare address linked to itself, and the "st" of "1st" raised, count as typed.** (Unit 1.) Settled in discussion before the build.
+- [x] **A control character is always reported as not shown.** (Unit 1.) Settled in discussion before the build.
+- [x] **The demo safety file's log is unchanged.** (Unit 1.) Settled in discussion before the build.
+- [x] **The page and the PDF refuse a log with a field they cannot show, naming the hazard and field.** (Unit 2.) Settled in discussion before the build.
+- [x] **`hazard_log_report` only reports; no command commits to a safety file's history.** (Unit 2.) Settled in discussion before the build.
+- [x] **Narratives stay rich text, recorded in ADR 0017, which revises ADR 0005.** (Unit 3.) Settled in discussion before the build.
+- [x] **A narrative the PDF cannot format prints whole as written, under a warning, rather than stopping the export.** (Unit 3.) Settled in discussion before the build.
+- [x] **Every CI check passed on `04cffc71`.** (Units 1 to 3.) Closed: CI shows it.
+
+### Screenshots
+
+1. The Hazard log page for a fictional safety file whose fields hold Markdown marks, `<s>`, `(c)` and dollars. Every one shows as typed.
+
+   ![The Hazard log page showing a cause, effect, harm and justification exactly as typed](screenshots/2026-12-14-recorded-text-as-typed-plan-hazard-log-typed-fields.png)
+
+2. The same page when a field committed outside Turva holds a character no view can show. The log is withheld, naming the hazard and field.
+
+   ![The Hazard log page saying it cannot show HAZ-001's effect exactly as recorded](screenshots/2026-12-14-recorded-text-as-typed-plan-field-refused.png)
+
+3. The draft PDF's hazard narratives, with their headings formatted and no Markdown marks.
+
+   ![The PDF's additional hazard narratives page, formatted](screenshots/2026-12-14-recorded-text-as-typed-plan-pdf-narratives.png)
