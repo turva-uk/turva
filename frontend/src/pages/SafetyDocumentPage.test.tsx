@@ -820,6 +820,23 @@ it("puts the error for a failed save directly below the title", async () => {
   expectDirectlyBelowTitle(await screen.findByRole("alert"));
 });
 
+it("says directly below the title that there is nothing to save, when Save is pressed before any change", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(editable());
+  const put = vi.spyOn(api, "put");
+  show();
+  await userEvent.click(await screen.findByRole("button", { name: "Edit document" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+  const nothing = (await screen.findByText("Nothing to save")).closest<HTMLElement>(
+    '[role="alert"]',
+  );
+  if (!nothing) throw new Error("The message is not an alert");
+  expect(nothing).toHaveTextContent("You have not changed the document.");
+  expect(nothing).toHaveFocus();
+  expectDirectlyBelowTitle(nothing);
+  expect(put).not.toHaveBeenCalled();
+});
+
 it("leaves the editor on Cancel when nothing has changed, showing the document again", async () => {
   vi.spyOn(api, "get").mockResolvedValue(editable());
   show();
@@ -1004,10 +1021,17 @@ describe("a conflict reopens the editor on the newer version", () => {
     await carriedChange();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    // Said in the summary, and beside Save, which it is about.
-    await waitFor(() =>
-      expect(screen.getAllByText("1 part still needs your decision.")).toHaveLength(2),
-    );
+    // Counted directly below the title, with focus there, and said in the
+    // summary; the part shows its own error.
+    const problems = (
+      await screen.findByText("Please check the highlighted parts")
+    ).closest<HTMLElement>('[role="alert"]');
+    if (!problems) throw new Error("The count is not an alert");
+    expect(problems).toHaveTextContent("1 part needs attention.");
+    expect(problems).toHaveFocus();
+    expectDirectlyBelowTitle(problems);
+    expect(screen.getAllByText("1 part still needs your decision.")).toHaveLength(1);
+    expect(screen.getAllByText("Choose which to keep.").length).toBeGreaterThan(0);
     expect(put).toHaveBeenCalledOnce();
   });
 

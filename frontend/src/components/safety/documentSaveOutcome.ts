@@ -40,11 +40,6 @@ export type Outcome =
   | { kind: "revoked"; detail: string }
   /** Turva could not prove the save right: nothing saved */
   | { kind: "refused"; failure: EditorIntegrityFailure }
-  /**
-   * After a conflict, some carried-over changes have no decision yet:
-   * nothing saved, and the editor has moved to the first of them
-   */
-  | { kind: "undecided" }
   /** The save may or may not have happened */
   | { kind: "uncertain"; detail: string }
   /** The server refused the request before writing, and said why */
@@ -112,8 +107,9 @@ export function outcomeOf(error: unknown): Outcome {
  * box. Anything else is refused loudly, whatever it was.
  */
 export function refusalOf(error: unknown): Outcome {
-  if (error instanceof UncheckedPartsError) return { kind: "none" };
-  if (error instanceof UndecidedChangesError) return { kind: "undecided" };
+  // Parts that need attention show their own errors, and are counted by
+  // `partsNeedingAttention`: no outcome of their own.
+  if (partsNeedingAttention(error) !== null) return { kind: "none" };
   if (error instanceof DocumentIntegrityError) {
     return {
       kind: "refused",
@@ -130,4 +126,16 @@ export function refusalOf(error: unknown): Outcome {
       detail: `Nothing was saved. Turva could not prepare the save: ${reason}`,
     },
   };
+}
+
+/**
+ * How many parts a refused save found needing attention: unticked parts
+ * someone unlocked, or carried-over changes with no decision yet. Null for
+ * any other refusal, which says why in its own words.
+ */
+export function partsNeedingAttention(error: unknown): number | null {
+  if (error instanceof UncheckedPartsError) return error.blocks.length;
+  if (error instanceof UndecidedChangesError) return error.count;
+
+  return null;
 }

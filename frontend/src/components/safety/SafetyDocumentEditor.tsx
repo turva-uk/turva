@@ -23,6 +23,13 @@
  * never copied or downloaded from here: a document that is not signed off
  * leaves Turva only through the safety file's own download.
  *
+ * Save can be pressed before anything is typed: it sends nothing, and says
+ * "Nothing to save" first at the top, taking focus on every press.
+ *
+ * A press of Save that finds an unticked or undecided part sends nothing.
+ * Each part shows its own error, and "Please check the highlighted parts",
+ * with how many, shows first at the top, taking focus on every press.
+ *
  * Text stays editable while a save is sent. A save that answers with
  * nothing typed since closes the editor, through `onSaved`. One that
  * answers after more was typed leaves it open, read-only, saying the
@@ -33,21 +40,17 @@
  * The document page opens it in place of the document, under the title.
  */
 
-import { Group, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { ButtonPair } from "@/components/button";
-import { FormStatus } from "@/components/form/Form";
+import { FormStatus, useProblemsStatus } from "@/components/form/Form";
 import MarkdownEditor, {
   EditorIntegrityAlert,
   type DocumentDraft,
 } from "@/components/markdown-editor";
 import type { OpenedBlock, SaveEntry } from "@/components/markdown-editor/blocks";
-import {
-  undecidedText,
-  type DocumentConflict,
-} from "@/components/markdown-editor/conflictEditing";
-import { ErrorMessage } from "@/components/typography";
+import type { DocumentConflict } from "@/components/markdown-editor/conflictEditing";
 import { isConflict } from "@/lib/safety";
 import { useDirtyFormNavigation } from "@/components/warnings";
 
@@ -58,11 +61,18 @@ import {
   FROZEN,
   NEWER_BESIDE_SAVE,
   outcomeOf,
+  partsNeedingAttention,
   refusalOf,
   REOPENED,
   UNCERTAIN,
   type Outcome,
 } from "./documentSaveOutcome";
+
+/** Said first at the top when Save is pressed before anything is typed. */
+export const NOTHING_TO_SAVE = {
+  title: "Nothing to save",
+  description: "You have not changed the document.",
+};
 
 export interface SafetyDocumentEditorProps {
   /** The document's title, shown above the editor, such as "Clinical safety case report" */
@@ -150,6 +160,13 @@ export default function SafetyDocumentEditor({
   const mounted = useRef(false);
   // The entries last sent: after a conflict, what the person's changes were.
   const sent = useRef<SaveEntry[] | null>(null);
+  // How many parts a press of Save found needing attention.
+  const problems = useProblemsStatus("part");
+  const { report: reportProblems, clear: clearProblems } = problems;
+  // A press of Save with nothing changed: each press keys the message
+  // afresh, so it takes focus again. Null while it is not showing.
+  const [nothingToSave, setNothingToSave] = useState<number | null>(null);
+  const presses = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -171,24 +188,47 @@ export default function SafetyDocumentEditor({
     (next: DocumentDraft) => {
       noteEdit();
       setDraft(next);
+      // Once something is changed, "Nothing to save" is no longer true.
+      if (next.changed) setNothingToSave(null);
     },
     [noteEdit],
   );
 
   const save = useCallback(async () => {
-    if (busy.current || !draft || readOnly || frozen) return;
+    if (busy.current || readOnly || frozen) return;
+
+    // Nothing typed yet: Save can still be pressed, and says why it sends
+    // nothing, rather than being greyed out.
+    if (!draft?.changed) {
+      clearProblems();
+      presses.current += 1;
+      setNothingToSave(presses.current);
+      return;
+    }
+
+    setNothingToSave(null);
 
     let entries: SaveEntry[];
 
     try {
       entries = draft.prepareSave();
     } catch (error) {
-      // An unticked part is shown beside its box by the editor; anything
-      // else stops the save loudly.
-      setOutcome(refusalOf(error));
+      // An unticked or undecided part shows its error beside it, and the
+      // count goes directly below the title. Anything else stops the save
+      // loudly, in its own words.
+      const count = partsNeedingAttention(error);
+      if (count !== null) {
+        setOutcome({ kind: "none" });
+        reportProblems(count);
+      } else {
+        clearProblems();
+        setOutcome(refusalOf(error));
+      }
+
       return;
     }
 
+    clearProblems();
     busy.current = true;
     sent.current = entries;
     startSave();
@@ -256,6 +296,8 @@ export default function SafetyDocumentEditor({
     timeoutMs,
     startSave,
     afterSave,
+    reportProblems,
+    clearProblems,
   ]);
 
   const cancel = () => {
@@ -279,7 +321,17 @@ export default function SafetyDocumentEditor({
 
   return (
     <Stack gap="lg">
-      {conflict && (outcome.kind === "none" || outcome.kind === "undecided") ? (
+      {problems.status}
+      {nothingToSave !== null && (
+        <FormStatus
+          key={nothingToSave}
+          variant="validation_error"
+          title={NOTHING_TO_SAVE.title}
+          description={NOTHING_TO_SAVE.description}
+          onDismiss={() => setNothingToSave(null)}
+        />
+      )}
+      {conflict && outcome.kind === "none" ? (
         <FormStatus variant="error" title={REOPENED.title} description={REOPENED.description} />
       ) : (
         <OutcomeStatus outcome={outcome} title={title} latestHref={latestHref} />
@@ -298,13 +350,6 @@ export default function SafetyDocumentEditor({
         autofocus={autofocus && !conflict}
         conflict={conflict}
       />
-      {!readOnly && outcome.kind === "undecided" && (draft?.undecided ?? 0) > 0 && (
-        // Beside Save, which it is about, and with the live count, so it
-        // goes once the last decision is made.
-        <Group justify="flex-end">
-          <ErrorMessage>{undecidedText(draft?.undecided ?? 0)}</ErrorMessage>
-        </Group>
-      )}
       {!readOnly && (
         <NewerVersionNote
           message={newerVersionSaved && !frozen ? NEWER_BESIDE_SAVE : undefined}
@@ -314,7 +359,7 @@ export default function SafetyDocumentEditor({
         <ButtonPair
           acceptLabel="Save"
           onAccept={() => void save()}
-          acceptDisabled={!dirty || frozen || saving}
+          acceptDisabled={frozen || saving}
           acceptLoading={saving}
           onCancel={cancel}
           cancelDisabled={saving}
@@ -376,9 +421,6 @@ function OutcomeStatus({
       );
     case "refused":
       return <EditorIntegrityAlert failure={outcome.failure} />;
-    case "undecided":
-      // Said beside Save, which it is about; the editor has moved to the part.
-      return null;
     case "uncertain":
       return (
         <FormStatus

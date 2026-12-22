@@ -10,10 +10,9 @@
 
 import type { NarrativeParts } from "@/api/types";
 import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
-import { type SaveEntry, UncheckedPartsError } from "@/components/markdown-editor/blocks";
-import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
+import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
-import { refusalOf } from "./documentSaveOutcome";
+import { partsNeedingAttention, refusalOf } from "./documentSaveOutcome";
 
 export type NarrativeSave =
   /** Send these entries, or leave the narrative out when there are none */
@@ -44,9 +43,8 @@ export function narrativeSave(
   try {
     return { kind: "send", entries: draft.prepareSave() };
   } catch (error) {
-    if (error instanceof UncheckedPartsError)
-      return { kind: "stop", count: error.blocks.length };
-    if (error instanceof UndecidedChangesError) return { kind: "stop", count: error.count };
+    const count = partsNeedingAttention(error);
+    if (count !== null) return { kind: "stop", count };
 
     const outcome = refusalOf(error);
 

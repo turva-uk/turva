@@ -13,7 +13,10 @@ import {
   SAMPLE_CLASH_CONFLICT,
   SAMPLE_CONFLICT_BLOCKS,
 } from "@/components/markdown-editor/sampleConflict";
-import { SAMPLE_DOCUMENT_BLOCKS } from "@/components/markdown-editor/sampleDocument";
+import {
+  SAMPLE_DOCUMENT_BLOCKS,
+  SAMPLE_PLAIN_PART,
+} from "@/components/markdown-editor/sampleDocument";
 
 import { FormStatus } from "@/components/form/Form";
 
@@ -83,16 +86,32 @@ function refused(status: number, message: string) {
   return fn(() => Promise.reject(new ApiError(status, message)));
 }
 
-/** The document as opened: Save held until something changes. */
+/** The document as opened: Save can be pressed already. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
     await canvas.findByRole("textbox", { name: TITLE });
-    await expect(canvas.getByRole("button", { name: "Save" })).toHaveAttribute(
+    await expect(canvas.getByRole("button", { name: "Save" })).not.toHaveAttribute(
       "aria-disabled",
-      "true",
     );
+  },
+};
+
+/** Save pressed before anything is typed: nothing is sent, and the top says why. */
+export const NothingToSave: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+
+    await canvas.findByRole("textbox", { name: TITLE });
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+
+    const nothing = (await canvas.findByText("Nothing to save")).closest<HTMLElement>(
+      '[role="alert"]',
+    );
+    await expect(nothing).toHaveTextContent("You have not changed the document.");
+    await expect(nothing).toHaveFocus();
+    await expect(args.onSave).not.toHaveBeenCalled();
   },
 };
 
@@ -267,6 +286,37 @@ export const IndentedLine: Story = {
   },
 };
 
+/**
+ * A part unlocked and not yet ticked as checked: Save sends nothing, the box
+ * says why, and the count shows first, where the page's title sits above it.
+ */
+export const PartNeedsAttention: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const part = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>(
+        `[data-locked-part="${String(SAMPLE_PLAIN_PART)}"]`,
+      );
+      if (!found) throw new Error("The locked part is not drawn");
+
+      return found;
+    });
+
+    await userEvent.click(within(part).getByRole("button", { name: "Unlock to edit" }));
+    await userEvent.click(await body.findByRole("button", { name: "Unlock and edit" }));
+    await canvas.findByRole("checkbox", { name: "I have checked this part" });
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+
+    const problems = (
+      await canvas.findByText("Please check the highlighted parts")
+    ).closest<HTMLElement>('[role="alert"]');
+    await expect(problems).toHaveTextContent("1 part needs attention.");
+    await expect(problems).toHaveFocus();
+    await expect(args.onSave).not.toHaveBeenCalled();
+  },
+};
+
 /** For somebody who may read the file but not write it. */
 export const ReadOnly: Story = {
   args: { readOnly: true },
@@ -347,6 +397,16 @@ export const MayNotHaveSavedDarkMode: Story = {
 
 export const RequestRefusedDarkMode: Story = {
   ...RequestRefused,
+  globals: { colorScheme: "dark" },
+};
+
+export const NothingToSaveDarkMode: Story = {
+  ...NothingToSave,
+  globals: { colorScheme: "dark" },
+};
+
+export const PartNeedsAttentionDarkMode: Story = {
+  ...PartNeedsAttention,
   globals: { colorScheme: "dark" },
 };
 
