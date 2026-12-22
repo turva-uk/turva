@@ -130,6 +130,38 @@ class SafetyFile(models.Model):
         return SafetyFileRepository(self.repository_path)
 
 
+class IndexedDelegation(models.Model):
+    """One delegation from a file's `.turva/delegation.yaml`, indexed for the inbox (ADR 0016).
+
+    Rebuilt from the file whenever its delegations are saved, and by
+    `reindex_safety_files`. It is never the authority and grants nothing:
+    it only says which files may hold a person's delegations, and each one
+    is confirmed against the file before it is shown.
+    """
+
+    safety_file = models.ForeignKey(
+        SafetyFile, on_delete=models.CASCADE, related_name="indexed_delegations"
+    )
+    #: The delegation's own ID in the file.
+    delegation_id = models.UUIDField()
+    mitigation_id = models.CharField(max_length=20)
+    #: The account the file names. Not a foreign key: the file is the record,
+    #: and may name an account this installation no longer has.
+    user_id = models.UUIDField()
+    active = models.BooleanField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["safety_file", "delegation_id"], name="one_index_row_per_delegation"
+            )
+        ]
+        indexes = [models.Index(fields=["user_id", "active"], name="delegations_for_a_person")]
+
+    def __str__(self) -> str:
+        return f"{self.mitigation_id} in {self.safety_file_id}"
+
+
 class ScannerCondition(models.TextChoices):
     FINE = "fine", _("Fine")
     STALE = "stale", _("Signatures getting old")

@@ -4,7 +4,8 @@ import { Controller } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 
 import { api } from "../api/client";
-import type { FileTeamDetail } from "../api/types";
+import { ApiError } from "../api/client";
+import type { FileTeamDetail, TeamMemberStatus } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { useSession } from "../auth/useSession";
 import { FieldsetCard } from "../components/base-card";
@@ -17,8 +18,10 @@ import { PageSpinner } from "../components/loading-spinner";
 import { StateMessage } from "../components/message-cards";
 import { BodyText, ExternalTextLink, PageHeader } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
-import type { PageMessageInput } from "../components/page-message";
+import TeamMembersTable from "../components/safety/TeamMembersTable";
+import { useReplaceableMessage, type PageMessageInput } from "../components/page-message";
 import { apiFailure } from "../lib/forms";
+import { isConflict, takeBackMitigation } from "../lib/safety";
 
 type Recorded = NonNullable<FileTeamDetail["team"]>;
 
@@ -65,10 +68,13 @@ const FIELDS = ["organisation_id", "accountable_id", "reason"] as const;
 
 export function FileTeamPage() {
   const { slug } = useParams();
-  const { data, error } = useApiResource<FileTeamDetail>(
+  const { data, error, reload } = useApiResource<FileTeamDetail>(
     `/safety-files/${slug}/team/`,
     "That clinical safety team does not exist, or you do not have access to it.",
   );
+  // Held here, not in the team below, which the reload after a removal
+  // replaces: so a second removal replaces the first message.
+  const showRemoved = useReplaceableMessage();
 
   if (error) {
     return (
@@ -87,7 +93,7 @@ export function FileTeamPage() {
   }
   if (!data) return <PageSpinner label="Loading the clinical safety team" />;
 
-  return <FileTeam key={slug} detail={data} />;
+  return <FileTeam key={slug} detail={data} reload={reload} onRemoved={showRemoved} />;
 }
 
 function TeamFields({
@@ -227,8 +233,58 @@ function TeamFields({
   );
 }
 
-function FileTeam({ detail }: { detail: FileTeamDetail }) {
+function FileTeam({
+  detail,
+  reload,
+  onRemoved,
+}: {
+  detail: FileTeamDetail;
+  reload: () => void;
+  /** Says under the page's title that access was removed, or clears it with null. */
+  onRemoved: (message: PageMessageInput | null) => void;
+}) {
   const navigate = useNavigate();
+  const [removeError, setRemoveError] = useState<string | null>(null);
+
+  // An administrator cannot open a mitigation's page, so this is where they
+  // remove a member's access to one. The answer holds nothing of the
+  // mitigation.
+  async function removeAccess(member: TeamMemberStatus, mitigationId: string) {
+    setRemoveError(null);
+    onRemoved(null);
+
+    try {
+      await takeBackMitigation(detail.slug, mitigationId, member.membership_id, {
+        reason: `Access removed for ${member.name} on the Clinical safety team page.`,
+        expected_head: detail.head_sha,
+      });
+      // The page reads the team again, showing only its spinner, so the
+      // message arrives with the updated table.
+      onRemoved({
+        variant: "success",
+        title: "Access removed",
+        description: `${member.name} can no longer read ${mitigationId}. They stay on this file's team.`,
+      });
+      reload();
+    } catch (reason: unknown) {
+      setRemoveError(
+        isConflict(reason)
+          ? "Somebody changed this safety file after you opened it. Nothing was saved. Reload the page and try again."
+          : reason instanceof ApiError
+            ? reason.message
+            : "Something went wrong. Nothing was saved.",
+      );
+    }
+  }
+
+  const members = detail.members.length > 0 && (
+    <TeamMembersTable
+      members={detail.members}
+      canRemoveAccess={detail.can_take_back}
+      onRemoveAccess={removeAccess}
+      error={removeError}
+    />
+  );
   const filePath = `/safety-files/${detail.slug}`;
 
   // The side bar shows where this page sits: the file beneath "Safety
@@ -378,6 +434,8 @@ function FileTeam({ detail }: { detail: FileTeamDetail }) {
             </Stack>
           </Form>
         )}
+
+        {members}
 
         {/* With no form to cancel, the way back is to the file itself. */}
         {(!detail.can_manage || detail.choices.length === 0) && (

@@ -1,69 +1,272 @@
+/**
+ * AssignMitigationForm Component Tests
+ *
+ * The Delegation section is a table of every delegation of a mitigation,
+ * removed ones included. A CSO on the team delegates it through a modal
+ * and removes access from a row's menu, after confirming; anyone else
+ * only reads the table.
+ */
+
 import { describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
 import {
-  SAMPLE_ASSIGNMENTS,
-  SAMPLE_MEMBERS,
-  SAMPLE_MITIGATIONS,
   FLAGGING_MITIGATION,
-  SAMPLE_IT_LEAD,
+  SAMPLE_DELEGATION,
+  SAMPLE_LEFT_DELEGATION,
+  SAMPLE_MEMBER_CHOICES,
+  SAMPLE_PROMOTED_DELEGATION,
+  SAMPLE_REMOVED_DELEGATION,
 } from "@/test/safetyFile";
-import type { Mitigation } from "@/lib/safety";
-import AssignMitigationForm from "./AssignMitigationForm";
+import type { FormSubmitResult } from "@/components/form/Form";
+import type { MemberChoice, MitigationDelegation } from "@/lib/safety";
+import AssignMitigationForm, { type DelegationValues } from "./AssignMitigationForm";
 
-const PROPOSED: Mitigation = {
-  ...FLAGGING_MITIGATION,
-  id: "MIT-002",
-  title: "Daily safety-netting report",
-  status: "proposed",
+const PRIYA = "Priya Shah, priya.shah@riverbank.example.nhs.uk";
+
+const DELEGATED: FormSubmitResult<DelegationValues> = {
+  state: "success",
+  message: { title: "Delegated", description: "Priya Shah can now read MIT-001." },
 };
 
-function renderForm(assignments = SAMPLE_ASSIGNMENTS) {
-  const onSubmit = vi.fn<(mitigationId: string, assigneeId: string) => void>();
-  renderWithMantine(
-    <AssignMitigationForm
-      mitigations={[...SAMPLE_MITIGATIONS, PROPOSED]}
-      assignments={assignments}
-      members={SAMPLE_MEMBERS}
-      onSubmit={onSubmit}
-    />,
-  );
+const REFUSED: FormSubmitResult<DelegationValues> = {
+  state: "error",
+  message: { title: "Not delegated", description: "Somebody changed this safety file." },
+};
 
-  return { onSubmit };
+const EVERYONE = [SAMPLE_DELEGATION, SAMPLE_LEFT_DELEGATION, SAMPLE_REMOVED_DELEGATION];
+
+function renderForm({
+  delegations = [SAMPLE_DELEGATION],
+  choices = SAMPLE_MEMBER_CHOICES,
+  canGive = true,
+  result = DELEGATED,
+  error = null,
+}: {
+  delegations?: MitigationDelegation[];
+  choices?: MemberChoice[];
+  canGive?: boolean;
+  result?: FormSubmitResult<DelegationValues>;
+  error?: string | null;
+} = {}) {
+  const onGive = vi.fn<
+    (membershipId: string, reason: string) => Promise<FormSubmitResult<DelegationValues>>
+  >(async () => result);
+  const onRemoveAccess = vi.fn<(delegation: MitigationDelegation) => Promise<void>>(
+    async () => undefined,
+  );
+  const props = {
+    mitigation: FLAGGING_MITIGATION,
+    delegations,
+    choices,
+    canGive,
+    onGive,
+    onRemoveAccess,
+    error,
+  };
+  const view = renderWithMantine(<AssignMitigationForm {...props} />);
+
+  return { onGive, onRemoveAccess, props, ...view };
+}
+
+async function chooseRemoveAccess(name: string) {
+  await userEvent.click(screen.getByRole("button", { name: `Actions for ${name}` }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Remove access" }));
+
+  return screen.findByRole("dialog", { name: `Remove access to ${FLAGGING_MITIGATION.id}?` });
+}
+
+async function openModal() {
+  await userEvent.click(screen.getByRole("button", { name: "Delegate to a member" }));
+
+  return screen.findByRole("dialog", { name: `Delegate ${FLAGGING_MITIGATION.id}` });
+}
+
+async function fillIn(dialog: HTMLElement) {
+  const inside = within(dialog);
+  await userEvent.click(inside.getByRole("combobox", { name: "Member" }));
+  await userEvent.click(await screen.findByRole("option", { name: PRIYA }));
+  await userEvent.type(inside.getByRole("textbox", { name: "Delegation ask" }), "Runs it.");
 }
 
 describe("AssignMitigationForm", () => {
-  it("assigns a mitigation still to do to a member", async () => {
-    const { onSubmit } = renderForm();
+  it("is headed Delegation, then a table of every delegation with its ask and access", () => {
+    renderForm({ delegations: EVERYONE });
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Mitigation" }));
-    await userEvent.click(
-      await screen.findByRole("option", {
-        name: "MIT-002: Daily safety-netting report",
-      }),
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Delegation",
+    ]);
+    const table = screen.getByRole("table", {
+      name: `People working on ${FLAGGING_MITIGATION.id}`,
+    });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Member", "Email", "Delegation ask", "Access", ""]);
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(4);
+    expect(rows[1]).toHaveTextContent(
+      /Sam Rivers.*sam\.rivers@.*Check the daily report.*Active/,
     );
-    await userEvent.click(screen.getByRole("combobox", { name: "Who" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Sam Rivers" }));
-    await userEvent.click(screen.getByRole("button", { name: "Assign" }));
-
-    expect(onSubmit).toHaveBeenCalledWith("MIT-002", SAMPLE_IT_LEAD.id);
+    expect(rows[2]).toHaveTextContent(/Joseph Okafor.*Test the threshold.*Left organisation/);
+    expect(rows[3]).toHaveTextContent(/Amira Hassan.*Draft the alert wording.*Removed/);
   });
 
-  it("offers neither a done mitigation nor one already out", async () => {
-    renderForm();
+  it("offers removing access only on an active delegation", () => {
+    renderForm({ delegations: [...EVERYONE, SAMPLE_PROMOTED_DELEGATION] });
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Mitigation" }));
-
-    expect(screen.queryByRole("option", { name: /^MIT-001/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actions for Sam Rivers" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Actions for Joseph Okafor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Actions for Amira Hassan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Actions for Grace Mensah" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Take back/ })).toBeNull();
   });
 
-  it("will not assign until both are chosen", () => {
+  it("badges a delegation removed on naming its member a CSO as Promoted, not Removed", () => {
+    renderForm({ delegations: [SAMPLE_PROMOTED_DELEGATION] });
+
+    const [, row] = screen.getAllByRole("row");
+    expect(row).toHaveTextContent(/Grace Mensah.*Review the escalation pathway.*Promoted/);
+    expect(row).not.toHaveTextContent("Removed");
+    const badge = within(row as HTMLElement)
+      .getByText("Promoted")
+      .closest<HTMLElement>(".mantine-Badge-root");
+    expect(badge?.style.getPropertyValue("--badge-bg")).toBe("var(--neutral-color)");
+  });
+
+  it("says when nobody is working on it, and still offers to delegate it", () => {
+    renderForm({ delegations: [] });
+
+    expect(screen.getByText("Not delegated yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delegate to a member" })).toBeInTheDocument();
+    expect(screen.queryByText(/Nobody has been given/)).not.toBeInTheDocument();
+  });
+
+  it("delegates it through a modal, which closes once it is saved", async () => {
+    const { onGive } = renderForm();
+
+    const dialog = await openModal();
+    await fillIn(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delegate" }));
+
+    expect(onGive).toHaveBeenCalledWith(SAMPLE_MEMBER_CHOICES[0]?.membership_id, "Runs it.");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    // The page says it was delegated, under its title; the modal does not.
+    expect(screen.queryByText("Delegated")).not.toBeInTheDocument();
+  });
+
+  it("opens with the member field focused but its list closed", async () => {
     renderForm();
 
-    expect(screen.getByRole("button", { name: "Assign" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
+    const dialog = within(await openModal());
+    const member = dialog.getByRole("combobox", { name: "Member" });
+
+    await waitFor(() => expect(member).toHaveFocus());
+    expect(member).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("option", { name: PRIYA })).toBeNull();
+  });
+
+  it("marks both fields required, with no helper text under the ask", async () => {
+    renderForm();
+
+    const dialog = within(await openModal());
+
+    expect(dialog.getByRole("combobox", { name: "Member" })).toBeRequired();
+    const ask = dialog.getByRole("textbox", { name: "Delegation ask" });
+    expect(ask).toBeRequired();
+    expect(ask).not.toHaveAccessibleDescription();
+  });
+
+  it("keeps Delegate unavailable until both are filled in, and says what is missing", async () => {
+    const { onGive } = renderForm();
+
+    const dialog = within(await openModal());
+    const send = dialog.getByRole("button", { name: "Delegate" });
+    await userEvent.click(send);
+    await userEvent.click(dialog.getByRole("textbox", { name: "Delegation ask" }));
+    await userEvent.tab();
+
+    expect(onGive).not.toHaveBeenCalled();
+    expect(send).toHaveAttribute("aria-disabled", "true");
+    expect(await dialog.findByText("Write the delegation ask.")).toBeInTheDocument();
+  });
+
+  it("keeps the draft in the modal and says why when it is not delegated", async () => {
+    renderForm({ result: REFUSED });
+
+    const dialog = await openModal();
+    await fillIn(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delegate" }));
+
+    expect(await within(dialog).findByText(/Somebody changed this safety file/)).toBeVisible();
+    expect(within(dialog).getByRole("combobox", { name: "Member" })).toHaveValue(PRIYA);
+    expect(within(dialog).getByRole("textbox", { name: "Delegation ask" })).toHaveValue(
+      "Runs it.",
     );
+  });
+
+  it.each(["removed", "renamed"])(
+    "keeps but refuses a member who stops being offered: %s",
+    async (change) => {
+      const { onGive, props, rerender } = renderForm();
+      const dialog = await openModal();
+      await fillIn(dialog);
+
+      rerender(
+        <AssignMitigationForm
+          {...props}
+          choices={
+            change === "removed"
+              ? SAMPLE_MEMBER_CHOICES.slice(1)
+              : SAMPLE_MEMBER_CHOICES.map((item) => ({ ...item, name: `Changed ${item.name}` }))
+          }
+        />,
+      );
+      await userEvent.click(within(dialog).getByRole("button", { name: "Delegate" }));
+
+      expect(onGive).not.toHaveBeenCalled();
+      expect(
+        await within(dialog).findByText("This member is no longer offered."),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("removes access from the row's menu only once it is confirmed", async () => {
+    const { onRemoveAccess } = renderForm();
+
+    const dialog = await chooseRemoveAccess("Sam Rivers");
+
+    expect(onRemoveAccess).not.toHaveBeenCalled();
+    expect(dialog).toHaveTextContent(/Sam Rivers will no longer be able to read MIT-001/);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove access" }));
+
+    expect(onRemoveAccess).toHaveBeenCalledTimes(1);
+    expect(onRemoveAccess).toHaveBeenCalledWith(SAMPLE_DELEGATION);
+  });
+
+  it("sends nothing when the removal is not confirmed", async () => {
+    const { onRemoveAccess } = renderForm();
+
+    const dialog = await chooseRemoveAccess("Sam Rivers");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep access" }));
+
+    expect(onRemoveAccess).not.toHaveBeenCalled();
+  });
+
+  it("says why a removal failed, below the table", () => {
+    renderForm({ error: "Somebody changed this safety file." });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Somebody changed this safety file.");
+  });
+
+  it("offers neither delegating nor removing access to someone who may not", () => {
+    renderForm({ canGive: false, delegations: EVERYONE });
+
+    expect(screen.getByText("Sam Rivers")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delegate to a member" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(4);
   });
 });

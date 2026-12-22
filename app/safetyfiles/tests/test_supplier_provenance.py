@@ -48,6 +48,7 @@ def with_a_source(repository: SafetyFileRepository) -> SafetyFileRepository:
             organisation_name="Fictional Riverbank Federation",
             accountable=person,
             collaborators=(),
+            members=(),
             reason="Fictional adoption.",
         ),
         AUTHOR,

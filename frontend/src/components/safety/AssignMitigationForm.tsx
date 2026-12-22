@@ -1,201 +1,303 @@
 /**
  * AssignMitigationForm Component
  *
- * Asking a member of the file's organisation to evidence one mitigation.
- * A proposed interface for requesting implementation evidence from a
- * delegate. It grants no access and creates no assignment or commit.
+ * A mitigation's Delegation section (ADRs 0015 and 0016): a table of every
+ * delegation of it, and, for a CSO on the file's team, a way to delegate it
+ * to another member and to remove access. A member delegated a mitigation
+ * reads only that mitigation; it gives no other access to the safety file
+ * and no CSO authority.
+ *
+ * Most mitigations have one person working on them, but a large one may
+ * have a small team, so the people are a table. Each row shows what the
+ * person was asked to do and an Access badge.
+ *
+ * - **Delegating** opens a modal from the table's action, asking for the
+ *   member and the delegation ask. A delegation that is saved closes the
+ *   modal, and the page says so under its title. A failed delegation keeps
+ *   the draft in the modal and says why.
+ * - **Removing access** is rare, so it is in a menu at the end of the row,
+ *   and asks for confirmation before anything is sent.
+ * - **A removed delegation stays in the table**, badged "Removed", so the
+ *   table shows who has or had access, for governance. Each person has
+ *   one row, their latest delegation, so delegating to them again
+ *   replaces the removed row.
+ * - **Someone who has left**, or left and rejoined, is badged "Left
+ *   organisation": the record still names them, but it gives no access.
+ * - **A chosen member who stops being offered** stays chosen but cannot be
+ *   sent, so a changed list never sends somebody else.
+ *
+ * With nobody working on it, the table says so and keeps its action. An
+ * action card in its place waits for the table's `emptyAction` (#365).
  *
  * @example
  * ```tsx
  * <AssignMitigationForm
- *   mitigations={file.mitigations}
- *   assignments={file.assignments ?? []}
- *   members={file.members ?? []}
- *   onSubmit={assign}
+ *   mitigation={data.mitigation}
+ *   delegations={data.delegations}
+ *   choices={data.member_choices}
+ *   canGive={data.can_give}
+ *   onGive={give}
+ *   onRemoveAccess={removeAccess}
  * />
  * ```
- *
- * Not yet in Turva's API: mitigation assignments have no route yet, so this takes everything as props.
  */
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+import { Controller } from "react-hook-form";
 import { Stack } from "@mantine/core";
-import BaseCard from "@/components/base-card/BaseCard";
-import { GuidanceNote } from "@/components/message-cards";
-import { IconAlertTriangle } from "@/components/icons/appIcons";
-import { ButtonPair } from "@/components/button";
+import { ActiveStatusBadge } from "@/components/badge";
+import type { BadgeColour } from "@/components/badge/badgeColours";
+import { ExtraButton } from "@/components/button";
+import { ConfirmModal } from "@/components/confirm-modal";
+import EllipsisMenu from "@/components/ellipsis-menu/EllipsisMenu";
 import SelectField from "@/components/form/SelectField";
-import { BodyText, ErrorMessage, FieldDescription, Heading } from "@/components/typography";
-import type { Assignment, Member, Mitigation } from "@/lib/safety";
+import TextAreaField from "@/components/form/TextAreaField";
+import { useFormContext } from "@/components/form/Form";
+import type { FormSubmitResult } from "@/components/form/Form";
+import { FormModal } from "@/components/form-modal";
+import { IconUserPlus } from "@/components/icons/appIcons";
+import { DataTable } from "@/components/tables";
+import type { Column } from "@/components/tables/DataTable";
+import { ErrorMessage, Heading } from "@/components/typography";
+import type {
+  DelegationAccess,
+  MemberChoice,
+  Mitigation,
+  MitigationDelegation,
+} from "@/lib/safety";
 
-export interface AssignMitigationFormProps {
-  mitigations: Mitigation[];
-  assignments: Assignment[];
-  members: Member[];
-  onSubmit: (mitigationId: string, assigneeId: string) => void;
-  saving?: boolean;
-  error?: string | null;
-  readOnly?: boolean;
+/** What the delegation modal sends. */
+export interface DelegationValues {
+  membership_id: string;
+  reason: string;
 }
 
-const KNOWN_STATUSES = new Set(["proposed", "implemented", "verified", "withdrawn"]);
+export interface AssignMitigationFormProps {
+  /** The mitigation the page shows. */
+  mitigation: Pick<Mitigation, "id" | "title">;
+  /**
+   * Each person's latest delegation of it, removed ones included, newest
+   * first. The server leaves out an older one replaced by delegating again.
+   */
+  delegations: MitigationDelegation[];
+  /** Who could be delegated it. */
+  choices: MemberChoice[];
+  /** Whether the reader is a CSO on the team, who may delegate it and remove access. */
+  canGive: boolean;
+  /**
+   * Delegates it to the chosen membership, with the delegation ask recorded
+   * as the reason, and says how it went. On success the modal closes, and
+   * the page says it was delegated; a failure stays in the modal.
+   */
+  onGive: (membershipId: string, reason: string) => Promise<FormSubmitResult<DelegationValues>>;
+  /**
+   * Removes access, once confirmed. It settles when done, having said any
+   * failure through `error`, and the confirmation then closes.
+   */
+  onRemoveAccess: (delegation: MitigationDelegation) => Promise<void>;
+  /** Why the last removal failed. */
+  error?: string | null;
+}
+
 type Choice = { value: string; label: string };
 
-export default function AssignMitigationForm({
-  mitigations,
-  assignments,
-  members,
-  onSubmit,
-  saving = false,
-  error = null,
-  readOnly = false,
-}: AssignMitigationFormProps) {
-  const [mitigation, setMitigation] = useState<Choice | null>(null);
-  const [assignee, setAssignee] = useState<Choice | null>(null);
-  const [tried, setTried] = useState(false);
-  const out = new Set(assignments.map((item) => item.mitigation_id));
-  const open = mitigations.filter((item) => item.status === "proposed" && !out.has(item.id));
-  const unsupported = mitigations.filter((item) => !KNOWN_STATUSES.has(item.status));
-  const mitigationChoices = open.map((item) => ({
-    value: item.id,
-    label: `${item.id}: ${item.title}`,
-  }));
-  const memberChoices = members.map((item) => ({ value: item.id, label: item.name }));
-  const missingMitigation =
-    !!mitigation &&
-    !mitigationChoices.some(
-      (item) => item.value === mitigation.value && item.label === mitigation.label,
-    );
-  const missingMember =
-    !!assignee &&
-    !memberChoices.some(
-      (item) => item.value === assignee.value && item.label === assignee.label,
-    );
-  const locked = saving || readOnly;
+const UNAVAILABLE = "This member is no longer offered.";
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setTried(true);
-    if (locked || !mitigation || !assignee || missingMitigation || missingMember) return;
-    onSubmit(mitigation.value, assignee.value);
+/** The Access badge's words for each state, whether it gives access, and its colour when not. */
+const ACCESS: Record<
+  DelegationAccess,
+  { active: boolean; label: string; colour?: BadgeColour }
+> = {
+  active: { active: true, label: "Active" },
+  removed: { active: false, label: "Removed" },
+  left: { active: false, label: "Left organisation" },
+  // Named a CSO, they reach the whole file: nothing went wrong.
+  promoted: { active: false, label: "Promoted", colour: "neutral" },
+};
+
+/** "Sam Rivers, sam@example.org": a name alone cannot tell two people apart. */
+function labelOf(person: { name: string; email: string }): string {
+  return person.name === person.email ? person.email : `${person.name}, ${person.email}`;
+}
+
+function DelegationFields({ offered }: { offered: Choice[] }) {
+  const { methods } = useFormContext<DelegationValues>();
+  const { errors } = methods.formState;
+  // Remembered as chosen, so a member who stops being offered stays shown
+  // and is refused, rather than the choice quietly becoming somebody else.
+  const [chosen, setChosen] = useState<Choice | null>(null);
+  const missing =
+    !!chosen &&
+    !offered.some((item) => item.value === chosen.value && item.label === chosen.label);
+
+  // The list changes only when the page reads the mitigation again. Marking
+  // the field wrong then keeps the send button unavailable until another
+  // member is chosen.
+  useEffect(() => {
+    if (missing) methods.setError("membership_id", { type: "validate", message: UNAVAILABLE });
+  }, [missing, methods]);
+
+  return (
+    <Stack gap="md">
+      <Controller
+        control={methods.control}
+        name="membership_id"
+        rules={{
+          required: "Choose a member.",
+          // Checked again on send, against the person as they were chosen.
+          validate: (value) =>
+            offered.some(
+              (item) => item.value === value && (!chosen || item.label === chosen.label),
+            ) || UNAVAILABLE,
+        }}
+        render={({ field }) => (
+          <SelectField
+            label="Member"
+            required
+            data-autofocus
+            // The modal puts focus here as it opens. A searchable list
+            // otherwise opens on focus, covering the rest of the form
+            // before anyone has asked for it; it opens on a click or a key.
+            openOnFocus={false}
+            placeholder={
+              offered.length ? "Choose a member of the organisation" : "Nobody else to offer"
+            }
+            data={
+              missing && chosen
+                ? [
+                    ...offered.filter((item) => item.value !== chosen.value),
+                    { ...chosen, disabled: true },
+                  ]
+                : offered
+            }
+            value={field.value || null}
+            onChange={(value) => {
+              const choice = offered.find((item) => item.value === value) ?? null;
+              setChosen(choice);
+              field.onChange(choice?.value ?? "");
+            }}
+            onBlur={field.onBlur}
+            searchable
+            error={missing ? UNAVAILABLE : errors.membership_id?.message}
+          />
+        )}
+      />
+      <TextAreaField
+        label="Delegation ask"
+        required
+        {...methods.register("reason", {
+          validate: (value) => value.trim().length > 0 || "Write the delegation ask.",
+        })}
+        error={errors.reason?.message}
+      />
+    </Stack>
+  );
+}
+
+export default function AssignMitigationForm({
+  mitigation,
+  delegations,
+  choices,
+  canGive,
+  onGive,
+  onRemoveAccess,
+  error = null,
+}: AssignMitigationFormProps) {
+  const [delegating, setDelegating] = useState(false);
+  const [removing, setRemoving] = useState<MitigationDelegation | null>(null);
+  const offered = choices.map((item) => ({ value: item.membership_id, label: labelOf(item) }));
+  const columns: Column<MitigationDelegation>[] = [
+    { header: "Member", render: (row) => row.name, accessor: (row) => row.name },
+    { header: "Email", render: (row) => row.email, accessor: (row) => row.email },
+    { header: "Delegation ask", render: (row) => row.ask },
+    {
+      header: "Access",
+      render: (row) => (
+        <ActiveStatusBadge
+          active={ACCESS[row.access].active}
+          inactiveLabel={ACCESS[row.access].label}
+          inactiveColour={ACCESS[row.access].colour}
+        />
+      ),
+    },
+  ];
+
+  if (canGive) {
+    // An empty heading marks the row's action, which a narrow card shows
+    // in its corner. Only an active delegation has access left to remove.
+    columns.push({
+      header: "",
+      render: (row) =>
+        row.access !== "active" ? null : (
+          <EllipsisMenu
+            aria-label={`Actions for ${row.name}`}
+            items={[
+              {
+                label: "Remove access",
+                color: "var(--alert-color)",
+                onClick: () => setRemoving(row),
+              },
+            ]}
+          />
+        ),
+    });
   }
 
   return (
-    <BaseCard>
-      <form aria-label="Assign a mitigation" onSubmit={submit}>
-        <Stack gap="md">
-          <Heading>Ask somebody to evidence a mitigation</Heading>
-          <FieldDescription>
-            This proposal requests implementation evidence for CSO review. No access, assignment
-            or independent verification authority is granted by this form.
-          </FieldDescription>
-          {unsupported.length > 0 && (
-            <GuidanceNote
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Unsupported mitigation status"
-              description={
-                <Stack gap={4}>
-                  <BodyText>
-                    Mitigations with an unsupported recorded status are not offered for
-                    assignment.
-                  </BodyText>
-                  {unsupported.map((item) => (
-                    <BodyText preserveLines key={item.id}>
-                      {item.id}: {item.status}
-                    </BodyText>
-                  ))}
-                </Stack>
-              }
+    <Stack gap="md">
+      <Heading>Delegation</Heading>
+      <DataTable<MitigationDelegation>
+        data={delegations}
+        columns={columns}
+        getRowKey={(row) => row.id}
+        emptyMessage="Not delegated yet."
+        label={`People working on ${mitigation.id}`}
+        controls={
+          canGive && (
+            <ExtraButton
+              aria-label="Delegate to a member"
+              icon={<IconUserPlus />}
+              onClick={() => setDelegating(true)}
             />
-          )}
-          {(missingMitigation || missingMember) && (
-            <GuidanceNote
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Selected assignment unavailable"
-              description="A selected mitigation or member is now unavailable. The selections are retained; choose an eligible replacement or deliberately clear them before continuing."
-              role="alert"
-            />
-          )}
-          <SelectField
-            label="Mitigation"
-            placeholder={
-              open.length ? "Choose a mitigation" : "No eligible mitigations supplied"
-            }
-            data={
-              missingMitigation && mitigation
-                ? [
-                    ...mitigationChoices.filter((item) => item.value !== mitigation.value),
-                    { ...mitigation, disabled: true },
-                  ]
-                : mitigationChoices
-            }
-            value={mitigation?.value ?? null}
-            description={mitigation ? `Selected: ${mitigation.label}` : undefined}
-            onChange={(value) => {
-              if (!locked)
-                setMitigation(mitigationChoices.find((item) => item.value === value) ?? null);
-            }}
-            readOnly={locked}
-            error={
-              missingMitigation
-                ? "This selected mitigation is no longer eligible."
-                : tried && !mitigation
-                  ? "Choose a mitigation."
-                  : undefined
-            }
-          />
-          <SelectField
-            label="Who"
-            placeholder="Choose a member of the organisation"
-            data={
-              missingMember && assignee
-                ? [
-                    ...memberChoices.filter((item) => item.value !== assignee.value),
-                    { ...assignee, disabled: true },
-                  ]
-                : memberChoices
-            }
-            value={assignee?.value ?? null}
-            description={assignee ? `Selected: ${assignee.label}` : undefined}
-            onChange={(value) => {
-              if (!locked)
-                setAssignee(memberChoices.find((item) => item.value === value) ?? null);
-            }}
-            searchable
-            readOnly={locked}
-            error={
-              missingMember
-                ? "This selected member is no longer available."
-                : tried && !assignee
-                  ? "Choose a member."
-                  : undefined
-            }
-          />
-          {error && (
-            <div role="alert">
-              <ErrorMessage>{error}</ErrorMessage>
-            </div>
-          )}
-          <ButtonPair
-            acceptLabel="Assign"
-            acceptType="submit"
-            acceptDisabled={
-              locked || !mitigation || !assignee || missingMitigation || missingMember
-            }
-            acceptLoading={saving}
-            cancelLabel="Clear"
-            onCancel={() => {
-              if (locked) return;
-              setMitigation(null);
-              setAssignee(null);
-              setTried(false);
-            }}
-            cancelDisabled={locked}
-          />
-        </Stack>
-      </form>
-    </BaseCard>
+          )
+        }
+      />
+      {error && (
+        <div role="alert">
+          <ErrorMessage>{error}</ErrorMessage>
+        </div>
+      )}
+      {canGive && (
+        <ConfirmModal
+          opened={removing !== null}
+          onClose={() => setRemoving(null)}
+          onAccept={async () => {
+            if (removing) await onRemoveAccess(removing);
+          }}
+          title={`Remove access to ${mitigation.id}?`}
+          acceptLabel="Remove access"
+          submittingLabel="Removing…"
+          cancelLabel="Keep access"
+          destructive
+        >
+          {removing?.name} will no longer be able to read {mitigation.id}. The delegation stays
+          in this table, marked as removed.
+        </ConfirmModal>
+      )}
+      {canGive && (
+        <FormModal<DelegationValues>
+          opened={delegating}
+          onClose={() => setDelegating(false)}
+          title={`Delegate ${mitigation.id}`}
+          defaultValues={{ membership_id: "", reason: "" }}
+          onSubmit={(values) => onGive(values.membership_id, values.reason.trim())}
+          submitLabel="Delegate"
+          submittingLabel="Delegating…"
+          closeOnSuccess
+        >
+          <DelegationFields offered={offered} />
+        </FormModal>
+      )}
+    </Stack>
   );
 }

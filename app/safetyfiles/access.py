@@ -16,8 +16,10 @@ from django.http import Http404
 from app.accounts.models import User
 from app.organisations.models import Membership, Organisation
 from app.safetyfiles.models import SafetyFile, Visibility
+from safety_file.delegation import Delegations
 from safety_file.errors import SafetyFileError, ValidationError
 from safety_file.git import Commit
+from safety_file.team import FileTeam
 
 
 def current_actor(actor):
@@ -52,6 +54,69 @@ def named_membership(team, actor):
         .first()
     )
     return member if member and member.eligible_cso else None
+
+
+def member_mitigations(team: FileTeam | None, delegations: Delegations, actor) -> frozenset[str]:
+    """The mitigation IDs a current member may read on this file (ADRs 0015 and 0016).
+
+    A separate path from `named_membership`, which reads only the CSOs, so
+    a member can never reach a whole-file check. Each mitigation needs an
+    active delegation of it to the actor, who must be listed under the
+    team's `members`, and the delegation's membership and tenure must still
+    be the actor's, active, in the file's organisation. Rejoining starts a
+    new tenure, which an old delegation never matches, so old access never
+    comes back. A removed delegation gives nothing.
+
+    Args:
+        team: The file's recorded team, or None for a file without one.
+        delegations: The file's recorded delegations.
+        actor: The signed-in account, or an anonymous one.
+
+    Returns:
+        The IDs the actor may read, or none.
+    """
+    current = current_actor(actor)
+    if team is None or current is None:
+        return frozenset()
+    if not any(value.user_id == str(current.pk) for value in team.members):
+        return frozenset()
+
+    held = [value for value in delegations.active if value.person.user_id == str(current.pk)]
+    live = {
+        (str(pk), str(tenure))
+        for pk, tenure in Membership.objects.filter(
+            organisation_id=team.organisation_id, user=current, active=True
+        ).values_list("pk", "tenure")
+    }
+
+    return frozenset(
+        value.mitigation_id
+        for value in held
+        if (value.person.membership_id, value.person.tenure_id) in live
+    )
+
+
+def can_give_mitigation(team: FileTeam, actor) -> bool:
+    """Any CSO named on the team, with a live appointment, gives a mitigation."""
+    return named_membership(team, actor) is not None
+
+
+def can_take_back_mitigation(team: FileTeam, actor) -> bool:
+    """A CSO named on the team, or an administrator of its organisation.
+
+    Taking back only narrows access, so an administrator may do it without
+    clinical authority. An administrator never gives one (ADR 0015).
+    """
+    if can_give_mitigation(team, actor):
+        return True
+
+    current = current_actor(actor)
+    if current is None:
+        return False
+
+    return Membership.objects.filter(
+        organisation_id=team.organisation_id, user=current, active=True, is_administrator=True
+    ).exists()
 
 
 def can_edit(safety_file, actor, repository):

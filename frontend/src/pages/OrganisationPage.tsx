@@ -112,7 +112,17 @@ function Organisation({ initial }: { initial: OrganisationDetail }) {
         {data.membership.is_administrator ? (
           <AdministratorView data={data} onSaved={reload} />
         ) : (
-          <MembersTable members={data.members} />
+          <>
+            {/* The server lists only these for a member who is neither an
+                administrator nor an eligible CSO (TH-005), so say why the list is short. */}
+            {!data.membership.eligible_cso && (
+              <BodyText>
+                You see yourself and the organisation&apos;s administrators. Ask an
+                administrator about anyone else.
+              </BodyText>
+            )}
+            <MembersTable members={data.members} />
+          </>
         )}
       </Stack>
     </Box>

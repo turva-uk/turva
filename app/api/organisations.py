@@ -10,6 +10,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from app.api.member_lists import is_current
 from app.api.permissions import IsVerified, PrivateAPIView
 from app.api.serializers import StrictWriteSerializer
 from app.api.views import RepositoryView, csrf_protected
@@ -23,7 +24,7 @@ from app.organisations.services import (
     revoke_invitation,
     update_membership,
 )
-from app.safetyfiles.access import can_manage_team, can_read
+from app.safetyfiles.access import can_manage_team, can_read, can_take_back_mitigation
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.teams import save_file_team
 from safety_file.errors import SafetyFileError, ValidationError
@@ -147,6 +148,33 @@ def event_data(organisation, members) -> list[dict[str, object]]:
     ]
 
 
+def listed_members(member: Membership, members: list[Membership]) -> list[Membership]:
+    """Who one member may see on the organisation's page (TH-005).
+
+    An administrator sees everyone, inactive members too, because they
+    manage membership. An eligible CSO sees every active member, because
+    they choose whom to give a mitigation to (ADR 0015). Anyone else,
+    including a CSO whose appointment needs review, sees only themselves
+    and the administrators, so somebody from outside who joins to work on
+    one mitigation learns no other member's email address.
+
+    Args:
+        member: The signed-in person's active membership.
+        members: Every membership of the organisation.
+
+    Returns:
+        The memberships that person may see.
+    """
+    if member.is_administrator:
+        return members
+
+    active = [value for value in members if value.active]
+    if member.eligible_cso:
+        return active
+
+    return [value for value in active if value.pk == member.pk or value.is_administrator]
+
+
 class OrganisationDetailView(OrganisationView):
     def get(self, request, organisation_id):
         member = get_object_or_404(
@@ -156,14 +184,12 @@ class OrganisationDetailView(OrganisationView):
             active=True,
         )
         organisation = member.organisation
-        members = Membership.objects.filter(organisation=organisation).select_related("user")
+        members = list(Membership.objects.filter(organisation=organisation).select_related("user"))
         payload = {
             "id": str(organisation.pk),
             "name": organisation.name,
             "membership": member_data(member),
-            "members": [
-                member_data(value) for value in members if member.is_administrator or value.active
-            ],
+            "members": [member_data(value) for value in listed_members(member, members)],
         }
         if member.is_administrator:
             payload["invitations"] = [
@@ -266,6 +292,7 @@ class FileTeamView(RepositoryView):
             if not may_manage and not can_read(safety_file, request.user, repository):
                 raise Http404
             team = repository.team()
+            delegations = repository.delegations()
             choices = []
             if may_manage:
                 organisations = Organisation.objects.filter(
@@ -290,6 +317,25 @@ class FileTeamView(RepositoryView):
                     "head_sha": repository.head_sha,
                     "can_manage": may_manage,
                     "choices": choices,
+                    # Each mitigation member, the mitigations they hold an
+                    # active delegation of, and whether their entry still
+                    # matches a live membership and tenure (ADR 0016).
+                    "members": [
+                        {
+                            "membership_id": member.membership_id,
+                            "name": member.name,
+                            "email": member.email,
+                            "mitigations": [
+                                value.mitigation_id
+                                for value in delegations.active
+                                if value.person.user_id == member.user_id
+                            ],
+                            "current": is_current(team, member),
+                        }
+                        for member in (team.members if team else ())
+                    ],
+                    "can_take_back": team is not None
+                    and can_take_back_mitigation(team, request.user),
                 }
             )
 

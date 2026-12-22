@@ -34,6 +34,11 @@ class Membership(models.Model):
     cso_declaration = models.DateTimeField(null=True, blank=True, editable=False)
     revision = models.PositiveIntegerField(default=0)
     joined_at = models.DateTimeField(auto_now_add=True)
+    # A new UUID each time the membership starts, as the appointment is for a
+    # CSO. Rejoining reactivates this row, so a mitigation member's grant in
+    # Git names the tenure, never the row alone, and an old grant cannot come
+    # back (ADR 0015).
+    tenure = models.UUIDField(default=uuid.uuid4, editable=False)
 
     class Meta:
         constraints = [

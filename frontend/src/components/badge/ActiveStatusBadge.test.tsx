@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
-import { renderWithMantine } from "@/test/test-utils";
+import { expectInlineStyle, renderWithMantine } from "@/test/test-utils";
 import ActiveStatusBadge from "./ActiveStatusBadge";
 
 describe("ActiveStatusBadge", () => {
@@ -37,6 +37,14 @@ describe("ActiveStatusBadge", () => {
     });
   });
 
+  describe("Wrapping", () => {
+    it("wraps a two-word label between its words, never inside one", () => {
+      renderWithMantine(<ActiveStatusBadge active={false} inactiveLabel="Left organisation" />);
+
+      expectInlineStyle(screen.getByText("Left organisation"), { overflowWrap: "normal" });
+    });
+  });
+
   describe("Boolean edge cases", () => {
     it("handles explicit true value", () => {
       renderWithMantine(<ActiveStatusBadge active={true} />);
@@ -55,6 +63,15 @@ describe("ActiveStatusBadge", () => {
 
       expect(screen.getByText("Deactivated")).toBeInTheDocument();
       expect(screen.queryByText("Inactive")).not.toBeInTheDocument();
+    });
+
+    it("takes the inactive colour it is given, such as neutral for Promoted", () => {
+      renderWithMantine(
+        <ActiveStatusBadge active={false} inactiveLabel="Promoted" inactiveColour="neutral" />,
+      );
+
+      const badge = screen.getByText("Promoted").closest<HTMLElement>(".mantine-Badge-root");
+      expect(badge?.style.getPropertyValue("--badge-bg")).toBe("var(--neutral-color)");
     });
 
     it("keeps Active for an active one, whatever the inactive word", () => {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from threading import Event
@@ -22,6 +23,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 import app.api.organisations as organisation_api
+from app.api.member_lists import access_of
 from app.api.tests.test_hazard_writes import VALUES as HAZARD
 from app.api.tests.test_mitigation_writes import VALUES as MITIGATION
 from app.api.tests.test_pdf_download import body, download
@@ -38,9 +40,11 @@ from app.organisations.services import (
 from app.safetyfiles.access import can_manage_team, can_read, current_actor, named_membership
 from app.safetyfiles.models import SafetyFile, Visibility
 from app.safetyfiles.services import save_hazard, save_mitigation, visible_to
-from app.safetyfiles.teams import save_file_team
+from app.safetyfiles.teams import NAMED_AS_CSO, save_file_team
 from safety_file import Author, SafetyFileRepository, git
+from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations
 from safety_file.errors import ValidationError
+from safety_file.team import TeamMember
 
 pytestmark = pytest.mark.django_db
 
@@ -152,6 +156,158 @@ def test_administration_history_names_members_but_not_people_only_invited(team_c
     assert issued["subject_name"] is None
     assert issued["actor_name"] == team_context["admin"].get_full_name()
     assert changed["subject_name"] == "Joseph Okafor"
+
+
+def emails_listed_for(client, context, user):
+    client.force_login(user)
+
+    members = client.get(endpoint("organisation-detail", context)).json()["members"]
+
+    return {member["email"] for member in members}
+
+
+def test_an_ordinary_member_sees_only_themselves_and_the_administrators(team_context):
+    """TH-005: somebody from outside who joins as a member learns no other member's email."""
+    client = Client()
+    outsider = make_user("engineer@supplier.example.com")
+    Membership.objects.create(organisation=team_context["organisation"], user=outsider)
+
+    listed = emails_listed_for(client, team_context, outsider)
+
+    assert listed == {outsider.email, team_context["admin"].email}
+
+
+def test_administrators_and_csos_still_see_every_active_member(team_context):
+    """An administrator manages everyone, and a CSO chooses whom to give a mitigation to."""
+    client = Client()
+    outsider = make_user("engineer@supplier.example.com")
+    Membership.objects.create(organisation=team_context["organisation"], user=outsider)
+    everyone = {
+        team_context["admin"].email,
+        team_context["owner"].email,
+        team_context["colleague"].email,
+        team_context["unnamed"].email,
+        outsider.email,
+    }
+
+    assert emails_listed_for(client, team_context, team_context["admin"]) == everyone
+    assert emails_listed_for(client, team_context, team_context["unnamed"]) == everyone
+
+
+def test_a_member_whose_cso_appointment_ends_sees_only_themselves_and_the_administrators(
+    team_context,
+):
+    """The fuller list follows the live appointment, not a role the member once held."""
+    client = Client()
+    unnamed = team_context["members"][2]
+    appoint(team_context["organisation"], team_context["admin"], unnamed, is_cso=False)
+
+    listed = emails_listed_for(client, team_context, team_context["unnamed"])
+
+    assert listed == {team_context["unnamed"].email, team_context["admin"].email}
+
+
+def test_a_cso_whose_declaration_is_withdrawn_sees_only_themselves_and_the_administrators(
+    team_context,
+):
+    """An appointment that needs review cannot give a mitigation, so it lists no one else."""
+    client = Client()
+    unnamed = team_context["unnamed"]
+    unnamed.declare_cso(declared=False)
+    unnamed.save()
+
+    listed = emails_listed_for(client, team_context, unnamed)
+
+    assert listed == {unnamed.email, team_context["admin"].email}
+
+
+def record_member(context, membership):
+    """Write a mitigation member and their delegation straight into Git."""
+    repository = context["file"].repository()
+    identity = {
+        "user_id": str(membership.user_id),
+        "membership_id": str(membership.pk),
+        "tenure_id": str(membership.tenure),
+        "name": membership.user.get_full_name() or membership.user.email,
+        "email": membership.user.email,
+    }
+    member = TeamMember(**identity)
+    owner = context["owner"]
+    delegation = Delegation(
+        id=str(uuid4()),
+        mitigation_id=repository.mitigations()[0].id,
+        person=DelegatedPerson(**identity),
+        ask="Fictional: check the daily report.",
+        delegated_by=Actor(user_id=str(owner.pk), name="Fictional Anita Patel", email=owner.email),
+        delegated_at="2026-12-21T10:00:00+00:00",
+    )
+
+    repository.save_delegations(
+        Delegations((delegation,)),
+        Author(name="Fictional Anita Patel", email=owner.email),
+        message="feat(delegation): delegate MIT-001 to a member",
+        team=replace(repository.team(), members=(member,)),
+    )
+
+    return member
+
+
+def test_changing_the_csos_keeps_the_mitigation_members(team_context):
+    """ADR 0015: a CSO team save never drops a member's grant."""
+    adopt(team_context)
+    member = record_member(team_context, team_context["members"][2])
+    owner = team_context["members"][0]
+
+    team, _ = save_file_team(
+        team_context["file"],
+        team_context["owner"],
+        **team_values(
+            team_context,
+            collaborator_ids=[],
+            expected_appointments={str(owner.pk): str(owner.cso_appointment)},
+        ),
+    )
+
+    assert team.collaborators == ()
+    assert team.members == (member,)
+    assert team_context["file"].repository().team().members == (member,)
+
+
+def test_naming_a_member_as_a_cso_removes_their_member_entry(team_context):
+    """ADR 0015: one person, one entry; the whole file covers their mitigations.
+
+    ADR 0016: their active delegations are removed in the same commit, so
+    none is left naming someone no longer among the members.
+    """
+    adopt(team_context)
+    owner, colleague, unnamed = team_context["members"]
+    record_member(team_context, unnamed)
+    before = len(team_context["file"].repository().history(limit=None))
+
+    team, _ = save_file_team(
+        team_context["file"],
+        team_context["owner"],
+        **team_values(
+            team_context,
+            collaborator_ids=[str(colleague.pk), str(unnamed.pk)],
+            expected_appointments={
+                str(owner.pk): str(owner.cso_appointment),
+                str(colleague.pk): str(colleague.cso_appointment),
+                str(unnamed.pk): str(unnamed.cso_appointment),
+            },
+        ),
+    )
+
+    assert team.members == ()
+    assert str(unnamed.pk) in {person.membership_id for person in team.collaborators}
+    repository = team_context["file"].repository()
+    (kept,) = repository.delegations().delegations
+    assert kept.removed is not None
+    assert kept.removed.reason == NAMED_AS_CSO
+    assert len(repository.history(limit=None)) == before + 1
+    assert repository.validate() == []
+    # The Delegation table badges it "Promoted", not "Removed".
+    assert access_of(repository.team(), kept) == "promoted"
 
 
 def test_adopted_files_say_when_their_history_last_changed(team_context):
@@ -808,6 +964,21 @@ def test_membership_removal_and_verified_rejoining_never_revives_file_grants(cli
     assert member.active and member.cso_appointment is None
     member = appoint(context["organisation"], context["admin"], member)
     assert member.eligible_cso and list(visible_to(context["colleague"])) == []
+
+
+def test_rejoining_starts_a_new_membership_tenure(client, team_context):
+    """ADR 0015: a member's grant names the tenure, so leaving ends it for good."""
+    member = team_context["members"][1]
+    before = member.tenure
+    appoint(team_context["organisation"], team_context["admin"], member, active=False, is_cso=False)
+
+    invitation, token = invite(client, team_context, team_context["colleague"].email)
+    client.force_login(team_context["colleague"])
+    assert accept(client, invitation, token).status_code == 200
+
+    member.refresh_from_db()
+    assert member.active
+    assert member.tenure != before
 
 
 @pytest.mark.parametrize(

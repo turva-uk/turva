@@ -2,8 +2,9 @@
  * FormModal Component Tests
  *
  * The modal is named by its title, sends the form, shows a success or a
- * partial success as its result, keeps a failure on the form, and cannot
- * be closed while a send is under way.
+ * partial success as its result, or closes on success when the page says
+ * how it went, keeps a failure on the form, and cannot be closed while a
+ * send is under way.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -36,11 +37,13 @@ function deferred<T>() {
 function renderModal(
   onSubmit: (data: Values) => Promise<FormSubmitResult<Values>>,
   onClose = vi.fn(),
+  closeOnSuccess = false,
 ) {
   renderWithMantine(
     <FormModal<Values>
       opened
       onClose={onClose}
+      closeOnSuccess={closeOnSuccess}
       title="Invite a member"
       intro="An invitation grants membership only."
       defaultValues={{ email: "" }}
@@ -87,6 +90,40 @@ describe("FormModal", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
 
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes on success without showing the result, when the page says how it went", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderModal(
+      async () => ({
+        state: "success",
+        message: { title: "Invitation sent", description: "It expires in seven days." },
+      }),
+      vi.fn(),
+      true,
+    );
+
+    await send(user);
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(screen.queryByText("Invitation sent")).not.toBeInTheDocument();
+  });
+
+  it("still shows a partial success when it closes on success", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderModal(
+      async () => ({
+        state: "partial_success",
+        message: { title: "Invitation recorded", description: "Its email was not sent." },
+      }),
+      vi.fn(),
+      true,
+    );
+
+    await send(user);
+
+    expect(await screen.findByText("Invitation recorded")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("shows a partial success as a warning, not a plain success", async () => {
@@ -159,6 +196,47 @@ describe("FormModal", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
 
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes on Cancel without first marking an empty required field wrong", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+
+    function RequiredField() {
+      const { methods } = useFormContext<Values>();
+      const message = methods.formState.errors.email?.message;
+
+      return (
+        <TextField
+          label="Email address"
+          error={message}
+          {...methods.register("email", { required: "Enter an email address." })}
+        />
+      );
+    }
+
+    renderWithMantine(
+      <FormModal<Values>
+        opened
+        onClose={onClose}
+        title="Invite a member"
+        defaultValues={{ email: "" }}
+        onSubmit={vi.fn()}
+        submitLabel="Send invitation"
+      >
+        <RequiredField />
+      </FormModal>,
+    );
+
+    const field = screen.getByRole("textbox", { name: "Email address" });
+    await user.click(field);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Pressing Cancel never takes the focus from the field, so the field is
+    // not checked, and the modal goes without an error flashing up first.
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(field).toHaveFocus();
+    expect(screen.queryByText("Enter an email address.")).not.toBeInTheDocument();
   });
 
   it("renders nothing while closed", () => {

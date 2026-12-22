@@ -235,12 +235,34 @@ export interface TeamPerson {
   email: string;
 }
 
+/**
+ * A mitigation member as the team record holds them (ADR 0015). Which
+ * mitigations they were delegated is a separate record (ADR 0016).
+ */
+export interface TeamMemberRecord {
+  user_id: string;
+  membership_id: string;
+  tenure_id: string;
+  name: string;
+  email: string;
+}
+
 export interface FileTeam {
   organisation_id: string;
   organisation_name: string;
   accountable: TeamPerson;
   collaborators: TeamPerson[];
+  members: TeamMemberRecord[];
   reason: string;
+}
+
+/** A mitigation member on the team page, and whether their grant still gives access. */
+export interface TeamMemberStatus {
+  membership_id: string;
+  name: string;
+  email: string;
+  mitigations: string[];
+  current: boolean;
 }
 
 export interface FileTeamDetail {
@@ -250,6 +272,10 @@ export interface FileTeamDetail {
   head_sha: string;
   can_manage: boolean;
   choices: { id: string; name: string; csos: OrganisationMember[] }[];
+  /** The file's mitigation members. */
+  members: TeamMemberStatus[];
+  /** Whether the reader may take a mitigation back: a CSO on the team or an administrator. */
+  can_take_back: boolean;
 }
 
 /** The safety file settings page: the NDA setting (ADR 0011). */
@@ -321,9 +347,73 @@ export interface HazardOptions {
   statuses: string[];
 }
 
+/**
+ * What a delegation gives now (ADR 0016): `active`; `removed` by a CSO or
+ * an administrator; `left`, removed when the person was removed from the
+ * organisation, or giving no access because they left; or `promoted`,
+ * removed because they were named a CSO on the file, who reaches every
+ * mitigation anyway.
+ */
+export type DelegationAccess = "active" | "removed" | "left" | "promoted";
+
+/** One delegation of a mitigation to a member, as its page shows it (ADR 0016). */
+export interface MitigationDelegation {
+  /** The delegation's own ID in the file. */
+  id: string;
+  /** The membership it was delegated to, which removing access names. */
+  membership_id: string;
+  name: string;
+  email: string;
+  /** What the member was asked to do. */
+  ask: string;
+  access: DelegationAccess;
+}
+
+/** An active member of the file's organisation who could be given a mitigation. */
+export interface MemberChoice {
+  membership_id: string;
+  name: string;
+  email: string;
+}
+
+/** What giving a mitigation sends. `expected_head` is the version the CSO opened. */
+export interface GiveMitigationInput {
+  membership_id: string;
+  reason: string;
+  expected_head: string;
+}
+
+/** What taking a mitigation back sends. */
+export interface TakeBackMitigationInput {
+  reason: string;
+  expected_head: string;
+}
+
+/** A member's read of one mitigation they were given: nothing else of the file. */
+export interface MemberMitigation {
+  safety_file: { name: string; slug: string };
+  mitigation: Mitigation;
+  head_sha: string;
+}
+
+/** One mitigation the signed-in person has been given, for the inbox. */
+export interface MitigationGivenToMe {
+  slug: string;
+  file_name: string;
+  mitigation_id: string;
+  title: string;
+  status: string;
+}
+
 export interface MitigationDetail {
   safety_file: SafetyFile;
   can_edit: boolean;
+  /** Whether the reader is a CSO on the team, who may give this mitigation. */
+  can_give: boolean;
+  /** Every delegation of it, removed ones included, newest first. */
+  delegations: MitigationDelegation[];
+  /** Who could be given it, for a reader who may give it; otherwise empty. */
+  member_choices: MemberChoice[];
   mitigation: Mitigation;
   /**
    * The responsible person's name: the account's, as for `HazardDetail`, or
