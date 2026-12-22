@@ -30,6 +30,7 @@ from app.safetyfiles import scanners
 from app.safetyfiles.access import can_edit, check_responsible, edit_evidence, read_evidence
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.narratives import NARRATIVE_AS_PARTS, proven_narrative
+from app.safetyfiles.plain_fields import check_shown_as_typed
 from app.safetyfiles.scanners import LoggedScanner
 from app.safetyfiles.services import author_for
 from safety_file.errors import GitError, ValidationError
@@ -500,7 +501,9 @@ def record_supplier_decision(
     every part is written and nothing is kept.
 
     Raises:
-        SaveRefused: The narrative could not be proven. Nothing was saved.
+        SaveRefused: The narrative could not be proven, or the hazard log
+            could not show a field of the promoted hazard as typed. Nothing
+            was saved.
     """
     if not SOURCE_ID.fullmatch(source_id):
         raise ValidationError("That is not a supplier source identifier.")
@@ -530,6 +533,8 @@ def record_supplier_decision(
             promoted.body = proven_narrative(
                 repository, promoted, narrative, stored="", version=expected_head
             )
+        if promoted is not None:
+            check_shown_as_typed(promoted)
         recorded = repository.record_decision(
             source_id,
             extraction_id,

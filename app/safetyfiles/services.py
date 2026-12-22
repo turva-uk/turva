@@ -34,6 +34,7 @@ from app.safetyfiles.document_saves import (
 from app.safetyfiles.documents import BY_KEY, MAX_SOURCE_BYTES, site_reading_at
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.narratives import NARRATIVE_AS_PARTS, proven_narrative
+from app.safetyfiles.plain_fields import check_shown_as_typed
 from safety_file import Author, SafetyFileRepository
 from safety_file.errors import UnreadableSourceError, ValidationError
 from safety_file.models import Assessment, Hazard, Mitigation
@@ -229,8 +230,8 @@ def save_hazard(
     Left out, the stored narrative is kept as it is.
 
     Raises:
-        SaveRefused: The narrative's save could not be proven. Nothing was
-            saved.
+        SaveRefused: The narrative's save could not be proven, or the hazard
+            log could not show a field as typed. Nothing was saved.
     """
     allowed = {
         "title",
@@ -287,6 +288,8 @@ def save_hazard(
                 version=expected_head,
             )
 
+        check_shown_as_typed(hazard)
+
         if current is not None and hazard != current:
             hazard.updated = timezone.localdate()
         repository.save_hazard(
@@ -322,8 +325,8 @@ def save_mitigation(
     `narrative` is proven as `save_hazard()` proves a hazard's.
 
     Raises:
-        SaveRefused: The narrative's save could not be proven. Nothing was
-            saved.
+        SaveRefused: The narrative's save could not be proven, or the hazard
+            log could not show its title as typed. Nothing was saved.
     """
     allowed = {"title", "status", "owner", "control_type", "hazards", "evidence"}
     _no_narrative_text(values)
@@ -356,6 +359,8 @@ def save_mitigation(
                 stored=current.body if current else "",
                 version=expected_head,
             )
+
+        check_shown_as_typed(mitigation)
 
         if current is not None and mitigation != current:
             mitigation.updated = timezone.localdate()

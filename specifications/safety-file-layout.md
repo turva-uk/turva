@@ -80,6 +80,10 @@ justification: >
 ---
 ```
 
+### Typed fields are plain text
+
+`title`, `owner`, `cause`, `effect`, `harm` and `justification` are plain text, never Markdown: a `*` is a star and `<s>` is three characters. The generated hazard log writes each one as words, with `log_words()` and `log_paragraphs()` in `safety_file/render.py`, so every reader of the log shows the characters typed, and each line of a longer field is its own paragraph. A save refuses a field that some view of the log would show differently, such as one holding a control character, and names the field. A log written before 22 December 2026 is still accepted in the form it was written, and the next save writes it again.
+
 ### Risk level is absent, deliberately
 
 The frontmatter records `severity` and `likelihood`. It does **not** record risk level, because risk level is derived - see [core-specification.md](core-specification.md) and the "Derived, Not Entered" principle. It is calculated when the hazard is read or rendered.
@@ -110,6 +114,8 @@ evidence: >
   docs/assets/. Verified in the 2026-03 pilot against 412 readings.
 ---
 ```
+
+`title` is plain text, as a hazard's typed fields are, and the hazard log writes it as words on each hazard it is linked to. `evidence` is plain text too, shown with its line breaks in the PDF.
 
 `control_type` follows the hierarchy of controls in `core-specification.md`, strongest first. It is recorded because a safety case that relies entirely on `procedural` controls is weaker than one that eliminates hazards by design, and that should be visible rather than buried in prose.
 

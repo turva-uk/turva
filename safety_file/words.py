@@ -148,6 +148,28 @@ _AS_TYPED = {"!": "&#33;", "?": "&#63;", "=": "&#61;"}
 #: Every way a line can end, a text box's and Unicode's own.
 _LINE_ENDS = re.compile(r"\r\n|[\r\n\x85\u2028\u2029]")
 
+#: Marks that only Zensical's default settings read, which an older safety
+#: file's own site is built with: maths between dollars, highlighting
+#: between `==`, an emoji's `:name:`, keys between `++`, a definition's
+#: opening colon, and the symbols `(c)`, `(tm)`, `(r)`, `c/o`, `+/-` and
+#: fractions such as `1/2`. The editor never writes them as words, so they
+#: are written only where `every_site` asks, each as a character reference.
+_SITE_MARKS = re.compile(
+    r"""
+    \((?=(?:c|r|tm)\))          # a symbol: (c), (r) and (tm)
+    | (?<=\bc)/(?=o\b)          # care of: c/o
+    | (?<=\d)/(?=\d)            # a fraction: 1/2
+    | \+(?=/-|\+)               # plus or minus, or keys between ++
+    | :(?=[\w+\-]+:)            # an emoji: :name:
+    | ^:(?=\s)                  # a definition
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
+
+#: Marks that work only in pairs, so one alone is left as typed: maths
+#: between dollars, and highlighting and `=/=` with equals signs.
+_PAIRED_SITE_MARKS = ("$", "=")
+
 
 def _words(text: str) -> str:
     """One line of words, escaped wherever it sits in the line."""
@@ -163,9 +185,22 @@ def _words(text: str) -> str:
     return written
 
 
-def _line(text: str) -> str:
+def _site_marks(written: str) -> str:
+    """*written* with each mark only Zensical's default settings read as a reference."""
+    written = _SITE_MARKS.sub(lambda mark: f"&#{ord(mark.group(0))};", written)
+
+    for mark in _PAIRED_SITE_MARKS:
+        if written.count(mark) > 1:
+            written = written.replace(mark, f"&#{ord(mark)};")
+
+    return written
+
+
+def _line(text: str, *, every_site: bool = False) -> str:
     """One line of words, as its own line of a paragraph."""
     written = _words(text.strip())
+    if every_site:
+        written = _site_marks(written)
     written = _OPENS_A_BLOCK.sub(r"\\\1", written)
     written = _OPENS_A_NUMBERED_ITEM.sub(r"\1\\\2", written)
     written = _OPENS_A_BOX.sub(lambda mark: _AS_TYPED[mark.group(0)], written)
@@ -174,7 +209,7 @@ def _line(text: str) -> str:
     return written
 
 
-def as_words(text: str) -> str:
+def as_words(text: str, *, every_site: bool = False) -> str:
     """*text* written as Markdown words on one line.
 
     Every reader shows the result as the characters typed, in a paragraph,
@@ -184,14 +219,18 @@ def as_words(text: str) -> str:
 
     Args:
         text: Plain text, as a person typed it.
+        every_site: Also write the marks only Zensical's default settings
+            read, such as `$x$` and `(c)`, so an older safety file's own
+            site shows them as typed too. Only for text no editor reads
+            back, such as the generated hazard log.
 
     Returns:
         The Markdown source that reads as *text*.
     """
-    return _line(_LINE_ENDS.sub(" ", text))
+    return _line(_LINE_ENDS.sub(" ", text), every_site=every_site)
 
 
-def as_paragraphs(text: str) -> str:
+def as_paragraphs(text: str, *, every_site: bool = False) -> str:
     """*text* written as Markdown words, one paragraph for each line typed.
 
     Markdown would join two lines into one paragraph, so each run of line
@@ -200,13 +239,15 @@ def as_paragraphs(text: str) -> str:
 
     Args:
         text: Plain text over one or more lines, as a person typed it.
+        every_site: As for `as_words()`: also write the marks only
+            Zensical's default settings read.
 
     Returns:
         The Markdown source, its paragraphs separated by blank lines.
     """
     lines = [line for line in _LINE_ENDS.split(text) if line.strip()]
 
-    return "\n\n".join(_line(line) for line in lines)
+    return "\n\n".join(_line(line, every_site=every_site) for line in lines)
 
 
 def as_markdown(value: object) -> str:

@@ -20,11 +20,18 @@ from django.conf import settings
 
 import safety_file
 from app.safetyfiles.blocks import shown_source
-from app.safetyfiles.documents import site_reading_at
+from app.safetyfiles.documents import SiteReading, page_reader, shown_reading, site_reading_at
+from app.safetyfiles.narratives import (
+    NARRATIVE_UNAVAILABLE_MESSAGES,
+    narrative_path,
+    stored_narrative,
+)
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
+from app.safetyfiles.plain_fields import first_unfaithful, pdf_readings
 from safety_file import SafetyFileRepository
 from safety_file.errors import StaleVersionError
 from safety_file.git import Commit
+from safety_file.models import Hazard, Mitigation
 from safety_file.render import draws_callouts, is_current_hazard_log
 
 
@@ -54,12 +61,37 @@ def contributors(history: list[Commit]) -> list[dict[str, str]]:
     return sorted(people.values(), key=lambda person: (person["name"].casefold(), person["email"]))
 
 
+def _narrative(
+    repository: SafetyFileRepository, record: Hazard | Mitigation, site: SiteReading | None
+) -> dict:
+    """A narrative as the download draws it: its Markdown, and whether to format it.
+
+    The Markdown is the narrative with every part an editor would lock
+    written as raw text, as the page reads it. It is formatted only where
+    the page draws all of it, with nothing unsupported; otherwise the
+    download prints its source under a warning.
+    """
+    source = stored_narrative(record.body)
+    reading = shown_reading(
+        source,
+        narrative_path(repository, record),
+        messages=NARRATIVE_UNAVAILABLE_MESSAGES,
+        site=site,
+    )
+
+    return {
+        "source": shown_source(source, site),
+        "formatted": reading["available"] is True and reading["unsupported"] == 0,
+    }
+
+
 def exporter_fingerprint() -> str:
     """Changes to code, CSS, scope or renderer versions invalidate old output."""
     source = Path(__file__).parent
     digest = hashlib.sha256()
     # `blocks.py` and `documents.py` say which parts are locked, and so
-    # shown as raw text in the download.
+    # shown as raw text in the download. `plain_fields.py` says whether the
+    # hazard log's fields read as typed, so whether a PDF is made at all.
     for name in (
         "blocks.py",
         "documents.py",
@@ -67,6 +99,8 @@ def exporter_fingerprint() -> str:
         "pdf_export.py",
         "pdf_worker.py",
         "pdf-print.css",
+        "plain_fields.py",
+        "narratives.py",
     ):
         digest.update((source / name).read_bytes())
     digest.update((source.parent / "requirements.txt").read_bytes())
@@ -192,9 +226,15 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             raise PDFExportError(
                 "The committed hazard log does not match the current canonical assessments. Ask an administrator to inspect it and record a corrected version before exporting."
             )
+        site = site_reading_at(repository, head)
+        unfaithful = first_unfaithful(hazards, mitigations, pdf_readings(site))
+        if unfaithful is not None:
+            raise PDFExportError(
+                f"Turva cannot show {unfaithful} exactly as recorded in the PDF, so no PDF was "
+                "made. Change that field and save it, then export again."
+            )
         # Turva draws only what a person can edit, so each part an editor
         # would lock is built as its raw text, as the pages show it.
-        site = site_reading_at(repository, head)
         pages = {path: shown_source(text, site) for path, text in pages.items()}
         job = {
             "name": manifest.name,
@@ -209,8 +249,19 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             # Whether it draws a callout as a box. Where it does not, the
             # download reads `!!! note` as the words typed, as the site does.
             "callouts": site is None or site.callouts,
-            "hazards": [{**h.to_frontmatter(), "body": h.body} for h in hazards],
-            "mitigations": [{**m.to_frontmatter(), "body": m.body} for m in mitigations],
+            "hazards": [
+                {**h.to_frontmatter(), "body": h.body, "narrative": _narrative(repository, h, site)}
+                for h in hazards
+            ],
+            "mitigations": [
+                {**m.to_frontmatter(), "body": m.body, "narrative": _narrative(repository, m, site)}
+                for m in mitigations
+            ],
+            # The reader the hazard and mitigation pages draw a narrative
+            # with, so the download formats each one as its page does.
+            "narrative_reader": dict(
+                zip(("extensions", "configs"), page_reader(site), strict=True)
+            ),
             "team": repository.team().to_dict() if repository.team() else None,
             # Every delegation at this version, removed ones included, so the
             # export shows who has or had access to each mitigation (ADR 0016).

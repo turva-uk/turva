@@ -13,22 +13,27 @@ is stored.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal
 
 import yaml
 
 from .models import Hazard, Mitigation
 from .risk import LIKELIHOOD_LABELS, SEVERITY_LABELS, risk_level_label
-from .words import as_words
+from .words import as_paragraphs, as_words
 
-#: How the log writes what a person typed: the safety file's name, and each
-#: hazard's and mitigation's title and owner. `"words"` writes them so every
-#: reader shows the characters typed. `"legacy"` is how logs were written
-#: before that, only for checking a log committed then.
-WordWriting = Literal["words", "legacy"]
+#: How the log writes what a person typed: the safety file's name, each
+#: hazard's title, owner, cause, effect, harm and justification, and each
+#: mitigation's title. `"words"` writes all of them so every reader shows
+#: the characters typed, an older safety file's own site included. The
+#: other two are only for checking a log committed before that: `"lines"`
+#: is how logs were written from 21 December 2026, with the name, titles
+#: and owners as words for the newer readers and the rest as typed, and
+#: `"legacy"` how they were written before then, with everything as typed.
+WordWriting = Literal["words", "lines", "legacy"]
 
 #: Every way of writing words that a committed log may have been written.
-WORD_WRITINGS: tuple[WordWriting, ...] = ("words", "legacy")
+WORD_WRITINGS: tuple[WordWriting, ...] = ("words", "lines", "legacy")
 
 GENERATED_BANNER = """<!-- GENERATED FILE - do not edit by hand.
      Produced from the individual hazard files in this directory.
@@ -86,16 +91,45 @@ def _legacy_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ").strip()
 
 
-def _writers(words: WordWriting) -> tuple[Callable[[str], str], Callable[[str], str]]:
-    """How to write a typed value inline, and in a table cell or on its own.
+def log_words(text: str) -> str:
+    """One line a person typed, such as a title, as the log writes it."""
+    return as_words(text, every_site=True)
 
-    The two differ only for a log written the legacy way, which left the
-    name and an owner in the detail as they were typed.
+
+def log_paragraphs(text: str) -> str:
+    """Text a person typed over lines, such as a cause, as the log writes it.
+
+    Each line typed is its own paragraph, as on the hazard's own page.
+    """
+    return as_paragraphs(text, every_site=True)
+
+
+def _as_typed(text: str) -> str:
+    """How longer text was written before it was escaped: as typed, trimmed."""
+    return text.strip()
+
+
+@dataclass(frozen=True)
+class _Writers:
+    """How a log writes typed values: inline, in a table cell or bold, and as a block."""
+
+    inline: Callable[[str], str]
+    cell: Callable[[str], str]
+    block: Callable[[str], str]
+
+
+def _writers(words: WordWriting) -> _Writers:
+    """How a log written one way writes each kind of typed value.
+
+    The legacy way left the name and an owner in the detail as they were
+    typed, and both older ways left longer text as typed.
     """
     if words == "words":
-        return as_words, as_words
+        return _Writers(log_words, log_words, log_paragraphs)
+    if words == "lines":
+        return _Writers(as_words, as_words, _as_typed)
 
-    return (lambda text: text), _legacy_cell
+    return _Writers(lambda text: text, _legacy_cell, _as_typed)
 
 
 def _list(identifiers: list[str]) -> str:
@@ -121,9 +155,10 @@ def render_hazard_log(
         mitigations: Every mitigation in the safety file.
         name: The safety file's name.
         words: How to write what a person typed. A save always writes
-            `"words"`. `"legacy"` is only for recognising a log committed
-            before words were escaped: risk levels and counts come from the
-            same derivation either way, so a stale one fails both.
+            `"words"`. `"lines"` and `"legacy"` are only for recognising a
+            log committed before typed text was escaped as it is now: risk
+            levels and counts come from the same derivation every way, so a
+            stale one fails all three.
         callouts: Whether the file's own site draws a callout as a box, from
             `draws_callouts()`. Where it does not, each warning is a
             paragraph whose first sentence is bold, so Turva, the PDF and
@@ -132,7 +167,8 @@ def render_hazard_log(
     Returns:
         The hazard log's Markdown.
     """
-    inline, cell = _writers(words)
+    writers = _writers(words)
+    inline, cell = writers.inline, writers.cell
     lines = [
         GENERATED_BANNER,
         "",
@@ -248,7 +284,7 @@ def render_hazard_log(
             ("Potential harm", hazard.harm),
         ):
             if value:
-                lines += [f"**{label}**", "", value.strip(), ""]
+                lines += [f"**{label}**", "", writers.block(value), ""]
 
         assessed = hazard.residual
         lines += [
@@ -290,7 +326,12 @@ def render_hazard_log(
             lines.append("")
 
         if hazard.justification:
-            lines += ["**Justification of residual risk**", "", hazard.justification.strip(), ""]
+            lines += [
+                "**Justification of residual risk**",
+                "",
+                writers.block(hazard.justification),
+                "",
+            ]
 
     return "\n".join(lines)
 
@@ -307,9 +348,10 @@ def is_current_hazard_log(
 
     Turva shows a log, and builds a PDF from it, only when it is exactly what
     `render_hazard_log()` writes from today's hazards, so a stale risk level
-    is never shown (TH-008). A log committed before words were escaped is
-    accepted in the form it was written then, from the same derivation, so
-    it is not withheld just for its writing. The next save rewrites it.
+    is never shown (TH-008). A log committed before typed text was escaped
+    as it is now is accepted in the form it was written then, from the same
+    derivation, so it is not withheld just for its writing. The next save
+    rewrites it.
 
     Args:
         text: The committed log.
@@ -320,7 +362,8 @@ def is_current_hazard_log(
             `draws_callouts()`.
 
     Returns:
-        True when *text* is today's log, written either way.
+        True when *text* is today's log, written any of the ways in
+        `WORD_WRITINGS`.
     """
     committed = text.rstrip()
 

@@ -82,6 +82,11 @@ UNAVAILABLE_MESSAGES = {
         "The committed hazard log does not match the recorded hazard assessments, so it is not shown. "
         "The individual hazards are the authoritative record. Ask an administrator to inspect the repository."
     ),
+    "hazard-log-field-unfaithful": (
+        "The hazard log is not shown, because Turva cannot show {field} exactly as recorded. "
+        "The individual hazards are the authoritative record. Change that field and save it, "
+        "and the log is written again."
+    ),
 }
 
 MARKDOWN_EXTENSIONS = [
@@ -1107,6 +1112,19 @@ def _reader(marks: bool, callouts: bool = True) -> tuple[list[str], dict[str, di
     return extensions, configs
 
 
+def page_reader(site: SiteReading | None) -> tuple[list[str], dict[str, dict]]:
+    """The reader a page draws a file's documents and narratives with.
+
+    Args:
+        site: From `site_reading_at()`, or None when Turva cannot tell.
+
+    Returns:
+        Its extensions and their settings, so the PDF reads a narrative as
+        the page does.
+    """
+    return _reader(site is not None and site.marks, site is None or site.callouts)
+
+
 def _structure(source: str, extensions: list[str], configs: dict[str, dict]) -> list[dict]:
     structure = _Structure()
 
@@ -1182,14 +1200,25 @@ def read_document(repository: SafetyFileRepository, document: SafetyDocument) ->
     payload["version"] = len(history) or None
 
     if document.key == "hazard-log":
+        hazards = repository.hazards()
+        mitigations = repository.mitigations()
         if not is_current_hazard_log(
             source,
-            hazards=repository.hazards(),
-            mitigations=repository.mitigations(),
+            hazards=hazards,
+            mitigations=mitigations,
             name=repository.manifest.name,
             callouts=draws_callouts(repository.site_settings_at(head)),
         ):
             return payload | unavailable("hazard-log-out-of-date")
+
+        # Imported here: plain_fields reads with this module's readers.
+        from app.safetyfiles.plain_fields import first_unfaithful, page_readings  # noqa: PLC0415
+
+        unfaithful = first_unfaithful(hazards, mitigations, page_readings(site))
+        if unfaithful is not None:
+            shown = unavailable("hazard-log-field-unfaithful")
+            shown["message"] = shown["message"].format(field=unfaithful)
+            return payload | shown
 
     # Source has already passed the committed-file, UTF-8 and byte bounds,
     # plus canonical hazard-log verification. It is never executed as HTML.

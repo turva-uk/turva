@@ -15,8 +15,9 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import markdown
 import yaml
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from weasyprint import CSS, HTML
 
 from app.safetyfiles.pdf_contract import (
@@ -114,6 +115,10 @@ def built_path(source: str) -> str:
     )
 
 
+class UnsupportedHTML(PDFExportError):
+    """Built HTML holds something outside the PDF's allowlist."""
+
+
 def article_html(site: Path, source: str, index: int) -> str:
     path = site / built_path(source)
     if not path.is_file():
@@ -124,10 +129,28 @@ def article_html(site: Path, source: str, index: int) -> str:
         raise PDFExportError("A required page has no content article. No partial PDF was produced.")
     for control in article.select("a.headerlink, a.md-content__button"):
         control.decompose()
-    for tag in article.find_all(True):
+    checked_html(article, prefix=f"page-{index}-", where=f"The page docs/{source}")
+    return article.decode_contents()
+
+
+def checked_html(root: Tag, *, prefix: str, where: str) -> None:
+    """Hold *root* to the PDF's allowlist, in place: one walk for every page and narrative.
+
+    Args:
+        root: The built HTML to check.
+        prefix: Put before every `id` and in-page link, so ids from
+            different pages and narratives never clash.
+        where: What the HTML is, such as "The page docs/index.md", for the
+            error.
+
+    Raises:
+        UnsupportedHTML: A tag, attribute or link scheme outside the
+            allowlist.
+    """
+    for tag in root.find_all(True):
         if tag.name not in SAFE_TAGS or set(tag.attrs) - SAFE_ATTRIBUTES:
-            raise PDFExportError(
-                f"The page docs/{source} contains unsupported HTML ({tag.name}; attributes: {', '.join(sorted(set(tag.attrs) - SAFE_ATTRIBUTES)) or 'none'}). The PDF proof supports text, tables and ordinary links only; no partial download was produced."
+            raise UnsupportedHTML(
+                f"{where} contains unsupported HTML ({tag.name}; attributes: {', '.join(sorted(set(tag.attrs) - SAFE_ATTRIBUTES)) or 'none'}). The PDF proof supports text, tables and ordinary links only; no partial download was produced."
             )
         # Only trusted print classes can affect layout. Unrecognised classes
         # are formatting, not evidence; their text remains in the document.
@@ -136,7 +159,7 @@ def article_html(site: Path, source: str, index: int) -> str:
         if tag.name == "details":
             tag["open"] = ""
         if "id" in tag.attrs:
-            tag["id"] = f"page-{index}-{tag['id']}"
+            tag["id"] = f"{prefix}{tag['id']}"
         if tag.name == "a" and "href" in tag.attrs:
             # WeasyPrint recognises rel=attachment as an instruction to fetch
             # and embed a file. Links in this proof are references only.
@@ -144,17 +167,69 @@ def article_html(site: Path, source: str, index: int) -> str:
             href = str(tag["href"])
             parsed = urlsplit(href)
             if parsed.scheme and parsed.scheme not in {"http", "https", "mailto"}:
-                raise PDFExportError(
+                raise UnsupportedHTML(
                     "A source link uses an unsupported URL scheme. No PDF was produced."
                 )
             if href.startswith("#"):
-                tag["href"] = f"#page-{index}-{unquote(href[1:])}"
+                tag["href"] = f"#{prefix}{unquote(href[1:])}"
             elif not parsed.scheme:
                 # Relative document/attachment links are source references,
                 # not file:// links into a temporary build directory.
                 tag.attrs.pop("href")
                 tag.append(f" [source reference: {href}; not embedded]")
-    return article.decode_contents()
+
+
+#: Printed above a narrative Turva cannot show formatted, over its source.
+NARRATIVE_AS_WRITTEN = (
+    "Turva cannot show this narrative's formatting faithfully, so its recorded text is "
+    "shown as written. Review its markup before relying on it."
+)
+
+
+def narrative_html(record: dict, job: dict) -> str:
+    """A hazard's or mitigation's narrative, formatted as its page shows it, or as written.
+
+    The page's own reader reads it, with every part an editor would lock
+    already written as raw text, and the result is held to the same
+    allowlist as every page. Its headings are lowered two levels, so its
+    `##` sits beneath the record's own heading. A narrative the page could
+    not draw faithfully, or holding anything outside the allowlist, is
+    printed whole as its source under a warning: never partly formatted,
+    and nothing in it is run or fetched.
+
+    Args:
+        record: The hazard or mitigation, with its `body` and `narrative`.
+        job: The export, with the page reader's `narrative_reader`.
+
+    Returns:
+        The narrative's HTML.
+    """
+    narrative = record.get("narrative") or {}
+    if not (record.get("body") or "").strip():
+        return "<p>Not recorded.</p>"
+
+    if narrative.get("formatted") is True:
+        reader = job["narrative_reader"]
+        built = markdown.markdown(
+            narrative["source"],
+            extensions=reader["extensions"],
+            extension_configs=reader["configs"],
+            output_format="html",
+        )
+        soup = BeautifulSoup(f"<div>{built}</div>", "html.parser")
+        root = soup.div
+        try:
+            checked_html(
+                root, prefix=f"narrative-{record['id']}-", where=f"The narrative of {record['id']}"
+            )
+        except UnsupportedHTML:
+            pass
+        else:
+            for heading in root.find_all(re.compile(r"^h[1-6]$")):
+                heading.name = f"h{min(int(heading.name[1]) + 2, 6)}"
+            return f'<div class="narrative">{root.decode_contents()}</div>'
+
+    return f'<p class="warning">{NARRATIVE_AS_WRITTEN}</p>' + recorded(record["body"])
 
 
 def recorded(value: str) -> str:
@@ -163,14 +238,12 @@ def recorded(value: str) -> str:
 
 def appendices(job: dict) -> str:
     sections = ['<section class="page"><h1>Additional hazard narratives</h1>']
-    sections.append(
-        "<p>Recorded Markdown text, not interpreted HTML. Structured assessments are in the hazard log.</p>"
-    )
+    sections.append("<p>Structured assessments are in the hazard log.</p>")
     if not job["hazards"]:
         sections.append("<p>No hazards recorded. This is not evidence of safety.</p>")
     for hazard in job["hazards"]:
         sections.append(f"<h2>{html.escape(hazard['id'])}: {html.escape(hazard['title'])}</h2>")
-        sections.append(recorded(hazard["body"]))
+        sections.append(narrative_html(hazard, job))
     sections.append('</section><section class="page"><h1>Mitigation evidence and narratives</h1>')
     if not job["mitigations"]:
         sections.append("<p>No mitigations recorded.</p>")
@@ -189,7 +262,7 @@ def appendices(job: dict) -> str:
         sections.append(
             "<h3>Implementation evidence</h3>" + recorded(mitigation.get("evidence", ""))
         )
-        sections.append("<h3>Recorded narrative (Markdown)</h3>" + recorded(mitigation["body"]))
+        sections.append("<h3>Recorded narrative</h3>" + narrative_html(mitigation, job))
     sections.append("</section>")
     sections.append(provenance(job.get("sources", [])))
     return "".join(sections)
