@@ -26,6 +26,16 @@ export const Warning: Story = {
   },
 };
 
+/** Nothing went wrong, but nothing can be done yet. */
+export const Info: Story = {
+  args: {
+    variant: "info",
+    title: "Nobody to delegate to",
+    description:
+      "Nobody else in the organisation can be delegated this mitigation. An administrator can invite someone to join the organisation.",
+  },
+};
+
 /** The title alone. */
 export const TitleOnly: Story = {
   args: { description: undefined },

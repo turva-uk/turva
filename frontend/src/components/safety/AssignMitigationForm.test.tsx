@@ -136,13 +136,63 @@ describe("AssignMitigationForm", () => {
     expect(badge?.style.getPropertyValue("--badge-bg")).toBe("var(--neutral-color)");
   });
 
-  it("says when nobody is working on it, and still offers to delegate it", () => {
+  it("offers the first delegation as a card in the table's place", async () => {
     renderForm({ delegations: [] });
 
-    expect(screen.getByText("Not delegated yet.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delegate to a member" })).toBeInTheDocument();
-    expect(screen.queryByText(/Nobody has been given/)).not.toBeInTheDocument();
+    expect(screen.getByText("Not delegated yet")).toBeInTheDocument();
+    expect(
+      screen.getByText("Delegate this mitigation to a member of the organisation."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    // The card's button is the one way in: the table's icon button goes with the table.
+    expect(screen.getAllByRole("button", { name: "Delegate to a member" })).toHaveLength(1);
+    expect(await openModal()).toBeInTheDocument();
   });
+
+  it("shows the empty table, with no card, to someone who may not delegate", () => {
+    renderForm({ delegations: [], canGive: false });
+
+    expect(screen.getByText("Not delegated yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Not delegated yet")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delegate to a member" })).toBeNull();
+  });
+
+  it("keeps the table, not the card, once the only delegation is removed", () => {
+    renderForm({ delegations: [SAMPLE_REMOVED_DELEGATION] });
+
+    const table = screen.getByRole("table");
+
+    expect(within(table).getByText(SAMPLE_REMOVED_DELEGATION.name)).toBeInTheDocument();
+    expect(within(table).getByText("Removed")).toBeInTheDocument();
+    expect(screen.queryByText("Not delegated yet")).toBeNull();
+  });
+
+  it.each([
+    ["the card's button", []],
+    ["the table's icon button", [SAMPLE_DELEGATION]],
+  ] as const)(
+    "says there is nobody to delegate to, from %s, when nobody else can be offered",
+    async (_way, delegations) => {
+      renderForm({ delegations: [...delegations], choices: [] });
+
+      const button = screen.getByRole("button", { name: "Delegate to a member" });
+      await userEvent.click(button);
+      const dialog = await screen.findByRole("dialog", {
+        name: `Delegate ${FLAGGING_MITIGATION.id}`,
+      });
+
+      expect(within(dialog).getByRole("status")).toHaveTextContent("Nobody to delegate to");
+      expect(dialog).toHaveTextContent(
+        "Nobody else in the organisation can be delegated this mitigation. An administrator can invite someone to join the organisation.",
+      );
+      expect(within(dialog).queryByRole("combobox", { name: "Member" })).toBeNull();
+
+      await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(() => expect(button).toHaveFocus());
+    },
+  );
 
   it("delegates it through a modal, which closes once it is saved", async () => {
     const { onGive } = renderForm();

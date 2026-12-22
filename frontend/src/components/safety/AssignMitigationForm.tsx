@@ -26,8 +26,14 @@
  * - **A chosen member who stops being offered** stays chosen but cannot be
  *   sent, so a changed list never sends somebody else.
  *
- * With nobody working on it, the table says so and keeps its action. An
- * action card in its place waits for the table's `emptyAction` (#365).
+ * - **Never delegated**, a CSO on the team sees an action card in the
+ *   table's place, offering the first delegation. Anyone else sees the
+ *   empty table. A mitigation whose only delegation was removed keeps its
+ *   table, since the "Removed" row is the record of who had access.
+ * - **With nobody else to offer**, either way in, the card's button or the
+ *   table's icon button, opens a pop-up saying so rather than a form with
+ *   nothing to choose. Both stay enabled: a disabled button cannot take
+ *   keyboard focus, so it could not tell everyone why.
  *
  * @example
  * ```tsx
@@ -44,10 +50,12 @@
 
 import { useEffect, useState } from "react";
 import { Controller } from "react-hook-form";
-import { Stack } from "@mantine/core";
+import { Modal, Stack } from "@mantine/core";
+import ActionCard from "@/components/action-card";
 import { ActiveStatusBadge } from "@/components/badge";
 import type { BadgeColour } from "@/components/badge/badgeColours";
 import { ExtraButton } from "@/components/button";
+import ButtonPair from "@/components/button/ButtonPair";
 import { ConfirmModal } from "@/components/confirm-modal";
 import EllipsisMenu from "@/components/ellipsis-menu/EllipsisMenu";
 import SelectField from "@/components/form/SelectField";
@@ -56,6 +64,7 @@ import { useFormContext } from "@/components/form/Form";
 import type { FormSubmitResult } from "@/components/form/Form";
 import { FormModal } from "@/components/form-modal";
 import { IconUserPlus } from "@/components/icons/appIcons";
+import { StatusLine } from "@/components/message-cards";
 import { DataTable } from "@/components/tables";
 import type { Column } from "@/components/tables/DataTable";
 import { ErrorMessage, Heading } from "@/components/typography";
@@ -102,6 +111,9 @@ export interface AssignMitigationFormProps {
 type Choice = { value: string; label: string };
 
 const UNAVAILABLE = "This member is no longer offered.";
+
+const NOBODY =
+  "Nobody else in the organisation can be delegated this mitigation. An administrator can invite someone to join the organisation.";
 
 /** The Access badge's words for each state, whether it gives access, and its colour when not. */
 const ACCESS: Record<
@@ -204,8 +216,17 @@ export default function AssignMitigationForm({
   error = null,
 }: AssignMitigationFormProps) {
   const [delegating, setDelegating] = useState(false);
+  const [nobody, setNobody] = useState(false);
   const [removing, setRemoving] = useState<MitigationDelegation | null>(null);
   const offered = choices.map((item) => ({ value: item.membership_id, label: labelOf(item) }));
+
+  // One handler for both ways in, so the card and the icon never differ.
+  // The list is read with the page, the same one the form would offer.
+  function delegate() {
+    if (choices.length === 0) setNobody(true);
+    else setDelegating(true);
+  }
+
   const columns: Column<MitigationDelegation>[] = [
     { header: "Member", render: (row) => row.name, accessor: (row) => row.name },
     { header: "Email", render: (row) => row.email, accessor: (row) => row.email },
@@ -251,13 +272,24 @@ export default function AssignMitigationForm({
         columns={columns}
         getRowKey={(row) => row.id}
         emptyMessage="Not delegated yet."
+        emptyAction={
+          canGive ? (
+            <ActionCard
+              icon={<IconUserPlus />}
+              title="Not delegated yet"
+              subtitle="Delegate this mitigation to a member of the organisation."
+              buttonLabel="Delegate to a member"
+              onClick={delegate}
+            />
+          ) : undefined
+        }
         label={`People working on ${mitigation.id}`}
         controls={
           canGive && (
             <ExtraButton
               aria-label="Delegate to a member"
               icon={<IconUserPlus />}
-              onClick={() => setDelegating(true)}
+              onClick={delegate}
             />
           )
         }
@@ -283,6 +315,27 @@ export default function AssignMitigationForm({
           {removing?.name} will no longer be able to read {mitigation.id}. The delegation stays
           in this table, marked as removed.
         </ConfirmModal>
+      )}
+      {canGive && (
+        <Modal
+          opened={nobody}
+          onClose={() => setNobody(false)}
+          withCloseButton={false}
+          centered
+          size="lg"
+        >
+          <Stack gap="md" py="md">
+            {/*
+              Mantine's modal title, so the dialog is named by it, drawn as
+              a plain wrapper round our own heading, as FormModal does.
+            */}
+            <Modal.Title renderRoot={(props) => <div {...props} />}>
+              <Heading>{`Delegate ${mitigation.id}`}</Heading>
+            </Modal.Title>
+            <StatusLine variant="info" title="Nobody to delegate to" description={NOBODY} />
+            <ButtonPair acceptLabel="Close" onAccept={() => setNobody(false)} />
+          </Stack>
+        </Modal>
       )}
       {canGive && (
         <FormModal<DelegationValues>
