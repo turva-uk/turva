@@ -182,10 +182,6 @@ def render_hazard_log(
         lines += [
             "No hazards have been recorded yet.",
             "",
-            "An empty hazard log is not evidence of a safe system. It means the "
-            "hazard identification described in the clinical risk management plan "
-            "has not yet been done.",
-            "",
         ]
         return "\n".join(lines)
 

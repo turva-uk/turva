@@ -14,7 +14,7 @@ import pytest
 
 from safety_file.errors import InvalidRiskScore, ValidationError
 from safety_file.models import Assessment, Hazard, Manifest, Mitigation
-from safety_file.render import render_hazard_log
+from safety_file.render import GENERATED_BANNER, WordWriting, render_hazard_log
 
 
 class TestAssessment:
@@ -444,6 +444,27 @@ class TestAHazardCanWaitForItsResidualAssessment:
 
         assert "HAZ-002 has a derived residual risk level of 4 or 5." in log
         assert "HAZ-001 has no residual assessment yet" in log
+
+
+class TestAnEmptyLog:
+    @pytest.mark.parametrize("words", ["words", "legacy"])
+    def test_it_says_only_that_no_hazards_are_recorded(self, words: WordWriting) -> None:
+        expected = "\n".join(
+            [
+                GENERATED_BANNER,
+                "",
+                "# Hazard log",
+                "",
+                "Clinical safety hazards for **Fictional file**.",
+                "",
+                "No hazards have been recorded yet.",
+                "",
+            ]
+        )
+
+        log = render_hazard_log(hazards=[], mitigations=[], name="Fictional file", words=words)
+
+        assert log == expected
 
 
 class TestTheLogWritesItsWarningsAsTheSiteShowsThem:

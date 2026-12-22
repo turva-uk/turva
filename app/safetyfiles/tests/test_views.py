@@ -183,12 +183,15 @@ class TestDetail:
         body = client.get(safety_file.get_absolute_url()).content.decode()
         assert safety_file.slug in body
 
-    def test_a_new_file_says_an_empty_hazard_log_is_not_reassurance(self, client, cso):
+    def test_a_new_file_says_no_hazards_are_recorded(self, client, cso):
         safety_file = a_safety_file(cso)
         client.force_login(cso)
+
         body = prose(client.get(safety_file.get_absolute_url()))
+
         assert "No hazards recorded yet" in body
-        assert "An empty hazard log is not evidence of a safe system" in body
+        assert "not evidence of a safe system" not in body
+        assert "next piece of work" not in body
 
     def test_another_users_private_file_is_not_found(self, client, cso, other_cso):
         """404 rather than 403: a 403 confirms the thing exists."""

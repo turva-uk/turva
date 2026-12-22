@@ -356,9 +356,7 @@ class SafetyFileRepository:
         # Generate the hazard log before the first commit, rather than
         # committing the template's hand-written placeholder and replacing it
         # the first time a hazard is saved. One producer for this file means it
-        # cannot drift from what `render_hazard_log` would say, and a brand new
-        # safety file carries the same "an empty hazard log is not evidence of a
-        # safe system" wording as one whose hazards have all been closed.
+        # cannot drift from what `render_hazard_log` would say.
         repository._write_hazard_log()
 
         git.commit_all(

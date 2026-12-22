@@ -73,11 +73,14 @@ class TestCreation:
         assert repository.is_clean
 
     def test_a_new_safety_file_has_no_hazards(self, cso):
-        """And the generated log says what that means."""
+        """And the generated log says only that none are recorded."""
         repository = create_safety_file(DETAILS, cso).repository()
         assert repository.hazards() == []
+
         log = (repository.root / "docs" / "hazards" / "index.md").read_text()
-        assert "not evidence of a safe system" in log
+
+        assert "No hazards have been recorded yet." in log
+        assert "not evidence of a safe system" not in log
 
     def test_defaults_to_private(self, cso):
         """Publishing is a governance decision; an unreviewed draft is not it."""
