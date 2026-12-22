@@ -77,11 +77,12 @@ Storage only: after this phase the safety file can hold submissions, but nothing
 
 ## Phase 5: the member submits evidence on their page
 
-- [ ] Add a fictional ordinary member account to the demo organisation in `app/safetyfiles/management/commands/seed_demo.py`, named as fictional like the demo CSO, give the demo file a clinical safety team with the demo CSO accountable, and delegate one mitigation to the member, through `give_mitigation`, never by writing the files directly. Print the member's sign-in beside the CSO's. Reseed only this worktree, with `./s/seed-demo --force`, as agreed in `/g`.
-- [ ] Rework `frontend/src/components/safety/AssignmentEvidenceForm.tsx` into the member's submission form, using the shared `Form` and its fields: **Evidence**, required, and **References**, a list of one-line fields with "Add a reference" and no limit on how many. Drop its status choice and its "Not yet in Turva's API" note, and the `MyAssignment` and `AssigneeStatus` types in `frontend/src/lib/safety/types.ts` with it. Check whether `AssignmentTable.tsx` and the `proposedWorkflow.ts` helpers are still used, and remove what is not, with their tests.
-- [ ] Put the form on `frontend/src/pages/MemberMitigationPage.tsx`, below the mitigation, under a "Your evidence" heading, with every submission on the mitigation as a table under it, its own and other members': who sent it, when, an outcome badge ("Waiting", "Verified", "Returned" or "Replaced"), and the CSO's reason on a returned one. A failed send keeps the draft, with `FormStatus` first inside the form, as the invariants require. A 409 says the mitigation changed since it was opened, keeps the draft, and links to the latest version, straight after the error. Leaving the page with an unsent draft asks first, through the one leave-page process.
-- [ ] Tests beside each changed file, and a workflow test in `frontend/src/pages/member-workflow.test.tsx`: the member submits, sees "Waiting", and a failed send keeps every word. Update the stories, and run `npx vitest run --project unit` on those paths and `src/pages/`, and the Storybook checks in light and dark. Render the member's page with `just render`, at 320 and 1440 pixels wide, in light only.
-- [ ] `SAFETY.md`: record the delivered interface control under TH-006.
+- [x] Add a fictional ordinary member account to the demo organisation in `app/safetyfiles/management/commands/seed_demo.py`, named as fictional like the demo CSO, give the demo file a clinical safety team with the demo CSO accountable, and delegate one mitigation to the member, through `give_mitigation`, never by writing the files directly. Print the member's sign-in beside the CSO's. Reseed only this worktree, with `./s/seed-demo --force`, as agreed in `/g`.
+- [x] Rework `frontend/src/components/safety/AssignmentEvidenceForm.tsx` into the member's submission form, using the shared `Form` and its fields: **Evidence**, required, and **References**, a list of one-line fields with "Add a reference" and no limit on how many. Drop its status choice and its "Not yet in Turva's API" note, and the `MyAssignment` and `AssigneeStatus` types in `frontend/src/lib/safety/types.ts` with it. Check whether `AssignmentTable.tsx` and the `proposedWorkflow.ts` helpers are still used, and remove what is not, with their tests.
+- [x] Put the form on `frontend/src/pages/MemberMitigationPage.tsx`, below the mitigation, under a "Your evidence" heading, with every submission on the mitigation as a table under it, its own and other members': who sent it, when, an outcome badge ("Waiting", "Verified", "Returned" or "Replaced"), and the CSO's reason on a returned one. A failed send keeps the draft, with `FormStatus` first inside the form, as the invariants require. A 409 says the mitigation changed since it was opened, keeps the draft, and links to the latest version, straight after the error. Leaving the page with an unsent draft asks first, through the one leave-page process.
+- [x] Tests beside each changed file, and a workflow test in `frontend/src/pages/member-workflow.test.tsx`: the member submits, sees "Waiting", and a failed send keeps every word. Update the stories, and run `npx vitest run --project unit` on those paths and `src/pages/`, and the Storybook checks in light and dark. Render the member's page with `just render`, at 320 and 1440 pixels wide, in light only.
+- [x] `SAFETY.md`: record the delivered interface control under TH-006.
+- [x] Built on 22 December 2026. The form is now `EvidenceSubmissionForm.tsx`, renamed from `AssignmentEvidenceForm.tsx`, with `EvidenceSubmissionsTable.tsx` and `EvidenceStandingBadge.tsx` beside it. `AssignmentTable.tsx` was used by no page, so it went, with its tests, stories, the `Assignment` type and the samples; `proposedWorkflow.ts` keeps `isFullSourceVersion` and `postHolderProblem`, which `SignOffPanel` and `OfficerList` use. A form's result can now carry a button, such as "Open latest version", through `message.action` in `FormContext.tsx`. Opening a submission's row shows it in full in a pop-up, which Phase 6 needed anyway. The seed provisions the demo organisation, names Dr Anita Patel accountable, and delegates MIT-001 to Joseph Okafor, the demo's fictional digital lead. Ran `./s/test -k seed_demo`: 29 passed; `npx vitest run --project unit src/pages src/components/safety src/components/form src/lib src/test`: 99 files, 1,499 tests passed; the three new components' stories and `src/components/form/Form` in both schemes: 12 files, 62 tests passed; `./s/frontend typecheck` and `./s/frontend lint`, clean. Rendered the member's page at 320 and 1440 wide in light: no findings.
 
 ## Phase 6: the CSO verifies or returns on the mitigation's page
 
@@ -109,9 +110,9 @@ Built only once the inbox work for #385 has merged into `main`. If it has not, `
 
 On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./s/seed-demo --force`). The seed gives the demo CSO a clinical safety team and a fictional ordinary member with one mitigation delegated to them; the seed prints both sign-ins. About 15 minutes.
 
-1. [ ] Signed in as the member, open the inbox and then the delegated mitigation. Below it is a "Your evidence" section with an empty form.
-2. [ ] Press the send button with the Evidence field empty. It says the evidence is required, and nothing is sent.
-3. [ ] Write a short statement, add two references, one of them a web address, and send it. A "Waiting" row appears in your submissions, and the web address is plain text, not a link.
+1. [ ] Signed in as the member, Joseph Okafor, open the inbox and then MIT-001. Below it is a "Your evidence" section with an empty form, and an empty "Evidence submissions" table.
+2. [ ] Click into the Evidence field and leave it empty. It says to write what shows it is in place, and the "Send evidence" button stays unavailable.
+3. [ ] Write a short statement, add two references, one of them a web address, and send it. "Evidence sent" appears under the title, the form is blank again, and a "Waiting" row appears in the table. Open the row: the web address is plain text, not a link.
 4. [ ] Sign in as the CSO and open the inbox. The submission is listed. Open it: the mitigation's page shows it under "Evidence submissions", with the statement and references as typed.
 5. [ ] Choose "Return" from the row's menu and give a reason. "Returned" appears under the page's title. As the member, open the inbox: the returned submission is listed. Open it: the submission reads "Returned", with your reason.
 6. [ ] As the member, send a corrected submission. As the CSO, choose "Verify" and accept the confirmation. "Verified" appears under the title, and the mitigation's status and evidence have changed. Open a hazard it controls: its scores are unchanged.
@@ -126,7 +127,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./
 
 ## Debrief
 
-Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 4.
+Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 5.
 
 ### Your call
 
@@ -137,6 +138,10 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 4.
 - [ ] **A verified mitigation's evidence lists the references under "References:".** - The statement, a blank line, then each reference on a line opening "- ", as plain text. The plan said "followed by its references" and no more. The other choice is the references on lines of their own with no heading. My reading. (Unit 3.)
 - [ ] **`SAFETY.md` records the evidence routes under TH-006.** - A paragraph under "Member evidence" names each route and who gets past it. TH-006 stays open. (Unit 4.)
 - [ ] **A statement is capped at 20,000 characters and a reference at 1,000.** - The plan set no limit on how many references, and none is set, but a single field without a cap could hold a whole document. The other choice is no caps at all. My reading. (Unit 4.)
+- [ ] **`SAFETY.md` records the member's page under TH-006.** - A paragraph under "Member evidence" says what the member sees and sends, that the form offers no status, and that a refused send keeps the draft. TH-006 stays open. (Unit 5.)
+- [ ] **A returned submission is red, "Returned", and a replaced one yellow, "Replaced".** - Waiting is the warning colour and only Verified is green, so unchecked evidence never looks checked. The plan named the words, not the colours. My reading. (Unit 5.)
+- [ ] **The form starts with one empty reference field.** - With a bin beside each and "Add a reference" below. The other choice is no field until "Add a reference" is pressed. My reading. (Unit 5.)
+- [ ] **The demo member is Joseph Okafor, the demo's fictional digital lead**, delegated MIT-001 with a fictional ask, and he signs in with the demo password. The demo's organisation, Riverbank Health Federation, is provisioned with Dr Anita Patel as administrator and appointed CSO. (Unit 5.)
 
 ### Settled
 
@@ -145,3 +150,36 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 4.
 - [ ] **Anyone without a live delegation who tries to submit is told nothing exists.** - An administrator, a CSO and a member of another mitigation all get `Http404`, and nothing is written; `test_only_a_member_with_a_live_delegation_can_submit_and_nothing_is_written` covers it. (Unit 3.)
 - [ ] **The submit route refuses before it reads the body.** - So anyone without a delegation gets 404 whatever they send; `test_a_refusal_comes_before_the_body_is_read` covers it. (Unit 4.)
 - [ ] **`test_a_member_reads_only_the_mitigation_they_were_given` changed on purpose**, since the member's read now has `submissions`. (Unit 4.)
+- [ ] **The prototype `AssignmentTable` went**, with its tests, stories and samples, since no page used it and the Delegation table does its job. Its two cases in `ProposedWorkflows.integrity.test.tsx` went too, and the evidence form's cases moved into `EvidenceSubmissionForm.test.tsx`; the workshop cases there stay. (Unit 5.)
+- [ ] **Two rows from the same member open with buttons of the same name**, the member's, in the keyboard pass. Each opens its own row, but a screen reader hears two "Joseph Okafor" buttons. (Unit 5.)
+- [ ] **The host's frontend packages were out of date**, missing `fast-check` and `@mantine/dropzone`, so `./s/frontend install` ran before the type check. (Unit 5.)
+
+### Screenshots
+
+1. The member's page for MIT-001, with one waiting and one returned submission, in light.
+
+   ![The member's page](screenshots/2026-12-22-member-evidence-plan-member-page.png)
+
+2. The evidence submission form, in Storybook, in light.
+
+   ![The evidence submission form, light](screenshots/2026-12-22-member-evidence-plan-form-light.png)
+
+3. The evidence submission form, in Storybook, in dark.
+
+   ![The evidence submission form, dark](screenshots/2026-12-22-member-evidence-plan-form-dark.png)
+
+4. The evidence submissions table, every outcome, in Storybook, in light.
+
+   ![The evidence submissions table, light](screenshots/2026-12-22-member-evidence-plan-submissions-light.png)
+
+5. The evidence submissions table, every outcome, in Storybook, in dark.
+
+   ![The evidence submissions table, dark](screenshots/2026-12-22-member-evidence-plan-submissions-dark.png)
+
+6. The evidence standing badges, in Storybook, in light.
+
+   ![The evidence standing badges, light](screenshots/2026-12-22-member-evidence-plan-badges-light.png)
+
+7. The evidence standing badges, in Storybook, in dark.
+
+   ![The evidence standing badges, dark](screenshots/2026-12-22-member-evidence-plan-badges-dark.png)

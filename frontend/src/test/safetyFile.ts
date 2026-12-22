@@ -13,9 +13,8 @@
 
 import type {
   Assessment,
-  Assignment,
+  EvidenceSubmission,
   Member,
-  MyAssignment,
   Post,
   SafetyFileExtras,
   ColumnMap,
@@ -793,6 +792,55 @@ export const SAMPLE_MEMBER_CHOICES: MemberChoice[] = [
   },
 ];
 
+/** A submission waiting for a CSO's decision, from the active delegation. Fictional. */
+export const SAMPLE_WAITING_SUBMISSION: EvidenceSubmission = {
+  id: "6b1d3f5a-7c9e-4b2d-8f4a-0c2e4a6c8e15",
+  name: SAMPLE_DELEGATION.name,
+  email: SAMPLE_DELEGATION.email,
+  statement:
+    "Flagging switched on for every practice on 4 March 2026.\nA test reading of 190/120 raised a same-day flag within five minutes.",
+  references: ["Change ticket CHG-1042", "https://intranet.example.nhs.uk/flagging-test"],
+  submitted_at: "2026-03-05T10:30:00+00:00",
+  standing: "waiting",
+  decided_by: null,
+  decided_at: null,
+  reason: "",
+  sender_has_access: true,
+  can_decide: false,
+};
+
+/** An earlier submission a CSO returned, with the reason. Fictional. */
+export const SAMPLE_RETURNED_SUBMISSION: EvidenceSubmission = {
+  ...SAMPLE_WAITING_SUBMISSION,
+  id: "8d3f5a7c-9e1b-4d4f-a6c8-2e4a6c8e0a37",
+  statement: "Flagging is switched on.",
+  references: [],
+  submitted_at: "2026-03-03T16:00:00+00:00",
+  standing: "returned",
+  decided_by: "Dr Anita Patel",
+  decided_at: "2026-03-04T09:15:00+00:00",
+  reason: "Say when it was switched on, and what test showed a flag being raised.",
+};
+
+/** A submission a CSO verified. Fictional. */
+export const SAMPLE_VERIFIED_SUBMISSION: EvidenceSubmission = {
+  ...SAMPLE_WAITING_SUBMISSION,
+  id: "0f5a7c9e-1b3d-4f6a-8c0e-4a6c8e0a2c59",
+  standing: "verified",
+  decided_by: "Dr Anita Patel",
+  decided_at: "2026-03-06T11:00:00+00:00",
+};
+
+/** A submission its sender replaced before anyone decided it. Fictional. */
+export const SAMPLE_REPLACED_SUBMISSION: EvidenceSubmission = {
+  ...SAMPLE_WAITING_SUBMISSION,
+  id: "2a7c9e1b-3d5f-4a8c-ae2a-6c8e0a2c4e71",
+  statement: "Flagging switched on for every practice.",
+  references: [],
+  submitted_at: "2026-03-05T09:00:00+00:00",
+  standing: "replaced",
+};
+
 /** The first sample mitigation, named so stories need no index. */
 export const FLAGGING_MITIGATION: Mitigation = SAMPLE_MITIGATIONS[0] ?? {
   id: "MIT-001",
@@ -807,32 +855,7 @@ export const FLAGGING_MITIGATION: Mitigation = SAMPLE_MITIGATIONS[0] ?? {
   body: "",
 };
 
-/** MIT-001 asked of the IT lead. Not yet in Turva's API. */
-export const SAMPLE_ASSIGNMENTS: Assignment[] = [
-  {
-    id: "c3b8e1f2-6a4d-4b9e-8f17-2e5a9d0c4b71",
-    mitigation_id: FLAGGING_MITIGATION.id,
-    mitigation_title: FLAGGING_MITIGATION.title,
-    assignee_id: SAMPLE_IT_LEAD.id,
-    assignee_name: SAMPLE_IT_LEAD.name,
-    assigned_by_name: SAMPLE_CSO.name,
-    assigned_at: "2026-11-07T09:00:00Z",
-  },
-];
-
-/** The same assignment, as the IT lead sees it. Not yet in Turva's API. */
-export const SAMPLE_MY_ASSIGNMENT: MyAssignment = {
-  id: "c3b8e1f2-6a4d-4b9e-8f17-2e5a9d0c4b71",
-  slug: SAMPLE_FILE.slug,
-  file_name: SAMPLE_FILE.name,
-  organisation: SAMPLE_FILE.organisation,
-  assigned_by_name: SAMPLE_CSO.name,
-  assigned_at: "2026-11-07T09:00:00Z",
-  mitigation: { ...FLAGGING_MITIGATION, status: "proposed", evidence: "" },
-  head_sha: SAMPLE_HEAD,
-};
-
-/** What the sign-off, process and assignment components read about the file. Not yet in Turva's API. */
+/** What the sign-off and process components read about the file. Not yet in Turva's API. */
 export const SAMPLE_EXTRAS: SafetyFileExtras = {
   safety_file: SAMPLE_FILE,
   status: "draft",
@@ -840,7 +863,6 @@ export const SAMPLE_EXTRAS: SafetyFileExtras = {
   posts: SAMPLE_POSTS,
   process: SAMPLE_PROCESS,
   sign_offs: null,
-  assignments: SAMPLE_ASSIGNMENTS,
   members: SAMPLE_MEMBERS,
 };
 

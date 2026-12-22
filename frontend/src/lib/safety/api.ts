@@ -44,6 +44,10 @@ import type {
   SupplierSourceWrite,
   TakeBackMitigationInput,
   UnavailableSafetyFile,
+  EvidenceSubmission,
+  ReturnEvidenceInput,
+  SubmitEvidenceInput,
+  VerifyEvidenceInput,
 } from "@/api/types";
 import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
@@ -280,6 +284,49 @@ export async function takeBackMitigation(
     `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/members/${encodeURIComponent(membershipId)}/take-back/`,
     input,
   );
+}
+
+/**
+ * A member sends evidence for a mitigation delegated to them (ADR 0018).
+ * It waits for a CSO's decision, and replaces any submission of theirs
+ * still waiting on that mitigation.
+ */
+export async function submitEvidence(
+  slug: string,
+  mitigationId: string,
+  input: SubmitEvidenceInput,
+): Promise<{ id: string; submissions: EvidenceSubmission[]; head_sha: string }> {
+  return api.post(
+    `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/evidence/`,
+    input,
+  );
+}
+
+function decisionPath(slug: string, mitigationId: string, submissionId: string): string {
+  return `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/evidence/${encodeURIComponent(submissionId)}/`;
+}
+
+/**
+ * A CSO on the team verifies a waiting submission: the mitigation becomes
+ * verified, with the submission as its evidence.
+ */
+export async function verifyEvidence(
+  slug: string,
+  mitigationId: string,
+  submissionId: string,
+  input: VerifyEvidenceInput,
+): Promise<{ submissions: EvidenceSubmission[]; head_sha: string }> {
+  return api.post(`${decisionPath(slug, mitigationId, submissionId)}verify/`, input);
+}
+
+/** A CSO on the team returns a waiting submission, with a reason. The mitigation is unchanged. */
+export async function returnEvidence(
+  slug: string,
+  mitigationId: string,
+  submissionId: string,
+  input: ReturnEvidenceInput,
+): Promise<{ submissions: EvidenceSubmission[]; head_sha: string }> {
+  return api.post(`${decisionPath(slug, mitigationId, submissionId)}return/`, input);
 }
 
 /** A member's read of one mitigation they were given, and nothing else of the file. */

@@ -2,24 +2,15 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { getGuidanceNote, renderWithMantine } from "@/test/test-utils";
 import {
-  expectHoverHint,
-  getGuidanceNote,
-  renderWithMantine,
-  renderWithRouter,
-} from "@/test/test-utils";
-import {
-  SAMPLE_ASSIGNMENTS,
   SAMPLE_EXTRAS,
   SAMPLE_EXTRAS_FOR_CSO,
   SAMPLE_HAZARDS,
   SAMPLE_HEAD,
-  SAMPLE_MY_ASSIGNMENT,
   SAMPLE_POSTS,
 } from "@/test/safetyFile";
 import type { SafetyFileExtras } from "@/lib/safety";
-import AssignmentEvidenceForm from "./AssignmentEvidenceForm";
-import AssignmentTable from "./AssignmentTable";
 import OfficerList from "./OfficerList";
 import SignOffPanel from "./SignOffPanel";
 import WorkshopForm from "./WorkshopForm";
@@ -172,110 +163,24 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     expect(screen.getByText(/tag names do not establish/i)).toBeInTheDocument();
   });
 
-  it.each(["withdrawn", "unknown-status", "verified"])(
-    "retains an unsupported assignee status read-only: %s",
-    async (status) => {
-      const onSubmit = vi.fn();
-      renderWithMantine(
-        <AssignmentEvidenceForm
-          assignment={{
-            ...SAMPLE_MY_ASSIGNMENT,
-            mitigation: {
-              ...SAMPLE_MY_ASSIGNMENT.mitigation,
-              status,
-              evidence: "Recorded implementation statement",
-            },
-          }}
-          onSubmit={onSubmit}
-        />,
-      );
-      expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue(status);
-      expect(screen.getByLabelText("Evidence")).toHaveValue(
-        "Recorded implementation statement",
-      );
-      expect(screen.getByLabelText("Evidence")).toHaveAttribute("readonly");
-      expect(screen.getByLabelText("Evidence")).not.toBeDisabled();
-      await userEvent.click(screen.getByRole("button", { name: "Save evidence" }));
-      expect(onSubmit).not.toHaveBeenCalled();
-    },
-  );
-
-  it("does not offer a member independent clinical verification authority", async () => {
-    renderWithMantine(
-      <AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={vi.fn()} />,
-    );
-    await userEvent.click(screen.getByRole("combobox", { name: "Status" }));
-    expect(screen.queryByRole("option", { name: /^Verified/ })).not.toBeInTheDocument();
-  });
-
-  it("requires an evidence statement before sending an implemented mitigation", async () => {
+  it("blocks pending changes, cancellation and native submission for a workshop", async () => {
     const onSubmit = vi.fn();
+    const onCancel = vi.fn();
     renderWithMantine(
-      <AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={onSubmit} />,
-    );
-    await userEvent.click(screen.getByRole("combobox", { name: "Status" }));
-    await userEvent.click(screen.getByRole("option", { name: "Implemented: in place" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save evidence" }));
-    expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Evidence")).toHaveAttribute("aria-invalid", "true");
-  });
-
-  it("keeps an evidence draft and its opened identity together until a deliberate remount", async () => {
-    const onSubmit = vi.fn();
-    const { rerender } = renderWithMantine(
-      <AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={onSubmit} />,
-    );
-    await userEvent.type(screen.getByLabelText("Evidence"), "Retained draft");
-    rerender(
-      <AssignmentEvidenceForm
-        assignment={{
-          ...SAMPLE_MY_ASSIGNMENT,
-          id: "another-assignment",
-          file_name: "Another file",
-          head_sha: "d".repeat(40),
-          mitigation: { ...SAMPLE_MY_ASSIGNMENT.mitigation, title: "Another mitigation" },
-        }}
+      <WorkshopForm
+        hazards={SAMPLE_HAZARDS}
+        today="2026-11-07"
         onSubmit={onSubmit}
+        onCancel={onCancel}
+        saving
       />,
     );
-    expect(screen.getByRole("heading")).not.toHaveTextContent("Another mitigation");
-    expect(screen.getByLabelText("Evidence")).toHaveValue("Retained draft");
-    expect(screen.getByRole("alert")).toHaveTextContent(/opened assignment/i);
-    await userEvent.click(screen.getByRole("button", { name: "Save evidence" }));
+    expect(screen.getByLabelText(/Attendees/)).toHaveAttribute("readonly");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onCancel).not.toHaveBeenCalled();
     expect(onSubmit).not.toHaveBeenCalled();
   });
-
-  it.each(["evidence", "workshop"])(
-    "blocks pending changes, cancellation and native submission for %s",
-    async (kind) => {
-      const onSubmit = vi.fn();
-      const onCancel = vi.fn();
-      renderWithMantine(
-        kind === "evidence" ? (
-          <AssignmentEvidenceForm
-            assignment={SAMPLE_MY_ASSIGNMENT}
-            onSubmit={onSubmit}
-            onCancel={onCancel}
-            saving
-          />
-        ) : (
-          <WorkshopForm
-            hazards={SAMPLE_HAZARDS}
-            today="2026-11-07"
-            onSubmit={onSubmit}
-            onCancel={onCancel}
-            saving
-          />
-        ),
-      );
-      const text = screen.getByLabelText(kind === "evidence" ? "Evidence" : /Attendees/);
-      expect(text).toHaveAttribute("readonly");
-      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-      fireEvent.submit(screen.getByRole("form"));
-      expect(onCancel).not.toHaveBeenCalled();
-      expect(onSubmit).not.toHaveBeenCalled();
-    },
-  );
 
   it("does not submit a non-canonical workshop date", async () => {
     const onSubmit = vi.fn();
@@ -297,63 +202,24 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     expect(screen.getByLabelText(/Attendees/)).toHaveAccessibleDescription(/Name at least one/);
   });
 
-  it("does not disguise unavailable assignments as an empty successful list", () => {
-    renderWithRouter(
-      <AssignmentTable assignments={[]} error="Assignments could not be read" />,
-    );
-    expect(screen.getByText("Assignments could not be read")).toBeInTheDocument();
-    expect(screen.queryByText("No mitigation is out with anybody.")).not.toBeInTheDocument();
-  });
-
-  it.each(["evidence", "workshop"])(
-    "revokes native submission without discarding the %s draft",
-    async (kind) => {
-      const onSubmit = vi.fn();
-      const onCancel = vi.fn();
-      const render = (readOnly: boolean) =>
-        kind === "evidence" ? (
-          <AssignmentEvidenceForm
-            assignment={SAMPLE_MY_ASSIGNMENT}
-            onSubmit={onSubmit}
-            onCancel={onCancel}
-            readOnly={readOnly}
-          />
-        ) : (
-          <WorkshopForm
-            hazards={SAMPLE_HAZARDS}
-            today="2026-11-07"
-            onSubmit={onSubmit}
-            onCancel={onCancel}
-            readOnly={readOnly}
-          />
-        );
-      const { rerender } = renderWithMantine(render(false));
-      const name = kind === "evidence" ? "Evidence" : /Attendees/;
-      await userEvent.type(screen.getByLabelText(name), "Retained proposed evidence");
-      rerender(render(true));
-      expect(screen.getByLabelText(name)).toHaveValue("Retained proposed evidence");
-      expect(screen.getByLabelText(name)).toHaveAttribute("readonly");
-      expect(screen.getByLabelText(name)).not.toBeDisabled();
-      fireEvent.submit(screen.getByRole("form"));
-      expect(onSubmit).not.toHaveBeenCalled();
-    },
-  );
-
-  it("does not reattach an evidence draft after the incoming record changes back", async () => {
+  it("revokes native submission without discarding the workshop draft", async () => {
     const onSubmit = vi.fn();
-    const { rerender } = renderWithMantine(
-      <AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={onSubmit} />,
-    );
-    await userEvent.type(screen.getByLabelText("Evidence"), "Opened draft");
-    rerender(
-      <AssignmentEvidenceForm
-        assignment={{ ...SAMPLE_MY_ASSIGNMENT, head_sha: "f".repeat(40) }}
+    const onCancel = vi.fn();
+    const render = (readOnly: boolean) => (
+      <WorkshopForm
+        hazards={SAMPLE_HAZARDS}
+        today="2026-11-07"
         onSubmit={onSubmit}
-      />,
+        onCancel={onCancel}
+        readOnly={readOnly}
+      />
     );
-    rerender(<AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={onSubmit} />);
-    expect(screen.getByLabelText("Evidence")).toHaveAttribute("readonly");
-    expect(screen.getByLabelText("Evidence")).toHaveValue("Opened draft");
+    const { rerender } = renderWithMantine(render(false));
+    await userEvent.type(screen.getByLabelText(/Attendees/), "Retained proposed evidence");
+    rerender(render(true));
+    expect(screen.getByLabelText(/Attendees/)).toHaveValue("Retained proposed evidence");
+    expect(screen.getByLabelText(/Attendees/)).toHaveAttribute("readonly");
+    expect(screen.getByLabelText(/Attendees/)).not.toBeDisabled();
     fireEvent.submit(screen.getByRole("form"));
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -392,20 +258,6 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     });
   });
 
-  it("uses native evidence submission with the opened version and unmodified narrative", async () => {
-    const onSubmit = vi.fn();
-    renderWithMantine(
-      <AssignmentEvidenceForm assignment={SAMPLE_MY_ASSIGNMENT} onSubmit={onSubmit} />,
-    );
-    await userEvent.type(screen.getByLabelText("Evidence"), "First line{Enter}Second line");
-    fireEvent.submit(screen.getByRole("form"));
-    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
-      "proposed",
-      "First line\nSecond line",
-      SAMPLE_HEAD,
-    );
-  });
-
   it.each([
     { ...SAMPLE_EXTRAS_FOR_CSO, status: "unknown" as SafetyFileExtras["status"] },
     {
@@ -434,28 +286,5 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Safety posts could not be read");
     expect(screen.queryByText("Vacant")).not.toBeInTheDocument();
     expect(screen.queryByText("No safety posts were supplied.")).not.toBeInTheDocument();
-  });
-
-  it("renders assignment instants in UTC while retaining the full source timestamp", async () => {
-    const assigned_at = "2026-11-07T00:30:00+02:00";
-    renderWithRouter(
-      <AssignmentTable assignments={[{ ...SAMPLE_ASSIGNMENTS[0]!, assigned_at }]} />,
-    );
-    const instant = screen.getByText(/6 November 2026/);
-    expect(instant).toHaveTextContent("22:30");
-    expect(instant).toHaveAttribute("datetime", assigned_at);
-    await expectHoverHint(instant, assigned_at);
-  });
-
-  it("retains an unsupported assignment timestamp without displaying a plausible date", () => {
-    renderWithRouter(
-      <AssignmentTable
-        assignments={[{ ...SAMPLE_ASSIGNMENTS[0]!, assigned_at: "unsupported-timestamp" }]}
-      />,
-    );
-    expect(
-      screen.getByText(/Assignment time unavailable.*unsupported-timestamp/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Invalid Date")).not.toBeInTheDocument();
   });
 });

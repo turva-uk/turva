@@ -436,12 +436,62 @@ export interface TakeBackMitigationInput {
   expected_head: string;
 }
 
+/**
+ * Where a member's evidence submission stands (ADR 0018): `waiting` for a
+ * CSO's decision, `verified` or `returned` by one, or `replaced` by a later
+ * submission from the same member before anyone decided it.
+ */
+export type EvidenceStanding = "waiting" | "verified" | "returned" | "replaced";
+
+/** One evidence submission on a mitigation, newest first in every list. */
+export interface EvidenceSubmission {
+  id: string;
+  /** Who sent it, as the delegation recorded them. */
+  name: string;
+  email: string;
+  /** What they wrote, exactly as typed. */
+  statement: string;
+  /** One-line references, as typed: plain text, never links. */
+  references: string[];
+  submitted_at: string;
+  standing: EvidenceStanding;
+  /** The CSO who verified or returned it, or null while it waits. */
+  decided_by: string | null;
+  decided_at: string | null;
+  /** Why it was returned; otherwise empty. */
+  reason: string;
+  /** Whether the delegation it was sent under still gives access. */
+  sender_has_access: boolean;
+  /** Whether the reader may verify or return it now. */
+  can_decide: boolean;
+}
+
+/** What sending evidence sends. `expected_head` is the version the member opened. */
+export interface SubmitEvidenceInput {
+  statement: string;
+  references: string[];
+  expected_head: string;
+}
+
+/** What verifying a submission sends. */
+export interface VerifyEvidenceInput {
+  expected_head: string;
+}
+
+/** What returning a submission sends. The reason is required. */
+export interface ReturnEvidenceInput {
+  reason: string;
+  expected_head: string;
+}
+
 /** A member's read of one mitigation they were given: nothing else of the file. */
 export interface MemberMitigation {
   safety_file: { name: string; slug: string };
   mitigation: Mitigation;
   /** What the CSO asked this member to do, from their own delegation; may be empty. */
   ask: string;
+  /** Every submission on it, from every member working on it. */
+  submissions: EvidenceSubmission[];
   head_sha: string;
 }
 
@@ -465,6 +515,8 @@ export interface MitigationDetail {
   delegations: MitigationDelegation[];
   /** Who could be given it, for a reader who may give it; otherwise empty. */
   member_choices: MemberChoice[];
+  /** Every evidence submission on it, newest first. */
+  submissions: EvidenceSubmission[];
   mitigation: Mitigation;
   /**
    * The responsible person's name: the account's, as for `HazardDetail`, or

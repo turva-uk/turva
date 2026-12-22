@@ -1,23 +1,8 @@
-import type { AssigneeStatus, MyAssignment, Post } from "@/lib/safety";
+import type { Post } from "@/lib/safety";
 
 /** A supported source identity, not proof that a repository contains it. */
 export function isFullSourceVersion(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
-}
-
-/** Members submit implementation evidence; CSOs independently verify or return it. */
-export function isAssigneeStatus(value: unknown): value is AssigneeStatus {
-  return value === "proposed" || value === "implemented";
-}
-
-export function assignmentContext(assignment: MyAssignment): string {
-  return JSON.stringify([
-    assignment.id,
-    assignment.slug,
-    assignment.head_sha,
-    assignment.mitigation.id,
-    assignment.mitigation.status,
-  ]);
 }
 
 export function postHolderProblem(post: Post): string | null {

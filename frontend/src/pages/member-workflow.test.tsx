@@ -5,7 +5,14 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { App } from "../App";
-import type { Hazard, Mitigation, MitigationDelegation, SafetyFile, User } from "../api/types";
+import type {
+  EvidenceSubmission,
+  Hazard,
+  Mitigation,
+  MitigationDelegation,
+  SafetyFile,
+  User,
+} from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 import { SAMPLE_MEMBER_CHOICES } from "../test/safetyFile";
 
@@ -106,6 +113,9 @@ function server() {
   let ask = "";
   const seenPosts: string[] = [];
   let signedIn: User = person;
+  const submissions: EvidenceSubmission[] = [];
+  // What the next evidence send answers, when it is refused.
+  let refuse: 404 | 409 | null = null;
   const working = (): MitigationDelegation[] =>
     given || removed
       ? [
@@ -125,6 +135,34 @@ function server() {
         seen = true;
         seenPosts.push(url);
         return new Response(null, { status: 204 });
+      }
+      if (init.method === "POST" && url.endsWith("/mitigations/MIT-001/evidence/")) {
+        if (refuse === 409) return json({ detail: "Changed." }, 409);
+        if (refuse === 404 || signedIn !== member || !given)
+          return json({ detail: "Not found." }, 404);
+        const body = JSON.parse(String(init.body)) as {
+          statement: string;
+          references: string[];
+          expected_head: string;
+        };
+        if (body.expected_head !== head) return json({ detail: "Changed." }, 409);
+        for (const earlier of submissions)
+          if (earlier.standing === "waiting") earlier.standing = "replaced";
+        submissions.unshift({
+          id: `1b3d5f7a-9c2e-4a6b-8d0f-${String(submissions.length).padStart(12, "0")}`,
+          name: member.full_name,
+          email: member.email,
+          statement: body.statement,
+          references: body.references,
+          submitted_at: "2026-12-22T10:00:00+00:00",
+          standing: "waiting",
+          decided_by: null,
+          decided_at: null,
+          reason: "",
+          sender_has_access: true,
+          can_decide: false,
+        });
+        return json({ id: submissions[0]!.id, submissions, head_sha: head }, 201);
       }
       if (init.method === "POST") {
         // A new delegation is new again.
@@ -164,6 +202,7 @@ function server() {
               safety_file: { name: file.name, slug: "demo" },
               mitigation,
               ask,
+              submissions,
               head_sha: head,
             })
           : json({ detail: "Not found." }, 404);
@@ -175,6 +214,7 @@ function server() {
               can_give: true,
               delegations: working(),
               member_choices: given ? [] : [choice],
+              submissions,
               mitigation,
               owner_name: null,
               hazards: [hazard],
@@ -189,6 +229,10 @@ function server() {
 
   return {
     seenPosts,
+    /** Refuse the next evidence sends with this status, or stop refusing. */
+    refuseEvidence(status: 404 | 409 | null) {
+      refuse = status;
+    },
     as(user: User, path: string) {
       cleanup();
       signedIn = user;
@@ -262,7 +306,16 @@ it("gives a mitigation, the member is told and reads it from the inbox, and taki
       name: `${mitigation.id}: ${mitigation.title}`,
     }),
   ).toBeInTheDocument();
-  expect(screen.getByText(/nothing else in the safety file/)).toBeInTheDocument();
+  // The page names the file it is from, and no longer explains what the member may read.
+  expect(screen.getByText(`From the safety file ${file.name}.`)).toBeInTheDocument();
+  expect(screen.queryByText(/nothing else in the safety file/)).not.toBeInTheDocument();
+  // The mitigation's own evidence is named as what is on record, not as the member's.
+  expect(screen.getByRole("heading", { name: "Evidence on record" })).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      `What the safety file holds for ${mitigation.id} now. Evidence you send replaces it once a CSO verifies it.`,
+    ),
+  ).toBeInTheDocument();
   // The member reads what the CSO asked them to do.
   expect(
     screen.getByRole("heading", { name: "What you have been asked to do" }),
@@ -305,4 +358,63 @@ it("gives a mitigation, the member is told and reads it from the inbox, and taki
   );
   app.as(member, "/inbox");
   expect(await screen.findByText("Nothing is waiting for you.")).toBeInTheDocument();
+});
+
+it("a member sends evidence, sees it waiting, and a refused send keeps every word", async () => {
+  const app = server();
+
+  let actor = app.as(person, "/safety-files/demo/mitigations/MIT-001");
+  await actor.click(await screen.findByRole("button", { name: "Delegate to a member" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Delegate MIT-001" }));
+  await actor.click(dialog.getByRole("combobox", { name: "Member" }));
+  await actor.click(
+    await screen.findByRole("option", { name: `${choice.name}, ${choice.email}` }),
+  );
+  await actor.type(dialog.getByRole("textbox", { name: "Delegation ask" }), "Evidence it.");
+  await actor.click(dialog.getByRole("button", { name: "Delegate" }));
+  expect(await screen.findByText("Delegated")).toBeInTheDocument();
+
+  actor = app.as(member, "/safety-files/demo/mitigations/MIT-001/member");
+  await actor.type(
+    await screen.findByRole("textbox", { name: /^Evidence/ }),
+    "Daily report switched on.{Enter}Tested on 1 December.",
+  );
+  await actor.type(screen.getByLabelText("Reference 1"), "https://example.org/report");
+  await actor.click(screen.getByRole("button", { name: "Send evidence" }));
+
+  expect(await screen.findByText("Evidence sent")).toBeInTheDocument();
+  const table = await screen.findByRole("table", { name: "Evidence submissions for MIT-001" });
+  expect(within(table).getByText("Waiting")).toBeInTheDocument();
+  expect(await screen.findByRole("textbox", { name: /^Evidence/ })).toHaveValue("");
+  // A reference is plain text, never a link.
+  expect(screen.queryByRole("link", { name: /example\.org/ })).not.toBeInTheDocument();
+
+  app.refuseEvidence(409);
+  await actor.type(
+    screen.getByRole("textbox", { name: /^Evidence/ }),
+    "A corrected statement.",
+  );
+  await actor.type(screen.getByLabelText("Reference 1"), "CHG-1042");
+  await actor.click(screen.getByRole("button", { name: "Send evidence" }));
+  const changed = await screen.findByRole("alert");
+  expect(changed).toHaveTextContent("Evidence not sent");
+  expect(changed).toHaveTextContent("MIT-001 changed after you opened it");
+  expect(within(changed).getByRole("link", { name: /Open latest version/ })).toHaveAttribute(
+    "href",
+    "/safety-files/demo/mitigations/MIT-001/member",
+  );
+  expect(screen.getByRole("textbox", { name: /^Evidence/ })).toHaveValue(
+    "A corrected statement.",
+  );
+  expect(screen.getByLabelText("Reference 1")).toHaveValue("CHG-1042");
+
+  app.refuseEvidence(404);
+  await actor.click(screen.getByRole("button", { name: "Send evidence" }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert")).toHaveTextContent("You no longer have access to MIT-001"),
+  );
+  expect(screen.getByRole("textbox", { name: /^Evidence/ })).toHaveValue(
+    "A corrected statement.",
+  );
+  expect(screen.getByLabelText("Reference 1")).toHaveValue("CHG-1042");
 });
