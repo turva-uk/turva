@@ -155,7 +155,8 @@ def test_a_member_reads_only_the_mitigation_they_were_given(client, context):
 
     assert response.status_code == 200, response.content
     body = response.json()
-    assert set(body) == {"safety_file", "mitigation", "ask", "head_sha"}
+    # The submissions on it are its members' evidence (ADR 0018), nothing else of the file.
+    assert set(body) == {"safety_file", "mitigation", "ask", "submissions", "head_sha"}
     assert body["safety_file"] == {"name": context["file"].name, "slug": context["file"].slug}
     assert body["mitigation"]["id"] == "MIT-001"
     assert body["ask"] == REASON

@@ -35,7 +35,7 @@ from app.accounts.services import (
     reset_password,
     send_confirmation,
 )
-from app.api.member_lists import delegations_of, member_choices
+from app.api.member_lists import delegations_of, member_choices, submissions_of
 from app.api.permissions import IsVerified, PrivateAPIView, visible_file
 from app.api.serializers import (
     AssessmentSerializer,
@@ -691,6 +691,14 @@ class MitigationDetailView(RepositoryView):
                     "member_choices": member_choices(team, delegations, mitigation_id)
                     if may_give
                     else [],
+                    # Members' evidence on it, with the CSO's decisions (ADR 0018).
+                    "submissions": submissions_of(
+                        team,
+                        delegations,
+                        repository.evidence(),
+                        mitigation_id,
+                        can_decide=may_give,
+                    ),
                     "mitigation": MitigationSerializer(mitigation).data,
                     "changed_since": changed,
                     # The narrative as the page draws it, by the reader its save is proven with.

@@ -17,7 +17,7 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from app.api.member_lists import delegations_of
+from app.api.member_lists import delegations_of, submissions_of
 from app.api.serializers import MitigationSerializer, StrictWriteSerializer
 from app.api.views import RepositoryView
 from app.safetyfiles.access import (
@@ -155,6 +155,15 @@ class MemberMitigationView(RepositoryView):
                     "safety_file": {"name": safety_file.name, "slug": safety_file.slug},
                     "mitigation": MitigationSerializer(mitigation).data,
                     "ask": own.ask if own is not None else "",
+                    # Every submission on this mitigation, from each member
+                    # working on it (ADR 0018), and nothing else of the file.
+                    "submissions": submissions_of(
+                        repository.team(),
+                        delegations,
+                        repository.evidence(),
+                        mitigation_id,
+                        can_decide=False,
+                    ),
                     "head_sha": repository.head_sha,
                 }
             )

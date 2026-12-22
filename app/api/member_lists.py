@@ -7,6 +7,7 @@ from typing import Literal, Protocol
 from app.organisations.models import Membership
 from app.safetyfiles.teams import LEFT_ORGANISATION, NAMED_AS_CSO
 from safety_file.delegation import Delegation, Delegations
+from safety_file.evidence import EvidenceRecord, Submission
 from safety_file.team import FileTeam
 
 #: Whether a delegation gives access: active, removed by someone, ended
@@ -113,3 +114,62 @@ def member_choices(
         if str(membership.user_id) not in csos
         and (str(membership.pk), str(membership.tenure)) not in holding
     ]
+
+
+#: Where a submission stands, as the pages badge it.
+Standing = Literal["waiting", "verified", "returned", "replaced"]
+
+
+def standing_of(submission: Submission) -> Standing:
+    """Waiting, verified, returned, or replaced by a later one before it was decided."""
+    if submission.decision is not None:
+        return submission.decision.outcome
+    if submission.replaced_by is not None:
+        return "replaced"
+
+    return "waiting"
+
+
+def submissions_of(
+    team: FileTeam | None,
+    delegations: Delegations,
+    record: EvidenceRecord,
+    mitigation_id: str,
+    *,
+    can_decide: bool,
+) -> list[dict[str, object]]:
+    """Every submission on one mitigation, newest first, as the pages show it.
+
+    `sender_has_access` says whether the delegation it was sent under still
+    gives access, so a CSO can see that a waiting submission came from
+    someone who has since lost it. `can_decide` is true only on a waiting
+    submission, for a CSO on the team.
+    """
+    if team is None:
+        return []
+
+    by_id = {value.id: value for value in delegations.delegations}
+    shown: list[dict[str, object]] = []
+
+    for value in reversed(record.of_mitigation(mitigation_id)):
+        delegation = by_id.get(value.delegation_id)
+        decision = value.decision
+        shown.append(
+            {
+                "id": value.id,
+                "name": value.person.name,
+                "email": value.person.email,
+                "statement": value.statement,
+                "references": list(value.references),
+                "submitted_at": value.submitted_at,
+                "standing": standing_of(value),
+                "decided_by": decision.by.name if decision else None,
+                "decided_at": decision.at if decision else None,
+                "reason": decision.reason if decision else "",
+                "sender_has_access": delegation is not None
+                and access_of(team, delegation) == "active",
+                "can_decide": can_decide and value.waiting,
+            }
+        )
+
+    return shown

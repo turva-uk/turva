@@ -68,11 +68,12 @@ Storage only: after this phase the safety file can hold submissions, but nothing
 
 ## Phase 4: submit, read and decide through the API
 
-- [ ] In `app/api/members.py` and `app/api/urls.py`, add `POST safety-files/<slug>/mitigations/<id>/evidence/` for the member's submission, and `POST .../evidence/<submission_id>/verify/` and `.../return/` for a CSO on the team. Each calls Phase 3's services, never the models, and answers 404 to anyone who cannot see the file or the mitigation, as the routes from #361 do. A stale version answers 409.
-- [ ] The member's read, `.../as-member/`, adds every submission on that mitigation, newest first, each with who sent it, by name and email, when, its statement and references, its outcome and, when returned, the reason. Nothing else of the file, and nothing of the other members' delegation asks.
-- [ ] The mitigation's response, for those who can read the whole file, adds `submissions`, newest first, each with the person, statement, references, when it was sent, its outcome, whether the member still has access, and `can_decide`.
-- [ ] Tests in `app/api/tests/test_member_evidence_api.py` for each route: allowed, refused for each kind of account, refused after access is removed, refused across files, and 409 on a stale version. A member sharing a mitigation sees the other member's submission, and a member of another mitigation on the same file sees none of it. Run `./s/test -k "member_evidence or mitigation_member"`.
-- [ ] `SAFETY.md`: record the routes under TH-006, since they change who can write what.
+- [x] In `app/api/members.py` and `app/api/urls.py`, add `POST safety-files/<slug>/mitigations/<id>/evidence/` for the member's submission, and `POST .../evidence/<submission_id>/verify/` and `.../return/` for a CSO on the team. Each calls Phase 3's services, never the models, and answers 404 to anyone who cannot see the file or the mitigation, as the routes from #361 do. A stale version answers 409.
+- [x] The member's read, `.../as-member/`, adds every submission on that mitigation, newest first, each with who sent it, by name and email, when, its statement and references, its outcome and, when returned, the reason. Nothing else of the file, and nothing of the other members' delegation asks.
+- [x] The mitigation's response, for those who can read the whole file, adds `submissions`, newest first, each with the person, statement, references, when it was sent, its outcome, whether the member still has access, and `can_decide`.
+- [x] Tests in `app/api/tests/test_member_evidence_api.py` for each route: allowed, refused for each kind of account, refused after access is removed, refused across files, and 409 on a stale version. A member sharing a mitigation sees the other member's submission, and a member of another mitigation on the same file sees none of it. Run `./s/test -k "member_evidence or mitigation_member"`.
+- [x] `SAFETY.md`: record the routes under TH-006, since they change who can write what.
+- [x] Built on 22 December 2026, in `app/api/evidence.py`, with the listing in `submissions_of` in `app/api/member_lists.py`. Each submission carries `standing` (`waiting`, `verified`, `returned` or `replaced`), who decided and when, the reason, `sender_has_access` and `can_decide`. The submit route checks the delegation before it reads the body, so a malformed body from someone without one is 404, never 400. The decision routes answer 404 to the member too, since a member cannot read the file. `test_a_member_reads_only_the_mitigation_they_were_given` in `app/api/tests/test_mitigation_member_api.py` changed on purpose: the member's read now has `submissions`. Ran `./s/test -k "member_evidence or mitigation_member"`: 78 passed.
 
 ## Phase 5: the member submits evidence on their page
 
@@ -125,7 +126,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./
 
 ## Debrief
 
-Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 3.
+Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 4.
 
 ### Your call
 
@@ -134,9 +135,13 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 3.
 - [ ] **A verification may give no reason; a return must.** - The plan gives Return a Reason field and Verify only a confirmation, so the stored decision allows an empty reason when verified. The other choice is an optional reason on Verify too. My reading. (Unit 2.)
 - [ ] **`SAFETY.md` says the TH-006 and TH-008 controls are delivered in the services.** - A new paragraph under "Member evidence", which was "Planned member evidence", names `app/safetyfiles/tests/test_member_evidence.py`. TH-006 stays open. (Unit 3.)
 - [ ] **A verified mitigation's evidence lists the references under "References:".** - The statement, a blank line, then each reference on a line opening "- ", as plain text. The plan said "followed by its references" and no more. The other choice is the references on lines of their own with no heading. My reading. (Unit 3.)
+- [ ] **`SAFETY.md` records the evidence routes under TH-006.** - A paragraph under "Member evidence" names each route and who gets past it. TH-006 stays open. (Unit 4.)
+- [ ] **A statement is capped at 20,000 characters and a reference at 1,000.** - The plan set no limit on how many references, and none is set, but a single field without a cap could hold a whole document. The other choice is no caps at all. My reading. (Unit 4.)
 
 ### Settled
 
 - [ ] **ADR 0018 records the `/g` answers of 22 December**, and supersedes nothing, since ADR 0015 already named #61 as the member's one write. (Unit 1.)
 - [ ] **A verification can never write a hazard link.** - `save_evidence` refuses a mitigation whose hazards differ from the recorded ones; `test_a_verification_that_would_change_a_hazard_or_lose_evidence_is_refused` covers it. (Unit 2.)
 - [ ] **Anyone without a live delegation who tries to submit is told nothing exists.** - An administrator, a CSO and a member of another mitigation all get `Http404`, and nothing is written; `test_only_a_member_with_a_live_delegation_can_submit_and_nothing_is_written` covers it. (Unit 3.)
+- [ ] **The submit route refuses before it reads the body.** - So anyone without a delegation gets 404 whatever they send; `test_a_refusal_comes_before_the_body_is_read` covers it. (Unit 4.)
+- [ ] **`test_a_member_reads_only_the_mitigation_they_were_given` changed on purpose**, since the member's read now has `submissions`. (Unit 4.)
