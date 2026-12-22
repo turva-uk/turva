@@ -34,14 +34,16 @@ describe("SupplierSourceForm", () => {
 
   it("sends nothing until the no patient data confirmation is ticked", async () => {
     const onSubmit = vi.fn();
+    const onProblems = vi.fn();
     const { container } = renderWithMantine(
-      <SupplierSourceForm onSubmit={onSubmit} onCancel={vi.fn()} />,
+      <SupplierSourceForm onSubmit={onSubmit} onCancel={vi.fn()} onProblems={onProblems} />,
     );
     await fillIn(container);
 
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText("Confirm the document holds no patient data.")).toBeInTheDocument();
+    expect(onProblems).toHaveBeenCalledExactlyOnceWith(1);
 
     await userEvent.click(screen.getByLabelText("This document holds no patient data"));
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
@@ -61,14 +63,25 @@ describe("SupplierSourceForm", () => {
 
   it("asks for confirmation before keeping a second copy of a version", async () => {
     const onSubmit = vi.fn();
+    const onProblems = vi.fn();
     const { container } = renderWithMantine(
-      <SupplierSourceForm onSubmit={onSubmit} onCancel={vi.fn()} clashWith={["SRC-001"]} />,
+      <SupplierSourceForm
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+        clashWith={["SRC-001"]}
+        onProblems={onProblems}
+      />,
     );
     await fillIn(container);
     await userEvent.click(screen.getByLabelText("This document holds no patient data"));
 
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
     expect(onSubmit).not.toHaveBeenCalled();
+    // The unticked confirmation is the one field that needs attention.
+    expect(onProblems).toHaveBeenCalledExactlyOnceWith(1);
+    expect(screen.getByLabelText("Keep it beside SRC-001")).toHaveAccessibleDescription(
+      /Confirm keeping both, or change the details\./,
+    );
 
     await userEvent.click(screen.getByLabelText("Keep it beside SRC-001"));
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
@@ -90,6 +103,28 @@ describe("SupplierSourceForm", () => {
     expect(
       screen.getByText("This is an old Word document (.doc), even if its name ends in .docx."),
     ).toBeInTheDocument();
+  });
+
+  it("leaves Upload available while empty, and counts every missing field on each press", async () => {
+    const onSubmit = vi.fn();
+    const onProblems = vi.fn();
+    renderWithMantine(
+      <SupplierSourceForm onSubmit={onSubmit} onCancel={vi.fn()} onProblems={onProblems} />,
+    );
+    const upload = screen.getByRole("button", { name: "Upload" });
+    expect(upload).not.toHaveAttribute("aria-disabled", "true");
+
+    await userEvent.click(upload);
+    await userEvent.click(upload);
+
+    // The title, the supplier, the document and the confirmation.
+    expect(onProblems).toHaveBeenNthCalledWith(1, 4);
+    expect(onProblems).toHaveBeenNthCalledWith(2, 4);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/Document title/)).toHaveAccessibleDescription(
+      /Give the document's title\./,
+    );
+    expect(screen.getByText("Choose the document to upload.")).toBeVisible();
   });
 
   it("lists what is missing", () => {

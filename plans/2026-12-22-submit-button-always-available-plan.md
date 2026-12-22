@@ -48,11 +48,11 @@ The record forms also list every problem at the bottom, beside the button, where
 
 ## Phase 3: the supplier source and workshop forms follow the same rule
 
-- [ ] Give `SupplierSourceForm` and `WorkshopForm` (`frontend/src/components/safety/`) the same `onProblems?: (count: number) => void` as Phase 2, called on every failed press with the number of fields that need attention. Each field's error already shows beside it once `tried` is set; keep that.
-- [ ] In `WorkshopForm`, take `unavailable.length > 0` out of `acceptDisabled`, leaving `!editable`: the "Selected hazards unavailable" note already says why, and `submit()` already refuses, so a press refuses and explains rather than greys out. Count the unavailable selection as one field needing attention.
-- [ ] In `frontend/src/pages/SupplierSourcePages.tsx`, pass `onProblems` and show the same `FormStatus` as Phase 2, directly below the title, refocused on each failed press. `WorkshopForm` has no page yet (its stories say "Not yet in Turva's API: workshop recording"), so its story shows the message above the form from `onProblems`, as a page would.
-- [ ] Update `SupplierSourceForm.test.tsx`, `WorkshopForm.test.tsx` and the supplier source page tests to check the count, the errors beside each field and the focused message below the title, and that **Record workshop** can be pressed while a hazard is unavailable and sends nothing. Run them with `npx vitest run --project unit`, and both forms' stories in light and dark.
-- [ ] `SAFETY.md` needs no change, and the commit body says why: both forms refuse an incomplete save in the same cases as before. Only where the problems are said and where focus goes changes.
+- [x] Give `SupplierSourceForm` and `WorkshopForm` (`frontend/src/components/safety/`) the same `onProblems?: (count: number) => void` as Phase 2, called on every failed press with the number of fields that need attention. Each field's error already shows beside it once `tried` is set; keep that. Built: the supplier form counts each missing field, the document among them, and an unticked clash confirmation as one more. The workshop form counts the date, the attendees and the unavailable selection.
+- [x] In `WorkshopForm`, take `unavailable.length > 0` out of `acceptDisabled`, leaving `!editable`: the "Selected hazards unavailable" note already says why, and `submit()` already refuses, so a press refuses and explains rather than greys out. Count the unavailable selection as one field needing attention.
+- [x] In `frontend/src/pages/SupplierSourcePages.tsx`, pass `onProblems` and show the same `FormStatus` as Phase 2, directly below the title, refocused on each failed press. `WorkshopForm` has no page yet (its stories say "Not yet in Turva's API: workshop recording"), so its story shows the message above the form from `onProblems`, as a page would. Built as the `ProblemsBelowTheTitle` story. `Form.mdx` now says how a form that keeps its own draft follows the rule.
+- [x] Update `SupplierSourceForm.test.tsx`, `WorkshopForm.test.tsx` and the supplier source page tests to check the count, the errors beside each field and the focused message below the title, and that **Record workshop** can be pressed while a hazard is unavailable and sends nothing. Run them with `npx vitest run --project unit`, and both forms' stories in light and dark.
+- [x] `SAFETY.md` needs no change, and the commit body says why: both forms refuse an incomplete save in the same cases as before. Only where the problems are said and where focus goes changes.
 
 ## Phase 4: the document editor follows the same rule, and `AGENTS.md` records it
 
@@ -72,8 +72,9 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 4. [ ] Create a disposable fictional safety file, open its clinical safety team page and press **Adopt file into this organisation** with nothing chosen. "Choose the organisation for this file" and "Give a reason for this team decision" show beside their fields, "Please check the highlighted fields" and "2 fields need attention." appear under the title with focus on them, and nothing is saved.
 5. [ ] Open a mitigation in the demo safety file and start delegating it from its Delegation table. Press **Delegate** in the modal with nothing filled in. "Choose a member." and "Write the delegation ask." show beside their fields, the line "Please check the highlighted fields. 2 fields need attention." appears under the modal's title with focus on it, and nothing is sent. Press **Delegate** again: focus goes back to that line.
 6. [ ] Close the modal with **Cancel** without delegating, so the demo file is unchanged.
-7. [ ] Open a hazard in the demo safety file for editing, clear its title and press **Save**. "Please check the highlighted fields" and "1 field needs attention." appear directly below the page title with focus on them, the title field shows its error, no list appears at the bottom and nothing is saved. Leave the page without saving.
-8. [ ] Open a safety document in the demo file for editing, unlock a locked part and press **Save** without ticking "I have checked this part". "Please check the highlighted parts" and "1 part needs attention." appear directly below the document's title with focus on it, the box shows its error and nothing is saved. Leave without saving.
+7. [ ] Open a hazard in the demo safety file for editing, clear its title and press **Save hazard**. "Please check the highlighted fields" and "1 field needs attention." appear directly below the page title with focus on them, the title field shows its error, no list appears at the bottom and nothing is saved. Leave the page without saving.
+8. [ ] Open the demo file's supplier documents and start uploading one. Press **Upload** with nothing filled in. "Please check the highlighted fields" and "4 fields need attention." appear directly below the page title with focus on them. The title, the supplier, the document and the patient data confirmation each show an error, and nothing is uploaded. Leave the page without uploading.
+9. [ ] Open a safety document in the demo file for editing, unlock a locked part and press **Save** without ticking "I have checked this part". "Please check the highlighted parts" and "1 part needs attention." appear directly below the document's title with focus on it, the box shows its error and nothing is saved. Leave without saving.
 
 ## Decisions
 
@@ -84,21 +85,21 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 
 ## Debrief
 
-Built on `feature/forms-submit-always-available`, units 1 and 2.
+Built on `feature/forms-submit-always-available`, units 1 to 3.
 
 ### Your call
 
 - [ ] **The accountable CSO is checked only once an organisation is chosen.** - The plan asked for a plain required rule on the file team page's "One accountable CSO" field. While adopting, the page fills that field in from the organisation and the person cannot change it. A plain rule would report an empty organisation twice, the second time beside a field the person cannot use. So a press with nothing chosen shows "Choose the organisation for this file" and the reason's error, and "2 fields need attention.". My reading. (Unit 1.)
 - [ ] **Pressing a form's buttons with the mouse no longer moves focus off the field.** - Departed from the plan: added. At 320 pixels wide, pressing **Sign in** with the email field focused did nothing. Pressing down left the field, its error pushed the button down, and the release missed it. `SubmitButton` now keeps the focus where it is for both of its buttons, on every form that uses it. The other choice was to leave focus moving and accept a lost press now and then. The keyboard is untouched. (Unit 1.)
-
 - [ ] **The hazard form now writes its own errors for the cause, the effect, the harm and the closure reason.** - Departed from the plan: added. Before, the browser's own check stopped the press with its bubble and the form said nothing. The words are mine: "Say what could cause this hazard.", "Say what happens to the care process.", "Say what harm could follow.", and on the justification "A closed hazard needs a justification. Hazards are never deleted, only closed with a reason." or "Say why the residual risk is higher than the initial risk.". The closure words are the old bottom list's. (Unit 2.)
 
 ### Open risks
 
 - [ ] **The file team page was not seen in a browser with its form.** - In the dev stack, the demo account holds no CSO appointment in any organisation, so the page shows "No eligible organisation appointment" and no form. The adoption test in `organisation-workflows.test.tsx` checks the press, the errors, the count, focus and the message's place below the title. (Unit 1.)
-
 - [ ] **The supplier row page's count was checked only through the shared hook.** - `ExtractionPages.tsx` wires `useProblemsStatus` exactly as the hazard page does, and its own tests pass, but no test presses Save there with a field empty. (Unit 2.)
 - [ ] **One slow page test timed out once under the full parallel run.** - "saves the person's own version as they edited it, when neither fits", in `hazard-writes.test.tsx`, hit its 5 second limit with every suite running at once. It passed twice on its own. (Unit 2.)
+- [ ] **The supplier upload page was not seen in a browser with its form.** - The demo file has no clinical safety team, so the page says "No clinical safety team yet" and shows no form. The new page test checks the count, focus, a second press and the message's place below the title. The workshop form was seen in its story instead. (Unit 3.)
+- [ ] **At 320 pixels wide the message's title splits the word "highlighted" across two lines**, in the workshop story in dark mode. `FormStatus` was like this before this work, so every form's message does it on a phone. Not fixed here. (Unit 3.)
 
 ### Settled
 
@@ -108,6 +109,8 @@ Built on `feature/forms-submit-always-available`, units 1 and 2.
 - [ ] **Each score box counts as one field, and each narrative part still to tick or decide counts as one.** (Unit 2.)
 - [ ] **A refused narrative keeps the focus on its alert, with the count beneath it.** `onProblems` says whether the same press was refused, and `FormStatus` takes `takesFocus` for it. (Unit 2.)
 - [ ] **Tests that read the bottom lists, or expected focus on a part, were changed on purpose**: in `HazardForm.test.tsx`, `MitigationForm.test.tsx`, `MarkdownEditor.blocks.test.tsx`, `MarkdownEditor.conflict.test.tsx`, `narrativeSave.test.ts`, `hazard-writes.test.tsx` and `mitigation-writes.test.tsx`, and the two forms' stories. (Unit 2.)
+- [ ] **The supplier form counts an unticked "Keep it beside" confirmation as one field, and the workshop form counts the unavailable hazard selection as one.** (Unit 3.)
+- [ ] **Record workshop can be pressed while a chosen hazard is unavailable.** You chose that it can be pressed, refuses and explains, when we ran the grill me skill. A test fails on the old greyed-out button. (Unit 3.)
 
 ### Screenshots
 
@@ -118,3 +121,7 @@ Built on `feature/forms-submit-always-available`, units 1 and 2.
 2. A hazard's edit page after pressing **Save hazard** with the title cleared: the count directly below the title, and the title's own error.
 
    ![A hazard's edit page after a press with no title](screenshots/2026-12-22-submit-button-always-available-plan-hazard-pressed.png)
+
+3. The workshop form's story after pressing **Record workshop** with nobody named: the count below the title, as a page would show it, and the attendees' error.
+
+   ![The workshop form after a press with nobody named](screenshots/2026-12-22-submit-button-always-available-plan-workshop-pressed.png)

@@ -72,6 +72,8 @@ For controlled Mantine fields, use RHF's `Controller`, or `watch` and `setValue`
 
 Every form takes this from `Form`, so no page sets its own validation mode.
 
+A form that keeps its own draft rather than using `Form`, such as the hazard, mitigation, supplier document and workshop forms, follows the same rule. It shows each error beside its field and calls `onProblems` with the count on every failed press. Its page takes `useProblemsStatus`, which shows the same words from `problemsMessage` directly below the title and moves focus there on every press.
+
 ## Save and departure contract
 
 - Submission is single-flight, including validation and confirmation. Disabling a button alone is not the duplicate guard.

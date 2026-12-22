@@ -61,6 +61,12 @@ export interface SupplierSourceFormProps {
   onDraftChange?: (changed: boolean) => void;
   /** Holds the form: shown as it is, with nothing to change and no Upload */
   readOnly?: boolean;
+  /**
+   * Called on every press of Upload that finds problems, with how many
+   * fields need attention, so the page can say so directly below its title.
+   * Each problem also shows beside its own field.
+   */
+  onProblems?: (count: number) => void;
 }
 
 const BLANK: SupplierSourceInput = {
@@ -80,6 +86,7 @@ export default function SupplierSourceForm({
   clashWith = [],
   onDraftChange,
   readOnly = false,
+  onProblems,
 }: SupplierSourceFormProps) {
   const [value, setValue] = useState<SupplierSourceInput>(BLANK);
   const [file, setFile] = useState<File | null>(null);
@@ -121,8 +128,14 @@ export default function SupplierSourceForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (saving || readOnly || Object.keys(problems).length > 0 || !file) return;
-    if (clashWith.length > 0 && !confirmClash) return;
+    if (saving || readOnly) return;
+
+    const unconfirmed = clashWith.length > 0 && !confirmClash ? 1 : 0;
+    const count = Object.keys(problems).length + unconfirmed;
+    if (count > 0 || !file) {
+      onProblems?.(Math.max(count, 1));
+      return;
+    }
 
     onSubmit(value, file, confirmClash);
   }

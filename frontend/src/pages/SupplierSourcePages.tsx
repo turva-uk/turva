@@ -22,7 +22,7 @@ import type {
 import ActionCard from "../components/action-card";
 import { ExtraButton, IconTextButton } from "../components/button";
 import ConfirmModal from "../components/confirm-modal/ConfirmModal";
-import { FormStatus } from "../components/form/Form";
+import { FormStatus, useProblemsStatus } from "../components/form/Form";
 import { type PageMessageInput, useReplaceableMessage } from "../components/page-message";
 import {
   IconAlertCircle,
@@ -241,6 +241,8 @@ function OpenedUpload({ slug }: { slug: string }) {
   // first await, where the saving state is not yet drawn.
   const pending = useRef(false);
   const leaving = useDirtyFormNavigation({ unsaved, saving });
+  // How many fields a press of Upload found needing attention.
+  const problems = useProblemsStatus();
   const filePath = `/safety-files/${slug}`;
 
   usePageSublink(
@@ -297,6 +299,7 @@ function OpenedUpload({ slug }: { slug: string }) {
     leaving.startSave();
     setSaving(true);
     setFailure(null);
+    problems.clear();
     setFieldErrors({});
     try {
       const saved = await addSource(slug, input, file, head, confirmClash);
@@ -342,6 +345,7 @@ function OpenedUpload({ slug }: { slug: string }) {
     <Box>
       <Stack gap="lg">
         <PageHeader title={title} />
+        {problems.status}
         {uploadedBehind && (
           <FormStatus
             variant="partial_success"
@@ -393,6 +397,11 @@ function OpenedUpload({ slug }: { slug: string }) {
           readOnly={uploadedBehind !== null}
           fieldErrors={fieldErrors}
           clashWith={clashWith}
+          onProblems={(count) => {
+            // The count replaces an earlier refusal: it is about this press.
+            setFailure(null);
+            problems.report(count);
+          }}
         />
         {leaving.guard}
       </Stack>
