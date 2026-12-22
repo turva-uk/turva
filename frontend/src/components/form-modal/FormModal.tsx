@@ -12,16 +12,18 @@
  * - **A partial success**, such as an invitation recorded but its email not
  *   sent, shows a warning triangle beside its title, with its explanation,
  *   so it is never mistaken for a plain success.
- * - **A failure** stays on the form, with the message above the buttons and
- *   the draft kept, so the person can correct it and send again.
+ * - **A failure** stays on the form, with the message at its top, under
+ *   the modal's title and any intro, and the draft kept, so the person can
+ *   correct it and send again. A press with a field empty or invalid puts
+ *   focus on that message, and the person reads down into the fields.
  *
  * The result is text, never a filled card such as `ResultMessage` or
  * `StateMessage`, which is too big for a modal.
  *
- * Pressing Cancel leaves the focus where it was. The form checks a field
- * when it is left, and the first field has the focus as the modal opens,
- * so otherwise an empty required field would flash its error just before
- * the modal went.
+ * Pressing Cancel leaves the focus where it was, as `SubmitButton` does
+ * for both its buttons. The form checks a field when it is left, and the
+ * first field has the focus as the modal opens, so otherwise an empty
+ * required field would flash its error just before the modal went.
  *
  * The modal cannot be closed while a send is under way: not by Cancel,
  * Escape or anything else. The server may still be writing, and closing
@@ -48,8 +50,8 @@
  * ```
  */
 
-import { Box, Modal, Stack } from "@mantine/core";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { Modal, Stack } from "@mantine/core";
+import { useState, type ReactNode } from "react";
 import type { DefaultValues, FieldValues } from "react-hook-form";
 
 import ButtonPair from "@/components/button/ButtonPair";
@@ -57,20 +59,6 @@ import { Form, FormStatusNarrow, SubmitButton } from "@/components/form/Form";
 import type { FormStatusMessage, FormSubmitResult } from "@/components/form/Form";
 import StatusLine from "@/components/message-cards/StatusLine";
 import { BodyText, Heading } from "@/components/typography";
-
-/**
- * Keeps the focus where it is when Cancel is pressed. A press moves the
- * focus before the click lands, so the field it leaves would be checked,
- * and an empty one marked wrong, in the moment before the modal closes.
- * The send button is left alone: sending checks every field anyway.
- */
-function keepFocusOnCancel(event: MouseEvent<HTMLDivElement>) {
-  const { target } = event;
-
-  if (target instanceof Element && target.closest('button:not([type="submit"])')) {
-    event.preventDefault();
-  }
-}
 
 export interface FormModalProps<T extends FieldValues> {
   /** Whether the modal is open */
@@ -188,11 +176,9 @@ export default function FormModal<T extends FieldValues>({
               blockNavigation={false}
             >
               <Stack gap="md">
-                {children}
                 <FormStatusNarrow retainsDraft />
-                <Box onMouseDown={keepFocusOnCancel}>
-                  <SubmitButton onCancel={close} />
-                </Box>
+                {children}
+                <SubmitButton onCancel={close} />
               </Stack>
             </Form>
           </>

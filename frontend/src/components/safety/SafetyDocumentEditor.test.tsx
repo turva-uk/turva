@@ -12,12 +12,19 @@ import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
-import { DocumentIntegrityError, type SaveEntry } from "@/components/markdown-editor/blocks";
+import {
+  DocumentIntegrityError,
+  type SaveEntry,
+  UncheckedPartsError,
+} from "@/components/markdown-editor/blocks";
+import { UNCHECKED_ERROR } from "@/components/markdown-editor/lockedParts";
 import { UndecidedChangesError } from "@/components/markdown-editor/conflictEditing";
 import {
   SAMPLE_DOCUMENT_BLOCKS,
   SAMPLE_HTML_PART,
+  SAMPLE_PLAIN_PART,
 } from "@/components/markdown-editor/sampleDocument";
+import { unlockPart } from "@/test/narrativeParts";
 import { renderWithMantine } from "@/test/test-utils";
 
 import {
@@ -25,9 +32,10 @@ import {
   CONFLICT,
   NEWER_BESIDE_SAVE,
   outcomeOf,
+  partsNeedingAttention,
   refusalOf,
 } from "./documentSaveOutcome";
-import SafetyDocumentEditor from "./SafetyDocumentEditor";
+import SafetyDocumentEditor, { NOTHING_TO_SAVE } from "./SafetyDocumentEditor";
 
 const HEAD = "a".repeat(40);
 const TITLE = "Clinical safety case report";
@@ -160,15 +168,36 @@ describe("the editor's name", () => {
 });
 
 describe("saving", () => {
-  it("holds Save until something changes", async () => {
-    editor();
+  it("lets Save be pressed before anything is typed, sending nothing and saying why", async () => {
+    const { onSave } = editor();
     await lockedPart(SAMPLE_HTML_PART);
 
-    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
-
-    await deleteThePart();
-
     expect(saveButton()).not.toHaveAttribute("aria-disabled");
+    await save();
+
+    expect(onSave).not.toHaveBeenCalled();
+    const nothing = (await screen.findByText(NOTHING_TO_SAVE.title)).closest<HTMLElement>(
+      '[role="alert"]',
+    );
+    if (!nothing) throw new Error("The message is not an alert");
+    expect(nothing).toHaveTextContent(NOTHING_TO_SAVE.description);
+    expect(nothing).toHaveFocus();
+    // The first of the editor's messages, so directly below the page's title.
+    expect(nothing.parentElement?.firstElementChild).toBe(nothing);
+
+    // A second press, with the message still showing, moves focus back to it.
+    saveButton().focus();
+    await save();
+    await waitFor(() =>
+      expect(screen.getByText(NOTHING_TO_SAVE.title).closest('[role="alert"]')).toHaveFocus(),
+    );
+    expect(onSave).not.toHaveBeenCalled();
+
+    // A change makes it untrue, so it goes, and Save then sends.
+    await deleteThePart();
+    expect(screen.queryByText(NOTHING_TO_SAVE.title)).toBeNull();
+    await save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
   });
 
   it("sends kept ids for the untouched parts, against the version that was opened", async () => {
@@ -232,6 +261,56 @@ describe("saving", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "\u201cIndented by hand.\u201d starts with spaces or a tab",
     );
+  });
+
+  it("says first, at the top, how many parts need attention, and moves focus there on every press", async () => {
+    const { onSave } = editor();
+
+    await unlockPart(SAMPLE_PLAIN_PART);
+    const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
+    await save();
+
+    expect(onSave).not.toHaveBeenCalled();
+    const problems = (
+      await screen.findByText("Please check the highlighted parts")
+    ).closest<HTMLElement>('[role="alert"]');
+    if (!problems) throw new Error("The count is not an alert");
+    expect(problems).toHaveTextContent("1 part needs attention.");
+    expect(problems).toHaveFocus();
+    // The first of the editor's messages, so directly below the page's title.
+    expect(problems.parentElement?.firstElementChild).toBe(problems);
+    expect(box).toHaveAccessibleDescription(new RegExp(UNCHECKED_ERROR));
+    expect(box).not.toHaveFocus();
+
+    // A second press, with the message still showing, moves focus back to it.
+    await save();
+    await waitFor(() =>
+      expect(
+        screen.getByText("Please check the highlighted parts").closest('[role="alert"]'),
+      ).toHaveFocus(),
+    );
+
+    // Once the part is ticked, the save goes and the message with it.
+    await userEvent.click(box);
+    await save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(screen.queryByText("Please check the highlighted parts")).toBeNull();
+  });
+
+  it("drops the count when the next press is refused for another reason", async () => {
+    editor();
+
+    await unlockPart(SAMPLE_PLAIN_PART);
+    await screen.findByRole("checkbox", { name: "I have checked this part" });
+    await save();
+    await screen.findByText("Please check the highlighted parts");
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "I have checked this part" }));
+    typeALine("  Indented by hand.");
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("starts with spaces or a tab");
+    expect(screen.queryByText("Please check the highlighted parts")).toBeNull();
   });
 });
 
@@ -722,10 +801,14 @@ describe("review: a save's answer, and the draft while it is sent", () => {
     },
   );
 
-  it("says beside Save, not at the top, that carried-over changes need a decision", () => {
-    // Shown beside Save with the draft's live count once the page opens a
-    // conflict; here, the refusal is told apart from a refused save.
-    expect(refusalOf(new UndecidedChangesError(2))).toEqual({ kind: "undecided" });
+  it("counts the parts that need attention, apart from a refused save", () => {
+    // Each part shows its own error; the count goes at the top, and is not
+    // an outcome of its own.
+    expect(partsNeedingAttention(new UndecidedChangesError(2))).toBe(2);
+    expect(partsNeedingAttention(new UncheckedPartsError([3, 4]))).toBe(2);
+    expect(refusalOf(new UndecidedChangesError(2))).toEqual({ kind: "none" });
+    expect(partsNeedingAttention(new DocumentIntegrityError("Nothing was saved."))).toBeNull();
+    expect(partsNeedingAttention(new TypeError("Cannot read"))).toBeNull();
   });
 
   it("carries whether the browser's refusal already says how to put it right", () => {

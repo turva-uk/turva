@@ -307,7 +307,7 @@ describe("a document opened block by block", () => {
     ]);
   });
 
-  it("refuses a save while a box is unticked, with the error beside it and focus on it", async () => {
+  it("refuses a save while a box is unticked, with the error beside it and focus left alone", async () => {
     const editor = open();
 
     await unlock(3);
@@ -329,7 +329,8 @@ describe("a document opened block by block", () => {
       name: "I have checked this part",
     });
 
-    expect(box).toHaveFocus();
+    // The page says how many parts need attention, and moves focus there.
+    expect(box).not.toHaveFocus();
     expect(await within(unlockedPart(3)).findByText(/Tick this box/)).toBeInTheDocument();
 
     await userEvent.click(box);

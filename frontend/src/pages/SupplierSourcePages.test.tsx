@@ -319,6 +319,35 @@ it("says a refused file directly below the title, and keeps the entries", async 
   expect(screen.getByLabelText(/Document title/)).toHaveValue("ExampleRecord safety case");
 });
 
+it("says directly below the title how many fields need attention, on every press of Upload", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(LIST);
+  const upload = vi.spyOn(api, "upload");
+  show("/safety-files/bp-at-home/sources/new");
+  const button = await screen.findByRole("button", { name: "Upload" });
+  await userEvent.type(screen.getByLabelText(/Document title/), "ExampleRecord safety case");
+
+  await userEvent.click(button);
+
+  const problems = (
+    await screen.findByText("Please check the highlighted fields")
+  ).closest<HTMLElement>('[role="alert"]');
+  if (!problems) throw new Error("The count is not an alert");
+  // The supplier, the document and the confirmation.
+  expect(problems).toHaveTextContent("3 fields need attention.");
+  expect(problems).toHaveFocus();
+  expectDirectlyBelowTitle(problems);
+
+  // A second press, with the message still showing, moves focus back to it.
+  button.focus();
+  await userEvent.click(button);
+  await waitFor(() =>
+    expect(
+      screen.getByText("Please check the highlighted fields").closest('[role="alert"]'),
+    ).toHaveFocus(),
+  );
+  expect(upload).not.toHaveBeenCalled();
+});
+
 it("offers to keep a second copy when another states the same version", async () => {
   vi.spyOn(api, "get").mockResolvedValueOnce(LIST).mockResolvedValue(DETAIL);
   const upload = vi

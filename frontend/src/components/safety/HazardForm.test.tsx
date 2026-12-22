@@ -3,7 +3,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -36,6 +36,7 @@ function renderForm({
   onSubmit = vi.fn<(hazard: HazardInput) => void>(),
   error = null as string | null,
   narrative = undefined as NarrativeParts | undefined,
+  onProblems = vi.fn<(count: number, narrativeRefused: boolean) => void>(),
 } = {}) {
   renderWithMantine(
     <HazardForm
@@ -47,10 +48,11 @@ function renderForm({
       onCancel={vi.fn()}
       error={error}
       narrative={narrative}
+      onProblems={onProblems}
     />,
   );
 
-  return { preview, onSubmit };
+  return { preview, onSubmit, onProblems };
 }
 
 afterEach(() => {
@@ -321,17 +323,60 @@ describe("HazardForm", () => {
       expect(JSON.stringify(sent)).not.toMatch(/risk_level|risk_label/);
     });
 
-    it("does not send a hazard with no title or owner", async () => {
+    it("does not send an empty hazard, showing each error beside its field and reporting the count", async () => {
       const user = userEvent.setup();
-      const { onSubmit } = renderForm({ initial: blankHazard() });
+      const { onSubmit, onProblems } = renderForm({ initial: blankHazard() });
 
       await user.click(screen.getByRole("button", { name: "Save hazard" }));
 
       expect(onSubmit).not.toHaveBeenCalled();
-      expect(screen.getByText("Give the hazard a title.")).toBeInTheDocument();
+      // The title, the responsible person, the cause, the effect, the harm
+      // and the two initial scores: one count for each field in error.
+      expect(onProblems).toHaveBeenCalledExactlyOnceWith(7, false);
+      expect(screen.getByRole("textbox", { name: "Hazard title" })).toHaveAccessibleDescription(
+        /Give the hazard a title\./,
+      );
+      expect(screen.getByText("Choose the person responsible for this hazard.")).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Cause" })).toHaveAccessibleDescription(
+        /Say what could cause this hazard\./,
+      );
       expect(
-        screen.getByText("Choose the person responsible for this hazard."),
-      ).toBeInTheDocument();
+        screen.getByRole("textbox", { name: "Effect on the care pathway" }),
+      ).toHaveAccessibleDescription(/Say what happens to the care process\./);
+      expect(
+        screen.getByRole("textbox", { name: "Potential harm" }),
+      ).toHaveAccessibleDescription(/Say what harm could follow\./);
+      expect(screen.getAllByText("Choose a severity score.")).toHaveLength(1);
+      // No list of problems at the bottom: the page says how many.
+      expect(screen.queryByRole("alert", { name: "Hazard validation problems" })).toBeNull();
+    });
+
+    it("reports the count again on every press that finds a problem", async () => {
+      const user = userEvent.setup();
+      const { onProblems } = renderForm({
+        initial: { ...hazardDraftFrom(MITIGATED_HAZARD), title: "" },
+      });
+
+      await user.click(screen.getByRole("button", { name: "Save hazard" }));
+      await user.click(screen.getByRole("button", { name: "Save hazard" }));
+
+      expect(onProblems).toHaveBeenCalledTimes(2);
+      expect(onProblems).toHaveBeenLastCalledWith(1, false);
+    });
+
+    it("asks for a closure reason beside the field on a closed hazard", async () => {
+      const user = userEvent.setup();
+      const { onSubmit, onProblems } = renderForm({
+        initial: { ...hazardDraftFrom(MITIGATED_HAZARD), status: "closed", justification: "" },
+      });
+
+      await user.click(screen.getByRole("button", { name: "Save hazard" }));
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onProblems).toHaveBeenCalledExactlyOnceWith(1, false);
+      expect(
+        screen.getByRole("textbox", { name: /^Risk justification or closure reason/ }),
+      ).toHaveAccessibleDescription(/A closed hazard needs a justification\./);
     });
 
     it("sends an unassessed residual as null while the hazard is open (layout rule 14)", async () => {
@@ -477,7 +522,7 @@ describe("HazardForm", () => {
   });
 
   it("sends the narrative as its parts, and an unlocked part only once it is ticked", async () => {
-    const { onSubmit } = renderForm({ narrative: SAMPLE_NARRATIVE });
+    const { onSubmit, onProblems } = renderForm({ narrative: SAMPLE_NARRATIVE });
 
     await deletePart(SAMPLE_HTML_PART);
     await unlockPart(SAMPLE_PLAIN_PART);
@@ -486,7 +531,11 @@ describe("HazardForm", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(box).toHaveFocus();
+    // The page says one part needs attention and takes the focus; the box
+    // keeps its error.
+    expect(onProblems).toHaveBeenCalledExactlyOnceWith(1, false);
+    expect(box).not.toHaveFocus();
+    expect(await screen.findByText(/Tick this box/)).toBeInTheDocument();
 
     await userEvent.click(box);
     await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
@@ -498,25 +547,20 @@ describe("HazardForm", () => {
     expect(sent).not.toHaveProperty("body");
   });
 
-  it("moves to an unticked part even while another field is still missing", async () => {
-    const { onSubmit } = renderForm({
+  it("counts an unticked part and a missing field together", async () => {
+    const { onSubmit, onProblems } = renderForm({
       initial: { ...hazardDraftFrom(MITIGATED_HAZARD), owner: "" },
       narrative: SAMPLE_NARRATIVE,
     });
 
     await unlockPart(SAMPLE_PLAIN_PART);
-    const box = await screen.findByRole("checkbox", { name: "I have checked this part" });
-    // Past the browser's own check of the required owner field, as a
-    // browser without it would submit.
-    const form = box.closest("form");
-    if (!form) throw new Error("No form");
-    fireEvent.submit(form);
+    await screen.findByRole("checkbox", { name: "I have checked this part" });
+    await userEvent.click(screen.getByRole("button", { name: "Save hazard" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(box).toHaveFocus();
-    expect(
-      await screen.findByRole("alert", { name: "Hazard validation problems" }),
-    ).toHaveTextContent("Choose the person responsible for this hazard.");
+    expect(onProblems).toHaveBeenCalledExactlyOnceWith(2, false);
+    expect(await screen.findByText(/Tick this box/)).toBeInTheDocument();
+    expect(screen.getByText("Choose the person responsible for this hazard.")).toBeVisible();
   });
 
   it("leaves an unchanged narrative out of the save, so it is kept as stored", async () => {

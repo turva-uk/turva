@@ -213,14 +213,15 @@ describe("Form", () => {
       );
     }
 
-    function ValidatedTestForm() {
+    function ValidatedTestForm({
+      onSubmit = async () => ({ state: "success", message: { title: "OK" } }),
+    }: {
+      onSubmit?: (data: TestFormValues) => Promise<FormSubmitResult>;
+    }) {
       return (
         <Form<TestFormValues>
           defaultValues={{ name: "" }}
-          onSubmit={async () => ({
-            state: "success",
-            message: { title: "OK" },
-          })}
+          onSubmit={onSubmit}
           submitLabel="Save"
           submittingLabel="Saving…"
         >
@@ -233,24 +234,57 @@ describe("Form", () => {
       );
     }
 
-    it("shows validation_error with warning when fields fail validation", async () => {
+    it("leaves the save button available while a required field is empty", () => {
       renderWithMantine(<ValidatedTestForm />);
 
-      // With mode: "onChange", the button is disabled when the
-      // required field is empty - validation prevents submission
-      expect(screen.getByTestId("submit-button")).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByTestId("submit-button")).not.toHaveAttribute("aria-disabled", "true");
     });
 
-    it("enables submit button after filling required field", async () => {
+    it("a press with a field empty sends nothing, shows the error and focuses the count", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn(async (): Promise<FormSubmitResult> => ({
+        state: "success",
+        message: { title: "OK" },
+      }));
+
+      renderWithMantine(<ValidatedTestForm onSubmit={onSubmit} />);
+      await user.click(screen.getByTestId("submit-button"));
+
+      const status = await screen.findByTestId("form-status");
+      expect(status).toHaveAttribute("role", "alert");
+      expect(status).toHaveTextContent("Please check the highlighted fields");
+      expect(status).toHaveTextContent("1 field needs attention.");
+      expect(status).toHaveFocus();
+      expect(screen.getByText("Name is required")).toBeInTheDocument();
+      expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("moves focus back to the message on a second failed press", async () => {
       const user = userEvent.setup();
 
       renderWithMantine(<ValidatedTestForm />);
+      await user.click(screen.getByTestId("submit-button"));
+      await waitFor(() => expect(screen.getByTestId("form-status")).toHaveFocus());
 
-      expect(screen.getByTestId("submit-button")).toHaveAttribute("aria-disabled", "true");
+      await user.click(screen.getByTestId("submit-button"));
 
+      await waitFor(() => expect(screen.getByTestId("form-status")).toHaveFocus());
+      expect(screen.getByTestId("form-status")).toHaveTextContent("1 field needs attention.");
+    });
+
+    it("sends the form once the required field is filled", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn(async (): Promise<FormSubmitResult> => ({
+        state: "success",
+        message: { title: "OK" },
+      }));
+
+      renderWithMantine(<ValidatedTestForm onSubmit={onSubmit} />);
       await user.type(screen.getByLabelText("Name"), "Dr Smith");
+      await user.click(screen.getByTestId("submit-button"));
 
-      expect(screen.getByTestId("submit-button")).not.toHaveAttribute("aria-disabled", "true");
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     });
   });
 
@@ -591,11 +625,14 @@ describe("Form with confirm prop", () => {
       );
     }
 
+    const user = userEvent.setup();
     renderWithMantine(<ValidatedConfirmForm />);
 
-    // The button follows the form's validity from the start, so it is
-    // unavailable while the required field is empty, before it is left.
-    expect(screen.getByTestId("submit-button")).toHaveAttribute("aria-disabled", "true");
+    // The button can be pressed with the required field empty: the press
+    // shows the problem and never asks for confirmation.
+    await user.click(screen.getByTestId("submit-button"));
+
+    expect(await screen.findByText("Please check the highlighted fields")).toBeInTheDocument();
     expect(screen.queryByText("Are you sure?")).not.toBeInTheDocument();
   });
 
@@ -792,12 +829,33 @@ describe("When a field is checked", () => {
     expect(screen.getByLabelText("Email address")).not.toHaveAttribute("aria-invalid", "true");
   });
 
-  it("keeps the save button unavailable while the entry is not yet valid", async () => {
-    await typePartOfAnAddress();
+  it("leaves the save button available while the entry is not yet valid, and a press shows why", async () => {
+    const user = await typePartOfAnAddress();
+    const button = screen.getByTestId("submit-button");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("submit-button")).toHaveAttribute("aria-disabled", "true"),
-    );
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(button);
+
+    expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText("Signed in")).not.toBeInTheDocument();
+  });
+
+  it("keeps the field focused while the save button is pressed, so its error cannot move the button", async () => {
+    const user = await typePartOfAnAddress();
+    const field = screen.getByLabelText("Email address");
+
+    // Pressing down on the button would otherwise leave the field, show its
+    // error and push the button down the page before the press is released,
+    // so the click would land on nothing.
+    await user.pointer({ keys: "[MouseLeft>]", target: screen.getByTestId("submit-button") });
+
+    expect(field).toHaveFocus();
+    expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
+
+    await user.pointer({ keys: "[/MouseLeft]", target: screen.getByTestId("submit-button") });
+
+    expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
   });
 
   it("shows the error once somebody leaves the field", async () => {

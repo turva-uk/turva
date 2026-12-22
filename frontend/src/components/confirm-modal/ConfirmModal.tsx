@@ -26,7 +26,7 @@
 
 import { Box, Modal, Stack, VisuallyHidden } from "@mantine/core";
 import type { ReactElement, ReactNode } from "react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Children, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ButtonPair from "@/components/button/ButtonPair";
 import ButtonPairRed from "@/components/button/ButtonPairRed";
 import Heading from "@/components/typography/Heading";
@@ -41,7 +41,11 @@ export interface ConfirmModalProps {
   onClose: () => void;
   /** Async-aware action handler; component manages loading state */
   onAccept: () => void | Promise<void>;
-  /** Message body */
+  /**
+   * Message body. Plain text is set as a centred paragraph. Anything else,
+   * such as a `Stack` of `BodyText`, is placed as it is, since a paragraph
+   * cannot hold another paragraph or a block.
+   */
   children: ReactNode;
   /** Bold centred heading between icon and message */
   title?: string;
@@ -59,7 +63,7 @@ export interface ConfirmModalProps {
   destructive?: boolean;
   /**
    * A field the action needs, beneath the message: a password, say.
-   * Kept out of `children`, which is a paragraph and cannot hold one.
+   * Kept out of `children`, which plain text sets as a paragraph.
    */
   field?: ReactNode;
 }
@@ -230,7 +234,11 @@ export default function ConfirmModal({
           )}
         </Modal.Title>
         <Box {...(opensOn === "message" ? firstFocus : {})}>
-          <BodyText justify="centre">{shown.children}</BodyText>
+          {isPlainText(shown.children) ? (
+            <BodyText justify="centre">{shown.children}</BodyText>
+          ) : (
+            shown.children
+          )}
         </Box>
         {shown.field}
         {destructive ? (
@@ -259,5 +267,15 @@ export default function ConfirmModal({
         )}
       </Stack>
     </Modal>
+  );
+}
+
+/**
+ * Whether the message is only words, which a paragraph can hold. Text with
+ * values in it, such as a name, counts: React passes it as several strings.
+ */
+function isPlainText(children: ReactNode): boolean {
+  return Children.toArray(children).every(
+    (child) => typeof child === "string" || typeof child === "number",
   );
 }

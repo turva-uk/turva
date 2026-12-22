@@ -58,7 +58,6 @@ import type { SavedChange } from "@/api/types";
 import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
 import {
   CHOOSE_WHICH_TO_KEEP,
-  undecidedText,
   type DocumentConflict,
 } from "@/components/markdown-editor/conflictEditing";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
@@ -251,6 +250,17 @@ export interface HazardFormProps {
    * in `@/lib/safety`; stories and tests pass a stand-in.
    */
   previewAssessment?: PreviewAssessment;
+  /**
+   * Called on every press of Save that finds a problem, with how many
+   * fields need attention: each field showing an error counts once, and so
+   * does each narrative part still to tick or decide. Nothing is sent. The
+   * page shows the count directly below its title, as
+   * `useProblemsStatus` does, while each error shows beside its field.
+   * `narrativeRefused` is true when the same press also called
+   * `onNarrativeRefused`: that alert keeps the focus, with the count
+   * beneath it.
+   */
+  onProblems?: (count: number, narrativeRefused: boolean) => void;
   /** Receives a complete write input. The caller owns errors, opened HEAD and navigation guards, and must keep saving=true until its request settles, including after a UI timeout. This component does not reset or navigate. A page guards the draft with `useDirtyFormNavigation`, fed by `onDraftChange`. */
   onSubmit: (hazard: HazardInput) => void;
   /**
@@ -485,6 +495,7 @@ function EditableHazardForm({
   narrativeConflict,
   narrativeChanged,
   newerVersionSaved = false,
+  onProblems,
 }: Omit<HazardFormProps, "initial"> & { initial: HazardDraft }) {
   const [value, setValue] = useState<HazardDraft>(initial);
   // A stable setter for the responsible person, so a keystroke in another
@@ -525,18 +536,14 @@ function EditableHazardForm({
   const clashes = useClashChoices(settlements);
   const { choices } = clashes;
 
+  // What stops a save. Each problem also shows beside its own field once
+  // Save is pressed, worked out below.
   const problems = hazardProblems(value);
   // Each clash must be chosen, and each narrative part carried over
   // decided, before the form saves against the newer version.
   const unchosen = settlements.filter(
     (settlement) => settlement.kind === "clash" && !choices[settlement.field],
   );
-  for (const settlement of unchosen) {
-    problems.push(`${LABELS[settlement.field]}: choose which to keep.`);
-  }
-  if (narrativeDraft && narrativeDraft.undecided > 0) {
-    problems.push(`Additional narrative: ${undecidedText(narrativeDraft.undecided)}`);
-  }
   // A residual score above its initial one is shown on its box as soon as it is
   // chosen, until a justification says why (layout rule 6).
   const raised = raisedScores(value.initial, value.residual);
@@ -554,7 +561,46 @@ function EditableHazardForm({
 
     return `Higher than your initial ${score}. Say why in the risk justification, or swap the scores if they are the wrong way round.`;
   }
-  if (!value.owner.trim()) problems.push("Choose the person responsible for this hazard.");
+
+  // What each field says once Save has been pressed, worked out here, so
+  // the count the page shows is the number of fields showing an error.
+  const justificationNeeded = value.status === "closed" || raised.length > 0;
+  const missing: Partial<
+    Record<"title" | "owner" | "cause" | "effect" | "harm" | "justification", string>
+  > = {};
+  if (!value.title.trim()) missing.title = "Give the hazard a title.";
+  if (!value.owner.trim()) missing.owner = "Choose the person responsible for this hazard.";
+  if (!value.cause.trim()) missing.cause = "Say what could cause this hazard.";
+  if (!value.effect.trim()) missing.effect = "Say what happens to the care process.";
+  if (!value.harm.trim()) missing.harm = "Say what harm could follow.";
+  if (justificationNeeded && !value.justification.trim()) {
+    missing.justification =
+      value.status === "closed"
+        ? "A closed hazard needs a justification. Hazards are never deleted, only closed with a reason."
+        : "Say why the residual risk is higher than the initial risk.";
+  }
+
+  /** A field's error: the server's, or, once Save is pressed, what is missing. */
+  function errorFor(field: keyof typeof missing): string | undefined {
+    return fieldErrors[field] ?? (tried ? missing[field] : undefined);
+  }
+
+  /** How many score boxes show an error once Save is pressed. */
+  function scoreProblems(): number {
+    const residualStarted =
+      value.residual.severity !== null || value.residual.likelihood !== null;
+    let count = 0;
+
+    for (const score of ["severity", "likelihood"] as const) {
+      if (value.initial[score] === null) count += 1;
+
+      const residualMissing =
+        value.residual[score] === null && (!residualOptional || residualStarted);
+      if (raisedError(score) !== undefined || residualMissing) count += 1;
+    }
+
+    return count;
+  }
 
   const statuses = options.statuses.map((status) => ({
     value: status,
@@ -632,11 +678,23 @@ function EditableHazardForm({
     if (saving || readOnly) return;
 
     // The narrative is checked first, so an unticked part is shown beside
-    // its box, and moved to, even while another field is missing. A save
-    // Turva cannot prove is said directly below the title.
+    // its box even while another field is missing. A save Turva cannot
+    // prove is said directly below the title.
     const prepared = narrativeSave(narrative, narrativeDraft);
     if (prepared.kind === "refused") onNarrativeRefused?.(prepared.failure);
-    if (prepared.kind !== "send" || problems.length !== 0) return;
+
+    const fields =
+      Object.keys(missing).length +
+      scoreProblems() +
+      unchosen.length +
+      (prepared.kind === "stop" ? prepared.count : 0);
+    if (prepared.kind !== "send" || problems.length !== 0 || fields !== 0) {
+      // Every problem shows beside its field; a problem that somehow has no
+      // field still counts, so the page never says nothing.
+      if (fields > 0 || prepared.kind !== "refused")
+        onProblems?.(Math.max(fields, 1), prepared.kind === "refused");
+      return;
+    }
 
     const { severity: initialSeverity, likelihood: initialLikelihood } = value.initial;
     const { severity: residualSeverity, likelihood: residualLikelihood } = value.residual;
@@ -666,7 +724,9 @@ function EditableHazardForm({
   }
 
   return (
-    <form onSubmit={submit} onInvalid={() => setTried(true)}>
+    // Checked here rather than by the browser, so a press always reaches
+    // `submit`, which shows each error beside its field and reports the count.
+    <form onSubmit={submit} noValidate>
       <Stack gap="lg">
         {readOnly && !readOnlyExplained && (
           // Editing stops part way through, so a screen reader breaks in to say so.
@@ -694,7 +754,7 @@ function EditableHazardForm({
                 readOnly={readOnly}
                 value={value.title}
                 onChange={(event) => set("title", event.currentTarget.value)}
-                error={fieldErrors["title"]}
+                error={errorFor("title")}
               />,
             )}
             {slot(
@@ -727,7 +787,7 @@ function EditableHazardForm({
                 value={value.owner}
                 onChange={setOwner}
                 readOnly={readOnly}
-                error={fieldErrors["owner"]}
+                error={errorFor("owner")}
               />,
             )}
             {slot(
@@ -741,7 +801,7 @@ function EditableHazardForm({
                 minRows={3}
                 value={value.cause}
                 onChange={(event) => set("cause", event.currentTarget.value)}
-                error={fieldErrors["cause"]}
+                error={errorFor("cause")}
               />,
             )}
             {slot(
@@ -755,7 +815,7 @@ function EditableHazardForm({
                 minRows={3}
                 value={value.effect}
                 onChange={(event) => set("effect", event.currentTarget.value)}
-                error={fieldErrors["effect"]}
+                error={errorFor("effect")}
               />,
             )}
             {slot(
@@ -769,7 +829,7 @@ function EditableHazardForm({
                 minRows={3}
                 value={value.harm}
                 onChange={(event) => set("harm", event.currentTarget.value)}
-                error={fieldErrors["harm"]}
+                error={errorFor("harm")}
               />,
             )}
             {comparison}
@@ -817,7 +877,7 @@ function EditableHazardForm({
                 minRows={3}
                 value={value.justification}
                 onChange={(event) => set("justification", event.currentTarget.value)}
-                error={fieldErrors["justification"]}
+                error={errorFor("justification")}
               />,
             )}
             {/* Edited part by part. A part the editor cannot keep exactly,
@@ -869,13 +929,6 @@ function EditableHazardForm({
             </BodyText>
           )}
         </Stack>
-        {tried && problems.length > 0 && (
-          <Stack role="alert" aria-label="Hazard validation problems" gap="xs">
-            {problems.map((problem) => (
-              <ErrorMessage key={problem}>{problem}</ErrorMessage>
-            ))}
-          </Stack>
-        )}
         {error && (
           <span role="alert">
             <ErrorMessage>{error}</ErrorMessage>

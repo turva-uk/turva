@@ -40,6 +40,12 @@ export interface AssignmentEvidenceFormProps {
   saving?: boolean;
   error?: string | null;
   readOnly?: boolean;
+  /**
+   * Called on every press of Save evidence that finds problems, with how
+   * many fields need attention, so the page can say so directly below its
+   * title. Each problem also shows beside its own field.
+   */
+  onProblems?: (count: number) => void;
 }
 
 export default function AssignmentEvidenceForm({
@@ -49,6 +55,7 @@ export default function AssignmentEvidenceForm({
   saving = false,
   error = null,
   readOnly = false,
+  onProblems,
 }: AssignmentEvidenceFormProps) {
   const [opened] = useState(() => ({
     ...assignment,
@@ -73,13 +80,13 @@ export default function AssignmentEvidenceForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (
-      !editable ||
-      !isAssigneeStatus(status) ||
-      !isFullSourceVersion(opened.head_sha) ||
-      evidenceProblem
-    )
+    if (!editable || !isAssigneeStatus(status) || !isFullSourceVersion(opened.head_sha)) return;
+
+    if (evidenceProblem) {
+      onProblems?.(1);
       return;
+    }
+
     onSubmit(status, evidence, opened.head_sha);
   }
 

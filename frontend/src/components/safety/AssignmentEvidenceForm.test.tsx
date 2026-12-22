@@ -16,6 +16,34 @@ function renderForm() {
 }
 
 describe("AssignmentEvidenceForm", () => {
+  it("refuses implemented with no evidence, saying why beside the field and counting it for the page", async () => {
+    const onSubmit = vi.fn();
+    const onProblems = vi.fn();
+    renderWithMantine(
+      <AssignmentEvidenceForm
+        assignment={SAMPLE_MY_ASSIGNMENT}
+        onSubmit={onSubmit}
+        onProblems={onProblems}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Status" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Implemented: in place" }));
+    const save = screen.getByRole("button", { name: "Save evidence" });
+    expect(save).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(save);
+    await userEvent.click(save);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onProblems).toHaveBeenNthCalledWith(1, 1);
+    expect(onProblems).toHaveBeenNthCalledWith(2, 1);
+    expect(
+      screen.getByText(
+        "Record an evidence statement before marking the mitigation implemented.",
+      ),
+    ).toBeVisible();
+  });
+
   it("names the mitigation, who asked and for which file", () => {
     renderForm();
 

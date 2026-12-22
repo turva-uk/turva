@@ -272,13 +272,13 @@ describe("MarkdownEditor after a conflict", () => {
     views.mockRestore();
   });
 
-  it("refuses a save while a change is undecided, and moves to it", async () => {
+  it("refuses a save while a change is undecided, leaving the focus for the page's message", async () => {
     const editor = open();
     const change = await carried(0);
 
     expect(() => editor.save()).toThrow(UndecidedChangesError);
     expect(() => editor.save()).toThrow("1 part still needs your decision.");
-    expect(within(change).getByRole("radio", { name: "Keep your change" })).toHaveFocus();
+    expect(within(change).getByRole("radio", { name: "Keep your change" })).not.toHaveFocus();
   });
 
   it("says on an undecided change that a choice is needed once a save is tried, until one is made", async () => {
@@ -363,7 +363,7 @@ describe("MarkdownEditor after a conflict", () => {
     expect(keptIds(editor.save())).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
-  it("moves to the first change still to decide on each refused save", async () => {
+  it("counts the changes still to decide on each refused save", async () => {
     const user = userEvent.setup();
     // Two changes: the first part, and a new part before the locked one.
     const editor = open({
@@ -381,12 +381,14 @@ describe("MarkdownEditor after a conflict", () => {
 
     expect(screen.queryByRole("button", { name: "Next decision" })).toBeNull();
     expect(() => editor.save()).toThrow("2 parts still need your decision.");
-    expect(within(first).getByRole("radio", { name: "Keep your change" })).toHaveFocus();
+    await waitFor(() =>
+      expect(within(second).getByText("Choose which to keep.")).toBeInTheDocument(),
+    );
 
     await user.click(within(first).getByRole("radio", { name: "Keep your change" }));
 
     expect(() => editor.save()).toThrow("1 part still needs your decision.");
-    expect(within(second).getByRole("radio", { name: "Keep your change" })).toHaveFocus();
+    expect(within(second).getByRole("radio", { name: "Keep your change" })).not.toHaveFocus();
   });
 
   it("carries over a deletion, kept or dropped, with no Edit", async () => {
@@ -766,7 +768,7 @@ describe("MarkdownEditor with a clash", () => {
     views.mockRestore();
   });
 
-  it("moves to clashes and carried-over changes still to decide on a refused save", async () => {
+  it("refuses a save while clashes and carried-over changes are still to decide", async () => {
     const user = userEvent.setup();
     const editor = open({
       latest: CLASHED,
@@ -783,12 +785,12 @@ describe("MarkdownEditor with a clash", () => {
     const clash = await carried(0);
     const change = await carried(1);
 
-    expect(() => editor.save()).toThrow(UndecidedChangesError);
-    expect(within(clash).getByRole("radio", { name: "Keep your version" })).toHaveFocus();
+    expect(() => editor.save()).toThrow("2 parts still need your decision.");
+    expect(within(clash).getByRole("radio", { name: "Keep your version" })).not.toHaveFocus();
 
     await user.click(within(clash).getByRole("radio", { name: "Keep your version" }));
 
-    expect(() => editor.save()).toThrow(UndecidedChangesError);
-    expect(within(change).getByRole("radio", { name: "Keep your change" })).toHaveFocus();
+    expect(() => editor.save()).toThrow("1 part still needs your decision.");
+    expect(within(change).getByRole("radio", { name: "Keep your change" })).not.toHaveFocus();
   });
 });

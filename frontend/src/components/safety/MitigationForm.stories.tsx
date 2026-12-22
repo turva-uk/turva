@@ -44,6 +44,7 @@ const meta: Meta<typeof MitigationForm> = {
     responsible: SAMPLE_RESPONSIBLE,
     onSubmit: fn(),
     onCancel: fn(),
+    onProblems: fn(),
   },
 };
 
@@ -84,9 +85,10 @@ export const EvidenceMissing: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Save mitigation" }));
     await expect(args.onSubmit).not.toHaveBeenCalled();
+    await expect(args.onProblems).toHaveBeenCalledWith(1, false);
     await expect(
-      canvas.getByRole("alert", { name: "Mitigation validation problems" }),
-    ).toHaveTextContent("needs implementation and verification evidence");
+      canvas.getByRole("textbox", { name: "Implementation and verification evidence" }),
+    ).toHaveAccessibleDescription(/needs implementation and verification evidence/);
   },
 };
 

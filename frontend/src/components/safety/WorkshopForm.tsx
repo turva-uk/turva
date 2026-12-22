@@ -38,6 +38,12 @@ export interface WorkshopFormProps {
   saving?: boolean;
   error?: string | null;
   readOnly?: boolean;
+  /**
+   * Called on every press of Record workshop that finds problems, with how
+   * many fields need attention, so the page can say so directly below its
+   * title. Each problem also shows beside its own field.
+   */
+  onProblems?: (count: number) => void;
 }
 
 export default function WorkshopForm({
@@ -48,6 +54,7 @@ export default function WorkshopForm({
   saving = false,
   error = null,
   readOnly = false,
+  onProblems,
 }: WorkshopFormProps) {
   const [heldOn, setHeldOn] = useState<string | null>(today);
   const [attendees, setAttendees] = useState("");
@@ -69,7 +76,15 @@ export default function WorkshopForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (!editable || dateProblem || peopleProblem || !heldOn || unavailable.length > 0) return;
+    if (!editable) return;
+
+    // The unavailable selection counts once, as the one field it is in.
+    const count = [dateProblem, peopleProblem, unavailable.length > 0].filter(Boolean).length;
+    if (count > 0 || !heldOn) {
+      onProblems?.(Math.max(count, 1));
+      return;
+    }
+
     onSubmit({ held_on: heldOn, attendees: people, hazards: raised, notes });
   }
 
@@ -160,7 +175,7 @@ export default function WorkshopForm({
           <ButtonPair
             acceptLabel="Record workshop"
             acceptType="submit"
-            acceptDisabled={!editable || unavailable.length > 0}
+            acceptDisabled={!editable}
             onCancel={onCancel}
             cancelDisabled={saving}
             acceptLoading={saving}

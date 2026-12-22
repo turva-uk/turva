@@ -393,7 +393,15 @@ it("will not save a field both changed until the person picks one", async () => 
   expect(screen.queryByRole("textbox", { name: "Cause" })).toBeNull();
 
   await actor.click(screen.getByRole("button", { name: "Save hazard" }));
-  expect(await screen.findByText("Cause: choose which to keep.")).toBeVisible();
+  // The page counts the choice still to make; the choice shows its error.
+  const problems = (
+    await screen.findByText("Please check the highlighted fields")
+  ).closest<HTMLElement>('[role="alert"]');
+  expect(problems).toHaveTextContent("1 field needs attention.");
+  expect(problems).toHaveFocus();
+  expect(
+    screen.getByRole("radiogroup", { name: /Cause: choose which to keep/i }),
+  ).toHaveAccessibleDescription(/Choose which to keep\./);
   expect(writes).toHaveLength(1);
 
   await actor.click(screen.getByRole("radio", { name: /Keep Sam Okafor's version/ }));
@@ -541,9 +549,15 @@ it("carries the person's narrative parts over onto theirs, and will not save unt
   expect(await screen.findByRole("radiogroup", { name: "Choose which to keep" })).toBeVisible();
 
   await actor.click(screen.getByRole("button", { name: "Save hazard" }));
+  // The page counts each part still to decide, which shows its own error.
+  const problems = (
+    await screen.findByText("Please check the highlighted fields")
+  ).closest<HTMLElement>('[role="alert"]');
+  expect(problems).toHaveTextContent(/\d+ fields? needs? attention\./);
+  expect(problems).toHaveFocus();
   expect(
-    await screen.findByRole("alert", { name: "Hazard validation problems" }),
-  ).toHaveTextContent(/Additional narrative: \d+ parts? still needs? your decision\./);
+    screen.getByRole("radiogroup", { name: "Choose which to keep" }),
+  ).toHaveAccessibleDescription(/Choose which to keep\./);
   expect(writes).toHaveLength(1);
 });
 
@@ -607,6 +621,41 @@ it("keeps the draft and the version it opened when the newer version cannot be f
   await actor.click(screen.getByRole("button", { name: "Save hazard" }));
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(writes.map((write) => write.expected_head)).toEqual([head, head]);
+});
+
+it("says directly below the title how many fields need attention, and moves focus there on every press", async () => {
+  const { actor, writes } = start({ editing: true });
+  const title = await screen.findByRole("textbox", { name: "Hazard title" });
+  await actor.clear(title);
+
+  const save = screen.getByRole("button", { name: "Save hazard" });
+  expect(save).not.toHaveAttribute("aria-disabled", "true");
+  await actor.click(save);
+
+  const problems = (
+    await screen.findByText("Please check the highlighted fields")
+  ).closest<HTMLElement>('[role="alert"]');
+  if (!problems) throw new Error("The count is not an alert");
+  expect(problems).toHaveTextContent("1 field needs attention.");
+  expect(problems).toHaveFocus();
+  expectDirectlyBelowTitle(problems);
+  expect(title).toHaveAccessibleDescription(/Give the hazard a title\./);
+  expect(screen.queryByRole("alert", { name: "Hazard validation problems" })).toBeNull();
+
+  // A second press, with the message still showing, moves focus back to it.
+  await actor.click(save);
+  await waitFor(() =>
+    expect(
+      screen.getByText("Please check the highlighted fields").closest('[role="alert"]'),
+    ).toHaveFocus(),
+  );
+  expect(writes).toHaveLength(0);
+
+  // A save takes the message away.
+  await actor.type(title, "Fictional title");
+  await actor.click(save);
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(screen.queryByText("Please check the highlighted fields")).toBeNull();
 });
 
 it("says directly below the title when Turva cannot prove the narrative's save, and keeps the draft", async () => {

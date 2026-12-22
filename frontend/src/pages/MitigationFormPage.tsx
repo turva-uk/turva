@@ -13,7 +13,7 @@ import type {
   SafetyFile,
   SavedChange,
 } from "../api/types";
-import { FormStatus } from "../components/form/Form";
+import { FormStatus, useProblemsStatus } from "../components/form/Form";
 import NewerSaveNotice from "../components/safety/NewerSaveNotice";
 import {
   EditorIntegrityAlert,
@@ -283,6 +283,9 @@ function MitigationEditor({
   const [reopened, setReopened] = useState<Reopening | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // How many fields need attention, after a press of Save that found
+  // problems, said directly below the title.
+  const problems = useProblemsStatus();
   // Turva could not prove the narrative's save, in the browser or on the
   // server: nothing was saved, and the draft stays as it is (ADR 0014).
   const [refused, setRefused] = useState<EditorIntegrityFailure | null>(null);
@@ -417,6 +420,7 @@ function MitigationEditor({
     setSaving(true);
     setFailure(null);
     setRefused(null);
+    problems.clear();
     setFieldErrors({});
     try {
       const saved = current.source
@@ -507,6 +511,7 @@ function MitigationEditor({
           />
         )}
         {refused && <EditorIntegrityAlert failure={refused} />}
+        {problems.status}
         {failure && (
           <FormStatus
             variant="error"
@@ -564,6 +569,14 @@ function MitigationEditor({
           onNarrativeRefused={(why) => {
             setFailure(null);
             setRefused(why);
+          }}
+          onProblems={(count, narrativeRefused) => {
+            // One message about the press: the count replaces an earlier
+            // failure, and a refusal the narrative no longer gives. A
+            // refusal in the same press keeps the focus, above the count.
+            setFailure(null);
+            if (!narrativeRefused) setRefused(null);
+            problems.report(count, { takesFocus: !narrativeRefused });
           }}
         />
         {leaving.guard}

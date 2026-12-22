@@ -39,6 +39,33 @@ describe("ConfirmModal", () => {
     expect(screen.getByText("Are you sure?")).toBeInTheDocument();
   });
 
+  it("sets plain text, values included, as one centred paragraph", () => {
+    const name = "Sam Okafor";
+    renderWithMantine(
+      <ConfirmModal {...defaultProps}>
+        {name} will no longer be able to read MIT-001.
+      </ConfirmModal>,
+    );
+
+    const message = screen.getByText("Sam Okafor will no longer be able to read MIT-001.");
+    expect(message.tagName).toBe("P");
+  });
+
+  it("places a block message as it is, never inside a paragraph", () => {
+    renderWithMantine(
+      <ConfirmModal {...defaultProps}>
+        <div>
+          <p>The first fictional paragraph.</p>
+          <p>The second fictional paragraph.</p>
+        </div>
+      </ConfirmModal>,
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByText("The first fictional paragraph.")).toBeInTheDocument();
+    expect(dialog.querySelectorAll("p p, p div")).toHaveLength(0);
+  });
+
   it("does not render content when closed", () => {
     renderWithMantine(<ConfirmModal {...defaultProps} opened={false} />);
     expect(screen.queryByText("Are you sure?")).not.toBeInTheDocument();

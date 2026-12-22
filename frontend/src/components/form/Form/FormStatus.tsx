@@ -34,8 +34,17 @@
 
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import { Box, Button, CloseButton, Group, Stack, VisuallyHidden } from "@mantine/core";
-import { useReducedMotion } from "@mantine/hooks";
+import {
+  Box,
+  Button,
+  CloseButton,
+  Flex,
+  Stack,
+  Group,
+  VisuallyHidden,
+  useMantineTheme,
+} from "@mantine/core";
+import { useMediaQuery, useReducedMotion } from "@mantine/hooks";
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -81,6 +90,7 @@ interface FormStatusPropsFromContext {
   description?: never;
   onDismiss?: never;
   action?: never;
+  takesFocus?: never;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
 }
@@ -98,6 +108,12 @@ interface FormStatusPropsManual {
   action?: FormStatusAction;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
+  /**
+   * A failure takes focus as it appears, so it is heard. False leaves the
+   * focus alone, for a failure shown beneath a louder alert that has taken
+   * focus already. Defaults to true.
+   */
+  takesFocus?: boolean;
   /**
    * Leave the page where it is as the card appears. For news that arrives
    * on its own, such as a newer version saved while somebody types further
@@ -163,6 +179,7 @@ function FormStatusCard({
   action,
   retainsDraft = false,
   stayPut = false,
+  takesFocus = true,
 }: {
   variant: FormStatusVariant;
   title: string;
@@ -171,10 +188,15 @@ function FormStatusCard({
   action?: FormStatusAction;
   retainsDraft?: boolean;
   stayPut?: boolean;
+  takesFocus?: boolean;
 }) {
   const config = VARIANT_CONFIG[variant];
   const ref = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
+  const theme = useMantineTheme();
+  const narrow = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, {
+    getInitialValueInEffect: false,
+  });
   const failure = FAILURES.has(variant);
   const detail =
     failure && retainsDraft ? (
@@ -193,7 +215,7 @@ function FormStatusCard({
   useEffect(() => {
     // Focus at once, as the card appears, so nothing else is focused in
     // between; the scroll waits for the layout to settle.
-    if (failure) ref.current?.focus({ preventScroll: true });
+    if (failure && takesFocus) ref.current?.focus({ preventScroll: true });
     if (stayPut && !failure) return;
 
     const id = requestAnimationFrame(() => {
@@ -203,7 +225,7 @@ function FormStatusCard({
       });
     });
     return () => cancelAnimationFrame(id);
-  }, [reducedMotion, failure, stayPut]);
+  }, [reducedMotion, failure, stayPut, takesFocus]);
 
   return (
     // The role sits on the element that takes focus, so a screen reader
@@ -225,8 +247,22 @@ function FormStatusCard({
         <Group gap="md" wrap="nowrap" align="flex-start" justify="space-between">
           {/* Free to shrink, so a long button label wraps on a narrow phone
               rather than pushing the card wider than the page. */}
-          <Group gap="md" wrap="nowrap" align="flex-start" miw={0}>
-            <Box style={{ flexShrink: 0, position: "relative", top: "-0.625rem" }}>
+          {/* On a narrow phone the icon sits above the title, so the title
+              has the card's width and keeps each word whole. */}
+          <Flex
+            direction={narrow ? "column" : "row"}
+            gap="md"
+            wrap="nowrap"
+            align="flex-start"
+            miw={0}
+          >
+            <Box
+              style={{
+                flexShrink: 0,
+                position: "relative",
+                top: narrow ? undefined : "-0.625rem",
+              }}
+            >
               <Icon icon={config.icon} size="lg" />
             </Box>
             <Stack gap={4} miw={0}>
@@ -250,7 +286,7 @@ function FormStatusCard({
                 </Box>
               )}
             </Stack>
-          </Group>
+          </Flex>
           {onDismiss && (
             <CloseButton
               onClick={onDismiss}
@@ -301,6 +337,7 @@ export default function FormStatus(props: FormStatusProps) {
         action={props.action}
         retainsDraft={props.retainsDraft}
         stayPut={props.stayPut}
+        takesFocus={props.takesFocus}
       />
     );
   }

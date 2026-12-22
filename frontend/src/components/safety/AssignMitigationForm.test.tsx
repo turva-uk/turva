@@ -229,18 +229,28 @@ describe("AssignMitigationForm", () => {
     expect(ask).not.toHaveAccessibleDescription();
   });
 
-  it("keeps Delegate unavailable until both are filled in, and says what is missing", async () => {
+  it("lets Delegate be pressed with nothing filled in, and says what is missing", async () => {
     const { onGive } = renderForm();
 
     const dialog = within(await openModal());
     const send = dialog.getByRole("button", { name: "Delegate" });
+    expect(send).not.toHaveAttribute("aria-disabled", "true");
     await userEvent.click(send);
-    await userEvent.click(dialog.getByRole("textbox", { name: "Delegation ask" }));
-    await userEvent.tab();
 
     expect(onGive).not.toHaveBeenCalled();
-    expect(send).toHaveAttribute("aria-disabled", "true");
-    expect(await dialog.findByText("Write the delegation ask.")).toBeInTheDocument();
+    expect(await dialog.findByText("Choose a member.")).toBeInTheDocument();
+    expect(dialog.getByText("Write the delegation ask.")).toBeInTheDocument();
+    // The count is one line under the modal's title, above the fields, and
+    // takes focus, so the person reads down into what needs fixing.
+    const problems = dialog.getByTestId("form-status-narrow");
+    expect(problems).toHaveTextContent(
+      "Please check the highlighted fields. 2 fields need attention.",
+    );
+    await waitFor(() => expect(problems).toHaveFocus());
+    expect(
+      problems.compareDocumentPosition(dialog.getByRole("combobox", { name: "Member" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("keeps the draft in the modal and says why when it is not delegated", async () => {

@@ -31,6 +31,7 @@ import FormContext, {
   type FormStatusMessage,
   type FormContextValue,
 } from "./FormContext";
+import { problemsMessage } from "./problemsMessage";
 import ConfirmModal from "@/components/confirm-modal/ConfirmModal";
 import { useDirtyFormNavigation } from "@/components/warnings";
 
@@ -123,10 +124,14 @@ export default function Form<T extends FieldValues>({
   // A field is first checked when somebody leaves it, never while they are
   // still typing it, as GOV.UK and NHS guidance ask: an error before they
   // have finished reads as a mistake they made. Once left, it is checked on
-  // every change, so a fixed error clears at once. `isValid` is still worked
-  // out on every change, so `SubmitButton` stays unavailable until the form
-  // is valid, and leaving a field is what shows why.
-  const methods = useForm<T>({ defaultValues, mode: "onTouched" });
+  // every change, so a fixed error clears at once. `SubmitButton` can be
+  // pressed on an incomplete form: the press checks every field, shows each
+  // error beside its field, and the status message under the title says how
+  // many need attention. Focus goes to that message, not to the first field
+  // with an error, so React Hook Form is told not to move it. The message
+  // shows nothing while a press is being checked, so every failed press
+  // mounts it afresh and it takes focus again.
+  const methods = useForm<T>({ defaultValues, mode: "onTouched", shouldFocusError: false });
   const [formState, setFormState] = useState<FormState>("idle");
   const [statusMessage, setStatusMessage] = useState<FormStatusMessage | null>(null);
   // True from the moment a save is sent until its handler settles.
@@ -259,11 +264,9 @@ export default function Form<T extends FieldValues>({
   const handleInvalid = useCallback((errors: FieldErrors<T>) => {
     busyRef.current = false;
     const count = Object.keys(errors).length;
+
     setFormState("validation_error");
-    setStatusMessage({
-      title: "Please check the highlighted fields",
-      description: count === 1 ? "1 field needs attention." : `${count} fields need attention.`,
-    });
+    setStatusMessage(problemsMessage(count));
   }, []);
 
   const handleValidated = useCallback(

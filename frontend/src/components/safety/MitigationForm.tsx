@@ -62,11 +62,10 @@ import type { SavedChange } from "@/api/types";
 import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
 import {
   CHOOSE_WHICH_TO_KEEP,
-  undecidedText,
   type DocumentConflict,
 } from "@/components/markdown-editor/conflictEditing";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
-import { BodyText, BodyTextBold, BodyTextInline, ErrorMessage } from "@/components/typography";
+import { BodyText, BodyTextBold, BodyTextInline } from "@/components/typography";
 import {
   blankMitigation,
   changedSinceText,
@@ -133,6 +132,17 @@ export interface MitigationFormProps {
   options: MitigationOptions;
   /** Who the mitigation may name as responsible, from `useResponsiblePeople` (#330) */
   responsible: ResponsibleChoices;
+  /**
+   * Called on every press of Save that finds a problem, with how many
+   * fields need attention: each field showing an error counts once, and so
+   * does each narrative part still to tick or decide. Nothing is sent. The
+   * page shows the count directly below its title, as
+   * `useProblemsStatus` does, while each error shows beside its field.
+   * `narrativeRefused` is true when the same press also called
+   * `onNarrativeRefused`: that alert keeps the focus, with the count
+   * beneath it.
+   */
+  onProblems?: (count: number, narrativeRefused: boolean) => void;
   /** Receives a complete write input. The caller owns the opened version, errors and navigation. A page guards the draft with `useDirtyFormNavigation`, fed by `onDraftChange`. */
   onSubmit: (mitigation: MitigationInput) => void;
   /**
@@ -313,6 +323,7 @@ function EditableMitigationForm({
   narrativeConflict,
   narrativeChanged,
   newerVersionSaved = false,
+  onProblems,
 }: Omit<MitigationFormProps, "initial"> & { initial: MitigationDraft }) {
   const [value, setValue] = useState<MitigationDraft>(initial);
   // A stable setter for the responsible person, so a keystroke in another
@@ -353,18 +364,12 @@ function EditableMitigationForm({
   const clashes = useClashChoices(settlements);
   const { choices } = clashes;
 
-  const problems = mitigationProblems(value);
   // Each clash must be chosen, and each narrative part carried over
-  // decided, before the form saves against the newer version.
+  // decided, before the form saves against the newer version. Each shows
+  // its own error once Save is pressed.
   const unchosen = settlements.filter(
     (settlement) => settlement.kind === "clash" && !choices[settlement.field],
   );
-  for (const settlement of unchosen) {
-    problems.push(`${LABELS[settlement.field]}: choose which to keep.`);
-  }
-  if (narrativeDraft && narrativeDraft.undecided > 0) {
-    problems.push(`Additional narrative: ${undecidedText(narrativeDraft.undecided)}`);
-  }
   const evidenceRequired = value.status === "implemented" || value.status === "verified";
   const hazardChoices = hazards.map((hazard) => ({
     value: hazard.id,
@@ -443,13 +448,25 @@ function EditableMitigationForm({
     if (saving || readOnly) return;
 
     // The narrative is checked first, so an unticked part is shown beside
-    // its box, and moved to, even while another field is missing. A save
-    // Turva cannot prove is said directly below the title.
+    // its box even while another field is missing. A save Turva cannot
+    // prove is said directly below the title.
     const prepared = narrativeSave(narrative, narrativeDraft);
     if (prepared.kind === "refused") onNarrativeRefused?.(prepared.failure);
 
     const complete = completeMitigation(value);
-    if (prepared.kind !== "send" || !complete || unchosen.length > 0) return;
+    if (prepared.kind !== "send" || !complete || unchosen.length > 0) {
+      // Each field showing an error counts once: `mitigationProblems` gives
+      // one message for each field. A problem that somehow has no field
+      // still counts, so the page never says nothing.
+      const fields =
+        mitigationProblems(value).length +
+        unchosen.length +
+        (prepared.kind === "stop" ? prepared.count : 0);
+
+      if (fields > 0 || prepared.kind !== "refused")
+        onProblems?.(Math.max(fields, 1), prepared.kind === "refused");
+      return;
+    }
 
     onSubmit(prepared.entries ? { ...complete, narrative: prepared.entries } : complete);
   }
@@ -600,13 +617,6 @@ function EditableMitigationForm({
             />
           </Stack>
         </Fieldset>
-        {tried && problems.length > 0 && (
-          <Stack role="alert" aria-label="Mitigation validation problems" gap="xs">
-            {problems.map((problem) => (
-              <ErrorMessage key={problem}>{problem}</ErrorMessage>
-            ))}
-          </Stack>
-        )}
         <BodyText>
           This is a record of evidence, not clinical approval. Do not enter patient data.
         </BodyText>
