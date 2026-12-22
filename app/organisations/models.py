@@ -5,11 +5,25 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from app.safetyfiles.models import STANDARD_CHOICES
+
+#: Every standard Turva knows, in the order it shows them.
+STANDARDS: tuple[str, ...] = tuple(value for value, _ in STANDARD_CHOICES)
+
+
+def every_standard() -> list[str]:
+    """An organisation uses every standard until an administrator says otherwise."""
+    return list(STANDARDS)
+
 
 class Organisation(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=200)
     created_at = models.DateTimeField(auto_now_add=True)
+    #: The standards it works to, a setting and never safety evidence. It
+    #: chooses which guides its members see, and changes no safety file's
+    #: own standard. Changed only through `update_standards()`.
+    standards = models.JSONField(default=every_standard)
 
     class Meta:
         ordering = ["name", "id"]

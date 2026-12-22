@@ -21,10 +21,11 @@ This plan adds a **Guides** area, with one guide to start: how to create a new s
 - [x] **Which NHS England pages does each guide cite?** Proposed: the DCB0160 standard, its specification and implementation guidance on `digital.nhs.uk`, and NHS England's clinical safety pages. `/f` checks that each page carries the Open Government Licence statement before citing it, and records the date it checked. Mark can name others he relies on. - `/f` finds them, as proposed. Answered in `/g`, 22 December 2026.
 - [x] **Does a guide stay hidden until the CSO approves its current version?** Proposed: yes, with an `approved` field in the registry and a "Not yet approved" badge in development. - No: a guide is live once its pull request is merged, and review is the check. There is no approval field. Answered in `/g`, 22 December 2026.
 - [x] **Does every guide open with a fixed line saying it does not make clinical safety decisions?** Proposed: "This guide explains the process. It does not make clinical safety decisions, and following it does not make a safety case complete or approved." - No: the readers are professional CSOs, and a line that states the obvious is not wanted. Answered in `/g`, 22 December 2026.
-- [ ] **Who may turn a standard on or off for an organisation?** Proposed: an organisation administrator, as for the organisation's other settings. For Phase 6.
-- [ ] **What does a person see with no organisation, or with several?** Proposed: with none, every standard; with several, a standard any of them uses. For Phase 6.
-- [ ] **Does the create page offer only the standards in use?** The organisation is still typed as text on the create page, so it cannot tell which organisation's choice applies until the organisation is chosen from a list there. Proposed: wait for that, and filter only the Guides list in Phase 6. For Phase 6.
-- [ ] **Is turning a standard on or off recorded, and where?** It is an organisation setting, not safety evidence, so PostgreSQL holds it. Proposed: record who changed it and when, beside the setting. For Phase 6.
+- [x] **Who may turn a standard on or off for an organisation?** Proposed: an organisation administrator, as for the organisation's other settings. For Phase 6. An organisation administrator, the same people who manage members and invitations. Answered in `/g`, 22 December 2026.
+- [x] **What does a person see with no organisation, or with several?** Proposed: with none, every standard; with several, a standard any of them uses. For Phase 6. Only the standards in use: with no organisation, no guides; with several, the guides for a standard any of them uses. Answered in `/g`, 22 December 2026.
+- [x] **Does the create page offer only the standards in use?** The organisation is still typed as text on the create page, so it cannot tell which organisation's choice applies until the organisation is chosen from a list there. Proposed: wait for that, and filter only the Guides list in Phase 6. For Phase 6. Not yet: the create page's Standard field stays as it is until the organisation is chosen from a list. Answered in `/g`, 22 December 2026.
+- [x] **Is turning a standard on or off recorded, and where?** It is an organisation setting, not safety evidence, so PostgreSQL holds it. Proposed: record who changed it and when, beside the setting. For Phase 6. Settled from the code: `record_event()` in `app/organisations/services.py` already records each administrator's change to an organisation, with who and when, so a change to its standards is recorded the same way. Settled in `/g`, 22 December 2026.
+- [x] **What does the Guides page say when there are no guides for the person?** Raised in `/g`. It says why: "There are no guides for you yet. Guides show for the standards your organisation uses." Answered in `/g`, 22 December 2026.
 
 ## Phase 1: the highlight becomes a shared component
 
@@ -141,13 +142,14 @@ From the discussion after the walk through, 22 December 2026: guides and templat
 
 From the same discussion: turning a standard on or off for an organisation hides its guides, and later its template, together. Only Turva's two standards, DCB0160 and DCB0129, are offered; no other is added. A new unit. Waits on the open questions marked "For Phase 6".
 
-- [ ] Add the standards an organisation uses to the organisation's row in PostgreSQL, as a list of Turva's standards, every one on by default so nothing changes for an existing organisation. A setting, not safety evidence, so it lives in the database. The migration only adds a field.
-- [ ] An API route in `app/organisations/` to read and change it, calling a service, never the model directly, with an explicit authorisation decision for who may change it, as answered above. Validate the list in the serializer: only known standards, and at least one.
-- [ ] On the organisation's page, a section "Standards" with a tick box for each standard and a save button, built from shared components.
-- [ ] The Guides page shows only the guides for standards in use, as answered above. A guide for a standard nobody uses is hidden from the list, not refused: its address still opens it.
-- [ ] Existing safety files keep their standard, whatever the organisation chooses later.
-- [ ] Tests: the service and route, both refusals (an unknown standard, an empty list) and the authorisation decision, against PostgreSQL with `./s/test -k standards`; the page and the Guides list with `npx vitest run`.
-- [ ] `SAFETY.md`: state why no change is needed, or the hazard, for the Clinical Safety Officer to decide.
+- [x] Add the standards an organisation uses to the organisation's row in PostgreSQL, as a list of Turva's standards, every one on by default so nothing changes for an existing organisation. A setting, not safety evidence, so it lives in the database. The migration only adds a field. Built as a JSON list on `Organisation.standards`, defaulting to every standard, saved in Turva's order (`0003_organisation_standards`).
+- [x] A service in `app/organisations/services.py` that changes the standards, for an organisation administrator only, through `administrator()`, recording the change with `record_event()`. An API route in `app/api/organisations.py` reads and changes it through that service, never the model directly. Any member may read it. Validate the list in the serializer: only known standards, and at least one. Built as `update_standards()` and `PUT organisations/<id>/standards/`; the form sends the standards it showed as `expected_standards`, so a change saved by someone else since is refused with a 409 rather than overwritten. Both organisation reads now carry `standards`.
+- [x] On the organisation's page, a section "Standards" with a tick box for each standard and a save button, built from shared components. Built at the foot of the page, in a `BaseCard` with `CheckboxField`s and the shared `Form`; saving none is refused before anything is sent. A member who is not an administrator reads a sentence naming the standards instead.
+- [x] The Guides page shows only the guides for a standard one of the person's organisations uses. With no organisation, or none using a standard with guides, it shows no guides and says "There are no guides for you yet. Guides show for the standards your organisation uses." A guide for a standard not in use is hidden from the list, not refused: its address still opens it.
+- [x] Existing safety files keep their standard, whatever the organisation chooses later.
+- [x] The create page's Standard field is unchanged: it still offers both standards, until the organisation is chosen from a list there.
+- [x] Tests: the service and route, both refusals (an unknown standard, an empty list) and the authorisation decision, against PostgreSQL with `./s/test -k standards`; the page and the Guides list with `npx vitest run`. Ran `./s/test -k standards` (15 passed), `./s/test -k "organisation or standards"` (115 passed) and `npx vitest run --project unit` on `src/pages/organisation-workflows.test.tsx`, `src/pages/GuidesPage.test.tsx`, `src/guides` and `src/pages/workflows.test.tsx` (100 passed), with the side bar, App, hazard writes, create page, `lib/safety`, guide components and guide page tests (268 passed). `just render` on the organisation page and `/guides` found nothing.
+- [x] `SAFETY.md`: state why no change is needed, or the hazard, for the Clinical Safety Officer to decide. No change: the setting chooses only which guides are listed. It grants no access to a safety file, changes no file's standard and enters no safety evidence, and only an administrator may change it, recorded in the organisation's history.
 
 ## Human walk through
 
@@ -162,7 +164,9 @@ On `feature/guides-area-and-first-guide`, with the stack up (`./s/up -d`) and th
 7. [x] Go to **Safety files** and press **Create safety file**. The create page has a "Guide: create a safety file" link below its title, which opens the guide.
 8. [x] Narrow the window to a phone's width. The guide's text and screenshots fit, and each highlight stays on its element.
 9. [x] Open `/guides/no-such-guide`. The page says "That page does not exist.".
-10. [ ] On **Guides**, the guide sits under the heading "DCB0160 - deploying a system", with no heading for DCB0129.
+10. [x] On **Guides**, the guide sits under the heading "DCB0160 - deploying a system", with no heading for DCB0129.
+11. [x] As an administrator of the demo organisation, open its page and untick DCB0160 under **Standards**, then save. **Guides** now says "There are no guides for you yet. Guides show for the standards your organisation uses." Tick it again and the guide comes back.
+12. [x] As a member who is not an administrator, open the organisation's page. The standards show, with no way to change them.
 
 ## Decisions
 
@@ -175,46 +179,54 @@ On `feature/guides-area-and-first-guide`, with the stack up (`./s/up -d`) and th
 
 ## Debrief
 
-Built on `feature/guides-area-and-first-guide`, units 1 to 3.
+Built on `feature/guides-area-and-first-guide`, units 1 to 4.
 
 ### Your call
 
-- [ ] **The white patch behind an `onWhite` label now has the `xs` corner, not `sm`.** - `theme.test.tsx` lets only `md`, or `xs` for a mark the size of a line of text, once the stylesheet sits in `frontend/src/components/`. The patch is one line of text high, so it is listed there as a text mark. Keeping `sm` would need a new exception in the corner rule. The user stories' "2. Then press the file" label shows the change. My reading. (Unit 1.)
-- [ ] **A highlight given both `action` and `label` shows the action's words.** - A guide only ever gives an action, and a user story only a label, so the plan was silent on both. The action wins, so a guide's wording cannot be overridden by a stray label. My reading. (Unit 1.)
-- [ ] **Departed from the plan: a source's licence can be the Open Government Licence or "NHS England Information Standard terms".** - NHS England's terms put its website under the Open Government Licence but leave its Information Standards out: a standard may be copied, but not adapted without consent. So the DCB0160 specification is cited under its own terms, the guide quotes requirements 3.1.1 and 4.2.2 word for word, and each source names the terms it is under. The plan's research note under Phase 2 has the sections. (Unit 2.)
-- [ ] **`SAFETY.md` has a new section, "In-app guides", under TH-011.** - It records three controls: a guide never enters a safety file, every guide cites NHS England from typed data, and the wording is versioned by a hash. It records your decision of 22 December 2026: no fixed disclaimer line, and no approval beyond review. TH-011 stays open. (Unit 2.)
-- [ ] **The guide's wording is yours to check as CSO.** - `frontend/src/guides/content/create-a-safety-file.md` says to create the file when the project starts, quoting requirement 3.1.1, and quotes 4.2.2 on intended use. It describes each field as the create page has it today. My reading of what a professional CSO needs. (Unit 2.)
-- [ ] **The sources and the guide's version are drawn by a new `GuideSources` component.** - The plan put them on the page itself. The page rules keep reusable interface out of pages, so it went into `frontend/src/components/guides/`, with stories and tests. (Unit 2.)
-- [ ] **Every label on a guide's screenshot sits on the white patch.** - The plan did not say. Laid straight over the picture, "Type here" crossed the field description above the System name field, so `GuideScreenshot` always passes `onWhite`. My reading. (Unit 3.)
-- [ ] **A guide's screenshot has alt text and no visible caption.** - The plan said the caption is the alt text. A visible caption repeating it would be read out twice, so the alt text alone describes each picture. My reading. (Unit 3.)
-- [ ] **The guide is now version 2.** - The plan asked to raise it for the pictures. Version 1 was never published, so you may prefer to keep it at 1 until the guide first ships. (Unit 3.)
+- [x] **The white patch behind an `onWhite` label now has the `xs` corner, not `sm`.** - `theme.test.tsx` lets only `md`, or `xs` for a mark the size of a line of text, once the stylesheet sits in `frontend/src/components/`. The patch is one line of text high, so it is listed there as a text mark. Keeping `sm` would need a new exception in the corner rule. The user stories' "2. Then press the file" label shows the change. My reading. (Unit 1.) My call, technical. Settled in `/g`, 22 December 2026.
+- [x] **A highlight given both `action` and `label` shows the action's words.** - A guide only ever gives an action, and a user story only a label, so the plan was silent on both. The action wins, so a guide's wording cannot be overridden by a stray label. My reading. (Unit 1.) My call, technical. Settled in `/g`, 22 December 2026.
+- [x] **Departed from the plan: a source's licence can be the Open Government Licence or "NHS England Information Standard terms".** - NHS England's terms put its website under the Open Government Licence but leave its Information Standards out: a standard may be copied, but not adapted without consent. So the DCB0160 specification is cited under its own terms, the guide quotes requirements 3.1.1 and 4.2.2 word for word, and each source names the terms it is under. The plan's research note under Phase 2 has the sections. (Unit 2.) Settled in discussion before the build, when the sources' terms were checked and the wording changed in the walk through.
+- [x] **`SAFETY.md` has a new section, "In-app guides", under TH-011.** - It records three controls: a guide never enters a safety file, every guide cites NHS England from typed data, and the wording is versioned by a hash. It records your decision of 22 December 2026: no fixed disclaimer line, and no approval beyond review. TH-011 stays open. (Unit 2.) Kept as written, with TH-011 open. Answered in `/g`, 22 December 2026.
+- [x] **The guide's wording is yours to check as CSO.** - `frontend/src/guides/content/create-a-safety-file.md` says to create the file when the project starts, quoting requirement 3.1.1, and quotes 4.2.2 on intended use. It describes each field as the create page has it today. My reading of what a professional CSO needs. (Unit 2.) Closed in the walk through: steps 3 and 5 read down the guide and its sources. Settled in `/g`, 22 December 2026.
+- [x] **The sources and the guide's version are drawn by a new `GuideSources` component.** - The plan put them on the page itself. The page rules keep reusable interface out of pages, so it went into `frontend/src/components/guides/`, with stories and tests. (Unit 2.) My call, technical. Settled in `/g`, 22 December 2026.
+- [x] **Every label on a guide's screenshot sits on the white patch.** - The plan did not say. Laid straight over the picture, "Type here" crossed the field description above the System name field, so `GuideScreenshot` always passes `onWhite`. My reading. (Unit 3.) My call, technical. Settled in `/g`, 22 December 2026.
+- [x] **A guide's screenshot has alt text and no visible caption.** - The plan said the caption is the alt text. A visible caption repeating it would be read out twice, so the alt text alone describes each picture. My reading. (Unit 3.) My call, technical. Settled in `/g`, 22 December 2026.
+- [x] **The guide is now version 2.** - The plan asked to raise it for the pictures. Version 1 was never published, so you may prefer to keep it at 1 until the guide first ships. (Unit 3.) Kept at version 2. Answered in `/g`, 22 December 2026.
+- [x] **No `SAFETY.md` change for an organisation's standards.** - The change adds a write only an administrator may make, so it touches permissions, which needs a reason. The setting chooses only which guides are listed: it grants no access to a safety file, changes no file's own standard and enters no safety evidence, and each change is recorded in the organisation's history. (Unit 4.) No change, for the reason given. Answered in `/g`, 22 December 2026.
+- [x] **A person in no organisation now sees no guides on the Guides page**, with the sentence you chose, though each guide still opens at its own address and the create page still links to its guide. (Unit 4.) Settled in discussion before the build, in the Phase 6 open questions.
 
 ### Open risks
 
-- [ ] **The docs site was not built here.** - The host `.venv` has no `mkdocstrings`, so `zensical build --strict` and `docs/tests` did not run on the new "Writing a guide" page and its navigation entry. CI runs them at `/publish`. (Unit 2.)
-- [ ] **`just user-story-screenshots` was not run again after its stack set-up moved into `s/user-stories/throwaway-stack.sh`.** - The guides run used the same script end to end and took its pictures, and `s/tests/user-story-screenshots.bats` passes, but the user stories' own run, which takes several minutes, was not repeated. (Unit 3.)
-- [ ] **The page shows no Open Government Licence attribution line.** - You asked for it to go in the walk through. The licence asks anyone reusing NHS England's website content to acknowledge the source with its attribution statement and, where possible, link to the licence. Each source line still names NHS England and "Open Government Licence v3.0", without a link to the licence, so that is now the only acknowledgement. (Unit 2.)
+- [x] **The docs site was not built here.** - The host `.venv` has no `mkdocstrings`, so `zensical build --strict` and `docs/tests` did not run on the new "Writing a guide" page and its navigation entry. CI runs them at `/publish`. (Unit 2.) My call, technical: `/publish` and CI build it. Settled in `/g`, 22 December 2026.
+- [x] **`just user-story-screenshots` was not run again after its stack set-up moved into `s/user-stories/throwaway-stack.sh`.** - The guides run used the same script end to end and took its pictures, and `s/tests/user-story-screenshots.bats` passes, but the user stories' own run, which takes several minutes, was not repeated. (Unit 3.) My call, technical: carried into the pull request as an open risk. Settled in `/g`, 22 December 2026.
+- [x] **The page shows no Open Government Licence attribution line.** - You asked for it to go in the walk through. The licence asks anyone reusing NHS England's website content to acknowledge the source with its attribution statement and, where possible, link to the licence. Each source line still names NHS England and "Open Government Licence v3.0", without a link to the licence, so that is now the only acknowledgement. (Unit 2.) Enough as it is: each source line names NHS England and the licence. Answered in `/g`, 22 December 2026.
+- [x] **The full local gates were not run before publishing.** - You asked to skip them: the frontend tests fail in three worktrees for a reason still being looked into, while CI passes. GitHub CI is the gate for this pull request. Decided in `/publish`, 22 December 2026.
 
 ### Settled
 
-- [ ] **`Highlight` moved to `frontend/src/components/highlight/`, with `HighlightAround`, `HighlightedButtonPair` and `buttonBox` left with the user stories.** (Unit 1.)
-- [ ] **The four actions read "Read this", "Press this", "Type here" and "Choose one".** (Unit 1.)
-- [ ] **The highlight stays red, drawn only over a screenshot.** (Unit 1.)
-- [ ] **An empty label is now read out as "Highlighted".** - `names an empty label as a plain highlight, not an empty one`, in `Highlight.test.tsx`, failed before the fix. (Unit 1.)
-- [ ] **Guides are for people signed in with a confirmed email**, behind `RequireSession verified`, with the side bar link marked `confirmedOnly`. (Unit 2.)
-- [ ] **One guide, "Create a safety file", linked from the create page.** (Unit 2.)
-- [ ] **No disclaimer line and no approval step.** (Unit 2.)
-- [ ] **Four whole-app tests that list the side bar's links now include Guides**, because the new link is what is correct. (Unit 2.)
-- [ ] **Eight screenshots, taken by `just guide-screenshots` on a throwaway stack**, as a made-up CSO of a made-up organisation creating a made-up system. (Unit 3.)
-- [ ] **The screenshot size check and the floors reach check now cover `frontend/public/guides/`**, at the user stories' 2048 KB limit. (Unit 3.)
-- [ ] **The guide page test now reads the version from the registry**, since unit 3 changed the version that was written into it. (Unit 3.)
-- [ ] **The specification link reads "(PDF, 501 KB, downloads)".** - NHS England's server sends the PDF as a download, which a link from Turva cannot change. A source that links to a PDF must say so in the registry, or `registry.test.ts` fails. (Unit 2.)
-- [ ] **Guides sits above Organisations in the side bar**, as you asked in the walk through. (Unit 2.)
-- [ ] **The Information Standard's terms read "an NHS England Information Standard"**, without "which may be copied but not adapted", as you asked. (Unit 2.)
-- [ ] **The version line has its own heading, "Guide version"**, as you asked. (Unit 2.)
-- [ ] **Each guide names the standards it is for, and the Guides page groups guides by standard**, with no other standard added, as you asked. Choosing standards per organisation is Phase 6, still to build. (Unit 2.)
-- [ ] **`fileNote()` sits in its own file, `frontend/src/components/guides/fileNote.ts`**, so the component's file exports only the component and fast refresh keeps working. (Unit 2.)
-- [ ] **The guide's screenshots were retaken after Guides moved above Organisations**, so the side bar in each picture matches the app. (Unit 3.)
+- [x] **`Highlight` moved to `frontend/src/components/highlight/`, with `HighlightAround`, `HighlightedButtonPair` and `buttonBox` left with the user stories.** (Unit 1.) Settled in discussion before the build.
+- [x] **The four actions read "Read this", "Press this", "Type here" and "Choose one".** (Unit 1.) Settled in discussion before the build.
+- [x] **The highlight stays red, drawn only over a screenshot.** (Unit 1.) Settled in discussion before the build.
+- [x] **An empty label is now read out as "Highlighted".** - `names an empty label as a plain highlight, not an empty one`, in `Highlight.test.tsx`, failed before the fix. (Unit 1.) Settled in discussion before the build.
+- [x] **Guides are for people signed in with a confirmed email**, behind `RequireSession verified`, with the side bar link marked `confirmedOnly`. (Unit 2.) Settled in discussion before the build.
+- [x] **One guide, "Create a safety file", linked from the create page.** (Unit 2.) Settled in discussion before the build.
+- [x] **No disclaimer line and no approval step.** (Unit 2.) Settled in discussion before the build.
+- [x] **Four whole-app tests that list the side bar's links now include Guides**, because the new link is what is correct. (Unit 2.) Settled in discussion before the build.
+- [x] **Eight screenshots, taken by `just guide-screenshots` on a throwaway stack**, as a made-up CSO of a made-up organisation creating a made-up system. (Unit 3.) Settled in discussion before the build.
+- [x] **The screenshot size check and the floors reach check now cover `frontend/public/guides/`**, at the user stories' 2048 KB limit. (Unit 3.) Settled in discussion before the build.
+- [x] **The guide page test now reads the version from the registry**, since unit 3 changed the version that was written into it. (Unit 3.) Settled in discussion before the build.
+- [x] **The specification link reads "(PDF, 501 KB, downloads)".** - NHS England's server sends the PDF as a download, which a link from Turva cannot change. A source that links to a PDF must say so in the registry, or `registry.test.ts` fails. (Unit 2.) Settled in discussion before the build.
+- [x] **Guides sits above Organisations in the side bar**, as you asked in the walk through. (Unit 2.) Settled in discussion before the build.
+- [x] **The Information Standard's terms read "an NHS England Information Standard"**, without "which may be copied but not adapted", as you asked. (Unit 2.) Settled in discussion before the build.
+- [x] **The version line has its own heading, "Guide version"**, as you asked. (Unit 2.) Settled in discussion before the build.
+- [x] **Each guide names the standards it is for, and the Guides page groups guides by standard**, with no other standard added, as you asked. Choosing standards per organisation is Phase 6, still to build. (Unit 2.) Settled in discussion before the build.
+- [x] **`fileNote()` sits in its own file, `frontend/src/components/guides/fileNote.ts`**, so the component's file exports only the component and fast refresh keeps working. (Unit 2.) Settled in discussion before the build.
+- [x] **The guide's screenshots were retaken after Guides moved above Organisations**, so the side bar in each picture matches the app. (Unit 3.) Settled in discussion before the build.
+- [x] **An organisation's standards are a list on its row, every one on by default**, so nothing changes for an organisation that exists already. The migration only adds the field. (Unit 4.) Settled in discussion before the build.
+- [x] **A form opened before someone else saved is refused with a 409**, because it sends the standards it showed. The draft is kept, as the role forms keep theirs. (Unit 4.) Settled in discussion before the build.
+- [x] **Saving the same standards records nothing in the organisation's history.** `test_saving_the_same_standards_records_nothing` proves it. (Unit 4.) Settled in discussion before the build.
+- [x] **The Standards section sits at the foot of the organisation page**, its tick boxes in one fieldset, "Standards this organisation works to", so a screen reader reads them as one group. Saving none is refused before anything is sent. (Unit 4.) Settled in discussion before the build.
+- [x] **The history shows the change as `organisation.standards_changed`**, raw, as it shows every other action. (Unit 4.) Settled in discussion before the build.
 
 ### Screenshots
 
@@ -257,3 +269,7 @@ Built on `feature/guides-area-and-first-guide`, units 1 to 3.
 10. `GuideScreenshot`'s `Type` story in dark mode. The picture stays light, as it was taken.
 
     ![The Type story in dark mode](screenshots/2026-12-22-clinical-safety-guides-plan-guide-screenshot-dark.png)
+
+11. The foot of the organisation page as its administrator sees it: the Standards section, with a tick box for each standard and "Save standards".
+
+    ![The Standards section](screenshots/2026-12-22-clinical-safety-guides-plan-organisation-standards.png)

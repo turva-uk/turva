@@ -6,7 +6,7 @@ Turva shows guides inside the app, under **Guides** in the side bar, for anyone 
 
 1. Write the guide as Markdown in `frontend/src/guides/content/<slug>.md`. The slug is the guide's address, such as `create-a-safety-file`, which opens at `/guides/create-a-safety-file`.
 2. Open the file with a `#` heading, the guide's title, in sentence case. Use `##` headings for its steps. The page shows the title in its own header and drops the `#` line.
-3. Add the guide to `GUIDES` in `frontend/src/guides/registry.ts`: its slug, title, a one-sentence summary for the list of guides, the standards it is for, such as `standards: ["DCB0160"]`, `version: 1`, the day you checked its wording as `reviewed`, its sources and its `contentHash`.
+3. Add the guide to `GUIDES` in `frontend/src/guides/registry.ts`: its slug, title, a one-sentence summary for the list of guides, the standards it is for, such as `standards: ["DCB0160"]`, `version: 1`, the day you checked its wording as `reviewed`, its sources and its `contentHash`. The list of guides shows a guide only to someone whose organisation uses one of its standards. An organisation administrator chooses those on the organisation's page.
 4. Run `npx vitest run src/guides` in `frontend/`. The hash test fails and prints the hash to put in `contentHash`.
 5. Link the guide from the page it covers, with `guidePath("<slug>")`, so a link to a guide that does not exist fails the type check.
 

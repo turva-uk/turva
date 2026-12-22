@@ -10,6 +10,7 @@ import {
   guidePath,
   guidesFor,
   SOURCE_LICENCES,
+  standardsInUse,
   type GuideSource,
 } from "./registry";
 
@@ -119,6 +120,15 @@ describe("finding a guide", () => {
   it("finds the guides for a standard, and none for a standard with none", () => {
     expect(guidesFor("DCB0160").map((guide) => guide.slug)).toEqual(["create-a-safety-file"]);
     expect(guidesFor("DCB0129")).toEqual([]);
+  });
+
+  it("finds the standards in use: any an organisation uses, in Turva's order, and none without one", () => {
+    expect(standardsInUse([])).toEqual([]);
+    expect(standardsInUse([{ standards: ["DCB0129"] }])).toEqual(["DCB0129"]);
+    expect(standardsInUse([{ standards: ["DCB0129"] }, { standards: ["DCB0160"] }])).toEqual([
+      "DCB0160",
+      "DCB0129",
+    ]);
   });
 
   it("puts each guide under /guides", () => {

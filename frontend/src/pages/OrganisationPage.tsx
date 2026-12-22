@@ -8,6 +8,7 @@ import type {
   OrganisationDetail,
   OrganisationInvitation,
   OrganisationMember,
+  Standard,
 } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import ActionCard from "../components/action-card";
@@ -30,6 +31,7 @@ import {
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, ExternalTextLink, Heading, PageHeader } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
+import { GUIDE_STANDARDS, STANDARD_TITLES } from "../guides/registry";
 import { apiFailure } from "../lib/forms";
 import { usePageMessage, useReplaceableMessage } from "../components/page-message";
 import { type RoleValues, whatChanged } from "./roleChanges";
@@ -124,8 +126,123 @@ function Organisation({ initial }: { initial: OrganisationDetail }) {
             <MembersTable members={data.members} />
           </>
         )}
+
+        <Standards key={data.standards.join(",")} data={data} onSaved={reload} />
       </Stack>
     </Box>
+  );
+}
+
+type StandardValues = Record<Standard, boolean>;
+
+/** The standards ticked, in Turva's order. */
+function chosenStandards(values: StandardValues): Standard[] {
+  return GUIDE_STANDARDS.filter((standard) => values[standard]);
+}
+
+/** The standards' names, as a sentence lists them. */
+function standardNames(standards: readonly Standard[]): string {
+  return standards.map((standard) => STANDARD_TITLES[standard]).join(" and ");
+}
+
+/**
+ * The standards the organisation works to, which choose the guides its
+ * members see. An administrator changes them; anyone else reads them.
+ */
+function Standards({
+  data,
+  onSaved,
+}: {
+  data: OrganisationDetail;
+  onSaved: () => Promise<void>;
+}) {
+  const { showMessage } = usePageMessage();
+
+  if (!data.membership.is_administrator) {
+    return (
+      <Stack gap="sm">
+        <Heading>Standards</Heading>
+        <BodyText>
+          This organisation uses {standardNames(data.standards)}. Its members see the guides for
+          these standards.
+        </BodyText>
+      </Stack>
+    );
+  }
+
+  async function save(values: StandardValues): Promise<FormSubmitResult<StandardValues>> {
+    const standards = chosenStandards(values);
+    if (standards.length === 0) {
+      return {
+        state: "validation_error",
+        message: {
+          title: "Choose at least one standard",
+          description: "An organisation works to at least one standard.",
+        },
+      };
+    }
+
+    try {
+      await api.put(`/organisations/${data.id}/standards/`, {
+        expected_standards: data.standards,
+        standards,
+      });
+      await onSaved();
+
+      // Said under the page's title: the reload above rebuilt this form.
+      const saved = {
+        title: "Standards saved",
+        description: `This organisation uses ${standardNames(standards)}.`,
+      };
+      showMessage({ variant: "success", ...saved });
+
+      return { state: "success", message: saved };
+    } catch (error) {
+      return apiFailure<StandardValues>(error, "Could not save the standards", GUIDE_STANDARDS);
+    }
+  }
+
+  // A fieldset, so the tick boxes are read out as one group under its name.
+  return (
+    <Stack gap="sm">
+      <Heading>Standards</Heading>
+      <FieldsetCard
+        legend="Standards this organisation works to"
+        description="Its members see the guides for these standards. A safety file keeps its own standard whatever is chosen here."
+      >
+        <Form<StandardValues>
+          defaultValues={{
+            DCB0160: data.standards.includes("DCB0160"),
+            DCB0129: data.standards.includes("DCB0129"),
+          }}
+          onSubmit={save}
+          submitLabel="Save standards"
+          submittingLabel="Saving…"
+        >
+          <Stack gap="md">
+            <FormStatus retainsDraft />
+            <StandardFields />
+          </Stack>
+        </Form>
+      </FieldsetCard>
+    </Stack>
+  );
+}
+
+function StandardFields() {
+  const { methods } = useFormContext<StandardValues>();
+
+  return (
+    <Stack gap="md">
+      {GUIDE_STANDARDS.map((standard) => (
+        <CheckboxField
+          key={standard}
+          label={STANDARD_TITLES[standard]}
+          {...methods.register(standard)}
+        />
+      ))}
+      <SubmitButton />
+    </Stack>
   );
 }
 

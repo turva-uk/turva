@@ -27,6 +27,11 @@ urlpatterns = [
         name="organisation-member",
     ),
     path(
+        "organisations/<uuid:organisation_id>/standards/",
+        organisations.StandardsView.as_view(),
+        name="organisation-standards",
+    ),
+    path(
         "organisations/<uuid:organisation_id>/invitations/",
         organisations.InvitationView.as_view(),
         name="organisation-invite",

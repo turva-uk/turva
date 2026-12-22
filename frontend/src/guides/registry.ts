@@ -18,10 +18,10 @@
  * may be copied and re-used, but not adapted without NHS England's consent,
  * so a guide quotes them word for word and never rewrites them.
  */
-import type { SafetyFileInput } from "@/lib/safety";
+import type { Standard } from "@/api/types";
 
 /** A standard a safety file is kept under, as Turva's API names it. */
-export type GuideStandard = SafetyFileInput["standard"];
+export type GuideStandard = Standard;
 
 /** Each standard's name, as the list of guides heads its guides. */
 export const STANDARD_TITLES: Readonly<Record<GuideStandard, string>> = {
@@ -130,6 +130,19 @@ export type GuideSlug = (typeof GUIDES)[number]["slug"];
 /** The guide at *slug*, or nothing when there is none. */
 export function findGuide(slug: string | undefined): Guide | undefined {
   return GUIDES.find((guide) => guide.slug === slug);
+}
+
+/**
+ * The standards whose guides a person sees: those any of their
+ * organisations uses, in Turva's order. None for someone in no
+ * organisation.
+ */
+export function standardsInUse(
+  organisations: readonly { standards: readonly GuideStandard[] }[],
+): GuideStandard[] {
+  return GUIDE_STANDARDS.filter((standard) =>
+    organisations.some((organisation) => organisation.standards.includes(standard)),
+  );
 }
 
 /** The guides for *standard*, in the order the list of guides shows them. */

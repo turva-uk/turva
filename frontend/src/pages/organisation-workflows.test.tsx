@@ -60,6 +60,7 @@ const colleague: OrganisationMember = {
 const organisation: OrganisationDetail = {
   id: "riverbank",
   name: "Fictional Riverbank Federation",
+  standards: ["DCB0160", "DCB0129"],
   membership: self,
   members: [self, colleague],
   invitations: [],
@@ -1017,6 +1018,107 @@ it("shows a refused invitation directly below the title, above what it is for", 
   expect(error).toHaveTextContent("This invitation is no longer available.");
   expectDirectlyBelowTitle(error);
   expect(screen.getAllByText(/has invited you to join/)).toHaveLength(1);
+});
+
+describe("the standards an organisation works to", () => {
+  it("are changed by an administrator, sending what the form showed, and said under the title", async () => {
+    const detail: OrganisationDetail = { ...organisation };
+    const { actor, writes } = start("/organisations/riverbank", {
+      detail,
+      write: () => {
+        detail.standards = ["DCB0160"];
+        return json({ standards: ["DCB0160"] });
+      },
+    });
+
+    const group = await screen.findByRole("group", {
+      name: "Standards this organisation works to",
+    });
+    expect(group).toHaveAccessibleDescription(
+      "Its members see the guides for these standards. A safety file keeps its own standard whatever is chosen here.",
+    );
+    await actor.click(
+      within(group).getByRole("checkbox", { name: "DCB0129 - manufacturing a system" }),
+    );
+    await actor.click(within(group).getByRole("button", { name: "Save standards" }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toEqual({
+      path: expect.stringMatching(/\/organisations\/riverbank\/standards\/$/),
+      method: "PUT",
+      payload: { expected_standards: ["DCB0160", "DCB0129"], standards: ["DCB0160"] },
+    });
+    const saved = (await screen.findByText("Standards saved")).closest<HTMLElement>(
+      '[role="status"]',
+    );
+    if (!saved) throw new Error("The standards message is not a status message");
+    expect(saved).toHaveTextContent("This organisation uses DCB0160 - deploying a system.");
+    expectDirectlyBelowTitle(saved);
+    expect(
+      await screen.findByRole("checkbox", { name: "DCB0129 - manufacturing a system" }),
+    ).not.toBeChecked();
+  });
+
+  it("refuses to save none, sending nothing", async () => {
+    const { actor, writes } = start("/organisations/riverbank");
+
+    await actor.click(
+      await screen.findByRole("checkbox", { name: "DCB0160 - deploying a system" }),
+    );
+    await actor.click(
+      screen.getByRole("checkbox", { name: "DCB0129 - manufacturing a system" }),
+    );
+    await actor.click(screen.getByRole("button", { name: "Save standards" }));
+
+    expect(await screen.findByText("Choose at least one standard")).toBeVisible();
+    expect(writes).toHaveLength(0);
+  });
+
+  it("keeps the draft when someone else changed them first", async () => {
+    const { actor } = start("/organisations/riverbank", {
+      write: () =>
+        json(
+          {
+            detail:
+              "This organisation's standards changed after you opened them. Reload before choosing again.",
+          },
+          409,
+        ),
+    });
+
+    await actor.click(
+      await screen.findByRole("checkbox", { name: "DCB0129 - manufacturing a system" }),
+    );
+    await actor.click(screen.getByRole("button", { name: "Save standards" }));
+
+    expect(
+      await screen.findByText(/This organisation's standards changed after you opened them/),
+    ).toBeVisible();
+    expect(screen.queryByText("Standards saved")).toBeNull();
+    expect(
+      screen.getByRole("checkbox", { name: "DCB0129 - manufacturing a system" }),
+    ).not.toBeChecked();
+  });
+
+  it("are read, not changed, by a member who is not an administrator", async () => {
+    start("/organisations/riverbank", {
+      detail: {
+        ...organisation,
+        standards: ["DCB0160"],
+        membership: { ...self, is_administrator: false },
+      },
+    });
+
+    expect(
+      await screen.findByText(
+        "This organisation uses DCB0160 - deploying a system. Its members see the guides for these standards.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Save standards" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: "DCB0160 - deploying a system" }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("the invitation page names the organisation", () => {

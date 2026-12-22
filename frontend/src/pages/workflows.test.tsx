@@ -39,6 +39,9 @@ function start(path: string, mutate: (url: string, init: RequestInit) => Promise
   const fetcher = vi.fn(async (url: string, init: RequestInit = {}) => {
     if (init.method !== "GET") return mutate(url, init);
     if (url.endsWith("/auth/session/")) return json({ user: person, authenticated: true });
+    // The person's organisations, which choose the guides they see.
+    if (url.endsWith("/organisations/"))
+      return json([{ id: "riverbank", name: "Riverbank", standards: ["DCB0160", "DCB0129"] }]);
     if (url.endsWith("/profile/options/"))
       return json({
         regulators: [{ value: "GMC", label: "General Medical Council (GMC)" }],

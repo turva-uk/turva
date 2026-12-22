@@ -20,6 +20,7 @@ import type {
   Mitigation,
   ResponsiblePeople,
   SafetyFile,
+  Standard,
 } from "@/api/types";
 import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
@@ -176,7 +177,7 @@ export function isControlType(value: string): value is ControlType {
 /** A new safety file, as `POST safety-files/` takes it. */
 export interface SafetyFileInput {
   name: string;
-  standard: "DCB0129" | "DCB0160";
+  standard: Standard;
   organisation: string;
   intended_use: string;
 }
