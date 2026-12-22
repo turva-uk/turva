@@ -91,3 +91,47 @@ it("fetches the same path again when asked to reload", async () => {
 
   await waitFor(() => expect(result.current.data?.name).toBe("Read 2"));
 });
+
+it("keeps showing what is there while it refreshes, then shows the new answer", async () => {
+  let finish!: (response: Response) => void;
+  let reads = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      reads += 1;
+      if (reads === 1) return json({ name: "Read 1" });
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    }),
+  );
+  const { result } = renderHook(() => useApiResource<{ name: string }>("/inbox-list/"));
+  await waitFor(() => expect(result.current.data?.name).toBe("Read 1"));
+
+  act(() => result.current.refresh());
+
+  expect(result.current.data?.name).toBe("Read 1");
+  expect(result.current.loading).toBe(false);
+  await act(async () => {
+    finish(json({ name: "Read 2" }));
+  });
+  await waitFor(() => expect(result.current.data?.name).toBe("Read 2"));
+});
+
+it("shows the error, not the old answer, when a refresh fails", async () => {
+  let reads = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      reads += 1;
+      return reads === 1 ? json({ name: "Read 1" }) : json({ detail: "Unavailable list" }, 503);
+    }),
+  );
+  const { result } = renderHook(() => useApiResource<{ name: string }>("/inbox-list/"));
+  await waitFor(() => expect(result.current.data?.name).toBe("Read 1"));
+
+  act(() => result.current.refresh());
+
+  await waitFor(() => expect(result.current.error).toBe("Unavailable list"));
+  expect(result.current.data).toBeNull();
+});

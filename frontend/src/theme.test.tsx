@@ -619,10 +619,16 @@ describe("icons drawn from the theme", () => {
     );
   });
 
-  it("keeps the burger's secondary 4 at least 3:1 on the purple ribbon", () => {
-    expect(contrast(secondaryScale[4], primaryScale[6])).toBeGreaterThanOrEqual(
-      GRAPHIC_MINIMUM,
-    );
+  // The burger, and the envelope while anything is waiting, in InboxButton.
+  it.each([
+    ["the purple ribbon, in light mode", primaryScale[6]],
+    ["the dark ribbon", DARK_SURFACES.body],
+  ] as const)("keeps the ribbon's secondary 4 at least 3:1 on %s", (_where, ribbon) => {
+    expect(contrast(secondaryScale[4], ribbon)).toBeGreaterThanOrEqual(GRAPHIC_MINIMUM);
+  });
+
+  it("needs more than the brand yellow, secondary 6, on the purple ribbon", () => {
+    expect(contrast(secondaryScale[6], primaryScale[6])).toBeLessThan(GRAPHIC_MINIMUM);
   });
 
   // A radio sits on the page or a card, never inside an input.

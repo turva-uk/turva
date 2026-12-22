@@ -1,5 +1,8 @@
 import { Box, Stack } from "@mantine/core";
+import { useEffect } from "react";
 import { useParams } from "react-router";
+
+import { api } from "../api/client";
 
 import type { DocumentReading, MemberMitigation } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
@@ -9,6 +12,7 @@ import { StateMessage } from "../components/message-cards";
 import { usePageSublink } from "../components/navigation";
 import MitigationDetail from "../components/safety/MitigationDetail";
 import { BodyText, PageHeader } from "../components/typography";
+import { inboxChanged } from "../lib/inbox";
 
 /**
  * A member's read carries no narrative: they are given the mitigation's
@@ -30,6 +34,21 @@ export function MemberMitigationPage() {
     `/safety-files/${encodeURIComponent(slug)}/mitigations/${encodeURIComponent(mitigationId)}/as-member/`,
     NOT_FOUND,
   );
+
+  // Opening the mitigation is reading the notice of its delegation, so it
+  // stops being new and leaves the envelope's count. A failed mark says
+  // nothing: the page still works, and the next opening tries again.
+  const loaded = data !== null;
+  useEffect(() => {
+    if (!loaded) return;
+
+    api
+      .post<void>(
+        `/safety-files/${encodeURIComponent(slug)}/mitigations/${encodeURIComponent(mitigationId)}/as-member/seen/`,
+      )
+      .then(inboxChanged)
+      .catch(() => undefined);
+  }, [loaded, slug, mitigationId]);
 
   // Beneath "Safety files", as the file's own pages are, though the member
   // cannot open the file itself.

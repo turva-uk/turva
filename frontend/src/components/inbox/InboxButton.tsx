@@ -1,13 +1,15 @@
 /**
  * InboxButton Component
  *
- * The envelope in the top ribbon: the way to the inbox, and, once Turva
- * has things to put there, how many are waiting. It is there whether or
- * not anything is waiting: an envelope that comes and goes is harder to
- * find when it matters than one that is always in the same place.
+ * The envelope in the top ribbon: the way to the inbox, and how many
+ * things are waiting on the person signed in. It is there whether or not
+ * anything is waiting: an envelope that comes and goes is harder to find
+ * when it matters than one that is always in the same place.
  *
- * Turva has nothing to count yet, so the ribbon passes no `count`, and
- * the envelope shows no number.
+ * `MainLayout` passes the count from `useInbox`, in `@/lib/inbox`. Nothing
+ * is shown at zero. While anything is waiting the envelope turns the
+ * ribbon's yellow, secondary 4, as the burger is, so the envelope itself
+ * says there is work and not only the number at its corner.
  *
  * @example
  * ```tsx
@@ -22,6 +24,9 @@ import { IconMail } from "@/components/icons/appIcons";
 import AppTooltip from "@/components/tooltip/AppTooltip";
 import classes from "./InboxButton.module.css";
 
+/** The envelope's colour while anything is waiting: at least 3:1 on the ribbon in both schemes. */
+export const WAITING_COLOUR = "var(--mantine-color-secondary-4)";
+
 export interface InboxButtonProps {
   /** What is behind the envelope, as a screen reader says it. The count is added to it. */
   label: string;
@@ -34,7 +39,8 @@ export interface InboxButtonProps {
 export default function InboxButton({ label, count = 0, onClick }: InboxButtonProps) {
   // The name carries the count, so a screen reader gets what the number
   // beside the envelope shows.
-  const name = count > 0 ? `${label} (${count} waiting)` : label;
+  const waiting = count > 0;
+  const name = waiting ? `${label} (${count} waiting)` : label;
 
   return (
     <div className={classes.trigger}>
@@ -45,10 +51,14 @@ export default function InboxButton({ label, count = 0, onClick }: InboxButtonPr
           aria-label={name}
           onClick={onClick}
         >
-          <Icon icon={<IconMail />} size="mlg" colour="var(--mantine-color-white)" />
+          <Icon
+            icon={<IconMail />}
+            size="mlg"
+            colour={waiting ? WAITING_COLOUR : "var(--mantine-color-white)"}
+          />
         </ActionIcon>
       </AppTooltip>
-      {count > 0 && (
+      {waiting && (
         <span className={classes.count} data-testid="inbox-count">
           {count >= 10 ? "9+" : count}
         </span>

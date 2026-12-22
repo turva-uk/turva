@@ -1,12 +1,13 @@
-/* The box is the icon's width alone, so the count, hung off its right-hand
-   edge, sits beside the envelope rather than at the far side of a stretched
-   box. The margin keeps room for that count. */
+/* The box is the icon's width alone, so the count, hung at its top
+   right-hand corner, sits against the envelope rather than at the far side
+   of a stretched box. The margin keeps room for the part of the count past
+   the envelope's edge. */
 .trigger {
   position: relative;
   display: inline-flex;
   width: fit-content;
   flex: 0 0 auto;
-  margin-right: 1.25rem;
+  margin-right: calc(0.75rem + 3px);
 }
 
 .button {
@@ -17,11 +18,19 @@
   padding: 0.25rem;
 }
 
+/* Tucked in against the envelope's top right-hand corner, so it reads as
+   the envelope's own count, and bold, so a single figure holds its own
+   beside a 36px icon. It starts inside the envelope's box, so it must not
+   wrap: "9+" would break onto two lines. Pointer events pass through to
+   the button beneath. */
 .count {
   position: absolute;
-  top: -0.5rem;
-  left: 100%;
+  top: -0.125rem;
+  left: calc(100% - 0.5rem + 3px);
   line-height: 1;
   color: var(--mantine-color-white);
   font-size: var(--mantine-font-size-md);
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
 }

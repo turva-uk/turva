@@ -417,6 +417,8 @@ export interface MitigationGivenToMe {
   mitigation_id: string;
   title: string;
   status: string;
+  /** Whether the person has not yet opened its delegation. The server lists new ones first. */
+  new: boolean;
 }
 
 export interface MitigationDetail {
