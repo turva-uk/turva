@@ -19,6 +19,12 @@
  * Anything that must show at every width, such as the intended-use line
  * under the sign-in form, belongs in the form's column, never in the panel.
  *
+ * The form's column is too narrow for a message card. A page here says how
+ * something went with `MiniStateMessage`, green for a success, cyan for a
+ * warning and red for an error, a form's failed send included. Never
+ * `StateMessage`, `ResultMessage` or `FormStatus`.
+ * `expectNoMessageCard` in `src/test/test-utils.tsx` checks it.
+ *
  * The form comes first in the page's order, so a screen reader or a keyboard
  * reaches it before the panel; the panel is placed on the left only visually.
  *
