@@ -130,11 +130,44 @@ for arg in "$@"; do
 	esac
 done
 
+# When PostgreSQL refused to start because its volume holds an older major
+# version's data, say so and name the command that brings it across. Only when
+# postgres is not running, so an old line left in its log never explains a
+# different failure. Any other failure is left to what Compose printed.
+explain_postgres_upgrade() {
+	local state
+	local logs
+
+	state="$(docker compose ps --all --format '{{.State}}' postgres 2>/dev/null || true)"
+	if [ "${state}" = "running" ]; then
+		return 0
+	fi
+
+	logs="$(docker compose logs --no-log-prefix --tail 40 postgres 2>/dev/null || true)"
+
+	if grep -qF 'upgrading the Docker image without' <<<"${logs}"; then
+		cat >&2 <<'EOF'
+
+PostgreSQL could not start: this stack's database holds data from an
+older PostgreSQL version than docker-compose.yml now names.
+Nothing has been lost. Run ./s/postgres/upgrade to bring it across,
+then ./s/up again. DEVELOPMENT.md, under "Upgrading PostgreSQL", says
+what it does.
+EOF
+	fi
+}
+
 # Start detached and wait for the health checks to pass before going any
 # further. `web` has one that touches the database, so this is the difference
 # between opening the browser on the application and opening it on a connection
 # error a second before the server binds its port.
-docker compose up --detach --wait ${compose_args[@]+"${compose_args[@]}"}
+up_status=0
+docker compose up --detach --wait ${compose_args[@]+"${compose_args[@]}"} || up_status=$?
+
+if [ "${up_status}" -ne 0 ]; then
+	explain_postgres_upgrade
+	exit "${up_status}"
+fi
 
 # Only offer a browser if the thing it would point at is actually running. With
 # no service named, everything starts; with services named, one of them has to

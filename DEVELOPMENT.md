@@ -150,7 +150,7 @@ Migrations are **not** applied automatically on startup. Run `./s/manage migrate
 
 ### Upgrading PostgreSQL
 
-PostgreSQL is pinned to an exact minor version in `docker-compose.yml`. A new major version cannot read the last one's data, so when the pin moves to one, such as from 18 to 19, an existing stack's database will not start. Bring the data across, then start the stack:
+PostgreSQL is pinned to an exact minor version in `docker-compose.yml`. A new major version cannot read the last one's data, so when the pin moves to one, such as from 18 to 19, an existing stack's database will not start. `./s/up` says so when that is why. Bring the data across, then start the stack:
 
 ```bash
 ./s/postgres/upgrade

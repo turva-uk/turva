@@ -202,7 +202,13 @@ def test_suppression_does_not_discover_or_open_a_url(
 def test_failed_start_does_not_open_a_browser(launch: Callable) -> None:
     result, commands, browser = launch("-d", TEST_UP_STATUS="7")
     assert result.returncode == 7
-    assert len(commands) == 1
+    # A failed start asks whether PostgreSQL refused old data, and then
+    # stops: no port lookup for a browser, and no attached second `up`.
+    assert commands == [
+        ["compose", "up", "--detach", "--wait", "-d"],
+        ["compose", "ps", "--all", "--format", "{{.State}}", "postgres"],
+        ["compose", "logs", "--no-log-prefix", "--tail", "40", "postgres"],
+    ]
     assert browser == []
 
 
