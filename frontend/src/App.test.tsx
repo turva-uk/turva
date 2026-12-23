@@ -114,6 +114,69 @@ describe("the app shell", () => {
     );
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
+    // A session that ended on its own keeps the page asked for.
+    expect(router.state.location.state).toMatchObject({
+      from: { pathname: "/settings/profile" },
+    });
+  });
+
+  it("forgets the page when the person signs out on purpose", async () => {
+    const router = start("/settings/profile", async () =>
+      json({ user: person, authenticated: true }),
+    );
+    await screen.findByLabelText("Draft");
+    const fetchStub = vi.mocked(fetch);
+    const answer = fetchStub.getMockImplementation()!;
+    fetchStub.mockImplementation(async (url, init) =>
+      String(url).endsWith("/auth/logout/")
+        ? json({ user: null, authenticated: false })
+        : answer(url, init),
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
+
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.state).toBeFalsy();
+  });
+
+  it("returns to the page asked for after signing in", async () => {
+    const router = start("/settings/profile?from=test#details", async () =>
+      json({ user: null, authenticated: false }),
+    );
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    const fetchStub = vi.mocked(fetch);
+    const answer = fetchStub.getMockImplementation()!;
+    fetchStub.mockImplementation(async (url, init) =>
+      String(url).endsWith("/auth/login/")
+        ? json({ user: person, authenticated: true })
+        : answer(url, init),
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Email address" }), {
+      target: { value: person.email },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/, { selector: "input" }), {
+      target: { value: "fictional-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    // Through the real `/login` route and the real page together, so
+    // whichever redirects first, both land in the same place.
+    expect(await screen.findByLabelText("Draft")).toBeInTheDocument();
+    expect(
+      router.state.location.pathname +
+        router.state.location.search +
+        router.state.location.hash,
+    ).toBe("/settings/profile?from=test#details");
+  });
+
+  it("opens the safety files list from the sign-in page when already signed in", async () => {
+    const router = start("/login", async () => json({ user: person, authenticated: true }));
+
+    await act(async () => {});
+
+    expect(router.state.location.pathname).toBe("/safety-files");
   });
 
   it("manual retry opens the requested page without changing its address", async () => {

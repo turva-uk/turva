@@ -359,6 +359,79 @@ describe("session reads racing with deliberate account actions", () => {
     expect(session.signOutError).toBeNull();
   });
 
+  it("records a sign-out on purpose until someone signs in again", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(signedIn);
+    const post = vi.spyOn(api, "post").mockResolvedValue(signedOut);
+    await start();
+
+    expect(session.signedOut).toBe(false);
+
+    await act(async () => {
+      await session.signOut();
+    });
+
+    expect(session.user).toBeNull();
+    expect(session.signedOut).toBe(true);
+
+    post.mockResolvedValue(signedIn);
+    await act(async () => {
+      await session.signIn("anita@example.com", "fictional-password");
+    });
+
+    expect(session.user).toBe(person);
+    expect(session.signedOut).toBe(false);
+  });
+
+  it("resolves a sign-in to the person signed in", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(signedOut);
+    vi.spyOn(api, "post").mockResolvedValue(signedIn);
+    await start();
+
+    let answer: unknown;
+    await act(async () => {
+      answer = await session.signIn("anita@example.com", "fictional-password");
+    });
+
+    expect(answer).toBe(person);
+  });
+
+  it("refuses a sign-in reply that names nobody", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(signedOut);
+    vi.spyOn(api, "post").mockResolvedValue(signedOut);
+    await start();
+
+    await act(async () => {
+      await expect(session.signIn("anita@example.com", "fictional-password")).rejects.toThrow(
+        "Invalid session response",
+      );
+    });
+
+    expect(session.user).toBeNull();
+  });
+
+  it("does not record a failed sign-out as a sign-out", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(signedIn);
+    vi.spyOn(api, "post").mockRejectedValue(new ApiError(503, "Unavailable"));
+    await start();
+
+    await act(async () => {
+      await session.signOut();
+    });
+
+    expect(session.signedOut).toBe(false);
+  });
+
+  it("does not record a session that ended on its own as a sign-out", async () => {
+    const get = vi.spyOn(api, "get").mockResolvedValue(signedIn);
+    await start();
+
+    get.mockRejectedValue(new ApiError(401, "Not signed in"));
+    await act(() => session.refresh());
+
+    expect(session.user).toBeNull();
+    expect(session.signedOut).toBe(false);
+  });
+
   it("cancels automatic reads after a successful sign-in", async () => {
     const get = vi.spyOn(api, "get").mockRejectedValue(new ApiError(0, "Offline"));
     vi.spyOn(api, "post").mockResolvedValue(signedIn);

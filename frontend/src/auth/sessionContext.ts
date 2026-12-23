@@ -12,11 +12,17 @@ export interface SessionValue {
   /** Also shown after a failed refresh, without unmounting an open draft. */
   unavailable: boolean;
   checking: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  /** Resolves to the person signed in, so the sign-in page can choose where
+   *  to send them without waiting for the session to re-render. */
+  signIn: (email: string, password: string) => Promise<User>;
   register: (details: RegistrationInput) => Promise<boolean>;
   signOut: () => Promise<void>;
   signOutError: string | null;
   signingOut: boolean;
+  /** True once the person has signed out on purpose, until someone signs in
+   *  again. The page guard then forgets the page they were on, so the next
+   *  person to sign in on a shared computer does not land on it. */
+  signedOut: boolean;
   /** Re-read the user after a profile change, so the header and the CSO
    *  status do not go stale. Always a new read: one already running may have
    *  started before the change, and would show the old session. */

@@ -2,6 +2,7 @@ import { Box, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
+import { signedInDestination } from "./auth/signedInDestination";
 import { useSession } from "./auth/useSession";
 import { FormStatus } from "./components/form/Form";
 import { MainLayout } from "./components/layouts";
@@ -67,11 +68,14 @@ function RequireSession({
    *  not-found page, as for an address that does not exist. */
   creator?: boolean;
 }) {
-  const { user, loading } = useSession();
+  const { user, loading, signedOut } = useSession();
   const location = useLocation();
 
   if (loading) return <PageSpinner label="Checking your session" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  // The page asked for is kept for after signing in, unless the person signed
+  // out on purpose: then the next person to sign in should not land on it.
+  if (!user)
+    return <Navigate to="/login" replace state={signedOut ? undefined : { from: location }} />;
   if (verified && !user.is_verified) return <Navigate to="/verify-email" replace />;
   if (creator && !user.can_create_safety_file) return <NotFound />;
   return <>{children}</>;
@@ -103,6 +107,7 @@ function SessionRoutes({ children }: { children: ReactNode }) {
 
 export function App() {
   const { user, loading, signOutError, signOut, signingOut } = useSession();
+  const location = useLocation();
 
   return (
     <>
@@ -214,7 +219,9 @@ export function App() {
               loading ? (
                 <PageSpinner label="Checking your session" />
               ) : user ? (
-                <Navigate to="/safety-files" replace />
+                // The same answer as the sign-in page's own, so whichever
+                // redirects first after signing in, the two cannot disagree.
+                <Navigate to={signedInDestination(user, location.state)} replace />
               ) : (
                 <LoginPage />
               )
