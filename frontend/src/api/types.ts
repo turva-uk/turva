@@ -260,6 +260,8 @@ export interface InvitationPreview {
   /** The address invited, in lower case. */
   email: string;
   expires_at: string;
+  /** Whether accepting makes the person the organisation's first administrator. */
+  as_administrator: boolean;
 }
 
 /** An open invitation to the signed-in person's confirmed email address. */

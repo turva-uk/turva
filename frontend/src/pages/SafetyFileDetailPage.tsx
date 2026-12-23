@@ -271,8 +271,8 @@ function ValidationProblems({ detail }: { detail: SafetyFileDetail }) {
           </ul>
           <BodyText>
             This warning does not repair or remove records. A missing linked record cannot be
-            opened or unlinked from its own page. Ask the file's CSO and an authorised platform
-            operator to review it; there is no repair action in this interface.
+            opened or unlinked from its own page. Ask the file's CSO and the operator to review
+            it; there is no repair action in this interface.
           </BodyText>
         </Stack>
       }
