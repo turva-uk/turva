@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import secrets
 import uuid
+from collections.abc import Callable
 from datetime import timedelta
+from typing import Literal
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -341,12 +343,12 @@ def invite_member(organisation, actor, email: str):
 INVALID_INVITATION = "This invitation is invalid, expired or no longer available."
 
 
-def _invitation_usable(invitation: Invitation, token: object) -> bool:
-    """Whether an invitation's link still works.
+def _invitation_open(invitation: Invitation) -> bool:
+    """Whether an invitation could still be accepted, its secret aside.
 
-    It must be unaccepted, unrevoked and unexpired, the token must match, and
-    whoever sent it must still be an active, verified administrator. Shared by the preview and by acceptance, so a page never names the
-    organisation of an invitation that could not be accepted.
+    It must be unaccepted, unrevoked and unexpired, and whoever sent it must
+    still be an active, verified administrator. The link's route adds the
+    secret to this; acceptance by confirmed email relies on it alone.
     """
     issuer = invitation.issuer
 
@@ -354,15 +356,27 @@ def _invitation_usable(invitation: Invitation, token: object) -> bool:
         invitation.accepted_at
         or invitation.revoked_at
         or invitation.expires_at <= timezone.now()
-        or not isinstance(token, str)
-        or not secrets.compare_digest(
-            invitation.token_hash, hashlib.sha256(token.encode()).hexdigest()
-        )
         or not (
             issuer.active
             and issuer.is_administrator
             and issuer.user.is_active
             and issuer.user.is_verified
+        )
+    )
+
+
+def _invitation_usable(invitation: Invitation, token: object) -> bool:
+    """Whether an invitation's link still works.
+
+    The invitation must be open and the token must match. Shared by the
+    preview and by acceptance, so a page never names the organisation of an
+    invitation that could not be accepted.
+    """
+    return (
+        _invitation_open(invitation)
+        and isinstance(token, str)
+        and secrets.compare_digest(
+            invitation.token_hash, hashlib.sha256(token.encode()).hexdigest()
         )
     )
 
@@ -394,7 +408,60 @@ def preview_invitation(invitation_id: uuid.UUID, token: str) -> dict[str, object
     }
 
 
-def accept_invitation(invitation_id, actor, token: str):
+def waiting_invitations(actor: User) -> list[Invitation]:
+    """The open invitations to a person's confirmed email address, oldest first.
+
+    Confirming the address proved the person can read the mailbox the
+    invitations were sent to, which is all the link's secret proves, so an
+    unconfirmed account is refused rather than shown an empty list.
+
+    Args:
+        actor: The signed-in person.
+
+    Returns:
+        Each invitation that could still be accepted, with its organisation
+        and the sender's account loaded.
+
+    Raises:
+        PermissionDenied: The account is not active and confirmed.
+    """
+    current = verified_actor(actor)
+    found = (
+        Invitation.objects.select_related("organisation", "issuer__user")
+        .filter(email__iexact=current.email)
+        .order_by("created_at", "id")
+    )
+
+    return [invitation for invitation in found if _invitation_open(invitation)]
+
+
+def accept_invitation(invitation_id: uuid.UUID, actor: User, token: str) -> Membership:
+    """Accept an invitation through its link, which carries the secret."""
+    return _accept(
+        invitation_id,
+        actor,
+        usable=lambda invitation: _invitation_usable(invitation, token),
+        route="link",
+    )
+
+
+def accept_waiting_invitation(invitation_id: uuid.UUID, actor: User) -> Membership:
+    """Accept an open invitation to the person's confirmed email, without its link.
+
+    Every check the link's route makes still applies, except the secret: the
+    confirmed address stands in for it. An invitation to another address, or
+    one no longer open, is refused with the same words as a wrong secret.
+    """
+    return _accept(invitation_id, actor, usable=_invitation_open, route="confirmed_email")
+
+
+def _accept(
+    invitation_id: uuid.UUID,
+    actor: User,
+    *,
+    usable: Callable[[Invitation], bool],
+    route: Literal["link", "confirmed_email"],
+) -> Membership:
     verified_actor(actor)
     # Discover only the row to lock, then re-read everything under that lock.
     invitation = Invitation.objects.filter(pk=invitation_id).first()
@@ -404,7 +471,7 @@ def accept_invitation(invitation_id, actor, token: str):
         organisation = Organisation.objects.select_for_update().get(pk=invitation.organisation_id)
         current = verified_actor(actor, lock=True)
         invitation.refresh_from_db()
-        if invitation.email != current.email.lower() or not _invitation_usable(invitation, token):
+        if invitation.email != current.email.lower() or not usable(invitation):
             raise ValidationError(
                 "This invitation is invalid, expired or no longer available for this verified account."
             )
@@ -419,7 +486,7 @@ def accept_invitation(invitation_id, actor, token: str):
             member.save()
         invitation.accepted_at = timezone.now()
         invitation.save(update_fields=["accepted_at"])
-        record_event(organisation, current, "invitation.accepted", current.email)
+        record_event(organisation, current, "invitation.accepted", current.email, route=route)
         return member
 
 
