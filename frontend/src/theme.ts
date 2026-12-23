@@ -271,6 +271,22 @@ export const statusTextColourValues = {
   },
 } as const;
 
+/**
+ * Paler text for a row its person no longer has access to, such as an inbox
+ * row whose delegation was removed, as `--muted-text-color`. It carries a
+ * meaning, which `AGENTS.md` allows a colour other than the foundation's
+ * for, and never alone: the row says "Access removed" too.
+ *
+ * Each is at least 4.5:1 on the page, the card and a table's stripe and
+ * hover, in its scheme. In dark mode a muted row hovers to the stripe's
+ * shade 9, since nothing paler than the text passes on shade 8.
+ * `theme.test.tsx` checks both.
+ */
+export const mutedTextColourValues = {
+  light: "#6b6799",
+  dark: "#b8b6d0",
+} as const;
+
 /** `--success-text-color` and the rest, for one colour scheme. */
 function statusTextVariables(
   values: Record<keyof typeof statusTextColourValues.light, string>,
@@ -430,6 +446,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     // The ribbon carries the brand purple in light mode.
     "--ribbon-bg": brandColours.primary,
     "--notice-color": noticeColourValues.light,
+    "--muted-text-color": mutedTextColourValues.light,
     ...statusTextVariables(statusTextColourValues.light),
     // Side bar icons: grey 6, at least 3:1 on white and on an ordinary
     // link's grey 0 hover. The current link's purple wash needs grey 7,
@@ -455,6 +472,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     // would sit as a pale bar over a dark page.
     "--ribbon-bg": DARK_SURFACES.body,
     "--notice-color": noticeColourValues.dark,
+    "--muted-text-color": mutedTextColourValues.dark,
     ...statusTextVariables(statusTextColourValues.dark),
     // Side bar icons: grey 5, at least 3:1 on the body, the card, the
     // current link's wash, and the input surface Mantine hovers a link

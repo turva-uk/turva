@@ -28,10 +28,11 @@ def indexed(context) -> list[tuple[str, str, bool]]:
 
 
 def inbox(client, user) -> list[str]:
+    """The mitigations the person's inbox offers to open: rows kept without access are left out."""
     client.force_login(user)
     body = client.get(reverse("v1:inbox-items")).json()
 
-    return [value["mitigation_id"] for value in body["items"]]
+    return [value["mitigation_id"] for value in body["items"] if value["ask"] != "access_removed"]
 
 
 def test_delegating_and_removing_access_keep_the_index_level_with_the_file(context):

@@ -314,3 +314,56 @@ class SubmissionSeen(models.Model):
 
     def __str__(self) -> str:
         return f"{self.submission_id} seen by {self.user_id}"
+
+
+class InboxRowKind(models.TextChoices):
+    """What an inbox row is about, which decides how it is read from the file."""
+
+    #: A mitigation delegated to its member: the member's row.
+    DELEGATION = "delegation", _("A mitigation delegated to its member")
+    #: A member's evidence on a mitigation: a row for each CSO on the team.
+    SUBMISSION = "submission", _("A member's evidence, for a CSO on the team")
+
+
+class InboxRow(models.Model):
+    """That a row was once in a person's inbox, so it stays after their access ends (ADR 0018).
+
+    Nothing leaves the inbox. While the person's access is live, a row is
+    worked out from the file, as ever; once it ends, this entry keeps the
+    row in their list, drawn "Access removed", and opening it reaches
+    nothing. An entry is written when its delegation or evidence is saved,
+    or the first time the row appears, and never deleted.
+
+    A row is one mitigation and member: a member's own row for a
+    mitigation, however often it is given to them, or a CSO's row for one
+    member's evidence on it, however often they send it. Each step shows
+    against the same row.
+
+    Operational state about one person's list, not safety evidence: it
+    grants nothing, holds only IDs, and `reindex_safety_files` leaves it
+    alone. Losing it only drops rows whose access has already ended.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inbox_rows"
+    )
+    safety_file = models.ForeignKey(SafetyFile, on_delete=models.CASCADE, related_name="inbox_rows")
+    kind = models.CharField(max_length=10, choices=InboxRowKind.choices)
+    #: The mitigation the row is about, such as `MIT-001`.
+    mitigation_id = models.CharField(max_length=20)
+    #: The account of the member the row is about: the person themselves,
+    #: for a member's own row. Not a foreign key: the file is the record,
+    #: and may name an account this installation no longer has.
+    member_id = models.UUIDField()
+    first_shown_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "safety_file", "kind", "mitigation_id", "member_id"],
+                name="one_inbox_row_per_person_mitigation_and_member",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.mitigation_id} for {self.member_id} in {self.user_id}'s inbox"

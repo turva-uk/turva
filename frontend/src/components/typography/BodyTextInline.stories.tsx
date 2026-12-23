@@ -44,7 +44,7 @@ export const Bold: Story = {
 export const Heavy: Story = {
   render: () => (
     <BodyText>
-      <BodyTextInline heavy>Verify evidence: not opened yet</BodyTextInline>
+      <BodyTextInline heavy>Verify evidence: to do</BodyTextInline>
       <br />
       <BodyTextInline>Verify evidence: opened</BodyTextInline>
     </BodyText>

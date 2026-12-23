@@ -11,6 +11,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
+import { mutedTextColourValues } from "@/theme";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
 import { Badge } from "@mantine/core";
@@ -747,6 +748,37 @@ describe("DataTable", () => {
 
       expect(screen.getByText("Priya Shah")).toHaveStyle({ fontWeight: "500" });
       expect(screen.queryByText(/To do/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("rows their person can no longer act on", () => {
+    const people = [
+      { id: "1", name: "Priya Shah", file: "Fictional demo file" },
+      { id: "2", name: "Tom Ellis", file: "Fictional second file" },
+    ];
+    const columns: Column<(typeof people)[number]>[] = [
+      { header: "Name", render: (row) => row.name },
+      { header: "File", render: (row) => row.file },
+    ];
+
+    it("draws every cell of such a row in the muted colour, and still opens it", async () => {
+      const onRowClick = vi.fn();
+      renderWithMantine(
+        <DataTable
+          data={people}
+          columns={columns}
+          getRowKey={(row) => row.id}
+          onRowClick={onRowClick}
+          isMuted={(row) => row.id === "1"}
+        />,
+      );
+
+      for (const text of ["Priya Shah", "Fictional demo file"])
+        expect(screen.getByText(text)).toHaveStyle({ color: mutedTextColourValues.light });
+      for (const text of ["Tom Ellis", "Fictional second file"])
+        expect(screen.getByText(text)).not.toHaveStyle({ color: mutedTextColourValues.light });
+      await userEvent.click(screen.getByRole("button", { name: "Priya Shah" }));
+      expect(onRowClick).toHaveBeenCalledWith(people[0]);
     });
   });
 });

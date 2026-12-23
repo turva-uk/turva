@@ -1,10 +1,11 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { InboxItem } from "../api/types";
 import { inboxCountChanged } from "../lib/inbox";
+import { mutedTextColourValues } from "../theme";
 import { renderWithRouter } from "../test/test-utils";
 import { InboxPage } from "./InboxPage";
 
@@ -115,7 +116,7 @@ it("says each Ask in words", async () => {
     row({ ask: "evidence_verified", mitigation_id: "MIT-004" }),
     row({ ask: "verify_evidence", mitigation_id: "MIT-005" }),
     row({ ask: "evidence_returned", mitigation_id: "MIT-006" }),
-    row({ ask: "evidence_replaced", mitigation_id: "MIT-007" }),
+    row({ ask: "access_removed", mitigation_id: "MIT-007" }),
   ]);
 
   for (const words of [
@@ -125,7 +126,7 @@ it("says each Ask in words", async () => {
     "Evidence verified",
     "Verify evidence",
     "Evidence returned",
-    "Replaced",
+    "Access removed",
   ]) {
     expect(await screen.findByRole("button", { name: words })).toBeInTheDocument();
   }
@@ -153,6 +154,43 @@ it("opens the member's own page for a mitigation given to them", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Waiting for a CSO" }));
 
   expect(await screen.findByText("Member page")).toBeInTheDocument();
+});
+
+it("draws a row without access paler, saying so, and opens only a pop-up", async () => {
+  const kept = row({
+    ask: "access_removed",
+    mitigation_id: "MIT-008",
+    title: "Fictional old check",
+  });
+  const fetched = vi.fn(() => Promise.resolve(json({ items: [kept] })));
+  vi.stubGlobal("fetch", fetched);
+  renderWithRouter(
+    <Routes>
+      <Route path="/inbox" element={<InboxPage />} />
+      <Route path="/safety-files/:slug/mitigations/:id/member" element={<p>Member page</p>} />
+    </Routes>,
+    { initialRoute: "/inbox" },
+  );
+  const user = userEvent.setup();
+
+  const button = await screen.findByRole("button", { name: "Access removed" });
+  for (const text of ["Access removed", "MIT-008: Fictional old check", "Fictional demo file"])
+    expect(screen.getByText(text)).toHaveStyle({ color: mutedTextColourValues.light });
+  await user.click(button);
+
+  const dialog = await screen.findByRole("dialog", { name: "MIT-008: Fictional old check" });
+  expect(dialog).toHaveTextContent("You no longer have access");
+  expect(screen.queryByText("Member page")).not.toBeInTheDocument();
+  // Only the list was fetched: the pop-up asks the server nothing.
+  expect(fetched).toHaveBeenCalledTimes(1);
+  await user.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it("names a row whose mitigation has gone by its ID alone", async () => {
+  open([row({ ask: "access_removed", mitigation_id: "MIT-009", title: "" })]);
+
+  expect(await screen.findByText("MIT-009")).toBeInTheDocument();
 });
 
 it("searches the rows, as other lists do", async () => {

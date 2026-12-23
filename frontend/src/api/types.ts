@@ -499,11 +499,11 @@ export interface MemberMitigation {
 export type InboxAsk =
   | "verify_evidence"
   | "evidence_returned"
-  | "evidence_replaced"
   | "give_evidence"
   | "waiting_for_cso"
   | "give_evidence_again"
-  | "evidence_verified";
+  | "evidence_verified"
+  | "access_removed";
 
 /** One row of the inbox, as `GET /inbox/items/` sends it, newest first. */
 export interface InboxItem {

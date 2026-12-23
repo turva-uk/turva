@@ -2,7 +2,13 @@
 
 The inbox page shows one list, `inbox_items`: one row for each thing a
 person is asked about, whatever kind it is, newest first. Nothing leaves
-it. The envelope counts the rows still to do from the same list, so its
+it.
+
+**A row is one mitigation and member, and every step shows against it.**
+A member has one row for each mitigation given to them, however often it
+is given and taken back. A CSO has one row for each member's evidence on
+a mitigation, however often they send it. The row reads as its latest
+step, and moves to the top when it takes one. The envelope counts the rows still to do from the same list, so its
 number is always the number of rows drawn heavy.
 
 **A row has one state: to do or done.** A task is to do until the safety
@@ -17,22 +23,34 @@ a delegation through `member_mitigations`, and a CSO's rows through
 `can_give_mitigation`. A stale `IndexedDelegation` row grants nothing, and
 a missing one only leaves its rows out until the index is rebuilt.
 
-**Whether a row is opened is not evidence.** It is a `SubmissionSeen`
-row, a fact about one person's reading, kept out of the safety file's Git
-history.
+**Nothing leaves the inbox.** When a delegation or a submission is
+saved, and again the first time a row appears to a person, an `InboxRow`
+entry records it. Once their access ends, their delegation
+removed or they leave the file's team, the entry keeps the row, as
+"Access removed": never to do, and opening it reaches nothing. Its words
+are read from the file as it now is.
+
+**Whether a row is opened, or was once shown, is not evidence.** Each is
+a row in the database, a fact about one person's list, kept out of the
+safety file's Git history, and neither grants anything.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import logging
+import uuid
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
+from django.db import DatabaseError, transaction
 
 from app.organisations.models import Membership
 from app.safetyfiles.access import can_give_mitigation, current_actor, member_mitigations
-from app.safetyfiles.models import SafetyFile, SubmissionSeen
+from app.safetyfiles.models import InboxRow, InboxRowKind, SafetyFile, SubmissionSeen
 from safety_file.delegation import Delegation, Delegations
 from safety_file.errors import SafetyFileError
 from safety_file.evidence import EvidenceRecord, Submission
@@ -113,12 +131,17 @@ def mark_seen(safety_file: SafetyFile, actor: Actor, mitigation_id: str) -> bool
 Ask = Literal[
     "verify_evidence",
     "evidence_returned",
-    "evidence_replaced",
     "give_evidence",
     "waiting_for_cso",
     "give_evidence_again",
     "evidence_verified",
+    "access_removed",
 ]
+
+#: Which row it is: the file's index row ID, what it is about, the
+#: mitigation, and the account of the member it is about. A person's rows
+#: are told apart by it, live or not.
+RowKey = tuple[int, InboxRowKind, str, str]
 
 #: Which page a row opens: the mitigation's, for a CSO, or the member's own.
 Opens = Literal["mitigation", "member"]
@@ -141,7 +164,8 @@ class InboxItem:
         at: When the row's latest event happened, as an ISO 8601 date and
             time: delegated, sent, replaced, returned or verified.
         to_do: Whether it still waits on the person: a task not yet done,
-            or something that informs them not yet opened.
+            or something that informs them not yet opened. Never, once
+            their access has ended.
     """
 
     ask: Ask
@@ -223,7 +247,48 @@ def _member_item(
     )
 
 
-def _member_items(actor: Actor) -> list[InboxItem]:
+def _key(
+    safety_file: SafetyFile, kind: InboxRowKind, mitigation_id: str, member_id: object
+) -> RowKey:
+    """A row's key, with the member's account ID written one way, as the database writes it."""
+    return (safety_file.pk, kind, mitigation_id, str(uuid.UUID(str(member_id))))
+
+
+def _latest_delegation(
+    delegations: Delegations, mitigation_id: str, user_id: str
+) -> Delegation | None:
+    """The person's live delegation of the mitigation, or else the last one taken back."""
+    theirs = [
+        value
+        for value in delegations.delegations
+        if value.mitigation_id == mitigation_id and value.person.user_id == user_id
+    ]
+    live = [value for value in theirs if value.removed is None]
+
+    return (live or theirs or [None])[-1]
+
+
+def _latest_submission(
+    record: EvidenceRecord, mitigation_id: str, user_id: str
+) -> Submission | None:
+    """The member's latest evidence on the mitigation, or the latest still waiting if any waits.
+
+    A member's evidence sent again replaces what waits under the same
+    delegation, so only evidence sent under a delegation since taken back
+    can wait behind a newer one. The waiting one is shown, so a CSO's task
+    is never hidden.
+    """
+    theirs = [
+        value
+        for value in record.submissions
+        if value.mitigation_id == mitigation_id and value.person.user_id == user_id
+    ]
+    waiting = [value for value in theirs if value.waiting]
+
+    return (waiting or theirs or [None])[-1]
+
+
+def _member_items(actor: Actor) -> list[tuple[RowKey, InboxItem]]:
     """One row for each mitigation delegated to the person, while the delegation is live."""
     current = current_actor(actor)
     if current is None:
@@ -237,7 +302,7 @@ def _member_items(actor: Actor) -> list[InboxItem]:
         indexed_delegations__active=True,
     ).distinct()
     seen = _seen_submissions(current.pk)
-    found: list[InboxItem] = []
+    found: list[tuple[RowKey, InboxItem]] = []
 
     for safety_file in candidates.order_by("name"):
         try:
@@ -248,8 +313,16 @@ def _member_items(actor: Actor) -> list[InboxItem]:
                 own = own_active_delegations(delegations, str(current.pk))
                 record = repository.evidence()
                 found.extend(
-                    _member_item(
-                        safety_file, mitigation, own[mitigation.id], record, str(current.pk), seen
+                    (
+                        _key(safety_file, InboxRowKind.DELEGATION, mitigation.id, current.pk),
+                        _member_item(
+                            safety_file,
+                            mitigation,
+                            own[mitigation.id],
+                            record,
+                            str(current.pk),
+                            seen,
+                        ),
                     )
                     for mitigation in repository.mitigations()
                     if mitigation.id in held
@@ -261,33 +334,24 @@ def _member_items(actor: Actor) -> list[InboxItem]:
     return found
 
 
-def _cso_item(
-    safety_file: SafetyFile, record: EvidenceRecord, submission: Submission, title: str
-) -> InboxItem:
-    """A CSO's row for one member's submission: to verify while it waits, then how it ended."""
+def _cso_item(safety_file: SafetyFile, submission: Submission, title: str) -> InboxItem:
+    """A CSO's row for one member's evidence, as its latest submission reads.
+
+    To verify while it waits, then how it ended. A submission the member
+    replaced is never the latest, so its replacement is shown instead.
+    """
     ask: Ask
     at = submission.submitted_at
 
-    if submission.waiting:
+    if submission.decision is None:
         ask = "verify_evidence"
-    elif submission.decision is not None:
+    else:
         ask = (
             "evidence_returned"
             if submission.decision.outcome == "returned"
             else "evidence_verified"
         )
         at = submission.decision.at
-    else:
-        # Replaced by the member's later submission, which is its own row.
-        ask = "evidence_replaced"
-        at = next(
-            (
-                value.submitted_at
-                for value in record.submissions
-                if value.id == submission.replaced_by
-            ),
-            at,
-        )
 
     return InboxItem(
         ask=ask,
@@ -302,8 +366,8 @@ def _cso_item(
     )
 
 
-def _cso_items(actor: Actor) -> list[InboxItem]:
-    """Every member's submission on a file whose team names the person as a CSO, decided or not."""
+def _cso_items(actor: Actor) -> list[tuple[RowKey, InboxItem]]:
+    """One row for each member's evidence on each mitigation of a file whose team names the person."""
     current = current_actor(actor)
     if current is None:
         return []
@@ -318,7 +382,7 @@ def _cso_items(actor: Actor) -> list[InboxItem]:
         organisation_unit_id__in=appointed,
         indexed_delegations__isnull=False,
     ).distinct()
-    found: list[InboxItem] = []
+    found: list[tuple[RowKey, InboxItem]] = []
 
     for safety_file in candidates.order_by("name"):
         try:
@@ -330,11 +394,22 @@ def _cso_items(actor: Actor) -> list[InboxItem]:
 
                 titles = {value.id: value.title for value in repository.mitigations()}
                 record = repository.evidence()
-                found.extend(
-                    _cso_item(safety_file, record, value, titles[value.mitigation_id])
+                rows = {
+                    (value.mitigation_id, value.person.user_id)
                     for value in record.submissions
                     if value.mitigation_id in titles
-                )
+                }
+
+                for mitigation_id, member_id in sorted(rows):
+                    latest = _latest_submission(record, mitigation_id, member_id)
+                    if latest is None:
+                        continue
+                    found.append(
+                        (
+                            _key(safety_file, InboxRowKind.SUBMISSION, mitigation_id, member_id),
+                            _cso_item(safety_file, latest, titles[mitigation_id]),
+                        )
+                    )
         except SafetyFileError, OSError:
             # An unreadable file cannot establish a grant, as above.
             continue
@@ -342,13 +417,149 @@ def _cso_items(actor: Actor) -> list[InboxItem]:
     return found
 
 
+logger = logging.getLogger(__name__)
+
+
+def record_rows(
+    safety_file: SafetyFile,
+    kind: InboxRowKind,
+    mitigation_id: str,
+    member_id: object,
+    user_ids: Iterable[object],
+) -> None:
+    """Record the row a saved delegation or submission belongs to, for each person it is for.
+
+    Called after the file's commit, so the row is kept even if the
+    person's access ends before they read anything. It grants nothing and
+    never fails the save: a row missed here is written on the person's next
+    read, while their access is live. A row already recorded, from an
+    earlier delegation or submission on the same mitigation, is left as it
+    is, since it is the same row.
+
+    Args:
+        safety_file: The file the record was saved in.
+        kind: A delegation, for its member, or a submission, for its CSOs.
+        mitigation_id: The mitigation it is about, such as `MIT-001`.
+        member_id: The account of the member it is about.
+        user_ids: Each person the row is for.
+    """
+    entries = [
+        InboxRow(
+            user_id=user_id,
+            safety_file=safety_file,
+            kind=kind,
+            mitigation_id=mitigation_id,
+            member_id=uuid.UUID(str(member_id)),
+        )
+        for user_id in user_ids
+    ]
+    if not entries:
+        return
+
+    try:
+        # A savepoint, so a failure here leaves the save's own transaction
+        # usable.
+        with transaction.atomic():
+            InboxRow.objects.bulk_create(entries, ignore_conflicts=True)
+    except DatabaseError:
+        logger.exception("Could not record inbox rows for %s %s", kind, mitigation_id)
+
+
+def _remember(user_id: object, live: list[tuple[RowKey, InboxItem]]) -> None:
+    """Record each live row the first time it appears, so it outlives the access behind it."""
+    if not live:
+        return
+
+    # Two reads at once both try to insert; the constraint keeps one.
+    InboxRow.objects.bulk_create(
+        [
+            InboxRow(
+                user_id=user_id,
+                safety_file_id=key[0],
+                kind=key[1],
+                mitigation_id=key[2],
+                member_id=key[3],
+            )
+            for key, item in live
+        ],
+        ignore_conflicts=True,
+    )
+
+
+def _without_access(entry: InboxRow, item: InboxItem | None) -> InboxItem:
+    """A row whose person's access has ended: as it reads in the file now, never to do.
+
+    Without the mitigation's delegation or evidence in the file, or the
+    file itself, it keeps only what the entry holds.
+    """
+    if item is not None:
+        return replace(item, ask="access_removed", to_do=False)
+
+    return InboxItem(
+        ask="access_removed",
+        opens="member" if entry.kind == InboxRowKind.DELEGATION else "mitigation",
+        slug=entry.safety_file.slug,
+        file_name=entry.safety_file.name,
+        mitigation_id=entry.mitigation_id,
+        title="",
+        sent_from="",
+        at=entry.first_shown_at.isoformat(),
+        to_do=False,
+    )
+
+
+def _rows_without_access(user_id: str, live: set[RowKey]) -> list[InboxItem]:
+    """Every row the person was once shown and no longer has access to."""
+    by_file: dict[int, list[InboxRow]] = defaultdict(list)
+    for entry in InboxRow.objects.filter(user_id=user_id).select_related("safety_file"):
+        key = (entry.safety_file_id, entry.kind, entry.mitigation_id, str(entry.member_id))
+        if key not in live:
+            by_file[entry.safety_file_id].append(entry)
+    found: list[InboxItem] = []
+
+    for entries in by_file.values():
+        safety_file = entries[0].safety_file
+        read: dict[int, InboxItem] = {}
+        try:
+            repository = safety_file.repository()
+            with repository.snapshot():
+                mitigations = {value.id: value for value in repository.mitigations()}
+                delegations = repository.delegations()
+                record = repository.evidence()
+
+                for entry in entries:
+                    mitigation = mitigations.get(entry.mitigation_id)
+                    member_id = str(entry.member_id)
+                    if mitigation is None:
+                        continue
+                    if entry.kind == InboxRowKind.DELEGATION:
+                        delegation = _latest_delegation(delegations, mitigation.id, member_id)
+                        if delegation is not None:
+                            read[entry.pk] = _member_item(
+                                safety_file, mitigation, delegation, record, member_id, set()
+                            )
+                    else:
+                        submission = _latest_submission(record, mitigation.id, member_id)
+                        if submission is not None:
+                            read[entry.pk] = _cso_item(safety_file, submission, mitigation.title)
+        except SafetyFileError, OSError:
+            # Nothing can be read from the file, so the entry alone is shown.
+            pass
+
+        found.extend(_without_access(entry, read.get(entry.pk)) for entry in entries)
+
+    return found
+
+
 def inbox_items(actor: Actor) -> list[InboxItem]:
     """Everything the person has been asked, as one list, newest first.
 
-    For a CSO, each member's submission on a file whose team names them,
-    to verify while it waits and then how it ended. For a member, each
-    mitigation delegated to them, whose ask follows their evidence on it.
-    Each is confirmed against its file.
+    For a CSO, each member's evidence on each mitigation of a file whose
+    team names them, to verify while it waits and then how it ended. For a
+    member, each mitigation delegated to them, whose ask follows their
+    evidence on it. Each is one row, however often it is given or sent.
+    Each is confirmed against its file. A row whose access has since
+    ended stays, as "Access removed".
 
     Args:
         actor: The signed-in account, or an anonymous one.
@@ -361,7 +572,10 @@ def inbox_items(actor: Actor) -> list[InboxItem]:
     if current is None:
         return []
 
-    found = _cso_items(current) + _member_items(current)
+    live = _cso_items(current) + _member_items(current)
+    _remember(current.pk, live)
+    found = [item for _key, item in live]
+    found.extend(_rows_without_access(str(current.pk), {key for key, _item in live}))
 
     found.sort(key=lambda item: datetime.fromisoformat(item.at), reverse=True)
 

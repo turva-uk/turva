@@ -164,6 +164,25 @@ def test_the_envelope_counts_evidence_waiting_for_a_cso_on_the_team(client, cont
     }
 
 
+def test_the_envelope_counts_one_row_for_a_mitigation_given_again_and_sent_again(client, context):
+    give(context)
+    take_back(context)
+    give(context)
+    sent, _record, _head = submit(context)
+    give_back(context, sent.id)
+    submit(context, statement="Fictional: with the test dates.")
+
+    client.force_login(context["owner"])
+    for_cso = client.get(reverse("v1:inbox")).json()
+    client.force_login(context["engineer"])
+    for_member = client.get(reverse("v1:inbox")).json()
+
+    assert for_cso["total"] == 1
+    assert rows(client, context["owner"]) == [("verify_evidence", "MIT-001", True)]
+    assert for_member["total"] == 0
+    assert rows(client, context["engineer"]) == [("waiting_for_cso", "MIT-001", False)]
+
+
 def test_a_members_row_follows_their_evidence_and_names_no_reason(client, context):
     _, delegations, _ = give(context)
     (given,) = delegations.delegations
@@ -251,6 +270,17 @@ def test_the_csos_route_to_mark_evidence_opened_is_gone(client, context):
     assert response.status_code == 404
     assert not SubmissionSeen.objects.exists()
     assert rows(client, context["owner"]) == [("verify_evidence", "MIT-001", True)]
+
+
+def test_a_row_without_access_stays_uncounted_and_sends_only_its_row(client, context):
+    give(context)
+    [shown] = items(client, context["engineer"])
+
+    take_back(context)
+
+    [kept] = items(client, context["engineer"])
+    assert kept == {**shown, "ask": "access_removed", "to_do": False}
+    assert client.get(reverse("v1:inbox")).json() == {"total": 0, "sources": []}
 
 
 def test_the_inbox_list_needs_a_verified_account(context):

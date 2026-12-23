@@ -42,6 +42,8 @@ export interface OpenableCellProps {
   onOpen?: () => void;
   /** Whether the row still waits on its person: its text is drawn heavy */
   toDo?: boolean;
+  /** Whether its person can no longer act on the row: its text is the muted colour */
+  muted?: boolean;
   /** Whether this cell says so to a screen reader: the row's first cell, so it is said once */
   announce?: boolean;
 }
@@ -50,6 +52,7 @@ export default function OpenableCell({
   content,
   onOpen,
   toDo = false,
+  muted = false,
   announce = false,
 }: OpenableCellProps) {
   const cell = (
@@ -61,7 +64,9 @@ export default function OpenableCell({
           <VisuallyHidden component="span">{`${TO_DO}:`}</VisuallyHidden>{" "}
         </>
       )}
-      <CellContent toDo={toDo}>{content}</CellContent>
+      <CellContent toDo={toDo} muted={muted}>
+        {content}
+      </CellContent>
     </>
   );
 

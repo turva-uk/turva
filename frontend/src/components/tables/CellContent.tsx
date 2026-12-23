@@ -15,7 +15,9 @@
  * bare text and would otherwise lose the body style.
  *
  * Text in a row still waiting on its person is drawn heavy, as an
- * email client draws unread mail. A control is left as it is.
+ * email client draws unread mail, and text in a row its person can no
+ * longer act on is drawn in the muted text colour. A control is left as
+ * it is.
  */
 
 import type { ReactNode } from "react";
@@ -27,11 +29,19 @@ export interface CellContentProps {
   children: ReactNode;
   /** Whether the row still waits on its person */
   toDo?: boolean;
+  /** Whether its person can no longer act on the row: its text is the muted colour */
+  muted?: boolean;
 }
 
-export default function CellContent({ children, toDo = false }: CellContentProps) {
+export default function CellContent({
+  children,
+  toDo = false,
+  muted = false,
+}: CellContentProps) {
   return isTextContent(children) ? (
-    <BodyTextInline heavy={toDo}>{children}</BodyTextInline>
+    <BodyTextInline heavy={toDo} c={muted ? "var(--muted-text-color)" : undefined}>
+      {children}
+    </BodyTextInline>
   ) : (
     <>{children}</>
   );

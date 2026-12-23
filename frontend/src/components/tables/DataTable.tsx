@@ -93,6 +93,14 @@ export interface DataTableProps<T> {
    * usual when it is left out.
    */
   isToDo?: (row: T) => boolean;
+  /**
+   * Whether its person can no longer act on a row, such as an inbox row
+   * whose access has ended. Its text is drawn in the muted text colour,
+   * so another sign must say why, such as the row's own words. It still
+   * opens, so the page can say what happened. Every row is drawn as usual
+   * when it is left out.
+   */
+  isMuted?: (row: T) => boolean;
   /** Loading state */
   loading?: boolean;
   /** Error message */
@@ -227,6 +235,7 @@ function DataTableView<T>({
   onRowClick: openRow,
   canOpenRow,
   isToDo,
+  isMuted,
   loading = false,
   error = null,
   emptyMessage = "No data found",
@@ -502,6 +511,7 @@ function DataTableView<T>({
             columns={columns}
             onClick={opener(row) ? openRow : undefined}
             toDo={isToDo?.(row) ?? false}
+            muted={isMuted?.(row) ?? false}
           />
         ))}
         {showPagination && (
@@ -566,6 +576,7 @@ function DataTableView<T>({
           {visibleData.map((row) => {
             const open = opener(row);
             const toDo = isToDo?.(row) ?? false;
+            const muted = isMuted?.(row) ?? false;
 
             return (
               <Table.Tr
@@ -578,6 +589,7 @@ function DataTableView<T>({
                     : undefined
                 }
                 style={open ? { cursor: "pointer" } : undefined}
+                className={muted ? classes.mutedRow : undefined}
               >
                 {columns.map((column, index) => (
                   <Table.Td
@@ -590,6 +602,7 @@ function DataTableView<T>({
                       content={column.render(row)}
                       onOpen={index === 0 ? open : undefined}
                       toDo={toDo}
+                      muted={muted}
                       announce={index === 0}
                     />
                   </Table.Td>

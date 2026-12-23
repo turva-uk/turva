@@ -23,8 +23,8 @@ export interface BodyTextInlineProps {
    */
   bold?: boolean;
   /**
-   * Heavier than bold, for a whole line someone has not opened yet, such
-   * as an inbox row. Defaults to false. Wins over `bold`.
+   * Heavier than bold, for a whole line still waiting on someone, such as
+   * an inbox row to do. Defaults to false. Wins over `bold`.
    */
   heavy?: boolean;
 }

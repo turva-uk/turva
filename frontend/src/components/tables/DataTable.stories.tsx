@@ -432,6 +432,24 @@ export const ToDoRowsAsCards: Story = {
 };
 
 /**
+ * Rows their person can no longer act on
+ *
+ * As an inbox draws a row whose access has ended: in the muted text
+ * colour, beside a row to do. The row still opens, so the page can say
+ * what happened, and in dark mode it hovers to the stripe's colour.
+ */
+export const MutedRows: Story = {
+  args: {
+    data: sampleUsers,
+    columns: userColumns,
+    onRowClick: fn(),
+    getRowKey: (user) => user.id,
+    isToDo: (user) => user.id === 1,
+    isMuted: (user) => user.id === 2 || user.id === 3,
+  },
+};
+
+/**
  * Error State
  *
  * Shows an error alert when data fails to load.
@@ -473,5 +491,10 @@ export const DarkModeLoading: Story = {
 
 export const DarkModeToDoRows: Story = {
   ...ToDoRows,
+  globals: { colorScheme: "dark" },
+};
+
+export const DarkModeMutedRows: Story = {
+  ...MutedRows,
   globals: { colorScheme: "dark" },
 };

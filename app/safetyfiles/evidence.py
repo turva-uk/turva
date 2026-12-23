@@ -18,7 +18,8 @@ from django.utils import timezone
 from app.accounts.models import User
 from app.organisations.models import Membership
 from app.safetyfiles.access import can_give_mitigation, locked_file, member_mitigations
-from app.safetyfiles.models import SafetyFile
+from app.safetyfiles.inbox import record_rows
+from app.safetyfiles.models import InboxRowKind, SafetyFile
 from app.safetyfiles.services import author_for
 from app.safetyfiles.submission_index import index_submissions
 from app.safetyfiles.teams import actor_identity, now
@@ -41,6 +42,17 @@ def evidence_text(submission: Submission) -> str:
     listed = "\n".join(f"- {value}" for value in submission.references)
 
     return f"{submission.statement.rstrip()}\n\nReferences:\n{listed}"
+
+
+def _deciders(team: FileTeam) -> list[int]:
+    """Each CSO named on the team who may decide a submission now."""
+    named = {person.user_id for person in (team.accountable, *team.collaborators)}
+
+    return [
+        user.pk
+        for user in User.objects.filter(pk__in=named, is_active=True)
+        if can_give_mitigation(team, user)
+    ]
 
 
 def _live_delegation(
@@ -152,6 +164,15 @@ def submit_evidence(
         # the inbox misses it until the index is rebuilt.
         recorded = repository.evidence()
         index_submissions(safety_file, recorded)
+        # A row for each CSO who may decide it now, kept even if they
+        # leave the team before reading it.
+        record_rows(
+            safety_file,
+            InboxRowKind.SUBMISSION,
+            mitigation_id,
+            sent.person.user_id,
+            _deciders(team),
+        )
 
         return sent, recorded, repository.head_sha
 

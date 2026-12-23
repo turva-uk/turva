@@ -13,3 +13,13 @@
 .header {
   overflow-wrap: normal;
 }
+
+/*
+ * A row its person can no longer act on is drawn in the muted text colour.
+ * In dark mode nothing paler than the text passes 4.5:1 on the hover's
+ * shade 8, so such a row hovers to the stripe's shade 9 instead, where the
+ * muted colour does. `theme.test.tsx` checks the colour on each surface.
+ */
+[data-mantine-color-scheme="dark"] tr.mutedRow[data-hover] {
+  --tr-hover-bg: var(--mantine-color-primary-9);
+}

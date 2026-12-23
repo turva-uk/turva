@@ -187,6 +187,7 @@
     "Renderable",
     "Riverbank",
     "safetyfiles",
+    "savepoint",
     "scannable",
     "seccomp",
     "Semgrep",

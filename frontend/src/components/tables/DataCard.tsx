@@ -55,6 +55,8 @@ export interface DataCardProps<T> {
   footer?: ReactNode;
   /** Whether this row still waits on its person: its text is drawn heavy */
   toDo?: boolean;
+  /** Whether its person can no longer act on this row: its text is the muted colour */
+  muted?: boolean;
 }
 
 /**
@@ -89,6 +91,7 @@ export default function DataCard<T>({
   loading = false,
   footer,
   toDo = false,
+  muted = false,
 }: DataCardProps<T>) {
   if (loading) {
     return <DataCardSkeleton />;
@@ -123,6 +126,7 @@ export default function DataCard<T>({
                 content={content}
                 onOpen={onClick && index === 0 ? () => onClick(row) : undefined}
                 toDo={toDo}
+                muted={muted}
                 announce={index === 0}
               />
             </Group>

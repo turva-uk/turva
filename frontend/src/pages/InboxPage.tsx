@@ -1,11 +1,12 @@
 import { Box, Stack } from "@mantine/core";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import type { InboxAsk, InboxItem } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
+import { NoticeModal } from "../components/notice-modal";
 import { PageStateMessage } from "../components/page-message";
 import { DataTableControlled, filterGroups, type FilterGroup } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
@@ -18,18 +19,24 @@ const NOTHING = "Nothing is waiting for you.";
 const ASKS: Record<InboxAsk, string> = {
   verify_evidence: "Verify evidence",
   evidence_returned: "Evidence returned",
-  evidence_replaced: "Replaced",
   give_evidence: "Give evidence",
   waiting_for_cso: "Waiting for a CSO",
   give_evidence_again: "Give evidence again",
   evidence_verified: "Evidence verified",
+  access_removed: "Access removed",
 };
 
 const TO_DO = "To do";
 const DONE = "Done";
 
 function regarding(item: InboxItem): string {
-  return `${item.mitigation_id}: ${item.title}`;
+  // A row whose mitigation has gone from the file keeps only its ID.
+  return item.title ? `${item.mitigation_id}: ${item.title}` : item.mitigation_id;
+}
+
+/** Whether the row's access has ended, so it opens nothing. */
+function withoutAccess(item: InboxItem): boolean {
+  return item.ask === "access_removed";
 }
 
 /** Where a row opens: the mitigation's page for a CSO's row, otherwise the member's own. */
@@ -83,14 +90,19 @@ const FILTER_GROUPS: FilterGroup<InboxItem>[] = [
  * the mitigation's page. For a member, each mitigation given to them (ADR
  * 0015), whose Ask follows their evidence on it, opening their read of
  * it. A row still to do is drawn heavy, as an email client draws unread
- * mail, and the envelope counts exactly those rows. Search and a filter
- * sit above it, as on other lists.
+ * mail, and the envelope counts exactly those rows. A row whose access has
+ * ended stays, paler, as "Access removed", and pressing it only says so,
+ * asking the server nothing. Search and a filter sit above it, as on
+ * other lists.
  *
  * The list is fetched again whenever the envelope's count changes, so the
  * page and the envelope agree without a reload.
  */
 export function InboxPage() {
   const navigate = useNavigate();
+  // The row whose pop-up is open, kept while it closes so its words stay.
+  const [noAccess, setNoAccess] = useState<InboxItem | null>(null);
+  const [noticeOpened, setNoticeOpened] = useState(false);
   const { data, error, refresh } = useApiResource<{ items: InboxItem[] }>("/inbox/items/");
 
   // When the envelope's count changes, such as a mitigation delegated while
@@ -130,10 +142,26 @@ export function InboxPage() {
             getRowKey={(item) =>
               `${item.opens}/${item.ask}/${item.slug}/${item.mitigation_id}/${item.sent_from}/${item.at}`
             }
-            onRowClick={(item) => void navigate(pageOf(item))}
+            onRowClick={(item) => {
+              if (withoutAccess(item)) {
+                setNoAccess(item);
+                setNoticeOpened(true);
+              } else void navigate(pageOf(item));
+            }}
             isToDo={(item) => item.to_do}
+            isMuted={withoutAccess}
             label="Inbox"
             emptyMessage={NOTHING}
+          />
+        )}
+        {noAccess && (
+          <NoticeModal
+            opened={noticeOpened}
+            onClose={() => setNoticeOpened(false)}
+            title={regarding(noAccess)}
+            variant="info"
+            status="You no longer have access"
+            description={`${noAccess.mitigation_id} in ${noAccess.file_name} is no longer yours to open. This row stays in your inbox as a record.`}
           />
         )}
       </Stack>

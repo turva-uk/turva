@@ -192,24 +192,22 @@ function server() {
           title: mitigation.title,
         };
         const items = [];
-        // The CSO keeps a row for every submission, to verify while it waits.
-        if (signedIn === person)
-          for (const value of submissions)
-            items.push({
-              ...about,
-              ask:
-                value.standing === "waiting"
-                  ? "verify_evidence"
-                  : value.standing === "returned"
-                    ? "evidence_returned"
-                    : value.standing === "replaced"
-                      ? "evidence_replaced"
-                      : "evidence_verified",
-              opens: "mitigation",
-              sent_from: value.name,
-              at: value.decided_at ?? value.submitted_at,
-              to_do: value.standing === "waiting",
-            });
+        // The CSO has one row for the member's evidence, as its latest
+        // submission reads: to verify while it waits.
+        if (signedIn === person && latest)
+          items.push({
+            ...about,
+            ask:
+              latest.standing === "waiting"
+                ? "verify_evidence"
+                : latest.standing === "returned"
+                  ? "evidence_returned"
+                  : "evidence_verified",
+            opens: "mitigation",
+            sent_from: latest.name,
+            at: latest.decided_at ?? latest.submitted_at,
+            to_do: latest.standing === "waiting",
+          });
         if (signedIn === member && given) {
           const mine = { ...about, opens: "member" };
           if (!latest)
@@ -553,8 +551,8 @@ it("the CSO finds a member's evidence in their inbox, returns it, and the member
   app.as(member, "/inbox");
   expect(await screen.findByRole("button", { name: "Waiting for a CSO" })).toBeInTheDocument();
   actor = app.as(person, "/inbox");
-  // The returned submission stays in the CSO's list, done, beside the one
-  // sent again, which is to do until a CSO decides it, opened or not.
+  // The CSO's one row for the member's evidence is to do again, opened or
+  // not, until a CSO decides what was sent.
   await actor.click(await screen.findByRole("button", { name: "To do: Verify evidence" }));
   expect(
     await screen.findByRole("table", { name: "Evidence submissions for MIT-001" }),
@@ -564,6 +562,5 @@ it("the CSO finds a member's evidence in their inbox, returns it, and the member
     await screen.findByRole("button", { name: "To do: Verify evidence" }),
   ).toBeInTheDocument();
   expect(screen.getByText("Verify evidence")).toHaveStyle({ fontWeight: "800" });
-  expect(screen.getByRole("button", { name: "Evidence returned" })).toBeInTheDocument();
-  expect(screen.getByText("Evidence returned")).toHaveStyle({ fontWeight: "500" });
+  expect(screen.queryByRole("button", { name: "Evidence returned" })).not.toBeInTheDocument();
 });
