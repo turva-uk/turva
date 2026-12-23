@@ -1,73 +1,82 @@
 {
   "guides/create-a-safety-file/01-start-a-new-file.png": [
     {
-      "x": 0.232,
-      "y": 0.4141,
-      "width": 0.4303,
-      "height": 0.0525,
+      "x": 0.8672,
+      "y": 0.1975,
+      "width": 0.0266,
+      "height": 0.0425,
       "action": "press"
     }
   ],
   "guides/create-a-safety-file/02-system-name.png": [
     {
       "x": 0.2156,
-      "y": 0.4146,
+      "y": 0.3415,
       "width": 0.7719,
-      "height": 0.0335,
+      "height": 0.0276,
       "action": "type"
     }
   ],
   "guides/create-a-safety-file/03-standard.png": [
     {
       "x": 0.2156,
-      "y": 0.4876,
+      "y": 0.4016,
       "width": 0.7719,
-      "height": 0.0335,
+      "height": 0.0276,
       "action": "choose"
     }
   ],
   "guides/create-a-safety-file/04-organisation.png": [
     {
       "x": 0.2156,
-      "y": 0.5882,
+      "y": 0.4618,
       "width": 0.7719,
-      "height": 0.0335,
+      "height": 0.0276,
+      "action": "choose"
+    }
+  ],
+  "guides/create-a-safety-file/05-reason.png": [
+    {
+      "x": 0.2156,
+      "y": 0.6208,
+      "width": 0.7719,
+      "height": 0.0678,
       "action": "type"
     }
   ],
-  "guides/create-a-safety-file/05-intended-use.png": [
+  "guides/create-a-safety-file/06-intended-use.png": [
     {
       "x": 0.2156,
-      "y": 0.6887,
+      "y": 0.7438,
       "width": 0.7719,
-      "height": 0.1286,
+      "height": 0.1059,
       "action": "type"
     }
   ],
-  "guides/create-a-safety-file/06-recorded-in-your-name.png": [
+  "guides/create-a-safety-file/07-recorded-in-your-name.png": [
     {
       "x": 0.2156,
-      "y": 0.2191,
+      "y": 0.1805,
       "width": 0.7719,
-      "height": 0.1285,
+      "height": 0.1058,
       "action": "read"
     }
   ],
-  "guides/create-a-safety-file/07-create-the-file.png": [
+  "guides/create-a-safety-file/08-create-the-file.png": [
     {
       "x": 0.7383,
-      "y": 0.9154,
+      "y": 0.9306,
       "width": 0.1539,
-      "height": 0.0335,
+      "height": 0.0276,
       "action": "press"
     }
   ],
-  "guides/create-a-safety-file/08-file-created.png": [
+  "guides/create-a-safety-file/09-file-created.png": [
     {
       "x": 0.2156,
-      "y": 0.1404,
+      "y": 0.1351,
       "width": 0.7719,
-      "height": 0.0757,
+      "height": 0.0921,
       "action": "read"
     }
   ]

@@ -361,6 +361,8 @@ Turva shows guides under **Guides** in the side bar, starting with one on creati
 
 A Clinical Safety Officer decided on 22 December 2026 that guides carry no fixed line saying they are not clinical judgement, because their readers are professional CSOs, and that a guide is live once its pull request is reviewed and merged, with no separate approval. Working out a step's progress from recorded evidence is not built. TH-011 remains open.
 
+On 23 December 2026 a Clinical Safety Officer decided to note here the change to the guide on creating a safety file (TH-011), with the scores unchanged. The guide now describes the form as it is: a safety file is created only in an organisation where the person holds a current CSO appointment, the choice of organisation is final, and the person gives a reason for the team decision. It adds no step that stands in for a clinical judgement, and its DCB0160 quotes are unchanged. Its version rose to 3 with its new wording. TH-011 remains open.
+
 ### Planned Kubernetes and Helm deployment
 
 The MBPCC Kubernetes path is planned in [ADR 0008](specifications/adr/0008-kubernetes-and-helm-deployment.md). A PersistentVolume does not constitute a backup; consistent off-cluster copies and an isolated restore drill are required (TH-003). Interrupted saves may leave a dirty tree, which must be preserved for inspection. Every repository Job must obey the same lock rules as the application (TH-004). Git and PostgreSQL backups need compatible recovery points and live-access checks before restored evidence is served (TH-005).

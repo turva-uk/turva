@@ -124,11 +124,11 @@ Asked for during the walk through, 23 December 2026, after the older dev safety 
 
 From the Debrief, 23 December 2026: "The new guide to creating a safety file still describes the free-text Organisation box". A new unit.
 
-- [ ] Rewrite the Organisation section of `frontend/src/guides/content/create-a-safety-file.md`: the person chooses one of the organisations where they hold a current CSO appointment, the choice is final because Turva does not move a safety file between organisations, and they become its accountable CSO. Drop the sentence about adopting the file later.
-- [ ] Add a section for the reason for the team decision, in the guide's own style, saying it is recorded with the file's team in its first version.
-- [ ] Update `frontend/e2e/guides/create-a-safety-file.spec.ts` to choose the organisation from the drop-down and give a reason, and to photograph both, then retake the screenshots with `just guide-screenshots`. Keep the numbering in order, and update `frontend/src/guides/highlights.json` as the run writes it.
-- [ ] Run `npx vitest run --project unit src/guides` and the guide page's tests.
-- [ ] `SAFETY.md`: TH-011 covers guidance that could mislead. Say in the Debrief whether the change needs it, for a Clinical Safety Officer to decide.
+- [x] Rewrite the Organisation section of `frontend/src/guides/content/create-a-safety-file.md`: the person chooses one of the organisations where they hold a current CSO appointment, the choice is final because Turva does not move a safety file between organisations, and they become its accountable CSO. Drop the sentence about adopting the file later. Built: the guide also says, under Start a new file, that creating a file needs a current CSO appointment and to ask the organisation's administrator for one.
+- [x] Add a section for the reason for the team decision, in the guide's own style, saying it is recorded with the file's team in its first version.
+- [x] Update `frontend/e2e/guides/create-a-safety-file.spec.ts` to choose the organisation from the drop-down and give a reason, and to photograph both, then retake the screenshots with `just guide-screenshots`. Keep the numbering in order, and update `frontend/src/guides/highlights.json` as the run writes it. Built: a fresh account has no CSO appointment, so it is never offered Create safety file. The script signs in as the demo CSO instead, who appoints themselves in the demo organisation, with no screenshot, as the colleague user story does. The pictures are now 01 to 09, with `05-reason.png` new; the old 05 to 08 are removed, and their highlights with them. The guide's version is raised to 3 in `frontend/src/guides/registry.ts`, with its new hash.
+- [x] Run `npx vitest run --project unit src/guides` and the guide page's tests. Run 23 December 2026: `npx vitest run --project unit src/guides src/pages/GuidePage* src/pages/Guides*`, 40 passed, after `GuidePage.test.tsx` was changed on purpose to count 9 pictures. `just guide-screenshots`: 1 passed.
+- [x] `SAFETY.md`: TH-011 covers guidance that could mislead. Say in the Debrief whether the change needs it, for a Clinical Safety Officer to decide.
 
 ## Phase 9: `SAFETY.md` notes the team record upgrade under TH-005
 
@@ -142,9 +142,9 @@ From the Debrief, 23 December 2026: "`SAFETY.md` is unchanged for the team recor
 
 From the Debrief, 23 December 2026: "`SAFETY.md` is unchanged for the guide". Changes unit 6.
 
-- [ ] Add a dated paragraph to `SAFETY.md` beside the other TH-011 notes, scores unchanged. It says the create a safety file guide now describes choosing an organisation where the person holds a current CSO appointment, that the choice is final, and the reason for the team decision; it adds no step that stands in for a clinical judgement, and keeps its DCB0160 quotes unchanged. A Clinical Safety Officer decided in `/g`, 23 December 2026, that it is noted here.
-- [ ] The commit message of unit 6 says `SAFETY.md` changed, naming TH-011.
-- [ ] Run the cspell and Prettier hooks on `SAFETY.md`; no code changes, so no tests beyond those unit 6 already ran.
+- [x] Add a dated paragraph to `SAFETY.md` beside the other TH-011 notes, scores unchanged. It says the create a safety file guide now describes choosing an organisation where the person holds a current CSO appointment, that the choice is final, and the reason for the team decision; it adds no step that stands in for a clinical judgement, and keeps its DCB0160 quotes unchanged. A Clinical Safety Officer decided in `/g`, 23 December 2026, that it is noted here.
+- [x] The commit message of unit 6 says `SAFETY.md` changed, naming TH-011.
+- [x] Run the cspell and Prettier hooks on `SAFETY.md`; no code changes, so no tests beyond those unit 6 already ran. Built 23 December 2026: the paragraph closes the In-app guides section.
 
 ## Human walk through
 
@@ -159,6 +159,7 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 7. [x] **This step makes a safety file unreadable on purpose: put it back at the end.** On **Organisations**, open Riverbank Health Federation and reappoint yourself as its CSO. Then create a new safety file there, named **Unavailable badge test**, standard DCB0160, with any intended use and reason; Turva gives it the address `/safety-files/unavailable-badge-test`. On the dev box, in a terminal, run `cd ~/github/turva/.turva-data/safety-files/unavailable-badge-test && echo broken > .turva/team.yaml`, which changes the safety file's team without committing it. Open **Safety files** from the side bar: **Unavailable badge test** is listed with an **Unavailable** badge and "Not known" for its standard, visibility and created date, and clicking it does nothing. Go to `http://turva.localhost:5223/safety-files/unavailable-badge-test`: "This safety file cannot be read" shows. Then put it back, in the same folder: `git checkout -- .turva/team.yaml`. Reload **Safety files**: the safety file opens as normal.
 8. [x] On **Safety files**, hover over the **Unavailable** badge left by step 7 (break the team again as step 7 says, then put it back). Its hint sits on the page's own colour with a thin line round it, clear of the grey row beneath, and looks the same as the hint on the table's search button. Then open a hazard and hover over its saved version, beside its title: the same hint shows the full reference. No small plain browser hint appears anywhere.
 9. [x] In the worktree, run `just upgrade-team-files --author <the demo account's email>`. It lists nothing to upgrade and says "No older team records found (development)." Nothing is changed without `--apply`.
+10. [x] Open **Guides**, then **Create a safety file**. It says you need a current CSO appointment, shows the Organisation drop-down with Riverbank Health Federation chosen, and has a section on the reason for the team decision. It no longer mentions typing the organisation's name or adopting the file.
 
 ## Decisions
 
@@ -170,7 +171,7 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 
 ## Debrief
 
-Built on `feature/organisation-chosen-on-create`, units 1 to 5.
+Built on `feature/organisation-chosen-on-create`, units 1 to 6.
 
 ### Your call
 
@@ -190,6 +191,10 @@ Built on `feature/organisation-chosen-on-create`, units 1 to 5.
 
 - [x] **`SAFETY.md` is unchanged for the team record upgrade.** - It commits to safety files' Git history, which the audit trail covers, so a Clinical Safety Officer decides. My reasoning: each upgrade is a new commit attributed to a named, active account, adding an empty `members` list and nothing else; history is never rewritten; a file with uncommitted changes is skipped; and the command refuses outside a development stack and test.turva.org. An empty list grants nobody anything. A question for you. (Unit 5, Phase 7.) Change: note it under TH-005, scores unchanged, in Phase 9. Answered in `/g`, 23 December 2026, by a Clinical Safety Officer.
 - [x] **The upgrade knows test.turva.org by its address alone.** - `maintenance_environment()` in `app/safetyfiles/management/commands/upgrade_team_files.py` reads the host from `SITE_BASE_URL`. The Helm chart's default `host` in `helm/turva/values.yaml` is test.turva.org, so a production install that kept that default would let it run. The other choice is an explicit setting naming the environment, which the deployment would have to set. My reading. (Unit 5, Phase 7.) Kept as built: a production install with the test address would be broken anyway. Answered in `/g`, 23 December 2026.
+
+- [x] **`SAFETY.md` is unchanged for the guide.** - TH-011 is guidance mistaken for the clinical safety judgement. The guide now describes the form as it is: choosing an organisation where the person holds a current CSO appointment, and giving a reason for the team decision. It adds no step that stands in for a clinical judgement, and keeps its DCB0160 quotes as they were. My reading, for a Clinical Safety Officer to decide. (Unit 6, Phase 8.) Change: note it under TH-011, scores unchanged, in Phase 10. Answered in `/g`, 23 December 2026, by a Clinical Safety Officer.
+- [x] **Departed from the plan: the guide's pictures are taken as the demo CSO.** - A fresh account has no CSO appointment, so Turva never offers it Create safety file. `frontend/e2e/guides/create-a-safety-file.spec.ts` now signs in as the demo CSO, who appoints themselves in the demo organisation first, with no screenshot. So the first picture shows the list with the demo file and the Create safety file icon above it, not the empty card; the guide's text names both. (Unit 6, Phase 8.) Closed in the walk through: step 10 showed the guide as built.
+- [x] **The guide is version 3, reviewed 23 December 2026.** - `reviewed` in `frontend/src/guides/registry.ts` is the day the wording was last checked against its sources. I checked its DCB0160 quotes, which are unchanged. My reading. (Unit 6, Phase 8.) My call, technical.
 
 ### Worth a second look
 
@@ -238,7 +243,11 @@ Built on `feature/organisation-chosen-on-create`, units 1 to 5.
 
 - [x] **The upgrade script lands as asked in the walk through**, on 23 December 2026: `just upgrade-team-files` (alias `utf`) and `s/safety-files/upgrade-team-files` run the `upgrade_team_files` command, which lists older team records, or with `--apply` upgrades them and rebuilds the index. Run: `./s/test safety_file -k "AddMembersList or CommittedOrganisation"`, 17 passed; `./s/test app/safetyfiles/tests/test_upgrade_team_files.py app/safetyfiles/tests/test_reindex.py`, 24 passed. Six of the command's tests failed with its environment guard switched off. (Unit 5, Phase 7.) Settled.
 
-- [ ] **`SAFETY.md` notes the team record upgrade under TH-005**, scores unchanged, as decided in `/g` on 23 December 2026. The paragraph follows the 22 December TH-005 note. (Unit 5, Phase 9.)
+- [x] **The guide to creating a safety file describes the drop-down and the reason**, as decided in `/g` on 23 December 2026. It says a file needs a current CSO appointment, and to ask the organisation's administrator for one. `GuidePage.test.tsx` changed on purpose from 8 pictures to 9. Run: `npx vitest run --project unit src/guides src/pages/GuidePage* src/pages/Guides*`, 40 passed; `just guide-screenshots`, 1 passed. Rendered `/guides/create-a-safety-file` at 320, 390, 768 and 1440 wide and 200% zoom, light and dark, with 0 findings. (Unit 6, Phase 8.) Settled.
+
+- [x] **`SAFETY.md` notes the team record upgrade under TH-005**, scores unchanged, as decided in `/g` on 23 December 2026. The paragraph follows the 22 December TH-005 note. (Unit 5, Phase 9.) Settled: the note says what was decided in `/g`.
+
+- [x] **`SAFETY.md` notes the guide change under TH-011**, scores unchanged, as decided in `/g` on 23 December 2026. The paragraph closes the In-app guides section. (Unit 6, Phase 10.) Settled: the note says what was decided in `/g`.
 
 ### Screenshots
 
@@ -277,3 +286,7 @@ Built on `feature/organisation-chosen-on-create`, units 1 to 5.
    ![A version reference with its hint, light](screenshots/2026-12-22-organisation-chosen-on-create-plan-story-version-reference-light.png)
 
    ![A version reference with its hint, dark](screenshots/2026-12-22-organisation-chosen-on-create-plan-story-version-reference-dark.png)
+
+8. The guide's Organisation section, with its new picture of the drop-down, and the new section on the reason below it.
+
+   ![The guide's Organisation section](screenshots/2026-12-22-organisation-chosen-on-create-plan-guide-organisation.png)
