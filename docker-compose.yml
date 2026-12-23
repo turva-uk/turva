@@ -122,10 +122,10 @@ services:
 
   postgres:
     # Pinned deliberately. PGDATA includes the major version
-    # (/var/lib/postgresql/18/docker) while the volume is mounted one level up,
-    # so a floating tag would silently initialise an empty database inside the
-    # existing volume the day PostgreSQL 19 ships. Major upgrades need a
-    # dump/restore, not a tag change.
+    # (/var/lib/postgresql/19/docker) while the volume is mounted one level up,
+    # and a new major version refuses to start on the last one's data. Change
+    # the major version only with s/postgres/upgrade beside it, as
+    # DEVELOPMENT.md says under "Upgrading PostgreSQL".
     image: postgres:19.0
     environment:
       POSTGRES_USER: postgres
