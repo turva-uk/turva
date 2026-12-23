@@ -203,6 +203,33 @@ describe("DataTable", () => {
       const row = screen.getByText("Alice").closest("tr");
       expect(row).toHaveStyle({ cursor: "pointer" });
     });
+
+    it("draws a row it may not open without a click, a pointer or a button", async () => {
+      const user = userEvent.setup();
+      const users: TestUser[] = [
+        { id: 1, name: "Alice", email: "alice@example.com" },
+        { id: 2, name: "Bob", email: "bob@example.com" },
+      ];
+      const columns: Column<TestUser>[] = [{ header: "Name", render: (u) => u.name }];
+      const handleRowClick = vi.fn();
+
+      renderWithMantine(
+        <DataTable
+          data={users}
+          columns={columns}
+          onRowClick={handleRowClick}
+          canOpenRow={(u) => u.name !== "Bob"}
+          getRowKey={(u) => u.id}
+        />,
+      );
+      const bob = screen.getByText("Bob");
+      await user.click(bob);
+
+      expect(screen.getByRole("button", { name: "Alice" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Bob" })).not.toBeInTheDocument();
+      expect(bob.closest("tr")).not.toHaveStyle({ cursor: "pointer" });
+      expect(handleRowClick).not.toHaveBeenCalled();
+    });
   });
 
   describe("Loading state", () => {

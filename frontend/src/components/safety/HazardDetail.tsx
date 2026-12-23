@@ -32,9 +32,9 @@ import type { Column } from "@/components/tables/DataTable";
 import {
   BodyText,
   BodyTextBold,
-  BodyTextInline,
   FieldDescription,
   Heading,
+  VersionReference,
 } from "@/components/typography";
 import {
   raisedScores,
@@ -175,10 +175,7 @@ export default function HazardDetail({
               {version}
               {reference && (
                 <>
-                  , reference{" "}
-                  <BodyTextInline title={`Saved version ${reference}`}>
-                    {reference.slice(0, 8)}
-                  </BodyTextInline>
+                  , reference <VersionReference reference={reference} />
                 </>
               )}
             </BodyText>

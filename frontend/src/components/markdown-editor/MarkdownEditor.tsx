@@ -30,12 +30,13 @@
  */
 
 import { Box, Stack } from "@mantine/core";
-import { RichTextEditor } from "@mantine/tiptap";
+import { DEFAULT_LABELS, RichTextEditor } from "@mantine/tiptap";
 import type { Content, Extensions, JSONContent } from "@tiptap/core";
 import { Fragment, type Node as PmNode, Slice } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { type Editor, useEditor, useEditorState } from "@tiptap/react";
 import {
+  cloneElement,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -44,6 +45,7 @@ import {
   useState,
   type ReactElement,
   type ReactNode,
+  type Ref,
 } from "react";
 import Icon from "@/components/icons/Icon";
 import {
@@ -56,6 +58,7 @@ import {
   IconTablePlus,
 } from "@/components/icons/appIcons";
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
+import AppTooltip from "@/components/tooltip/AppTooltip";
 import { BodyTextBold } from "@/components/typography";
 import type { SavedChange } from "@/api/types";
 import {
@@ -160,6 +163,34 @@ const TABLE_ACTIONS: readonly TableAction[] = [
  * The table controls: the row and column ones while the cursor is in a
  * table, and one to start a table while it is not.
  */
+/**
+ * Takes away the browser's own tooltip from a toolbar button once it is drawn.
+ * React sets the attribute again only if its value changes, and it never does.
+ */
+function dropBrowserTooltip(node: HTMLElement | null): void {
+  node?.removeAttribute("title");
+}
+
+/**
+ * A built-in toolbar button's hint, in the app's tooltip like every other.
+ *
+ * Mantine's own controls, such as Bold, give themselves the browser's `title`
+ * tooltip, with the words of their `aria-label`, and the Link button gives no
+ * way to turn it off. So the hint shows the same words in `AppTooltip`, and
+ * the button's `title` is taken away once it is drawn.
+ */
+function ToolbarHint({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactElement<{ ref?: Ref<HTMLButtonElement> }>;
+}) {
+  return (
+    <AppTooltip label={label}>{cloneElement(children, { ref: dropBrowserTooltip })}</AppTooltip>
+  );
+}
+
 function TableControls({ editor }: { editor: Editor | null }) {
   // Whether the cursor is in a table, and which actions it allows there.
   // Compared deeply, so the toolbar redraws only when either changes.
@@ -177,15 +208,20 @@ function TableControls({ editor }: { editor: Editor | null }) {
   if (!inTable) {
     return (
       <RichTextEditor.ControlsGroup>
-        <RichTextEditor.Control
-          aria-label="Insert a table"
-          title="Insert a table"
-          onClick={() =>
-            editor.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run()
-          }
-        >
-          <Icon icon={<IconTablePlus />} size="sm" />
-        </RichTextEditor.Control>
+        <AppTooltip label="Insert a table">
+          <RichTextEditor.Control
+            aria-label="Insert a table"
+            onClick={() =>
+              editor
+                .chain()
+                .focus()
+                .insertTable({ rows: 3, cols: 2, withHeaderRow: true })
+                .run()
+            }
+          >
+            <Icon icon={<IconTablePlus />} size="sm" />
+          </RichTextEditor.Control>
+        </AppTooltip>
       </RichTextEditor.ControlsGroup>
     );
   }
@@ -193,15 +229,15 @@ function TableControls({ editor }: { editor: Editor | null }) {
   return (
     <RichTextEditor.ControlsGroup>
       {TABLE_ACTIONS.map((action, index) => (
-        <RichTextEditor.Control
-          key={action.label}
-          aria-label={action.label}
-          title={action.label}
-          disabled={!(state?.allowed[index] ?? false)}
-          onClick={() => action.run(editor)}
-        >
-          <Icon icon={action.icon} size="sm" />
-        </RichTextEditor.Control>
+        <AppTooltip key={action.label} label={action.label}>
+          <RichTextEditor.Control
+            aria-label={action.label}
+            disabled={!(state?.allowed[index] ?? false)}
+            onClick={() => action.run(editor)}
+          >
+            <Icon icon={action.icon} size="sm" />
+          </RichTextEditor.Control>
+        </AppTooltip>
       ))}
     </RichTextEditor.ControlsGroup>
   );
@@ -951,23 +987,49 @@ function EditorFrame({
           >
             {summary && <Box w="100%">{summary}</Box>}
             <RichTextEditor.ControlsGroup>
-              <RichTextEditor.Bold />
-              <RichTextEditor.Italic />
-              {marks && <RichTextEditor.Underline />}
-              {marks && <RichTextEditor.Strikethrough />}
+              <ToolbarHint label={DEFAULT_LABELS.boldControlLabel}>
+                <RichTextEditor.Bold />
+              </ToolbarHint>
+              <ToolbarHint label={DEFAULT_LABELS.italicControlLabel}>
+                <RichTextEditor.Italic />
+              </ToolbarHint>
+              {marks && (
+                <ToolbarHint label={DEFAULT_LABELS.underlineControlLabel}>
+                  <RichTextEditor.Underline />
+                </ToolbarHint>
+              )}
+              {marks && (
+                <ToolbarHint label={DEFAULT_LABELS.strikeControlLabel}>
+                  <RichTextEditor.Strikethrough />
+                </ToolbarHint>
+              )}
             </RichTextEditor.ControlsGroup>
             <RichTextEditor.ControlsGroup>
-              <RichTextEditor.H2 />
-              <RichTextEditor.H3 />
+              <ToolbarHint label={DEFAULT_LABELS.h2ControlLabel}>
+                <RichTextEditor.H2 />
+              </ToolbarHint>
+              <ToolbarHint label={DEFAULT_LABELS.h3ControlLabel}>
+                <RichTextEditor.H3 />
+              </ToolbarHint>
             </RichTextEditor.ControlsGroup>
             <RichTextEditor.ControlsGroup>
-              <RichTextEditor.BulletList />
-              <RichTextEditor.OrderedList />
-              <RichTextEditor.Blockquote />
+              <ToolbarHint label={DEFAULT_LABELS.bulletListControlLabel}>
+                <RichTextEditor.BulletList />
+              </ToolbarHint>
+              <ToolbarHint label={DEFAULT_LABELS.orderedListControlLabel}>
+                <RichTextEditor.OrderedList />
+              </ToolbarHint>
+              <ToolbarHint label={DEFAULT_LABELS.blockquoteControlLabel}>
+                <RichTextEditor.Blockquote />
+              </ToolbarHint>
             </RichTextEditor.ControlsGroup>
             <RichTextEditor.ControlsGroup>
-              <RichTextEditor.Link />
-              <RichTextEditor.Unlink />
+              <ToolbarHint label={DEFAULT_LABELS.linkControlLabel}>
+                <RichTextEditor.Link disableTooltips />
+              </ToolbarHint>
+              <ToolbarHint label={DEFAULT_LABELS.unlinkControlLabel}>
+                <RichTextEditor.Unlink />
+              </ToolbarHint>
             </RichTextEditor.ControlsGroup>
             <TableControls editor={editor} />
           </RichTextEditor.Toolbar>

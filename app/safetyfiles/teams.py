@@ -16,7 +16,9 @@ from app.safetyfiles.access import (
     can_give_mitigation,
     can_manage_team,
     can_take_back_mitigation,
+    checked_csos,
     current_actor,
+    identity_for,
     locked_file,
 )
 from app.safetyfiles.delegation_index import index_delegations
@@ -27,11 +29,10 @@ from safety_file.errors import (
     DirtyRepositoryError,
     RepositoryBusyError,
     SafetyFileError,
-    StaleVersionError,
     ValidationError,
 )
 from safety_file.repository import SafetyFileRepository
-from safety_file.team import FileTeam, TeamMember, TeamPerson
+from safety_file.team import FileTeam, TeamMember
 
 #: The removal recorded when a member is named as a CSO on the file.
 NAMED_AS_CSO = "Named as a CSO on this file."
@@ -49,16 +50,6 @@ RESTORED = "Restored: removing them from the organisation failed."
 SAYS_WHY = (DirtyRepositoryError, RepositoryBusyError, ValidationError)
 
 logger = logging.getLogger(__name__)
-
-
-def identity_for(member):
-    return TeamPerson(
-        user_id=str(member.user_id),
-        membership_id=str(member.pk),
-        appointment_id=str(member.cso_appointment),
-        name=member.user.get_full_name() or member.user.email,
-        email=member.user.email,
-    )
 
 
 def kept_members(previous: FileTeam | None, csos: Iterable[Membership]) -> tuple[TeamMember, ...]:
@@ -137,27 +128,7 @@ def save_file_team(
                 "A file cannot be transferred between organisations through team editing."
             )
         identifiers = [str(accountable_id), *(str(value) for value in collaborator_ids)]
-        if len(identifiers) != len(set(identifiers)):
-            raise ValidationError("Name each person only once, with exactly one accountable CSO.")
-        members = {
-            str(member.pk): member
-            for member in Membership.objects.filter(
-                organisation=organisation, pk__in=identifiers, active=True
-            ).select_related("user")
-        }
-        if set(members) != set(identifiers) or not all(
-            member.eligible_cso for member in members.values()
-        ):
-            raise ValidationError(
-                "Every file CSO must have a current appointment in this organisation. Reload the team choices after any role change."
-            )
-        if set(expected_appointments) != set(identifiers) or any(
-            str(expected_appointments[value]) != str(members[value].cso_appointment)
-            for value in identifiers
-        ):
-            raise StaleVersionError(
-                "A selected CSO appointment changed after this form opened. Nothing was saved. Keep your draft and reload the choices before a new team decision."
-            )
+        members = checked_csos(organisation, identifiers, expected_appointments)
         if previous is None and members[str(accountable_id)].user_id != current_actor(actor).pk:
             raise ValidationError(
                 "Adoption must name the legacy owner as the first accountable CSO. Transfer accountability in a later explicit team save."

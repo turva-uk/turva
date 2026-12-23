@@ -8,6 +8,7 @@
 /* eslint-disable react-refresh/only-export-components */
 
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect } from "vitest";
 import type { RenderOptions } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
@@ -325,4 +326,15 @@ export function getGuidanceNote(title: string): HTMLElement {
   expect(notes, `one guidance note titled "${title}"`).toHaveLength(1);
 
   return notes[0] as HTMLElement;
+}
+
+/**
+ * Check that hovering over `target` shows `text` in the app's tooltip, and
+ * that nothing on the page leans on the browser's own `title` tooltip.
+ */
+export async function expectHoverHint(target: Element, text: string | RegExp): Promise<void> {
+  await userEvent.hover(target);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(text);
+  expect(document.querySelector("[title]:not(iframe)")).toBeNull();
+  await userEvent.unhover(target);
 }

@@ -79,6 +79,12 @@ export interface DataTableProps<T> {
   columns: Column<T>[];
   /** Row click handler - receives the row data */
   onRowClick?: (row: T) => void;
+  /**
+   * Whether a row may be opened, when only some may: a row it refuses is
+   * drawn without the click, the pointer and the keyboard button, so it is
+   * plainly not a way in. Every row may be opened when it is left out.
+   */
+  canOpenRow?: (row: T) => boolean;
   /** Loading state */
   loading?: boolean;
   /** Error message */
@@ -210,7 +216,8 @@ export default function DataTable<T>(props: DataTableProps<T>) {
 function DataTableView<T>({
   data,
   columns,
-  onRowClick,
+  onRowClick: openRow,
+  canOpenRow,
   loading = false,
   error = null,
   emptyMessage = "No data found",
@@ -224,6 +231,10 @@ function DataTableView<T>({
   hideHeader = false,
   label,
 }: DataTableProps<T>) {
+  // The handler for one row, or none for a row that may not be opened.
+  const opener = (row: T) =>
+    openRow && (canOpenRow?.(row) ?? true) ? () => openRow(row) : undefined;
+
   if (
     initialPageSize !== undefined &&
     (!Number.isSafeInteger(initialPageSize) || initialPageSize < 1)
@@ -474,7 +485,12 @@ function DataTableView<T>({
           />
         )}
         {visibleData.map((row) => (
-          <DataCard key={getRowKey(row)} row={row} columns={columns} onClick={onRowClick} />
+          <DataCard
+            key={getRowKey(row)}
+            row={row}
+            columns={columns}
+            onClick={opener(row) ? openRow : undefined}
+          />
         ))}
         {showPagination && (
           <TablePagination>
@@ -498,7 +514,7 @@ function DataTableView<T>({
         striped
         stripedColor={stripedColor}
         // Only where a click opens the row: a highlight says that it does.
-        highlightOnHover={onRowClick !== undefined}
+        highlightOnHover={openRow !== undefined}
         highlightOnHoverColor={hoverColor}
         aria-label={label}
       >
@@ -535,33 +551,37 @@ function DataTableView<T>({
           </Table.Thead>
         )}
         <Table.Tbody>
-          {visibleData.map((row) => (
-            <Table.Tr
-              key={getRowKey(row)}
-              onClick={
-                onRowClick
-                  ? (event) => {
-                      if (shouldActivateRow(event)) onRowClick(row);
-                    }
-                  : undefined
-              }
-              style={onRowClick ? { cursor: "pointer" } : undefined}
-            >
-              {columns.map((column, index) => (
-                <Table.Td
-                  key={index}
-                  className={classes.cell}
-                  style={{ verticalAlign: "middle" }}
-                >
-                  {/* The first cell is the keyboard way into the row. */}
-                  <OpenableCell
-                    content={column.render(row)}
-                    onOpen={onRowClick && index === 0 ? () => onRowClick(row) : undefined}
-                  />
-                </Table.Td>
-              ))}
-            </Table.Tr>
-          ))}
+          {visibleData.map((row) => {
+            const open = opener(row);
+
+            return (
+              <Table.Tr
+                key={getRowKey(row)}
+                onClick={
+                  open
+                    ? (event) => {
+                        if (shouldActivateRow(event)) open();
+                      }
+                    : undefined
+                }
+                style={open ? { cursor: "pointer" } : undefined}
+              >
+                {columns.map((column, index) => (
+                  <Table.Td
+                    key={index}
+                    className={classes.cell}
+                    style={{ verticalAlign: "middle" }}
+                  >
+                    {/* The first cell is the keyboard way into the row. */}
+                    <OpenableCell
+                      content={column.render(row)}
+                      onOpen={index === 0 ? open : undefined}
+                    />
+                  </Table.Td>
+                ))}
+              </Table.Tr>
+            );
+          })}
         </Table.Tbody>
       </Table>
       {showPagination && (

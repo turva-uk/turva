@@ -117,10 +117,10 @@ export const GUIDES = [
     summary:
       "Start the safety file for a system you are deploying, and what each field is for.",
     standards: ["DCB0160"],
-    version: 2,
-    reviewed: "2026-12-22",
+    version: 3,
+    reviewed: "2026-12-23",
     sources: [DCB0160_SPECIFICATION, DCB0160_PAGE],
-    contentHash: "5ad4b21673700bc11aaa2487d39b1718406d135cb2c7174469ecfdbb7414772a",
+    contentHash: "a0952612055bb85c0b39280689f2cc7bbc44a884b604afbb2bd85c3bc5e0b2e5",
   },
 ] as const satisfies readonly Guide[];
 

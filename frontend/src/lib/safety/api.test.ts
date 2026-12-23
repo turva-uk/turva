@@ -134,8 +134,10 @@ describe("files", () => {
     const input = {
       name: "Ward list",
       standard: "DCB0160" as const,
-      organisation: "Riverbank Health Federation",
+      organisation_id: "a1b2c3d4-0000-4000-8000-000000000001",
       intended_use: "Finding a patient on a ward.",
+      expected_appointment: "a1b2c3d4-0000-4000-8000-000000000002",
+      reason: "The deploying organisation's CSO is accountable.",
     };
     await createFile(input);
 

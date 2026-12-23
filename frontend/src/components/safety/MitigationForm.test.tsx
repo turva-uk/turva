@@ -7,7 +7,7 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { blankMitigation } from "@/lib/safety";
-import { renderWithMantine } from "@/test/test-utils";
+import { expectHoverHint, renderWithMantine } from "@/test/test-utils";
 import {
   FLAGGING_MITIGATION,
   SAMPLE_HAZARDS,
@@ -131,7 +131,7 @@ describe("MitigationForm", () => {
     ],
   ])(
     "shows the version opened between the control type and the evidence in %s",
-    (_name, initial, type) => {
+    async (_name, initial, type) => {
       const reference = "c".repeat(40);
       renderForm({ initial, version: "3", reference });
 
@@ -148,10 +148,7 @@ describe("MitigationForm", () => {
       const line = label.closest(".mantine-Group-root");
       expect(line).toHaveTextContent(/^Version:\s*3, reference c{8}$/);
       expect(line?.querySelector("code")).toBeNull();
-      expect(screen.getByText("cccccccc")).toHaveAttribute(
-        "title",
-        `Saved version ${reference}`,
-      );
+      await expectHoverHint(screen.getByText("cccccccc"), `Saved version ${reference}`);
     },
   );
 

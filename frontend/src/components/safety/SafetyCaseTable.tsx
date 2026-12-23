@@ -6,6 +6,11 @@
  * made. A file under a non-disclosure agreement says so beside its name. A public file from another organisation is listed too, so it can
  * be read and learnt from.
  *
+ * A file whose team cannot be read is listed as unavailable, to current
+ * CSOs in its organisation: its name, its organisation and an
+ * "Unavailable" badge, with nothing else known about it. Its row cannot be
+ * opened, so it has no pointer, no hover and no keyboard button.
+ *
  * Turva's files have no status yet, so there is no status column. Quill's
  * draft, approved and accepted come from sign-off, which Turva's API does
  * not have; `SafetyStatusBadge` shows them, ahead of it.
@@ -17,16 +22,27 @@ import type { ReactElement, ReactNode } from "react";
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
 import { filterGroups, type FilterGroup } from "@/components/tables/filterGroups";
-import type { SafetyFile } from "@/lib/safety";
+import AppTooltip from "@/components/tooltip/AppTooltip";
+import { isUnavailable, type ListedSafetyFile, type SafetyFile } from "@/lib/safety";
 import NdaBadge from "./NdaBadge";
+import UnavailableBadge from "./UnavailableBadge";
 
-function visibilityOf(file: SafetyFile): string {
+/** What an unavailable file shows in a column nothing is known for. */
+const NOT_KNOWN = "Not known";
+
+function visibilityOf(file: ListedSafetyFile): string {
+  if (isUnavailable(file)) return NOT_KNOWN;
+
   return file.visibility === "public" ? "Public" : "Private";
 }
 
+function standardOf(file: ListedSafetyFile): string {
+  return isUnavailable(file) ? NOT_KNOWN : file.standard;
+}
+
 /** Filter by the standard a file is written against, and by who may read it. */
-const FILTER_GROUPS: FilterGroup<SafetyFile>[] = [
-  { key: "standard", label: "Standard", valueOf: (file) => file.standard },
+const FILTER_GROUPS: FilterGroup<ListedSafetyFile>[] = [
+  { key: "standard", label: "Standard", valueOf: standardOf },
   {
     key: "visibility",
     label: "Visibility",
@@ -35,12 +51,18 @@ const FILTER_GROUPS: FilterGroup<SafetyFile>[] = [
   },
 ];
 
-const columns: Column<SafetyFile>[] = [
+const columns: Column<ListedSafetyFile>[] = [
   {
     header: "System",
-    // A file under an NDA says so beside its name (ADR 0011).
+    // A file under an NDA says so beside its name (ADR 0011), and so does
+    // a file that is unavailable.
     render: (file) =>
-      file.under_nda ? (
+      isUnavailable(file) ? (
+        <Group gap="xs">
+          {file.name}
+          <UnavailableBadge />
+        </Group>
+      ) : file.under_nda ? (
         <Group gap="xs">
           {file.name}
           <NdaBadge />
@@ -57,8 +79,8 @@ const columns: Column<SafetyFile>[] = [
   },
   {
     header: "Standard",
-    render: (file) => file.standard,
-    accessor: (file) => file.standard,
+    render: standardOf,
+    accessor: standardOf,
   },
   {
     header: "Visibility",
@@ -70,17 +92,22 @@ const columns: Column<SafetyFile>[] = [
     // created_at is an instant, not a YYYY-MM-DD safety-record calendar date.
     // It is shown in UTC, so every reader sees the same day; a date alone
     // needs no zone in its header.
-    render: (file) => (
-      <time dateTime={file.created_at} title={file.created_at}>
-        {new Date(file.created_at).toLocaleDateString("en-GB", {
-          year: "numeric",
-          month: "short",
-          day: "numeric",
-          timeZone: "UTC",
-        })}
-      </time>
-    ),
-    accessor: (file) => file.created_at,
+    render: (file) =>
+      isUnavailable(file) ? (
+        NOT_KNOWN
+      ) : (
+        <AppTooltip label={file.created_at}>
+          <time dateTime={file.created_at}>
+            {new Date(file.created_at).toLocaleDateString("en-GB", {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+              timeZone: "UTC",
+            })}
+          </time>
+        </AppTooltip>
+      ),
+    accessor: (file) => (isUnavailable(file) ? "" : file.created_at),
   },
 ];
 
@@ -96,11 +123,11 @@ export interface SafetyCaseTableProps {
    * may add. See `DataTableControlled`.
    */
   emptyAction?: ReactElement;
-  /** The files, in the order to show them */
-  cases: readonly SafetyFile[];
+  /** The files, in the order to show them, with any that are unavailable */
+  cases: readonly ListedSafetyFile[];
   error?: string | null;
   loading?: boolean;
-  /** Called when a file is chosen */
+  /** Called when a file is chosen. An unavailable file cannot be chosen. */
   onSelect?: (file: SafetyFile) => void;
   /** The table's name for a screen reader, not shown on screen */
   label?: string;
@@ -124,7 +151,7 @@ export default function SafetyCaseTable({
   return (
     <DataTableControlled
       action={action}
-      searchFields={(file) => [file.name, file.organisation, file.standard]}
+      searchFields={(file) => [file.name, file.organisation, standardOf(file)]}
       {...filters}
       filterLabel="Filter safety files"
       filterAriaLabel="Filter safety files"
@@ -133,7 +160,14 @@ export default function SafetyCaseTable({
       loading={loading}
       columns={columns}
       getRowKey={(file) => file.slug}
-      onRowClick={onSelect}
+      onRowClick={
+        onSelect
+          ? (file) => {
+              if (!isUnavailable(file)) onSelect(file);
+            }
+          : undefined
+      }
+      canOpenRow={(file) => !isUnavailable(file)}
       label={label}
       emptyMessage={emptyMessage}
       emptyAction={emptyAction}

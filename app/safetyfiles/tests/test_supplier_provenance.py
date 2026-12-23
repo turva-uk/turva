@@ -18,10 +18,11 @@ from pypdf import PdfReader
 
 import safety_file as storage_layer
 from app.accounts.models import User
+from app.organisations.testing import owner_controlled_file
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.pdf_export import safety_file_pdf
 from app.safetyfiles.pdf_worker import provenance
-from app.safetyfiles.services import SafetyFileDetails, create_safety_file
+from app.safetyfiles.services import SafetyFileDetails
 from app.safetyfiles.sources import originals_available
 from demo.build import build as build_demo
 from safety_file import Author, SafetyFileRepository
@@ -136,11 +137,13 @@ class TestRestoreFromGitAlone:
             email="a.patel@riverbank.example.nhs.uk",
             password="correct-horse-battery-7",  # nosec B106 - fictional account fixture.
         )
-        file = create_safety_file(
+        owner.is_verified = True
+        owner.save(update_fields=["is_verified"])
+        # An older file, which `with_a_source()` adopts into a team of its own.
+        file = owner_controlled_file(
             SafetyFileDetails(
                 name="BP@Home remote blood pressure monitoring",
                 standard="DCB0160",
-                organisation="Riverbank Health Federation",
                 intended_use="Remote blood pressure monitoring.",
             ),
             owner,

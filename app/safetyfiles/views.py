@@ -6,12 +6,12 @@ import logging
 
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 
 from app.accounts.decorators import verified_required
 from app.safetyfiles.access import read_evidence
 from app.safetyfiles.forms import SafetyFileForm
-from app.safetyfiles.services import SafetyFileDetails, create_safety_file, visible_to
+from app.safetyfiles.services import visible_to
 from safety_file.errors import SafetyFileError
 
 logger = logging.getLogger(__name__)
@@ -33,35 +33,16 @@ def safety_file_list(request: HttpRequest) -> HttpResponse:
 
 @verified_required
 def safety_file_create(request: HttpRequest) -> HttpResponse:
-    """Create a safety file: a Git repository plus its index row."""
+    """The older server-rendered create page, which no longer creates anything.
+
+    Creating a safety file needs an organisation chosen from the creator's
+    own current CSO appointments, and this page only takes a typed one. So a
+    save is refused with a message, rather than writing a file outside the
+    rule that `create_safety_file()` keeps.
+    """
     if request.method == "POST":
         form = SafetyFileForm(request.POST)
-        if form.is_valid():
-            details = SafetyFileDetails(
-                name=form.cleaned_data["name"],
-                standard=form.cleaned_data["standard"],
-                organisation=form.cleaned_data["organisation"],
-                intended_use=form.cleaned_data["intended_use"],
-            )
-            try:
-                safety_file = create_safety_file(details, request.user)
-            except SafetyFileError, OSError:
-                # Covers a template that will not render, an unwritable storage
-                # root, and a git failure. Logged with a traceback; the user
-                # gets something they can act on rather than a 500.
-                logger.exception("Could not create safety file %r", details.name)
-                messages.error(
-                    request,
-                    "Turva could not create the safety file. Nothing was saved. "
-                    "This has been logged - please try again, and tell an "
-                    "administrator if it keeps happening.",
-                )
-            else:
-                messages.success(
-                    request,
-                    f"Created {safety_file.name}. Its first commit records you as the author.",
-                )
-                return redirect(safety_file)
+        messages.error(request, "Create safety files from the Safety files page.")
     else:
         form = SafetyFileForm()
 

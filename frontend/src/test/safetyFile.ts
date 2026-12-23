@@ -37,10 +37,12 @@ import type {
   SafetyFileDetail,
   SafetyProcess,
   ResponsiblePerson,
+  UnavailableSafetyFile,
   ReviewStatus,
   SupplierSource,
   UnreadableItem,
 } from "@/lib/safety";
+import type { OrganisationSummary } from "@/api/types";
 import type { ResponsibleChoices } from "@/components/safety/useResponsiblePeople";
 import type {
   FileTeam,
@@ -268,6 +270,14 @@ export const SAMPLE_FILES: SafetyFile[] = [
     updated_at: "2026-03-01T09:00:00Z",
   },
 ];
+
+/** A file the list shows as unavailable, because its team cannot be read. */
+export const SAMPLE_UNAVAILABLE_FILE: UnavailableSafetyFile = {
+  slug: "community-pharmacy-referrals",
+  name: "Community pharmacy referrals",
+  organisation: "Riverbank Health Federation",
+  unavailable: true,
+};
 
 /** What `hazard-options/` serves. */
 export const SAMPLE_HAZARD_OPTIONS: HazardOptions = {
@@ -1184,3 +1194,49 @@ export const REFUSED_NARRATIVE_READING: DocumentReading = {
   blocks: [],
   unsupported: 0,
 };
+
+/** An organisation where the person holds a current CSO appointment. */
+export const SAMPLE_APPOINTED_ORGANISATION: OrganisationSummary = {
+  id: "a1b2c3d4-0000-4000-8000-000000000001",
+  name: "Riverbank Health Federation",
+  standards: ["DCB0160", "DCB0129"],
+  membership: {
+    id: "a1b2c3d4-0000-4000-8000-000000000011",
+    user_id: "a1b2c3d4-0000-4000-8000-000000000021",
+    name: "Dr Anita Patel",
+    email: "a.patel@riverbank.example.nhs.uk",
+    active: true,
+    is_administrator: true,
+    is_cso: true,
+    eligible_cso: true,
+    appointment_id: "a1b2c3d4-0000-4000-8000-000000000031",
+    profile_declared: true,
+    revision: 1,
+  },
+};
+
+/** An organisation the person administers, without a CSO appointment. */
+export const SAMPLE_UNAPPOINTED_ORGANISATION: OrganisationSummary = {
+  id: "a1b2c3d4-0000-4000-8000-000000000002",
+  name: "Hillside Fictional Practice",
+  standards: ["DCB0160", "DCB0129"],
+  membership: {
+    id: "a1b2c3d4-0000-4000-8000-000000000012",
+    user_id: "a1b2c3d4-0000-4000-8000-000000000021",
+    name: "Dr Anita Patel",
+    email: "a.patel@riverbank.example.nhs.uk",
+    active: true,
+    is_administrator: true,
+    is_cso: false,
+    eligible_cso: false,
+    appointment_id: null,
+    profile_declared: true,
+    revision: 1,
+  },
+};
+
+/** A person's organisations, as the create form reads them. */
+export const SAMPLE_CREATION_ORGANISATIONS: OrganisationSummary[] = [
+  SAMPLE_APPOINTED_ORGANISATION,
+  SAMPLE_UNAPPOINTED_ORGANISATION,
+];

@@ -185,10 +185,12 @@ class TestUpload:
         assert upload(owner_client, adopted).status_code == 503
         monkeypatch.undo()
 
-        # The dirty tree blocks reading: `visible_to` cannot establish access
-        # on it, so the file is not found rather than shown without its source.
+        # The dirty tree blocks reading: the team cannot be checked on it, so
+        # its CSO is told the file is unavailable (decided 22 December 2026),
+        # rather than shown it without its source.
         listing = owner_client.get(url("source-list", adopted))
-        assert listing.status_code == 404
+        assert listing.status_code == 503
+        assert listing.json()["detail"].startswith("This safety file cannot be read")
         assert "SRC-001" not in listing.content.decode()
 
 

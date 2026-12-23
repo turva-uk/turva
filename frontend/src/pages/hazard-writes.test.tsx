@@ -19,7 +19,7 @@ import { structureOf } from "../components/markdown-editor/structure";
 import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutcome";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { deletePart, lockedPart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
-import { expectDirectlyBelowTitle } from "../test/test-utils";
+import { expectDirectlyBelowTitle, expectHoverHint } from "../test/test-utils";
 
 const person: User = {
   id: "demo-user",
@@ -37,6 +37,7 @@ const person: User = {
   cso_declared_at: "2026-11-10T12:00:00Z",
   is_verified: true,
   is_staff: false,
+  can_create_safety_file: true,
 };
 const file: SafetyFile = {
   id: "demo-file",
@@ -795,9 +796,9 @@ it.each([
   async ({ editing, changes, line }) => {
     start({ editing, changes });
     const reference = await screen.findByText("a".repeat(8));
-    expect(reference.parentElement?.textContent).toBe(line);
+    expect(reference.closest("p")?.textContent).toBe(line);
     expect(reference.closest("code")).toBeNull();
-    expect(reference).toHaveAttribute("title", `Saved version ${head}`);
+    await expectHoverHint(reference, `Saved version ${head}`);
   },
 );
 

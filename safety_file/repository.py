@@ -36,6 +36,7 @@ from .errors import (
     DuplicateSourceError,
     NotASafetyFileError,
     OriginalMismatchError,
+    SafetyFileError,
     SchemaVersionError,
     StaleVersionError,
     SupplierClashError,
@@ -124,6 +125,78 @@ def slugify(text: str, *, max_length: int = 50) -> str:
     if len(slug) > max_length:
         slug = slug[:max_length].rstrip("-")
     return slug or "untitled"
+
+
+def committed_organisation_id(root: Path) -> str | None:
+    """The organisation named by a file's team as it was last committed.
+
+    A file whose team cannot be read grants nothing, so Turva cannot check who
+    may open it. Before telling anyone such a file is unavailable, the caller
+    confirms which organisation it belongs to from Git, not from the index
+    alone. This reads only that one value from `.turva/team.yaml` at `HEAD`,
+    so uncommitted changes in the working tree do not change the answer, and
+    it makes none of the team's other checks.
+
+    Args:
+        root: The safety file's repository folder.
+
+    Returns:
+        The organisation's ID as a canonical UUID, or `None` when the folder,
+        its repository, its last commit, the committed team or the value in
+        it cannot be read.
+    """
+    root = Path(root)
+
+    try:
+        if not git.is_repository(root) or not git.is_commit(root, "HEAD"):
+            return None
+        data = yaml.safe_load(git.show(root, "HEAD", TEAM_PATH.as_posix()))
+    except SafetyFileError, OSError, yaml.YAMLError:
+        return None
+
+    value = data.get("organisation_id") if isinstance(data, dict) else None
+    try:
+        if not isinstance(value, str) or str(uuid.UUID(value)) != value:
+            return None
+    except ValueError:
+        return None
+
+    return value
+
+
+# The keys of a team record written before mitigation members (ADR 0015).
+# A record with exactly these is one `add_members_list()` may upgrade.
+_TEAM_KEYS_BEFORE_MEMBERS = frozenset(
+    {"organisation_id", "organisation_name", "accountable", "collaborators", "reason"}
+)
+
+
+def lacks_members_list(root: Path) -> bool:
+    """Whether a file's last committed team was written before mitigation members.
+
+    ADR 0015 made `members` a required list in `.turva/team.yaml`, with no
+    upgrade, because no live safety file existed. A record committed before
+    then has every other key but no `members`, and cannot be read since.
+    This reads the record at `HEAD`, so uncommitted changes do not change
+    the answer, and makes none of the team's other checks.
+
+    Args:
+        root: The safety file's repository folder.
+
+    Returns:
+        True only when the committed record has exactly the keys a record had
+        before `members`. False when it cannot be read, or has any other shape.
+    """
+    root = Path(root)
+
+    try:
+        if not git.is_repository(root) or not git.is_commit(root, "HEAD"):
+            return False
+        data = yaml.safe_load(git.show(root, "HEAD", TEAM_PATH.as_posix()))
+    except SafetyFileError, OSError, yaml.YAMLError:
+        return False
+
+    return isinstance(data, dict) and set(data) == _TEAM_KEYS_BEFORE_MEMBERS
 
 
 def document_path(path: str) -> str:
@@ -306,8 +379,16 @@ class SafetyFileRepository:
         author: Author,
         project_id: str | None = None,
         created: date | None = None,
+        team: FileTeam | None = None,
     ) -> SafetyFileRepository:
         """Scaffold a new safety file from a template and make the first commit.
+
+        With a `team`, the file is created as version 2, with its clinical
+        safety team in `.turva/team.yaml`, all in that one commit. So a
+        failure leaves no file without its team, and a file never exists,
+        even for a moment, outside the team it was created for. Without one,
+        it is an owner-controlled version 1 file, adopted later by
+        `save_team()`.
 
         Imported lazily to keep the module graph acyclic: scaffolding needs the
         repository, and the repository offers scaffolding as a constructor.
@@ -339,8 +420,9 @@ class SafetyFileRepository:
             },
             manifest=Manifest(
                 # Owner-only files stay version 1 until explicitly adopted.
-                # Version 2 requires the named team written by save_team().
-                schema_version=1,
+                # Version 2 requires the named team, written below or later
+                # by save_team().
+                schema_version=1 if team is None else 2,
                 project_id=project_id,
                 name=name,
                 standard=standard,
@@ -359,12 +441,32 @@ class SafetyFileRepository:
         # cannot drift from what `render_hazard_log` would say.
         repository._write_hazard_log()
 
+        if team is not None:
+            repository._write_first_team(team)
+
         git.commit_all(
             root,
             f"feat: create safety file for {name}",
             author=author,
         )
         return repository
+
+    def _write_first_team(self, team: FileTeam) -> None:
+        """Write a new file's team, to be committed with everything else.
+
+        Raises:
+            ValidationError: Git would ignore the team or the manifest, so the
+                first commit would leave them out.
+        """
+        team = FileTeam.from_dict(team.to_dict())
+        for path in (TEAM_PATH, MANIFEST_PATH):
+            if git.run(["check-ignore", "--", str(path)], cwd=self.root, check=False).strip():
+                raise ValidationError("Git ignores the team or manifest; nothing was written")
+
+        (self.root / TEAM_PATH).write_text(
+            yaml.safe_dump(team.to_dict(), sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
 
     # ---------------------------------------------------------------- manifest
 
@@ -402,6 +504,68 @@ class SafetyFileRepository:
             return FileTeam.from_dict(yaml.safe_load(path.read_text(encoding="utf-8")))
         except yaml.YAMLError as exc:
             raise ValidationError("The file team YAML could not be read") from exc
+
+    def add_members_list(
+        self,
+        author: Author,
+        message: str = "chore(team): add the members list a team record now needs",
+    ) -> str:
+        """Give a team record written before mitigation members its empty `members` list.
+
+        ADR 0015 made `members` required with no upgrade, because no live
+        safety file existed, so a record written before then cannot be read.
+        This adds the list, empty, in one commit attributed to `author`, and
+        changes nothing else in the file. It appends to the history and never
+        rewrites it. `team()` cannot read such a record, so this takes the
+        lock and checks the tree itself, as `edit()` does, rather than through
+        `edit()`.
+
+        Args:
+            author: The person the commit is attributed to.
+            message: The commit message.
+
+        Returns:
+            The new commit's SHA.
+
+        Raises:
+            DirtyRepositoryError: The tree has uncommitted changes, which an
+                administrator inspects before anything is written.
+            ValidationError: The committed record is not one written before
+                `members`, or the upgraded record would still not be valid.
+        """
+        with self._lock.hold(exclusive=True, timeout=5):
+            if not self.is_clean or self._ignored_artefacts():
+                raise DirtyRepositoryError(
+                    "This safety file has uncommitted changes, so its team record was not "
+                    "upgraded. Ask an administrator to inspect them first."
+                )
+            self._check_schema_version()
+            if not lacks_members_list(self.root):
+                raise ValidationError(
+                    "This team record was not written before mitigation members, "
+                    "so it was not changed"
+                )
+
+            path = self.root / TEAM_PATH
+            if not path.is_file() or path.is_symlink():
+                raise ValidationError("A version-2 safety file requires its own .turva/team.yaml")
+            if git.run(["check-ignore", "--", str(TEAM_PATH)], cwd=self.root, check=False).strip():
+                raise ValidationError("Git ignores the team record; nothing was written")
+
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            team = FileTeam.from_dict({**data, "members": []})
+            path.write_text(
+                yaml.safe_dump(team.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            sha = git.commit_all(self.root, message, author=author, paths=[str(TEAM_PATH)])
+
+        if sha is None:
+            raise ValidationError(
+                "The upgraded team record matched the old one; nothing was written"
+            )
+
+        return sha
 
     def save_team(
         self,

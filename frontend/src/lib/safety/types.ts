@@ -49,6 +49,8 @@ export type {
   SafetyDocumentContent,
   SafetyDocumentDetail,
   SafetyDocumentSummary,
+  ListedSafetyFile,
+  UnavailableSafetyFile,
   SafetyFile,
   SafetyFileDetail,
   SupplierOriginal,
@@ -178,8 +180,16 @@ export function isControlType(value: string): value is ControlType {
 export interface SafetyFileInput {
   name: string;
   standard: Standard;
-  organisation: string;
+  /** One of the creator's organisations, chosen, never typed. The server
+   *  writes the name Turva records for it. */
+  organisation_id: string;
   intended_use: string;
+  /** The creator's CSO appointment in that organisation, as the form showed
+   *  it, so the server refuses the file if it has changed since. */
+  expected_appointment: string;
+  /** Why the creator is the new file's accountable CSO, recorded with its
+   *  clinical safety team in its first version. */
+  reason: string;
 }
 
 /** A severity and likelihood. Never a risk level: the server derives it. */

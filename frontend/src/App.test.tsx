@@ -43,6 +43,7 @@ const person: User = {
   cso_declared_at: "2026-11-10T12:00:00Z",
   is_verified: true,
   is_staff: false,
+  can_create_safety_file: true,
 };
 
 function json(body: unknown) {

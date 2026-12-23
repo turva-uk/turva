@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
+import { expectHoverHint, renderWithMantine, renderWithRouter } from "@/test/test-utils";
 import {
   FLAGGING_MITIGATION,
   NO_NARRATIVE_READING,
@@ -144,7 +144,7 @@ describe("MitigationDetail", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the version and short reference, in full on hover, only when given", () => {
+  it("shows the version and short reference, in full on hover, only when given", async () => {
     const reference = "c".repeat(40);
     const { unmount } = renderWithMantine(
       <MitigationDetail
@@ -160,7 +160,7 @@ describe("MitigationDetail", () => {
     const line = screen.getByText("Version:").closest(".mantine-Group-root");
     expect(line).toHaveTextContent(/^Version:\s*3, reference c{8}$/);
     expect(line?.querySelector("code")).toBeNull();
-    expect(screen.getByText("cccccccc")).toHaveAttribute("title", `Saved version ${reference}`);
+    await expectHoverHint(screen.getByText("cccccccc"), `Saved version ${reference}`);
     unmount();
 
     renderWithMantine(

@@ -31,7 +31,7 @@ import { IconAlertCircle } from "@/components/icons/appIcons";
 import { StateMessage } from "@/components/message-cards";
 import { DataTable } from "@/components/tables";
 import type { Column } from "@/components/tables/DataTable";
-import { BodyText, BodyTextBold, BodyTextInline, Heading } from "@/components/typography";
+import { BodyText, BodyTextBold, Heading, VersionReference } from "@/components/typography";
 import { hasNarrative, type DocumentReading, type Hazard, type Mitigation } from "@/lib/safety";
 
 import DocumentNodes from "./DocumentNodes";
@@ -138,10 +138,7 @@ export default function MitigationDetail({
               {version}
               {reference && (
                 <>
-                  , reference{" "}
-                  <BodyTextInline title={`Saved version ${reference}`}>
-                    {reference.slice(0, 8)}
-                  </BodyTextInline>
+                  , reference <VersionReference reference={reference} />
                 </>
               )}
             </BodyText>

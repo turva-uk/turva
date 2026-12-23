@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { ApiError } from "../api/client";
-import type { SafetyFile } from "../api/types";
+import type { ListedSafetyFile } from "../api/types";
+import { useSession } from "../auth/useSession";
 import ActionCard from "../components/action-card";
 import { ExtraButton } from "../components/button";
 import { IconFilePlus } from "../components/icons/appIcons";
@@ -13,9 +14,21 @@ import { listFiles } from "../lib/safety";
 
 export function SafetyFilesPage() {
   const navigate = useNavigate();
-  const [files, setFiles] = useState<SafetyFile[] | null>(null);
+  const { user, refresh } = useSession();
+  // Only a person with a current CSO appointment may create a safety file,
+  // so only they are offered the button and the first file's card.
+  const mayCreate = Boolean(user?.can_create_safety_file);
+  const [files, setFiles] = useState<ListedSafetyFile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const createFile = () => void navigate("/safety-files/new");
+
+  useEffect(() => {
+    // The session is read once when the app loads, and an appointment can be
+    // withdrawn since. Reading it again here keeps the button in step with
+    // the server, which refuses the save either way. The page stays mounted
+    // while it reads.
+    void refresh();
+  }, [refresh]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,22 +51,24 @@ export function SafetyFilesPage() {
 
       <SafetyCaseTable
         action={
-          <ExtraButton
-            aria-label="Create safety file"
-            icon={<IconFilePlus />}
-            onClick={createFile}
-          />
+          mayCreate ? (
+            <ExtraButton
+              aria-label="Create safety file"
+              icon={<IconFilePlus />}
+              onClick={createFile}
+            />
+          ) : undefined
         }
-        // Any verified account may create a safety file, so everyone with
-        // none is offered the first.
         emptyAction={
-          <ActionCard
-            icon={<IconFilePlus />}
-            title="You have no safety files yet"
-            subtitle="A safety file holds the hazards, risk assessments, mitigations and safety case for one system."
-            buttonLabel="Create safety file"
-            onClick={createFile}
-          />
+          mayCreate ? (
+            <ActionCard
+              icon={<IconFilePlus />}
+              title="You have no safety files yet"
+              subtitle="A safety file holds the hazards, risk assessments, mitigations and safety case for one system."
+              buttonLabel="Create safety file"
+              onClick={createFile}
+            />
+          ) : undefined
         }
         cases={files ?? []}
         loading={files === null && error === null}

@@ -31,6 +31,10 @@ export interface User {
   cso_declared_at: string | null;
   is_verified: boolean;
   is_staff: boolean;
+  /** Whether the person holds a current CSO appointment in an organisation,
+   *  which creating a safety file needs. Read when the session loads, so it
+   *  can be out of date: the server checks again when a file is created. */
+  can_create_safety_file: boolean;
 }
 
 export interface Session {
@@ -69,6 +73,22 @@ export interface SafetyFile {
   created_at: string;
   updated_at: string;
 }
+
+/**
+ * A safety file listed as unavailable: its team cannot be read from Git, so
+ * nobody's access to it can be checked, and it cannot be opened. Shown only
+ * to current CSOs in the organisation its last committed team names, with
+ * no more than the organisation's page shows about it.
+ */
+export interface UnavailableSafetyFile {
+  slug: string;
+  name: string;
+  organisation: string;
+  unavailable: true;
+}
+
+/** One row of the safety files list: a file to open, or one that is unavailable. */
+export type ListedSafetyFile = SafetyFile | UnavailableSafetyFile;
 
 /** Severity and likelihood, with risk level **derived** from them by the
  *  storage layer. The client never sends a risk level and cannot set one. */

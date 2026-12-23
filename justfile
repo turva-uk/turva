@@ -191,6 +191,12 @@ guide-screenshots *args:
     @./s/guides/screenshots {{args}}
 
 
+alias utf := upgrade-team-files
+# Add the members list to older safety files' team records (dev and test.turva.org only)
+upgrade-team-files *args:
+    @./s/safety-files/upgrade-team-files {{args}}
+
+
 alias ep := email-preview
 # Render the styled emails with sample values, for Storybook's email previews
 email-preview:

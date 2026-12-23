@@ -37,7 +37,7 @@ describe("GuidePage", () => {
     });
 
     const pictures = screen.getAllByRole("img");
-    expect(pictures).toHaveLength(8);
+    expect(pictures).toHaveLength(9);
 
     const systemName = screen.getByRole("img", {
       name: "The create page, with a system name typed into the System name field",

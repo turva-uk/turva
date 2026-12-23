@@ -16,6 +16,7 @@
 
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
+import AppTooltip from "@/components/tooltip/AppTooltip";
 import type { Assignment } from "@/lib/safety";
 import { BodyText } from "@/components/typography";
 
@@ -28,16 +29,18 @@ function AssignedAt({ value }: { value: string }) {
       </BodyText>
     );
   return (
-    <time dateTime={value} title={value}>
-      {instant.toLocaleString("en-GB", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone: "UTC",
-      })}
-    </time>
+    <AppTooltip label={value}>
+      <time dateTime={value}>
+        {instant.toLocaleString("en-GB", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "UTC",
+        })}
+      </time>
+    </AppTooltip>
   );
 }
 

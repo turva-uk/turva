@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Give older safety files' team records the `members` list they now need.
+#
+# Usage: s/safety-files/upgrade-team-files --author <email> [--apply]
+#
+# ADR 0015 made `members` required in .turva/team.yaml, with no upgrade, so a
+# file written before then cannot have its team read and is listed as
+# unavailable. This runs the upgrade_team_files management command, which adds
+# the empty list in one commit attributed to the named account, then rebuilds
+# the index. Without --apply it lists what it would upgrade and changes
+# nothing.
+#
+# It runs only on a development stack or on test.turva.org. The command
+# itself refuses anywhere else, production included, whatever runs it. On the
+# test server, run the same command in the web pod:
+#
+#   k3s kubectl -n turva-test exec deployment/turva-web -- \
+#     python manage.py upgrade_team_files --author <email> --apply
+set -euo pipefail
+
+main() {
+	local root
+
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+	cd "${root}"
+
+	if [ "$#" -eq 0 ]; then
+		echo "Usage: s/safety-files/upgrade-team-files --author <email> [--apply]" >&2
+		exit 2
+	fi
+
+	exec ./s/manage upgrade_team_files "$@"
+}
+
+main "$@"

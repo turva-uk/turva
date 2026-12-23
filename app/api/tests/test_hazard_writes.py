@@ -10,7 +10,7 @@ from django.test import Client
 from django.urls import reverse
 
 from app.api.tests.parts import written
-from app.api.tests.test_safety_files import a_safety_file, make_user
+from app.api.tests.test_safety_files import a_safety_file, an_older_file, make_user
 from app.safetyfiles.models import Visibility
 from app.safetyfiles.services import save_hazard
 from safety_file.errors import RepositoryBusyError, ValidationError
@@ -146,9 +146,17 @@ def test_owner_actions_are_reported_truthfully_for_readers(client, owner, file):
     assert patch(client, file, title="Reader's attempted edit").status_code == 403
 
 
+@pytest.mark.parametrize("older", [True, False], ids=["older file", "file with a team"])
 def test_commit_failure_reports_uncertainty_and_preserves_the_work_for_inspection(
-    client, owner, file, monkeypatch
+    client, owner, older, monkeypatch
 ):
+    """The next save is refused either way, and never says the work was saved.
+
+    An older file's owner is told it needs inspection (409). A file with a
+    team cannot check its team while its work is uncommitted, so its CSO is
+    told it is unavailable (503), as decided on 22 December 2026.
+    """
+    file = an_older_file(owner) if older else a_safety_file(owner)
     from safety_file import git
     from safety_file.errors import GitError
 
@@ -163,7 +171,10 @@ def test_commit_failure_reports_uncertainty_and_preserves_the_work_for_inspectio
     assert "Do not assume the changes were saved" in response.json()["detail"]
     assert file.repository().head_sha == before
     assert not file.repository().is_clean
-    assert create(client, file).status_code == 409
+    refused = create(client, file)
+    assert refused.status_code == (409 if older else 503)
+    if not older:
+        assert refused.json()["detail"].startswith("This safety file cannot be read")
 
 
 def test_unchanged_save_creates_no_commit(client, owner, file):
@@ -369,17 +380,22 @@ def test_service_itself_enforces_ownership_and_system_owned_fields(owner, file):
     assert file.repository().hazards() == []
 
 
-def test_dirty_work_is_not_captured_or_presented_as_a_committed_version(client, owner, file):
+@pytest.mark.parametrize("older", [True, False], ids=["older file", "file with a team"])
+def test_dirty_work_is_not_captured_or_presented_as_a_committed_version(client, owner, older):
+    file = an_older_file(owner) if older else a_safety_file(owner)
     client.force_login(owner)
     before = file.repository().head_sha
     note = file.repository_path / "docs/uncommitted.md"
     note.write_text("Unattributed test edit.")
-    assert create(client, file).status_code == 409
+    assert create(client, file).status_code == (409 if older else 503)
     assert file.repository().head_sha == before
     assert note.read_text() == "Unattributed test edit."
     detail_url = reverse("v1:safety-file-detail", kwargs={"slug": file.slug})
     assert client.get(detail_url).status_code == 503
-    assert client.get(file.get_absolute_url()).status_code == 503
+    if older:
+        # The older server-rendered page looks files up with `visible_to()` alone,
+        # so it explains only an older file.
+        assert client.get(file.get_absolute_url()).status_code == 503
 
 
 def test_anonymous_and_unverified_users_cannot_create(client, file):

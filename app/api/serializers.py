@@ -19,17 +19,21 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from uuid import UUID
 
 from django.contrib.auth import authenticate
 from rest_framework import serializers
 
 from app.accounts.forms import ProfileForm, RegistrationForm
 from app.accounts.models import Regulator, User
+from app.organisations.models import Organisation
+from app.safetyfiles.access import creation_organisations
 from app.safetyfiles.blocks import INVISIBLE_CHARACTERS, MAX_BLOCKS
 from app.safetyfiles.document_saves import KeptPart, Part, WrittenPart
 from app.safetyfiles.documents import MAX_DEPTH, MAX_NODES, MAX_SOURCE_BYTES
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
 from app.safetyfiles.narratives import NARRATIVE_AS_PARTS
+from app.safetyfiles.services import NOT_APPOINTED
 from safety_file.errors import SafetyFileError
 from safety_file.models import CONTROL_TYPES, HAZARD_STATUSES, MITIGATION_STATUSES
 from safety_file.risk import risk_level_label
@@ -47,6 +51,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     full_name = serializers.CharField(source="get_full_name", read_only=True)
     professional_registration = serializers.CharField(read_only=True)
+    can_create_safety_file = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -66,8 +71,17 @@ class UserSerializer(serializers.ModelSerializer):
             "cso_declared_at",
             "is_verified",
             "is_staff",
+            "can_create_safety_file",
         )
         read_only_fields = fields
+
+    def get_can_create_safety_file(self, user: User) -> bool:
+        """Whether the person holds a current CSO appointment anywhere.
+
+        Only a hint for the interface, read when the session loads. Creating
+        a file checks again, so a withdrawn appointment is still refused.
+        """
+        return bool(creation_organisations(user))
 
 
 class ProfileUpdateSerializer(serializers.Serializer):
@@ -191,6 +205,25 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 # -------------------------------------------------------------- safety files
 
 
+class UnavailableSafetyFileSerializer(serializers.ModelSerializer):
+    """A safety file listed as unavailable, because its team cannot be read.
+
+    Only what the organisation's page already shows about it: its name, its
+    address and its organisation. Nothing read from its repository, which
+    could not be read, and nothing that would let it be opened.
+    """
+
+    unavailable = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SafetyFile
+        fields = ("slug", "name", "organisation", "unavailable")
+        read_only_fields = fields
+
+    def get_unavailable(self, _: SafetyFile) -> bool:
+        return True
+
+
 class SafetyFileSerializer(serializers.ModelSerializer):
     """A safety file as the index knows it.
 
@@ -245,12 +278,31 @@ class SafetyFileCreateSerializer(serializers.Serializer):
 
     The view calls `create_safety_file()` with these values; this class does
     not save anything itself.
+
+    The organisation is chosen, never typed: `organisation_id` must be one of
+    the organisations in the `organisations` context, the creator's own from
+    `creation_organisations()`, and validates to that `Organisation`. The
+    file is created with its clinical safety team, so the team decision's
+    reason and the appointment the form showed come too.
     """
 
     name = serializers.CharField(max_length=200)
     standard = serializers.ChoiceField(choices=STANDARD_CHOICES, default="DCB0160")
-    organisation = serializers.CharField(max_length=200)
+    organisation_id = serializers.UUIDField()
     intended_use = serializers.CharField()
+    # The team decision the new file is created with (ADR 0006): the
+    # creator's appointment as the form showed it, and their reason, which
+    # is recorded with the team as evidence.
+    expected_appointment = serializers.UUIDField()
+    reason = serializers.CharField(max_length=2000)
+
+    def validate_organisation_id(self, value: UUID) -> Organisation:
+        organisations: list[Organisation] = self.context.get("organisations", [])
+        chosen = next((choice for choice in organisations if choice.pk == value), None)
+        if chosen is None:
+            raise serializers.ValidationError(NOT_APPOINTED)
+
+        return chosen
 
     def validate_name(self, value: str) -> str:
         name = value.strip()
@@ -261,13 +313,13 @@ class SafetyFileCreateSerializer(serializers.Serializer):
 
         return name
 
-    def validate_organisation(self, value: str) -> str:
-        _refuse_unstorable("The organisation", value, one_line=True)
+    def validate_intended_use(self, value: str) -> str:
+        _refuse_unstorable("The intended use", value, one_line=False)
 
         return value
 
-    def validate_intended_use(self, value: str) -> str:
-        _refuse_unstorable("The intended use", value, one_line=False)
+    def validate_reason(self, value: str) -> str:
+        _refuse_unstorable("The reason", value, one_line=False)
 
         return value
 

@@ -2,7 +2,12 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { getGuidanceNote, renderWithMantine, renderWithRouter } from "@/test/test-utils";
+import {
+  expectHoverHint,
+  getGuidanceNote,
+  renderWithMantine,
+  renderWithRouter,
+} from "@/test/test-utils";
 import {
   SAMPLE_ASSIGNMENTS,
   SAMPLE_EXTRAS,
@@ -431,7 +436,7 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     expect(screen.queryByText("No safety posts were supplied.")).not.toBeInTheDocument();
   });
 
-  it("renders assignment instants in UTC while retaining the full source timestamp", () => {
+  it("renders assignment instants in UTC while retaining the full source timestamp", async () => {
     const assigned_at = "2026-11-07T00:30:00+02:00";
     renderWithRouter(
       <AssignmentTable assignments={[{ ...SAMPLE_ASSIGNMENTS[0]!, assigned_at }]} />,
@@ -439,7 +444,7 @@ describe("proposed workflow boundaries (TH-001/TH-004/TH-005/TH-009)", () => {
     const instant = screen.getByText(/6 November 2026/);
     expect(instant).toHaveTextContent("22:30");
     expect(instant).toHaveAttribute("datetime", assigned_at);
-    expect(instant).toHaveAttribute("title", assigned_at);
+    await expectHoverHint(instant, assigned_at);
   });
 
   it("retains an unsupported assignment timestamp without displaying a plausible date", () => {

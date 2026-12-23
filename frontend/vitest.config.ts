@@ -25,6 +25,11 @@ export default mergeConfig(
             include: ["src/**/*.test.{ts,tsx}"],
             environment: "jsdom",
             globals: true,
+            // The slowest form tests take up to about 3.5 seconds on CI's
+            // runner, and pass Vitest's default 5 seconds when another
+            // worktree's tests share the machine. 15 seconds keeps them
+            // passing under load, and a test that hangs still fails.
+            testTimeout: 15000,
             setupFiles: ["./src/test-setup.ts"],
           },
         },

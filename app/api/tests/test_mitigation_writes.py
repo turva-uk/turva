@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from app.api.tests.parts import written
 from app.api.tests.test_hazard_writes import VALUES as HAZARD
-from app.api.tests.test_safety_files import a_safety_file, make_user
+from app.api.tests.test_safety_files import a_safety_file, an_older_file, make_user
 from app.safetyfiles.models import Visibility
 from app.safetyfiles.services import save_hazard, save_mitigation
 from safety_file import Author
@@ -317,8 +317,9 @@ def test_options_are_canonical_and_no_deletion_is_offered(client, owner, file):
     assert client.delete(url(file, "MIT-001")).status_code == 405
 
 
+@pytest.mark.parametrize("older", [True, False], ids=["older file", "file with a team"])
 def test_commit_failure_and_dirty_repository_are_never_reported_as_saved(
-    client, owner, file, monkeypatch
+    client, owner, older, monkeypatch
 ):
     from safety_file import git
     from safety_file.errors import GitError
@@ -326,11 +327,14 @@ def test_commit_failure_and_dirty_repository_are_never_reported_as_saved(
     def fail(*args, **kwargs):
         raise GitError(["commit"], 1, "simulated failure")
 
+    file = an_older_file(owner) if older else a_safety_file(owner)
+    save_hazard(file, owner, HAZARD, expected_head=file.repository().head_sha)
     client.force_login(owner)
     before = file.repository().head_sha
     monkeypatch.setattr(git, "commit_all", fail)
     assert create(client, file).status_code == 503
     assert file.repository().head_sha == before
     assert not file.repository().is_clean
-    assert create(client, file).status_code == 409
+    # An older file needs inspection; a file with a team is unavailable.
+    assert create(client, file).status_code == (409 if older else 503)
     assert client.get(url(file, "MIT-001")).status_code == 503

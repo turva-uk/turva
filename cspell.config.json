@@ -63,6 +63,7 @@
     "contrib",
     "createsuperuser",
     "crpd",
+    "csos",
     "csrftoken",
     "dataclass",
     "dataclasses",

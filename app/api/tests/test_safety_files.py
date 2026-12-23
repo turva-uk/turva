@@ -10,14 +10,27 @@ the database and nowhere on disk.
 from __future__ import annotations
 
 import shutil
+from io import StringIO
+from uuid import uuid4
 
 import pytest
 import yaml
+from django.conf import settings
+from django.core.management import call_command
 from django.urls import reverse
 
 from app.accounts.models import User
+from app.organisations.models import Membership, Organisation
+from app.organisations.testing import (
+    ORGANISATION,
+    REASON,
+    appointed_organisation,
+    create_in,
+    owner_controlled_file,
+)
+from app.safetyfiles.access import creation_organisations
 from app.safetyfiles.models import SafetyFile, Visibility
-from app.safetyfiles.services import SafetyFileDetails, create_safety_file
+from app.safetyfiles.services import SafetyFileDetails
 
 pytestmark = pytest.mark.django_db
 
@@ -26,7 +39,6 @@ PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
 PAYLOAD = {
     "name": "BP@Home remote blood pressure monitoring",
     "standard": "DCB0160",
-    "organisation": "Riverbank Health Federation",
     "intended_use": "Remote blood pressure monitoring for hypertension review.",
 }
 
@@ -56,8 +68,36 @@ def unverified(db):
     return make_user("s.whitlock@riverbank.example.nhs.uk", verified=False)
 
 
-def a_safety_file(owner, **overrides) -> SafetyFile:
-    return create_safety_file(SafetyFileDetails(**{**PAYLOAD, **overrides}), owner)
+def a_safety_file(owner, organisation: Organisation | None = None, **overrides) -> SafetyFile:
+    """A new safety file, created by `owner` in one of their organisations.
+
+    Without an `organisation`, it is the first one the owner holds a current
+    CSO appointment in, or a new appointment in the fictional default.
+    """
+    if organisation is None:
+        choices = creation_organisations(owner)
+        organisation = choices[0] if choices else appointed_organisation(owner)
+
+    return create_in(SafetyFileDetails(**{**PAYLOAD, **overrides}), owner, organisation)
+
+
+def an_older_file(owner, **overrides) -> SafetyFile:
+    """An older owner-controlled safety file, with no clinical safety team yet."""
+    return owner_controlled_file(SafetyFileDetails(**{**PAYLOAD, **overrides}), owner)
+
+
+def creating(user, organisation: str = ORGANISATION, **changes) -> dict[str, str]:
+    """The create form's request: the payload, with `user` appointed in `organisation`."""
+    chosen = appointed_organisation(user, organisation)
+    appointment = Membership.objects.get(organisation=chosen, user=user).cso_appointment
+
+    return {
+        **PAYLOAD,
+        "organisation_id": str(chosen.pk),
+        "expected_appointment": str(appointment),
+        "reason": REASON,
+        **changes,
+    }
 
 
 class TestAccess:
@@ -135,7 +175,7 @@ class TestCreating:
         """
         client.force_login(cso)
         response = client.post(
-            reverse("v1:safety-file-list"), PAYLOAD, content_type="application/json"
+            reverse("v1:safety-file-list"), creating(cso), content_type="application/json"
         )
         assert response.status_code == 201
 
@@ -145,14 +185,14 @@ class TestCreating:
 
     def test_the_repository_and_the_row_agree_on_identity(self, client, cso):
         client.force_login(cso)
-        client.post(reverse("v1:safety-file-list"), PAYLOAD, content_type="application/json")
+        client.post(reverse("v1:safety-file-list"), creating(cso), content_type="application/json")
 
         safety_file = SafetyFile.objects.get()
         assert safety_file.repository().manifest.project_id == str(safety_file.id)
 
     def test_the_first_commit_is_attributed_to_the_creator(self, client, cso):
         client.force_login(cso)
-        client.post(reverse("v1:safety-file-list"), PAYLOAD, content_type="application/json")
+        client.post(reverse("v1:safety-file-list"), creating(cso), content_type="application/json")
 
         commit = SafetyFile.objects.get().repository().history()[0]
         assert commit.author_name == "Anita Patel"
@@ -162,7 +202,7 @@ class TestCreating:
         client.force_login(cso)
         client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "owner": str(other_cso.pk)},
+            creating(cso, owner=str(other_cso.pk)),
             content_type="application/json",
         )
         assert SafetyFile.objects.get().owner == cso
@@ -173,7 +213,7 @@ class TestCreating:
         client.force_login(cso)
         client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "visibility": "public"},
+            creating(cso, visibility="public"),
             content_type="application/json",
         )
         assert SafetyFile.objects.get().visibility == Visibility.PRIVATE
@@ -182,7 +222,7 @@ class TestCreating:
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "name": ""},
+            creating(cso, name=""),
             content_type="application/json",
         )
         assert response.status_code == 400
@@ -197,11 +237,15 @@ class TestCreating:
         ],
     )
     def test_typed_details_reach_the_site_settings_as_typed(self, client, cso, name, organisation):
-        """A `"` or `\\` in the name once left `mkdocs.yml` unable to load."""
+        """A `"` or `\\` in the name once left `mkdocs.yml` unable to load.
+
+        The organisation is chosen now, not typed, but its name is still
+        written as words, so one an operator gave such characters is too.
+        """
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "name": name, "organisation": organisation},
+            creating(cso, organisation, name=name),
             content_type="application/json",
         )
         assert response.status_code == 201
@@ -211,7 +255,7 @@ class TestCreating:
         assert settings_read["site_name"] == f"{name} - Clinical Safety"
         assert settings_read["copyright"] == organisation
 
-    @pytest.mark.parametrize("field", ["name", "organisation"])
+    @pytest.mark.parametrize("field", ["name"])
     @pytest.mark.parametrize(
         ("character", "named"),
         [
@@ -229,7 +273,7 @@ class TestCreating:
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, field: f"Riverbank{character}North"},
+            creating(cso, **{field: f"Riverbank{character}North"}),
             content_type="application/json",
         )
 
@@ -240,12 +284,12 @@ class TestCreating:
         assert SafetyFile.objects.count() == 0
         assert not any(settings_root_entries())
 
-    @pytest.mark.parametrize("field", ["name", "organisation", "intended_use"])
+    @pytest.mark.parametrize("field", ["name", "intended_use"])
     def test_a_character_nobody_can_see_is_refused_and_named(self, client, cso, field):
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, field: "Riverbank\u200bNorth"},
+            creating(cso, **{field: "Riverbank\u200bNorth"}),
             content_type="application/json",
         )
 
@@ -257,7 +301,7 @@ class TestCreating:
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "intended_use": "Used by nurses.\r\nNot for children.\n\tAt home."},
+            creating(cso, intended_use="Used by nurses.\r\nNot for children.\n\tAt home."),
             content_type="application/json",
         )
 
@@ -267,7 +311,7 @@ class TestCreating:
         client.force_login(cso)
         response = client.post(
             reverse("v1:safety-file-list"),
-            {**PAYLOAD, "intended_use": "Used by nurses.\x07"},
+            creating(cso, intended_use="Used by nurses.\x07"),
             content_type="application/json",
         )
 
@@ -286,12 +330,367 @@ class TestCreating:
         monkeypatch.setattr(views, "create_safety_file", explode)
         client.force_login(cso)
         response = client.post(
-            reverse("v1:safety-file-list"), PAYLOAD, content_type="application/json"
+            reverse("v1:safety-file-list"), creating(cso), content_type="application/json"
         )
 
         assert response.status_code == 503
         assert "could not create the safety file" in response.json()["detail"]
         assert SafetyFile.objects.count() == 0
+
+
+class TestTheOrganisationIsChosen:
+    """Every new file is in one of its creator's organisations (#268)."""
+
+    def test_the_chosen_organisation_is_named_in_the_documents(self, client, cso):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"), creating(cso), content_type="application/json"
+        )
+        assert response.status_code == 201
+
+        safety_file = SafetyFile.objects.get()
+        root = safety_file.repository_path
+        settings_read = yaml.safe_load((root / "mkdocs.yml").read_text(encoding="utf-8"))
+        report = (root / "docs" / "clinical-safety-case-report.md").read_text(encoding="utf-8")
+        assert settings_read["copyright"] == ORGANISATION
+        assert f"deployed by {ORGANISATION}" in report
+        assert safety_file.organisation == ORGANISATION
+
+    def test_the_name_is_the_one_turva_records_not_one_sent(self, client, cso):
+        client.force_login(cso)
+        client.post(
+            reverse("v1:safety-file-list"),
+            {**creating(cso), "organisation": "Typed Elsewhere Trust"},
+            content_type="application/json",
+        )
+
+        assert SafetyFile.objects.get().organisation == ORGANISATION
+
+    def test_a_typed_organisation_is_not_accepted(self, client, cso):
+        appointed_organisation(cso)
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "organisation": ORGANISATION},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+        assert "organisation_id" in response.json()
+        assert SafetyFile.objects.count() == 0
+
+    def test_a_person_with_no_appointment_is_refused(self, client, cso):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "organisation_id": str(Organisation.objects.create(name="Any").pk)},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 403
+        assert "needs a current CSO appointment" in response.json()["detail"]
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    @pytest.mark.parametrize(
+        "membership",
+        [
+            pytest.param(None, id="not a member"),
+            pytest.param({"is_administrator": True}, id="administrator without an appointment"),
+            pytest.param({"active": False}, id="membership ended"),
+            pytest.param({"cso_appointment": None}, id="appointment withdrawn"),
+        ],
+    )
+    def test_an_organisation_without_a_current_appointment_is_refused(
+        self, client, cso, membership
+    ):
+        appointed_organisation(cso)
+        elsewhere = appointed_organisation(cso, "Hillside Fictional Practice")
+        Membership.objects.filter(organisation=elsewhere, user=cso).delete()
+        if membership is not None:
+            Membership.objects.create(
+                organisation=elsewhere,
+                user=cso,
+                cso_declaration=cso.cso_declared_at,
+                **{"cso_appointment": None, **membership},
+            )
+
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            {**PAYLOAD, "organisation_id": str(elsewhere.pk)},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+        assert "do not hold a current CSO appointment" in response.json()["organisation_id"][0]
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    def test_the_service_refuses_an_organisation_before_writing_anything(self, cso):
+        from django.core.exceptions import PermissionDenied
+
+        other = Organisation.objects.create(name="Hillside Fictional Practice")
+        details = SafetyFileDetails(**PAYLOAD)
+
+        with pytest.raises(PermissionDenied):
+            create_in(details, cso, other)
+
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    @pytest.mark.parametrize("name", ["Riverbank\nNorth", "Riverbank\u200bNorth"])
+    def test_an_organisation_name_that_cannot_be_stored_writes_nothing(self, client, cso, name):
+        client.force_login(cso)
+        response = client.post(
+            reverse("v1:safety-file-list"),
+            creating(cso, name),
+            content_type="application/json",
+        )
+
+        assert response.status_code == 503
+        assert SafetyFile.objects.count() == 0
+        assert not any(settings_root_entries())
+
+    def test_the_session_says_whether_the_person_may_create(self, client, cso):
+        client.force_login(cso)
+        session = reverse("v1:session")
+        assert client.get(session).json()["user"]["can_create_safety_file"] is False
+
+        organisation = appointed_organisation(cso)
+        assert client.get(session).json()["user"]["can_create_safety_file"] is True
+
+        Membership.objects.filter(organisation=organisation, user=cso).update(cso_appointment=None)
+        assert client.get(session).json()["user"]["can_create_safety_file"] is False
+
+
+class TestCreatedWithItsTeam:
+    """A new file is in its team from its first version (ADR 0006, amended)."""
+
+    def post(self, client, payload):
+        return client.post(reverse("v1:safety-file-list"), payload, content_type="application/json")
+
+    def test_the_team_is_in_the_first_and_only_commit(self, client, cso):
+        client.force_login(cso)
+        payload = creating(cso)
+        assert self.post(client, payload).status_code == 201
+
+        safety_file = SafetyFile.objects.get()
+        repository = safety_file.repository()
+        team = repository.team()
+        membership = Membership.objects.get(user=cso)
+        assert team is not None
+        assert team.organisation_id == payload["organisation_id"]
+        assert team.organisation_name == ORGANISATION
+        assert team.accountable.user_id == str(cso.pk)
+        assert team.accountable.membership_id == str(membership.pk)
+        assert team.accountable.appointment_id == payload["expected_appointment"]
+        assert team.collaborators == ()
+        assert team.reason == REASON
+        assert len(repository.history()) == 1
+        assert safety_file.team_managed is True
+        assert safety_file.organisation_unit_id == membership.organisation_id
+
+    def test_a_changed_appointment_is_refused_with_nothing_written(self, client, cso):
+        client.force_login(cso)
+        payload = creating(cso)
+        # Reappointed after the form opened: a new appointment, not the one shown.
+        Membership.objects.filter(user=cso).update(cso_appointment=uuid4())
+
+        response = self.post(client, payload)
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == (
+            "Your CSO appointment in this organisation changed after this form opened. "
+            "Nothing was saved. Reload the page to see your organisations."
+        )
+        assert SafetyFile.objects.count() == 0
+        root = settings.SAFETY_FILE_ROOT
+        assert not root.exists() or not any(root.iterdir())
+
+    @pytest.mark.parametrize("reason", ["", "   "])
+    def test_a_reason_is_required(self, client, cso, reason):
+        client.force_login(cso)
+
+        response = self.post(client, creating(cso, reason=reason))
+
+        assert response.status_code == 400
+        assert "reason" in response.json()
+        assert SafetyFile.objects.count() == 0
+
+    def test_a_missing_appointment_is_refused(self, client, cso):
+        client.force_login(cso)
+        payload = creating(cso)
+        del payload["expected_appointment"]
+
+        response = self.post(client, payload)
+
+        assert response.status_code == 400
+        assert "expected_appointment" in response.json()
+        assert SafetyFile.objects.count() == 0
+
+    def test_reindexing_keeps_the_new_file_in_its_team(self, client, cso):
+        client.force_login(cso)
+        assert self.post(client, creating(cso)).status_code == 201
+        organisation = SafetyFile.objects.get().organisation_unit
+        SafetyFile.objects.all().delete()
+
+        call_command("reindex_safety_files", owner=cso.email, stdout=StringIO())
+
+        rebuilt = SafetyFile.objects.get()
+        assert rebuilt.team_managed is True
+        assert rebuilt.organisation_unit == organisation
+
+
+class TestABrokenFileWithATeam:
+    """A file whose team cannot be read is unavailable to its organisation's CSOs.
+
+    Decided by the Clinical Safety Officer on 22 December 2026. Everyone else
+    is told it is not found, so they learn nothing about it. The organisation
+    must be confirmed by the file's last committed team in Git, so a missing
+    repository, or an index naming another organisation, is not found to
+    everyone.
+    """
+
+    UNAVAILABLE = "This safety file cannot be read"
+
+    @staticmethod
+    def break_team(safety_file):
+        """Leave an uncommitted change in the team, as a failed save could."""
+        (safety_file.repository_path / ".turva" / "team.yaml").write_text(
+            "Unattributed test edit.", encoding="utf-8"
+        )
+
+    def detail(self, client, user, safety_file):
+        client.force_login(user)
+
+        return client.get(reverse("v1:safety-file-detail", kwargs={"slug": safety_file.slug}))
+
+    def listed(self, client, user) -> dict[str, dict]:
+        client.force_login(user)
+        response = client.get(reverse("v1:safety-file-list"))
+
+        assert response.status_code == 200
+        return {value["slug"]: value for value in response.json()}
+
+    def test_its_accountable_cso_is_told_it_is_unavailable(self, client, cso):
+        safety_file = a_safety_file(cso)
+        self.break_team(safety_file)
+
+        response = self.detail(client, cso, safety_file)
+
+        assert response.status_code == 503
+        assert response.json()["detail"].startswith(self.UNAVAILABLE)
+        assert "team" not in response.json()
+
+    def test_another_cso_in_its_organisation_is_told_too(self, client, cso, other_cso):
+        safety_file = a_safety_file(cso)
+        appointed_organisation(other_cso)
+        self.break_team(safety_file)
+
+        assert self.detail(client, other_cso, safety_file).status_code == 503
+
+    def test_a_cso_elsewhere_is_told_nothing(self, client, cso, other_cso):
+        safety_file = a_safety_file(cso)
+        appointed_organisation(other_cso, "Fictional Hillside Practice")
+        self.break_team(safety_file)
+
+        assert self.detail(client, other_cso, safety_file).status_code == 404
+
+    def test_a_member_without_an_appointment_is_told_nothing(self, client, cso, other_cso):
+        safety_file = a_safety_file(cso)
+        organisation = appointed_organisation(other_cso)
+        Membership.objects.filter(organisation=organisation, user=other_cso).update(
+            cso_appointment=None, is_administrator=True
+        )
+        self.break_team(safety_file)
+
+        assert self.detail(client, other_cso, safety_file).status_code == 404
+
+    def test_a_withdrawn_appointment_is_told_nothing(self, client, cso):
+        safety_file = a_safety_file(cso)
+        Membership.objects.filter(user=cso).update(cso_appointment=None)
+        self.break_team(safety_file)
+
+        assert self.detail(client, cso, safety_file).status_code == 404
+
+    def test_a_readable_file_says_nothing_more_to_a_cso_off_its_team(self, client, cso, other_cso):
+        safety_file = a_safety_file(cso)
+        appointed_organisation(other_cso)
+
+        assert self.detail(client, other_cso, safety_file).status_code == 404
+
+    def test_a_missing_repository_is_not_found_even_to_its_accountable_cso(self, client, cso):
+        """Nothing in Git confirms its organisation, so the index alone says nothing."""
+        safety_file = a_safety_file(cso)
+        shutil.rmtree(safety_file.repository_path)
+
+        assert self.detail(client, cso, safety_file).status_code == 404
+        assert safety_file.slug not in self.listed(client, cso)
+
+    def test_an_index_naming_another_organisation_is_not_found_there(self, client, cso, other_cso):
+        safety_file = a_safety_file(cso)
+        elsewhere = appointed_organisation(other_cso, "Fictional Hillside Practice")
+        SafetyFile.objects.filter(pk=safety_file.pk).update(organisation_unit=elsewhere)
+        self.break_team(safety_file)
+
+        assert self.detail(client, other_cso, safety_file).status_code == 404
+        assert safety_file.slug not in self.listed(client, other_cso)
+        # Its own organisation's CSO is not told either: the index no
+        # longer names their organisation.
+        assert self.detail(client, cso, safety_file).status_code == 404
+
+    def test_a_save_to_it_is_refused_as_unavailable(self, client, cso):
+        safety_file = a_safety_file(cso)
+        (safety_file.repository_path / "docs" / "uncommitted.md").write_text(
+            "Unattributed test edit.", encoding="utf-8"
+        )
+        client.force_login(cso)
+
+        response = client.post(
+            reverse("v1:hazard-list", kwargs={"slug": safety_file.slug}),
+            {"expected_head": safety_file.repository().head_sha},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 503
+        assert response.json()["detail"].startswith(self.UNAVAILABLE)
+
+    def test_the_list_shows_it_as_unavailable_to_its_organisations_csos(
+        self, client, cso, other_cso
+    ):
+        safety_file = a_safety_file(cso)
+        appointed_organisation(other_cso)
+        self.break_team(safety_file)
+
+        for user in (cso, other_cso):
+            assert self.listed(client, user)[safety_file.slug] == {
+                "slug": safety_file.slug,
+                "name": safety_file.name,
+                "organisation": safety_file.organisation,
+                "unavailable": True,
+            }
+
+    def test_the_list_leaves_it_out_for_anyone_else(self, client, cso, other_cso):
+        safety_file = a_safety_file(cso)
+        appointed_organisation(other_cso, "Fictional Hillside Practice")
+        administrator = make_user("r.hughes@riverbank.example.nhs.uk", first="Rhian", last="Hughes")
+        organisation = appointed_organisation(administrator)
+        Membership.objects.filter(organisation=organisation, user=administrator).update(
+            cso_appointment=None, is_administrator=True
+        )
+        self.break_team(safety_file)
+
+        assert safety_file.slug not in self.listed(client, other_cso)
+        assert safety_file.slug not in self.listed(client, administrator)
+
+    def test_a_readable_file_is_listed_as_ever(self, client, cso):
+        safety_file = a_safety_file(cso)
+
+        listed = self.listed(client, cso)[safety_file.slug]
+
+        assert "unavailable" not in listed
+        assert listed["standard"] == safety_file.standard
 
 
 class TestDetail:
@@ -394,7 +793,7 @@ class TestDetail:
         A restore that missed the volume would do this. It needs a person, so
         the response has to say so rather than 500.
         """
-        safety_file = a_safety_file(cso)
+        safety_file = an_older_file(cso)
         shutil.rmtree(safety_file.repository_path)
 
         client.force_login(cso)
@@ -408,13 +807,15 @@ class TestDetail:
 
 class TestHazardDetail:
     @pytest.fixture
-    def hazard_file(self, cso):
+    def hazard_file(self, request, cso):
+        """A file with one hazard: a file with a team, or an older one when asked."""
         from datetime import date
 
         from app.safetyfiles.services import author_for
         from safety_file.models import Assessment, Hazard, Mitigation
 
-        file = a_safety_file(cso)
+        older = getattr(request, "param", False)
+        file = an_older_file(cso) if older else a_safety_file(cso)
         repository = file.repository()
         hazard = Hazard(
             id="HAZ-001",
@@ -510,8 +911,15 @@ class TestHazardDetail:
         assert client.get(self.url(hazard_file, "HAZ-999")).status_code == 404
 
     @pytest.mark.parametrize("page", ["hazard", "file"])
+    @pytest.mark.parametrize(
+        "hazard_file", [True, False], ids=["older file", "file with a team"], indirect=True
+    )
     def test_broken_evidence_is_not_reported_as_empty(self, client, cso, hazard_file, page):
-        """TH-001: failure to read must not look like no hazards exist."""
+        """TH-001: failure to read must not look like no hazards exist.
+
+        A file with a team cannot check its team either, so its CSO is told
+        the file is unavailable rather than that the evidence is unreadable.
+        """
         repository = hazard_file.repository()
         path = repository.root / repository.path_for(repository.hazard("HAZ-001"))
         path.write_text("not valid frontmatter", encoding="utf-8")
@@ -523,15 +931,27 @@ class TestHazardDetail:
         )
         response = client.get(url)
         assert response.status_code == 503
-        assert "could not read the safety evidence" in response.json()["detail"]
+        assert response.json()["detail"].startswith(
+            "Turva could not read the safety evidence"
+            if hazard_file.team_managed is False
+            else "This safety file cannot be read"
+        )
         assert "hazards" not in response.json()
 
-    def test_a_missing_repository_is_unavailable_not_a_missing_hazard(
-        self, client, cso, hazard_file
-    ):
+    @pytest.mark.parametrize(
+        "hazard_file", [True, False], ids=["older file", "file with a team"], indirect=True
+    )
+    def test_a_missing_repository_is_not_a_missing_hazard(self, client, cso, hazard_file):
+        """An older file says so. A file with a team is not found.
+
+        Nothing in Git confirms a missing team file's organisation, so its
+        CSO is not told it exists, as decided on 22 December 2026.
+        """
         shutil.rmtree(hazard_file.repository_path)
         client.force_login(cso)
-        assert client.get(self.url(hazard_file)).status_code == 503
+        assert client.get(self.url(hazard_file)).status_code == (
+            404 if hazard_file.team_managed else 503
+        )
 
     def test_the_endpoint_is_read_only(self, client, cso, hazard_file):
         client.force_login(cso)

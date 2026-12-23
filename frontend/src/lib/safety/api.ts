@@ -26,10 +26,11 @@ import type {
   GiveMitigationInput,
   HazardDetail,
   HazardOptions,
+  ListedSafetyFile,
   MemberMitigation,
+  MitigationDelegation,
   MitigationDetail,
   MitigationGivenToMe,
-  MitigationDelegation,
   MitigationOptions,
   SafetyDocumentDetail,
   SafetyDocumentSave,
@@ -42,6 +43,7 @@ import type {
   SupplierSourceList,
   SupplierSourceWrite,
   TakeBackMitigationInput,
+  UnavailableSafetyFile,
 } from "@/api/types";
 import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
@@ -132,9 +134,18 @@ export function saveDocument(
 /*  Files                                                              */
 /* ------------------------------------------------------------------ */
 
-/** The safety files the signed-in person may see. */
-export function listFiles(signal?: AbortSignal): Promise<SafetyFile[]> {
-  return api.get<SafetyFile[]>(FILES, signal);
+/**
+ * The safety files the signed-in person may see, and any of their
+ * organisation's files that are unavailable because their team cannot be
+ * read.
+ */
+export function listFiles(signal?: AbortSignal): Promise<ListedSafetyFile[]> {
+  return api.get<ListedSafetyFile[]>(FILES, signal);
+}
+
+/** Whether a listed file is unavailable, so it cannot be opened. */
+export function isUnavailable(file: ListedSafetyFile): file is UnavailableSafetyFile {
+  return "unavailable" in file && file.unavailable;
 }
 
 /** Creates a safety file from its template. */

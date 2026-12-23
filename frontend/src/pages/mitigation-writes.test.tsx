@@ -12,7 +12,7 @@ import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutco
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import type { NarrativeParts } from "../lib/safety";
 import { deletePart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
-import { expectDirectlyBelowTitle } from "../test/test-utils";
+import { expectDirectlyBelowTitle, expectHoverHint } from "../test/test-utils";
 
 const person: User = {
   id: "demo-user",
@@ -30,6 +30,7 @@ const person: User = {
   cso_declared_at: "2026-11-11",
   is_verified: true,
   is_staff: false,
+  can_create_safety_file: true,
 };
 const file: SafetyFile = {
   id: "demo-file",
@@ -419,7 +420,7 @@ it("shows the opening and saved versions in the body font, in full on hover", as
   expect(screen.getByText(/makes this form stale/)).toBeInTheDocument();
   const opening = screen.getByText("a".repeat(8));
   expect(opening.closest("code")).toBeNull();
-  expect(opening).toHaveAttribute("title", `Saved version ${head}`);
+  await expectHoverHint(opening, `Saved version ${head}`);
 
   // Saving opens the mitigation's own page.
   await actor.click(screen.getByRole("button", { name: "Save mitigation" }));
@@ -431,7 +432,7 @@ it("shows the opening and saved versions in the body font, in full on hover", as
   expect(screen.queryByText(/not approval to deploy/)).not.toBeInTheDocument();
   const saved = screen.getByText("a".repeat(8));
   expect(saved.closest("code")).toBeNull();
-  expect(saved).toHaveAttribute("title", `Saved version ${head}`);
+  await expectHoverHint(saved, `Saved version ${head}`);
 });
 
 it("names the mitigation's history table for a screen reader", async () => {

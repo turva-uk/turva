@@ -59,9 +59,13 @@ import {
 function RequireSession({
   children,
   verified = false,
+  creator = false,
 }: {
   children: ReactNode;
   verified?: boolean;
+  /** Only for a person who may create a safety file. Anyone else sees the
+   *  not-found page, as for an address that does not exist. */
+  creator?: boolean;
 }) {
   const { user, loading } = useSession();
   const location = useLocation();
@@ -69,7 +73,13 @@ function RequireSession({
   if (loading) return <PageSpinner label="Checking your session" />;
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   if (verified && !user.is_verified) return <Navigate to="/verify-email" replace />;
+  if (creator && !user.can_create_safety_file) return <NotFound />;
   return <>{children}</>;
+}
+
+/** What an address that leads nowhere shows. */
+function NotFound() {
+  return <Text>That page does not exist.</Text>;
 }
 
 /** Only an unresolved initial check blocks routes. Later outages keep drafts mounted. */
@@ -255,7 +265,7 @@ export function App() {
           <Route
             path="/safety-files/new"
             element={
-              <RequireSession verified>
+              <RequireSession verified creator>
                 <SafetyFileCreatePage />
               </RequireSession>
             }
@@ -429,7 +439,7 @@ export function App() {
             }
           />
           <Route path="/" element={<Navigate to="/safety-files" replace />} />
-          <Route path="*" element={<Text>That page does not exist.</Text>} />
+          <Route path="*" element={<NotFound />} />
         </SessionRoutes>
       </MainLayout>
     </>

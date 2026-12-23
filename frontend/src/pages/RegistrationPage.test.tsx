@@ -22,6 +22,7 @@ const signedIn: User = {
   cso_declared_at: null,
   is_verified: false,
   is_staff: false,
+  can_create_safety_file: true,
 };
 
 function session(overrides: Partial<SessionValue> = {}): SessionValue {

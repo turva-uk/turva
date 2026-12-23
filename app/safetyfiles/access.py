@@ -6,9 +6,11 @@ from committed Git and intersected with current appointment/membership state.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -19,9 +21,10 @@ from app.accounts.models import User
 from app.organisations.models import Membership, Organisation
 from app.safetyfiles.models import SafetyFile, Visibility
 from safety_file.delegation import Delegations
-from safety_file.errors import SafetyFileError, ValidationError
+from safety_file.errors import SafetyFileError, StaleVersionError, ValidationError
 from safety_file.git import Commit
-from safety_file.team import FileTeam
+from safety_file.repository import committed_organisation_id
+from safety_file.team import FileTeam, TeamPerson
 
 if TYPE_CHECKING:
     from safety_file import SafetyFileRepository
@@ -31,6 +34,93 @@ def current_actor(actor):
     if not actor.is_authenticated:
         return None
     return User.objects.filter(pk=actor.pk, is_active=True, is_verified=True).first()
+
+
+def creation_organisations(actor) -> list[Organisation]:
+    """The organisations a person may create a safety file in, by name.
+
+    Each is one where the person is a current account with an active
+    membership and a current CSO appointment (`Membership.eligible_cso`).
+    It is the one rule for who may create a safety file, and where: the
+    service, the API and the session all use it, so they cannot drift.
+    Nothing typed, such as a profile's organisation, counts.
+    """
+    current = current_actor(actor)
+    if current is None:
+        return []
+
+    members = Membership.objects.filter(
+        user=current, active=True, cso_appointment__isnull=False
+    ).select_related("organisation", "user")
+    organisations = [member.organisation for member in members if member.eligible_cso]
+
+    return sorted(organisations, key=lambda organisation: (organisation.name, str(organisation.pk)))
+
+
+def identity_for(member: Membership) -> TeamPerson:
+    """How a CSO's membership is named in a file's team record."""
+    return TeamPerson(
+        user_id=str(member.user_id),
+        membership_id=str(member.pk),
+        appointment_id=str(member.cso_appointment),
+        name=member.user.get_full_name() or member.user.email,
+        email=member.user.email,
+    )
+
+
+def checked_csos(
+    organisation: Organisation,
+    identifiers: Sequence[str],
+    expected_appointments: Mapping[str, object],
+) -> dict[str, Membership]:
+    """The memberships a team decision names, each checked as a current CSO.
+
+    The one set of checks for naming CSOs on a file, whether a team is saved
+    or a new file is created with its team (ADR 0006): each person is named
+    once, each membership is active in `organisation` with a current CSO
+    appointment, and each appointment is still the one the form opened with.
+    Call it with the organisation's row locked, so an appointment cannot be
+    withdrawn between the check and the commit.
+
+    Args:
+        organisation: The organisation the file is, or will be, in.
+        identifiers: The membership ids named, the accountable CSO first.
+        expected_appointments: Each membership id mapped to the appointment
+            the form showed for it.
+
+    Returns:
+        Each named membership, by its id.
+
+    Raises:
+        ValidationError: A person is named twice, or a membership is not a
+            current CSO appointment in the organisation.
+        StaleVersionError: An appointment changed after the form opened.
+    """
+    if len(identifiers) != len(set(identifiers)):
+        raise ValidationError("Name each person only once, with exactly one accountable CSO.")
+
+    members = {
+        str(member.pk): member
+        for member in Membership.objects.filter(
+            organisation=organisation, pk__in=identifiers, active=True
+        ).select_related("user")
+    }
+    if set(members) != set(identifiers) or not all(
+        member.eligible_cso for member in members.values()
+    ):
+        raise ValidationError(
+            "Every file CSO must have a current appointment in this organisation. Reload the team choices after any role change."
+        )
+
+    if set(expected_appointments) != set(identifiers) or any(
+        str(expected_appointments[value]) != str(members[value].cso_appointment)
+        for value in identifiers
+    ):
+        raise StaleVersionError(
+            "A selected CSO appointment changed after this form opened. Nothing was saved. Keep your draft and reload the choices before a new team decision."
+        )
+
+    return members
 
 
 def named_membership(team, actor):
@@ -344,6 +434,103 @@ def visible_to(actor):
             # the repository, not fabricate an empty team or owner fallback.
             continue
     return SafetyFile.objects.filter(pk__in=allowed)
+
+
+def _appointed_organisation_ids(current: User) -> set[UUID]:
+    """The organisations where `current` holds a current, eligible CSO appointment."""
+    return {
+        membership.organisation_id
+        for membership in Membership.objects.filter(
+            user=current, active=True, cso_appointment__isnull=False
+        ).select_related("user")
+        if membership.eligible_cso
+    }
+
+
+def _confirmed_unreadable(safety_file: SafetyFile) -> bool:
+    """Whether a team-managed file cannot be read, in the organisation Git confirms.
+
+    The index names the file's organisation, but the index alone is not
+    enough to tell anyone the file exists. A Clinical Safety Officer decided
+    on 22 December 2026 that its last committed team in Git must name the
+    same organisation. When the repository is missing, or that team names
+    another organisation, nothing confirms it, and the file is not found.
+    """
+    expected = str(safety_file.organisation_unit_id)
+    if committed_organisation_id(safety_file.repository_path) != expected:
+        return False
+
+    try:
+        repository = safety_file.repository()
+        with repository.snapshot():
+            repository.team()
+    except SafetyFileError, OSError:
+        return True
+
+    return False
+
+
+def unreadable_in_own_organisation(actor, slug: str) -> bool:
+    """Whether to tell `actor` the file at `slug` cannot be read, rather than not found.
+
+    A team-managed file's access comes from its team in Git (ADR 0006), so
+    when its team cannot be read, nobody's access can be checked and
+    `visible_to()` leaves it out. A Clinical Safety Officer decided on 22
+    December 2026 that a current CSO in the file's organisation is told it
+    is unavailable instead, so the file does not seem to vanish. They learn
+    only that it exists and cannot be read, which the organisation's page
+    already lists, and nothing grants them access.
+
+    Returns:
+        True only when the actor holds a current CSO appointment in the
+        organisation the index names for a team-managed file, its last
+        committed team in Git names that organisation too, and its
+        repository or team cannot be read now. False whenever the team can
+        be read, so somebody left off a readable team is never told more,
+        and False when the repository is missing, since nothing then
+        confirms the organisation.
+    """
+    current = current_actor(actor)
+    if current is None:
+        return False
+
+    safety_file = SafetyFile.objects.filter(
+        slug=slug, team_managed=True, organisation_unit__isnull=False
+    ).first()
+    if safety_file is None:
+        return False
+
+    if safety_file.organisation_unit_id not in _appointed_organisation_ids(current):
+        return False
+
+    return _confirmed_unreadable(safety_file)
+
+
+def unavailable_to(actor, *, listed: Collection[UUID] = ()) -> list[SafetyFile]:
+    """The team-managed files `actor` is told are unavailable, for the safety files list.
+
+    The same check `unreadable_in_own_organisation()` makes, for every
+    team-managed file in an organisation where the actor holds a current CSO
+    appointment, so the list and the file's own address always agree.
+
+    Args:
+        actor: The person the list is for.
+        listed: The files already listed for them by `visible_to()`. Their
+            teams were read, so they are skipped rather than read again.
+    """
+    current = current_actor(actor)
+    if current is None:
+        return []
+
+    organisations = _appointed_organisation_ids(current)
+    if not organisations:
+        return []
+
+    candidates = SafetyFile.objects.filter(
+        team_managed=True, organisation_unit_id__in=organisations
+    ).exclude(pk__in=listed)
+
+    return [safety_file for safety_file in candidates if _confirmed_unreadable(safety_file)]
 
 
 def _public_on_disk(safety_file):
