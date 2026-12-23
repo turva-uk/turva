@@ -421,10 +421,12 @@ it("asks before taking a role away and keeps stale membership decisions", async 
       await screen.findByRole("dialog", { name: `Change roles for ${colleague.name}?` }),
     ).getByRole("button", { name: "Save role changes" }),
   );
-  // A refused save stays beside that member's form, and says nothing was saved.
-  expect(
-    await within(member).findByText(/This membership changed after you opened it/),
-  ).toBeVisible();
+  // A refused save shows under the page's title, naming the member, and
+  // says nothing was saved.
+  const refused = await screen.findByText(/This membership changed after you opened it/);
+  expect(refused).toBeVisible();
+  expectDirectlyBelowTitle(screen.getByText(`Could not save roles for ${colleague.name}`));
+  expect(screen.getByRole("alert")).toHaveFocus();
   expect(screen.queryByText(`Roles saved for ${colleague.name}`)).toBeNull();
   expect(
     within(member).getByRole("checkbox", { name: "Appointed Clinical Safety Officer" }),
@@ -1080,6 +1082,26 @@ describe("the standards an organisation works to", () => {
     expect(
       await screen.findByRole("checkbox", { name: "DCB0129 - manufacturing a system" }),
     ).not.toBeChecked();
+  });
+
+  it("says a refused save under the title, far from the form, and moves focus to it", async () => {
+    const { actor } = start("/organisations/riverbank", {
+      write: () => json({ detail: "The standards changed after you opened them." }, 409),
+    });
+
+    const group = await screen.findByRole("group", {
+      name: "Standards this organisation works to",
+    });
+    await actor.click(
+      within(group).getByRole("checkbox", { name: "DCB0129 - manufacturing a system" }),
+    );
+    await actor.click(within(group).getByRole("button", { name: "Save standards" }));
+
+    const refused = await screen.findByRole("alert");
+    expect(refused).toHaveTextContent("Could not save the standards");
+    expectDirectlyBelowTitle(refused);
+    expect(group).not.toContainElement(refused);
+    expect(refused).toHaveFocus();
   });
 
   it("refuses to save none, sending nothing", async () => {

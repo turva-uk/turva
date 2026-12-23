@@ -8,8 +8,8 @@
   display: contents;
 }
 
-/* The state messages, one under another. Empty, it takes no space. */
-.stateMessages {
+/* A form's outcome, or the state messages, one under another. Empty, it takes no space. */
+.messages {
   display: flex;
   flex-direction: column;
   gap: var(--mantine-spacing-sm);

@@ -46,3 +46,17 @@
   outline: 2px solid var(--focus-ring-colour);
   outline-offset: calc(0.125rem * var(--mantine-scale));
 }
+
+/*
+ * A message card that takes focus as it appears, so it is heard, such as
+ * "Nothing saved" under the page's title. Chrome counts focus moved by a
+ * script as :focus-visible and drew its own black outline, tight against
+ * the card and square at its rounded corners. This draws the same ring,
+ * following the card's corners. `MESSAGE_CARD_FOCUS`, in
+ * `components/page-message`, is the class.
+ */
+.message-card-focus:focus-visible {
+  outline: 2px solid var(--focus-ring-colour);
+  outline-offset: calc(0.125rem * var(--mantine-scale));
+  border-radius: var(--mantine-radius-md);
+}

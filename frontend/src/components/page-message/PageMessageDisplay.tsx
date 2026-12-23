@@ -11,7 +11,7 @@
  */
 
 import { Stack } from "@mantine/core";
-import { FormStatus } from "@/components/form/Form";
+import { FormStatusCard } from "@/components/form/Form/FormStatus";
 import { usePageMessage } from "./PageMessageContext";
 
 export interface PageMessageDisplayProps {
@@ -29,7 +29,7 @@ export default function PageMessageDisplay({ fallback = false }: PageMessageDisp
   return (
     <Stack gap="sm">
       {messages.map((msg) => (
-        <FormStatus
+        <FormStatusCard
           key={msg.id}
           variant={msg.variant}
           title={msg.title}

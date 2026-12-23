@@ -2,9 +2,9 @@
  * PageMessageSlot Component
  *
  * The place under the page's title for every message about the page: the
- * outcome of what the person just did first, from `PageMessageDisplay`,
- * then the state messages `PageStateMessage` draws while a condition
- * holds. `PageHeader` places it beneath the title. MainLayout places a
+ * outcome of what the person just did first, from `PageMessageDisplay`
+ * for one pushed from another page and from a form's `FormStatus`, then
+ * the state messages `PageStateMessage` draws while a condition holds. `PageHeader` places it beneath the title. MainLayout places a
  * `fallback` one above the page content, which stays quiet while a
  * header is showing the messages, so a page with no header still has
  * them.
@@ -13,7 +13,7 @@
  * slot from the page around it.
  */
 
-import { usePageMessage, useStateSlotRef } from "./PageMessageContext";
+import { useOutcomeSlotRef, usePageMessage, useStateSlotRef } from "./PageMessageContext";
 import PageMessageDisplay from "./PageMessageDisplay";
 import classes from "./PageMessageSlot.module.css";
 
@@ -25,6 +25,7 @@ export interface PageMessageSlotProps {
 export default function PageMessageSlot({ fallback = false }: PageMessageSlotProps) {
   const { headerId } = usePageMessage();
   const stateSlotRef = useStateSlotRef();
+  const outcomeSlotRef = useOutcomeSlotRef();
 
   if (fallback && headerId !== null) {
     return null;
@@ -33,7 +34,8 @@ export default function PageMessageSlot({ fallback = false }: PageMessageSlotPro
   return (
     <div className={classes.slot} data-page-messages="">
       <PageMessageDisplay />
-      <div ref={stateSlotRef} className={classes.stateMessages} />
+      <div ref={outcomeSlotRef} className={classes.messages} />
+      <div ref={stateSlotRef} className={classes.messages} />
     </div>
   );
 }

@@ -420,12 +420,16 @@ function FileTeam({
             submittingLabel="Saving…"
           >
             <Stack gap="lg">
-              <FormStatus retainsDraft />
-              {refused && (
-                <ExternalTextLink href={`${path}/team`}>
-                  Open the latest team in another tab without losing this draft
-                </ExternalTextLink>
-              )}
+              <FormStatus
+                retainsDraft
+                recovery={
+                  refused && (
+                    <ExternalTextLink href={`${path}/team`}>
+                      Open the latest team in another tab without losing this draft
+                    </ExternalTextLink>
+                  )
+                }
+              />
               {about}
               {expired && (
                 <PageStateMessage

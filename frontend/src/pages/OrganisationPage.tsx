@@ -543,7 +543,11 @@ function MemberRoles({
 
       return { state: "success", message: saved };
     } catch (error) {
-      return apiFailure<RoleValues>(error, "Could not save membership", ROLE_FIELDS);
+      return apiFailure<RoleValues>(
+        error,
+        `Could not save roles for ${member.name}`,
+        ROLE_FIELDS,
+      );
     }
   }
 

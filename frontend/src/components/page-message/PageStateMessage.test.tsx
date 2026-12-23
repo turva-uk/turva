@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -228,6 +228,20 @@ describe("PageStateMessage", () => {
     const card = await screen.findByTestId("page-state-message");
     expect(card).toHaveFocus();
     expectDirectlyBelowTitle(card);
+  });
+
+  it("scrolls the page up to the title, not to the card, when the title is out of view", async () => {
+    const user = userEvent.setup();
+    renderWithRouter(<PageWithLateMessage />);
+    const button = screen.getByRole("button", { name: "Check the link" });
+    const toWindow = vi.spyOn(window, "scrollTo");
+    const toCard = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+
+    placeEverythingAt(-600);
+    await user.click(button);
+
+    await waitFor(() => expect(toWindow).toHaveBeenCalled());
+    expect(toCard).not.toHaveBeenCalled();
   });
 
   it("takes focus when the title is hidden under the app's ribbon", async () => {

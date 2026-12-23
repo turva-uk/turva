@@ -14,8 +14,8 @@
  * can sit lower on a page, out of sight below the fold.
  *
  * A card that appears while the title is scrolled out of view, such as
- * one after a button low on the page, scrolls the page up to it and takes
- * focus. One that appears while the title is showing, as one that
+ * one after a button low on the page, scrolls the page up to the title,
+ * so the title and the card both show, and the card takes focus. One that appears while the title is showing, as one that
  * arrives with the page's data does, only appears, so opening a page
  * never jumps or pulls a screen reader away.
  *
@@ -32,6 +32,8 @@ import StateMessage from "@/components/message-cards/StateMessage";
 import type { StateMessageProps } from "@/components/message-cards/StateMessage";
 import { usePageStateSlot } from "./PageMessageContext";
 import { useInPopUp } from "./InPopUp";
+import { MESSAGE_CARD_FOCUS } from "./messageCardFocus";
+import { scrollToTitle } from "./scrollToTitle";
 import classes from "./PageStateMessage.module.css";
 
 export interface PageStateMessageProps extends StateMessageProps {
@@ -75,7 +77,7 @@ export default function PageStateMessage({ recovery, role, ...props }: PageState
 
     card.focus({ preventScroll: true });
     const id = requestAnimationFrame(() => {
-      card.scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth", block: "start" });
+      scrollToTitle(card, reducedMotion ? "instant" : "smooth");
     });
 
     return () => cancelAnimationFrame(id);
@@ -102,7 +104,7 @@ export default function PageStateMessage({ recovery, role, ...props }: PageState
       ref={ref}
       role={role}
       tabIndex={-1}
-      className={classes.card}
+      className={`${classes.card} ${MESSAGE_CARD_FOCUS}`}
       data-testid="page-state-message"
     >
       <StateMessage {...props} />

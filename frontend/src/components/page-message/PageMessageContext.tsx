@@ -83,6 +83,13 @@ interface PageMessageContextValue {
   stateSlot: HTMLElement | null;
   /** Make an element the slot for state messages; returns the undo. */
   registerStateSlot: (element: HTMLElement) => () => void;
+  /**
+   * The element under the title that a form's `FormStatus` draws into,
+   * above the state messages, or null while no slot is showing.
+   */
+  outcomeSlot: HTMLElement | null;
+  /** Make an element the slot for a form's outcome; returns the undo. */
+  registerOutcomeSlot: (element: HTMLElement) => () => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -155,6 +162,26 @@ export function usePageStateSlot(): HTMLElement | null {
 /** The ref that makes an element the slot for state messages. */
 export function useStateSlotRef(): (element: HTMLElement | null) => (() => void) | undefined {
   const register = useContext(PageMessageContext)?.registerStateSlot;
+
+  return useCallback(
+    (element: HTMLElement | null) => (element && register ? register(element) : undefined),
+    [register],
+  );
+}
+
+/**
+ * The element a form's `FormStatus` draws into: under the page's title,
+ * after any outcome pushed from another page and before the state
+ * messages. Null outside a provider, or while no slot is showing, and
+ * then the card is drawn where it is written.
+ */
+export function usePageOutcomeSlot(): HTMLElement | null {
+  return useContext(PageMessageContext)?.outcomeSlot ?? null;
+}
+
+/** The ref that makes an element the slot for a form's outcome. */
+export function useOutcomeSlotRef(): (element: HTMLElement | null) => (() => void) | undefined {
+  const register = useContext(PageMessageContext)?.registerOutcomeSlot;
 
   return useCallback(
     (element: HTMLElement | null) => (element && register ? register(element) : undefined),
@@ -285,6 +312,12 @@ function OutermostPageMessageProvider({ children }: PageMessageProviderProps) {
 
     return () => setStateSlot((prev) => (prev === element ? null : prev));
   }, []);
+  const [outcomeSlot, setOutcomeSlot] = useState<HTMLElement | null>(null);
+  const registerOutcomeSlot = useCallback((element: HTMLElement) => {
+    setOutcomeSlot(element);
+
+    return () => setOutcomeSlot((prev) => (prev === element ? null : prev));
+  }, []);
 
   return (
     <PageMessageContext.Provider
@@ -297,6 +330,8 @@ function OutermostPageMessageProvider({ children }: PageMessageProviderProps) {
         claimHeader,
         stateSlot,
         registerStateSlot,
+        outcomeSlot,
+        registerOutcomeSlot,
       }}
     >
       {children}

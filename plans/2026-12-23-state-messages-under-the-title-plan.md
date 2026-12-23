@@ -44,12 +44,12 @@ The outcome is one rule, decided by Mark on 23 December 2026: every state messag
 
 ## Phase 4: a form's status shows under the page's title
 
-- [ ] Make `FormStatus`, in `frontend/src/components/form/Form/FormStatus.tsx`, draw through the page's slot when it reads its form's state (the `useFormContext` form). Use the same portal as `PageStateMessage`, so a form anywhere on the page shows "Saved", a failure or "Please check the highlighted fields" under the title. A form already straight under its title looks the same afterwards. `FormStatusNarrow`, which `FormModal` puts under a pop-up's own title, does not change. `PageMessageDisplay` draws the internal `FormStatusCard` directly, since it is in the slot already.
-- [ ] Check the focus still moves to the message on every failed press, as the submit button plan pinned, once the message is drawn in the slot. The message mounts afresh on each press, so it should, but a test pins it.
-- [ ] `OrganisationPage.tsx` has two forms, standards at line 213 and roles at line 553, and `FileTeamPage.tsx` has its team form below two possible messages. Each status now shows under the title. With two forms on one page, only the form being saved shows a status, so the two do not stack.
-- [ ] The turva-5 session's branch `feature/evidence-from-members-verified-or-returned` gives `EvidenceSubmissionForm` a `statusTarget` element to portal its status under the title. If that branch is on `main` first, take `statusTarget` out and let the form use the slot. If this lands first, tell that branch it can drop `statusTarget`.
-- [ ] Tests: in `organisation-workflows.test.tsx` and the file team page's tests, save each lower form, once with success and once with a failure, and check the status with `expectDirectlyBelowTitle` and that focus is on a failure. Keep `FormModal.test.tsx` passing unchanged, as the check that a pop-up's message stays in the pop-up.
-- [ ] Run `npx vitest run --project unit src/components/form src/components/form-modal src/pages`.
+- [x] Make `FormStatus`, in `frontend/src/components/form/Form/FormStatus.tsx`, draw through the page's slot when it reads its form's state (the `useFormContext` form). Use the same portal as `PageStateMessage`, so a form anywhere on the page shows "Saved", a failure or "Please check the highlighted fields" under the title. A form already straight under its title looks the same afterwards. `FormStatusNarrow`, which `FormModal` puts under a pop-up's own title, does not change. `PageMessageDisplay` draws the internal `FormStatusCard` directly, since it is in the slot already. Built: a second slot, for a form's outcome, sits between the pushed messages and the state messages, so what the person just did comes first. Inside a pop-up a status stays where it is written. `FormStatus` gained a `recovery` prop, for the team page's "Open the latest team in another tab", which must come straight after the error.
+- [x] Check the focus still moves to the message on every failed press, as the submit button plan pinned, once the message is drawn in the slot. The message mounts afresh on each press, so it should, but a test pins it.
+- [x] `OrganisationPage.tsx` has two forms, standards at line 213 and roles at line 553, and `FileTeamPage.tsx` has its team form below two possible messages. Each status now shows under the title. With two forms on one page, only the form being saved shows a status, so the two do not stack. Built: a refused roles save now says "Could not save roles for" and the member's name, in place of "Could not save membership", since under the title it no longer sits beside the member's form.
+- [x] The turva-5 session's branch `feature/evidence-from-members-verified-or-returned` gives `EvidenceSubmissionForm` a `statusTarget` element to portal its status under the title. If that branch is on `main` first, take `statusTarget` out and let the form use the slot. If this lands first, tell that branch it can drop `statusTarget`. Built: that branch is not on `main` yet, and this work is not published, so neither has landed. Whichever merges second makes the change.
+- [x] Tests: in `organisation-workflows.test.tsx` and the file team page's tests, save each lower form, once with success and once with a failure, and check the status with `expectDirectlyBelowTitle` and that focus is on a failure. Keep `FormModal.test.tsx` passing unchanged, as the check that a pop-up's message stays in the pop-up. Built: a refused standards save and a refused roles save are checked under the title with focus; the team form's refusal, problems and success, and the roles success, were checked already. `Form.test.tsx` checks a status under the title, its recovery link, and one in a pop-up staying there.
+- [x] Run `npx vitest run --project unit src/components/form src/components/form-modal src/pages`.
 
 ## Phase 5: the `FormStatus` cards placed by hand show under the title
 
@@ -89,7 +89,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 
 ## Debrief
 
-Built on `feature/messages-under-the-title`, units 1 to 3.
+Built on `feature/messages-under-the-title`, units 1 to 4.
 
 ### Your call
 
@@ -99,9 +99,14 @@ Built on `feature/messages-under-the-title`, units 1 to 3.
 - [ ] **A part that lists the records it could read names the ones it could not**, as "Not available: MIT-004.", not only "Not available.". - The open question said a short line such as "Not available.". The linked parts of a hazard and a mitigation can show some records and miss others, so a bare line would not say which. My reading. (Unit 3.)
 - [ ] **A hazard whose only linked mitigation could not be read still says "No linked mitigations recorded."** under "Not available: MIT-001.", from the empty table. - Not changed: the test "is not shown when a recorded mitigation's details were not supplied" in `HazardDetail.test.tsx` asserts it. The mitigation page hides its table in the same case. Hiding the hazard's table too would match it. A guess that the test only recorded what happened. (Unit 3.)
 - [ ] **A component's alert is no longer named by its title.** - `OfficerList` and `NextStepCard` passed `role="alert"` to the card, which names it by its title. The role now goes round the whole message, unnamed, as everywhere else, so a screen reader reads all of it. My reading. (Unit 3.)
+- [ ] **A refused roles save says "Could not save roles for" and the member's name**, in place of "Could not save membership". - The plan was silent. Under the title, it no longer sits beside the member's form, and the organisation page lists several members. It matches "Roles saved for" and the name, which was already said under the title. My reading. (Unit 4.)
+- [ ] **`FormStatus` gained a `recovery` prop**, as `PageStateMessage` did, for the team page's "Open the latest team in another tab". - The plan was silent. Left in the form, the link would have stayed low while its error moved to the top. My reading. (Unit 4.)
 - [ ] **In production, a `PageStateMessage` inside a pop-up is drawn where it is written.** - It throws only in development and tests. A live page that broke would hide more than a card that is too big. My reading. (Unit 1.)
 
 ### Open risks
+
+- [ ] **The turva-5 branch `feature/evidence-from-members-verified-or-returned` still has its own `statusTarget`.** - Neither piece of work has merged. Whichever merges second takes `statusTarget` out and lets `EvidenceSubmissionForm`'s status use the slot. (Unit 4.)
+- [ ] **A form's status under the title was not seen in a browser.** - It appears only after a save, which the render cannot press. The page tests check its place and focus. (Unit 4.)
 
 - [ ] **`OfficerList` and `NextStepCard` are on no page yet**, so no page test shows their messages under a title. Their own tests check the line in place. (Unit 3.)
 
@@ -111,6 +116,7 @@ Built on `feature/messages-under-the-title`, units 1 to 3.
 ### Settled
 
 - [ ] **"Closing or transferring does not reduce risk" is a small notice beside the status choice**, as the open question settled, with the same words. (Unit 3.)
+- [ ] **One page test changed on purpose**, "asks before taking a role away and keeps stale membership decisions", which now finds the refusal under the title, as unit 4's commit body names. (Unit 4.)
 - [ ] **Six component and page tests, and one story, changed on purpose**, as unit 3's commit body names. (Unit 3.)
 
 - [ ] **A title hidden under the app's ribbon counts as out of view.** - Found in the review: a card that appeared with its slot under the fixed ribbon would not have taken focus. The test "takes focus when the title is hidden under the app's ribbon" in `PageStateMessage.test.tsx` failed before the fix. (Unit 1.)

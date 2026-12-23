@@ -1,7 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithMantine } from "@/test/test-utils";
+import {
+  expectDirectlyBelowTitle,
+  renderWithMantine,
+  renderWithRouter,
+} from "@/test/test-utils";
+import { PopUpModal } from "@/components/page-message";
+import { BodyText, PageHeader } from "@/components/typography";
 import { Stack } from "@mantine/core";
 import { Form, FormStatus, SubmitButton, useFormContext } from "./index";
 import type { FormSubmitResult } from "./Form";
@@ -894,5 +900,83 @@ describe("When a field is checked", () => {
 
     expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
     expect(field).toHaveFocus();
+  });
+
+  describe("Where the status shows", () => {
+    const refuse = async (): Promise<FormSubmitResult> => ({
+      state: "error",
+      message: { title: "Could not save", description: "Somebody saved first." },
+    });
+
+    it("shows under the page's title, wherever the form is, with focus on a failure", async () => {
+      const user = userEvent.setup();
+      renderWithRouter(
+        <>
+          <PageHeader title="Organisation" />
+          <BodyText>The organisation&apos;s members.</BodyText>
+          <TestForm onSubmit={refuse} />
+        </>,
+        { routePath: "/" },
+      );
+
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Fictional");
+      await user.click(screen.getByTestId("submit-button"));
+
+      const status = await screen.findByTestId("form-status");
+      expectDirectlyBelowTitle(status);
+      expect(status).toHaveFocus();
+    });
+
+    it("shows a recovery link straight after the status, under the title", async () => {
+      const user = userEvent.setup();
+      renderWithRouter(
+        <>
+          <PageHeader title="Clinical safety team" />
+          <BodyText>The team.</BodyText>
+          <Form<TestFormValues>
+            defaultValues={{ name: "Fictional" }}
+            onSubmit={refuse}
+            submitLabel="Save"
+            submittingLabel="Saving…"
+          >
+            <Stack gap="md">
+              <FormStatus recovery={<a href="/latest">Open the latest team</a>} />
+              <TextField label="Name" />
+              <SubmitButton />
+            </Stack>
+          </Form>
+        </>,
+        { routePath: "/" },
+      );
+
+      await user.click(screen.getByTestId("submit-button"));
+
+      const status = await screen.findByTestId("form-status");
+      expectDirectlyBelowTitle(status);
+      expect(status.nextElementSibling).toBe(
+        screen.getByRole("link", { name: "Open the latest team" }),
+      );
+    });
+
+    it("stays in a pop-up, where the page's title is behind it", async () => {
+      const user = userEvent.setup();
+      renderWithRouter(
+        <>
+          <PageHeader title="Organisation" />
+          <PopUpModal opened onClose={() => {}} title="Invite a member">
+            <TestForm onSubmit={refuse} />
+          </PopUpModal>
+        </>,
+        { routePath: "/" },
+      );
+
+      const dialog = await screen.findByRole("dialog", { name: "Invite a member" });
+      await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Fictional");
+      await user.click(within(dialog).getByTestId("submit-button"));
+
+      expect(await within(dialog).findByTestId("form-status")).toHaveTextContent(
+        "Could not save",
+      );
+    });
   });
 });
