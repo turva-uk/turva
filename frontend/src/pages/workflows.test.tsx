@@ -27,6 +27,7 @@ const person: User = {
   is_verified: true,
   is_staff: false,
   can_create_safety_file: true,
+  can_add_organisations: false,
 };
 
 /** One organisation the person may create files in, and one they may not. */

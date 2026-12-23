@@ -34,6 +34,7 @@ const person: User = {
   is_verified: true,
   is_staff: false,
   can_create_safety_file: true,
+  can_add_organisations: false,
 };
 const self: OrganisationMember = {
   id: "self-member",

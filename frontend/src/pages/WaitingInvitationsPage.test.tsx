@@ -26,6 +26,7 @@ const joiner: User = {
   is_verified: true,
   is_staff: false,
   can_create_safety_file: false,
+  can_add_organisations: false,
 };
 
 const riverbank: WaitingInvitation = {

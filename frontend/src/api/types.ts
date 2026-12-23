@@ -35,6 +35,10 @@ export interface User {
    *  which creating a safety file needs. Read when the session loads, so it
    *  can be out of date: the server checks again when a file is created. */
   can_create_safety_file: boolean;
+  /** Whether the person is the operator, who adds organisations. Read when
+   *  the session loads, so it can be out of date: the server checks again
+   *  on every action. */
+  can_add_organisations: boolean;
 }
 
 export interface Session {

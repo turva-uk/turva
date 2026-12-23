@@ -27,6 +27,7 @@ from rest_framework import serializers
 from app.accounts.forms import ProfileForm, RegistrationForm
 from app.accounts.models import Regulator, User
 from app.organisations.models import Organisation
+from app.organisations.services import is_operator
 from app.safetyfiles.access import creation_organisations
 from app.safetyfiles.blocks import INVISIBLE_CHARACTERS, MAX_BLOCKS
 from app.safetyfiles.document_saves import KeptPart, Part, WrittenPart
@@ -52,6 +53,7 @@ class UserSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(source="get_full_name", read_only=True)
     professional_registration = serializers.CharField(read_only=True)
     can_create_safety_file = serializers.SerializerMethodField()
+    can_add_organisations = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -72,6 +74,7 @@ class UserSerializer(serializers.ModelSerializer):
             "is_verified",
             "is_staff",
             "can_create_safety_file",
+            "can_add_organisations",
         )
         read_only_fields = fields
 
@@ -82,6 +85,14 @@ class UserSerializer(serializers.ModelSerializer):
         a file checks again, so a withdrawn appointment is still refused.
         """
         return bool(creation_organisations(user))
+
+    def get_can_add_organisations(self, user: User) -> bool:
+        """Whether the person is the operator, who adds organisations.
+
+        Only a hint for the interface, read when the session loads. Every
+        operator action checks again, so a removed permission is refused.
+        """
+        return is_operator(user)
 
 
 class ProfileUpdateSerializer(serializers.Serializer):

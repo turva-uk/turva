@@ -27,6 +27,7 @@ export function testUser(overrides: Partial<User> = {}): User {
     is_verified: true,
     is_staff: false,
     can_create_safety_file: true,
+    can_add_organisations: false,
     ...overrides,
   };
 }

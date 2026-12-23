@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+import unicodedata
 import uuid
 from collections.abc import Callable
 from datetime import timedelta
@@ -17,7 +18,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from app.accounts.models import User
@@ -29,6 +30,7 @@ from app.organisations.models import (
     Organisation,
     OrganisationEvent,
 )
+from app.safetyfiles.blocks import INVISIBLE_CHARACTERS
 from app.safetyfiles.delegation_index import index_delegations
 from app.safetyfiles.teams import (
     LeavingFailed,
@@ -37,6 +39,7 @@ from app.safetyfiles.teams import (
     remove_delegations_on_leaving,
 )
 from safety_file.errors import SafetyFileError
+from safety_file.words import one_line_problem
 
 
 class OrganisationConflict(Exception):
@@ -69,17 +72,129 @@ def record_event(organisation, actor, action, subject, **detail):
     )
 
 
+#: The permission that makes an account the operator. It is Django's own add
+#: permission for organisations, granted only by the `set_operator` command.
+OPERATOR_PERMISSION = "organisations.add_organisation"
+
+#: The longest name an organisation can have, as `Organisation.name` allows.
+MAX_NAME_LENGTH = 200
+
+#: The key of the PostgreSQL advisory lock taken before an organisation's name
+#: is checked and saved, so two saves at once cannot both pass the check.
+NAMES_LOCK = 0x7475727661_01
+
+
+def is_operator(user: User | None) -> bool:
+    """Whether *user* is the operator, who adds organisations.
+
+    The one rule for who the operator is: an active, verified account holding
+    `OPERATOR_PERMISSION`. An active superuser holds every permission, so is
+    an operator too. `is_staff` plays no part: it means Django admin access.
+
+    Args:
+        user: The account to check, or None or an anonymous user.
+
+    Returns:
+        True only for an active, verified account with the permission.
+    """
+    if user is None or not user.is_authenticated:
+        return False
+
+    return bool(user.is_active and user.is_verified and user.has_perm(OPERATOR_PERMISSION))
+
+
+def _name_key(name: str) -> str:
+    """A name as two names are compared, so look-alikes count as the same.
+
+    Without case, with any run of spaces counted as one, and in Unicode's
+    compatibility form, so an accent typed as one character or two, or a
+    full-width letter, does not make a second name that looks the same.
+    """
+    return unicodedata.normalize("NFKC", " ".join(name.split())).casefold()
+
+
+def lock_organisation_names() -> None:
+    """Make other name checks wait until this transaction ends.
+
+    Taken last, after any row locks, so it can never wait in a cycle with
+    them. Name changes are rare, so waiting for each other costs nothing.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [NAMES_LOCK])
+
+
+def checked_organisation_name(name: object, *, excluding: Organisation | None = None) -> str:
+    """Check a name for an organisation, and return it as it is saved.
+
+    Every organisation name is checked here, so each one can be written into
+    a safety file and none is mistaken for another. Call it inside a
+    transaction after `lock_organisation_names()`, so the check still holds
+    when the name is saved.
+
+    Args:
+        name: The name given.
+        excluding: The organisation being renamed, whose own name is no clash.
+
+    Returns:
+        The name with the spaces around it taken off.
+
+    Raises:
+        ValidationError: The name is empty, too long, not one line, holds a
+            character nobody can see, or another organisation already has it.
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise ValidationError("Give the organisation a name.")
+
+    name = name.strip()
+    if len(name) > MAX_NAME_LENGTH:
+        raise ValidationError(
+            f"Give the organisation a name of at most {MAX_NAME_LENGTH} characters."
+        )
+
+    if problem := one_line_problem(name):
+        raise ValidationError(f"The name holds {problem}. Keep it to one line of text.")
+
+    hidden = [label for character, label in INVISIBLE_CHARACTERS.items() if character in name]
+    if hidden:
+        raise ValidationError(f"The name holds a character nobody can see: {', '.join(hidden)}.")
+
+    others = Organisation.objects.all()
+    if excluding is not None:
+        others = others.exclude(pk=excluding.pk)
+
+    key = _name_key(name)
+    for existing in others.values_list("name", flat=True):
+        if _name_key(existing) == key:
+            raise ValidationError(f"Another organisation is already called {existing}.")
+
+    return name
+
+
 def provision_organisation(name: str, initial_administrator: User):
-    """Operator-only bootstrap; never exposed as a self-service HTTP action."""
-    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 200:
-        raise ValidationError("Give the organisation a name of at most 200 characters.")
+    """Add an organisation with an existing account as its administrator.
+
+    Operator-only: the server command, which makes an existing verified
+    account administrator at once. Never a self-service action.
+
+    Raises:
+        PermissionDenied: The account is not active and verified.
+        ValidationError: `checked_organisation_name()` refuses the name.
+    """
     with transaction.atomic():
         actor = verified_actor(initial_administrator, lock=True)
-        organisation = Organisation.objects.create(name=name.strip())
+        lock_organisation_names()
+        name = checked_organisation_name(name)
+        organisation = Organisation.objects.create(name=name)
         Membership.objects.create(organisation=organisation, user=actor, is_administrator=True)
         record_event(
-            organisation, actor, "organisation.provisioned", actor.email, name=organisation.name
+            organisation,
+            actor,
+            "organisation.provisioned",
+            actor.email,
+            name=organisation.name,
+            via="command",
         )
+
     return organisation
 
 
