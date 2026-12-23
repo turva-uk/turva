@@ -3,9 +3,9 @@
  *
  * A better way to join than Turva has today: the colleague opens the
  * invitation from their email, creates an account with the invited address
- * already filled in, comes straight back to the invitation to accept it,
- * and is then offered declaring the role. No second email, and no going
- * back to the inbox.
+ * already filled in, confirms that address, comes straight back to the
+ * invitation to accept it, and is then offered declaring the role. No going
+ * back to the invitation email.
  *
  * Every step but the last is made up. The last, declaring the role, is a
  * screenshot of the real profile page, taken by
@@ -40,7 +40,7 @@ export const INVITED_PERSON_JOINS: readonly Step[] = [
   {
     title: "Create your account",
     caption:
-      "The invited address is already filled in. Opening the invitation from that inbox has shown they can read its email, so Turva does not send a second one to confirm it.",
+      "The invited address is already filled in. Turva sends one email to confirm it, and following its link brings them back to the invitation.",
     plain: true,
     view: () => createElement(CreateAccountFromInvitationView),
   },

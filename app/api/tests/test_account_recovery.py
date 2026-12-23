@@ -15,6 +15,8 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 from app.accounts.models import VERIFICATION_TOKEN_COOLDOWN, VERIFICATION_TOKEN_LIFETIME, User
+from app.organisations.models import Invitation, Membership
+from app.organisations.services import provision_organisation
 
 pytestmark = pytest.mark.django_db
 PASSWORD = "correct-horse-battery-7"  # nosec B105 - fictional account fixture.
@@ -108,6 +110,69 @@ class TestVerification:
             post(client, "verify", {"user_id": str(person.pk), "token": token}).status_code == 200
         )
         assert client.session["_auth_user_id"] == str(other.pk)
+
+    def invite(self, email):
+        """An open invitation to `email`, from a fictional organisation's administrator."""
+        admin = User.objects.create_user(
+            email="admin@riverbank.example.nhs.uk",
+            password=PASSWORD,
+            first_name="Ada",
+            last_name="Admin",
+        )
+        admin.is_verified = True
+        admin.save(update_fields=["is_verified"])
+        organisation = provision_organisation("Fictional Riverbank Federation", admin)
+        issuer = Membership.objects.get(organisation=organisation, user=admin)
+
+        return Invitation.objects.create(
+            organisation=organisation,
+            email=email,
+            issuer=issuer,
+            token_hash="0" * 64,
+            expires_at=timezone.now() + timedelta(days=7),
+        )
+
+    def test_a_first_confirmation_says_an_invitation_is_waiting(self, client, person):
+        self.invite(person.email)
+        token = person.issue_verification_token()
+
+        response = post(client, "verify", {"user_id": str(person.pk), "token": token})
+
+        assert response.status_code == 200
+        assert response.json()["invitations_waiting"] is True
+
+    def test_a_first_confirmation_with_no_invitation_says_none_is_waiting(self, client, person):
+        token = person.issue_verification_token()
+
+        response = post(client, "verify", {"user_id": str(person.pk), "token": token})
+
+        assert response.status_code == 200
+        assert response.json()["invitations_waiting"] is False
+
+    def test_an_address_already_confirmed_never_says_whether_invitations_wait(self, client, person):
+        # Any token passes for an address already confirmed, so a second
+        # answer would tell whoever knew the account's id about its invitations.
+        self.invite(person.email)
+        token = person.issue_verification_token()
+        assert (
+            post(client, "verify", {"user_id": str(person.pk), "token": token}).status_code == 200
+        )
+
+        anything = "anything"  # nosec B105 - deliberately not the account's token.
+        response = post(client, "verify", {"user_id": str(person.pk), "token": anything})
+
+        assert response.status_code == 200
+        assert response.json()["invitations_waiting"] is False
+
+    def test_a_refused_confirmation_says_nothing_about_invitations(self, client, person):
+        self.invite(person.email)
+        person.issue_verification_token()
+
+        wrong = "wrong-token"  # nosec B105 - deliberately invalid token fixture.
+        response = post(client, "verify", {"user_id": str(person.pk), "token": wrong})
+
+        assert response.status_code == 400
+        assert "invitations_waiting" not in response.json()
 
     def test_resend_requires_sign_in(self, client):
         assert post(client, "verify-resend").status_code == 403

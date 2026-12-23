@@ -1,4 +1,6 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MantineProvider } from "@mantine/core";
+import { RouterProvider, createMemoryRouter, useLocation } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +12,7 @@ import {
   expectNoMessageCard,
   renderWithRouter,
 } from "../test/test-utils";
+import { theme } from "../theme";
 import { VerificationConfirmPage, VerificationNoticePage } from "./VerificationPage";
 
 const unconfirmed: User = {
@@ -318,5 +321,110 @@ describe("VerificationConfirmPage", () => {
     expect(
       screen.queryByRole("heading", { name: "Email address confirmed" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("VerificationConfirmPage with an invitation waiting", () => {
+  /** The confirm page in a router with somewhere to land, so a move can be seen. */
+  function showConfirmAndLanding(value: SessionValue) {
+    function Landed() {
+      return <p>Landed with {JSON.stringify(useLocation().state)}</p>;
+    }
+    const router = createMemoryRouter(
+      [
+        { path: "/accounts/verify/:userId/:token", element: <VerificationConfirmPage /> },
+        { path: "/organisations/invitations", element: <p>Your invitations page</p> },
+        { path: "/login", element: <Landed /> },
+      ],
+      { initialEntries: ["/accounts/verify/fictional-user/fictional-token"] },
+    );
+    render(
+      <MantineProvider theme={theme}>
+        <SessionContext.Provider value={value}>
+          <RouterProvider router={router} />
+        </SessionContext.Provider>
+      </MantineProvider>,
+    );
+
+    return router;
+  }
+
+  function replyWith(invitationsWaiting: boolean) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        createMockResponse({
+          detail: "Email address confirmed.",
+          invitations_waiting: invitationsWaiting,
+        }),
+      ),
+    );
+  }
+
+  it("goes straight to the invitations for the account just confirmed", async () => {
+    replyWith(true);
+    const router = showConfirmAndLanding(session());
+
+    await userEvent.click(screen.getByRole("button", { name: "Confirm email address" }));
+
+    expect(await screen.findByText("Your invitations page")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/organisations/invitations");
+    // Replaced, so Back does not return to a spent confirmation link.
+    expect(router.state.historyAction).toBe("REPLACE");
+  });
+
+  it("stays on the confirmed page when nothing is waiting", async () => {
+    replyWith(false);
+    const router = showConfirmAndLanding(session());
+
+    await userEvent.click(screen.getByRole("button", { name: "Confirm email address" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Email address confirmed" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(
+      "/accounts/verify/fictional-user/fictional-token",
+    );
+    expect(screen.getByRole("link", { name: "Open your safety files" })).toBeInTheDocument();
+  });
+
+  it("leaves someone else who is signed in where they are", async () => {
+    replyWith(true);
+    const router = showConfirmAndLanding(
+      session({ user: { ...unconfirmed, id: "someone-else", is_verified: true } }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Confirm email address" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Email address confirmed" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(
+      "/accounts/verify/fictional-user/fictional-token",
+    );
+  });
+
+  it("sends a signed-out person to sign in, then to the invitations", async () => {
+    replyWith(true);
+    showConfirmAndLanding(session({ user: null }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Confirm email address" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Sign in" }));
+
+    expect(
+      await screen.findByText(
+        'Landed with {"from":{"pathname":"/organisations/invitations","search":"","hash":""}}',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("sends a signed-out person with nothing waiting to sign in as before", async () => {
+    replyWith(false);
+    showConfirmAndLanding(session({ user: null }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Confirm email address" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Sign in" }));
+
+    expect(await screen.findByText("Landed with null")).toBeInTheDocument();
   });
 });

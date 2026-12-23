@@ -58,6 +58,7 @@ from app.api.serializers import (
     UserSerializer,
     VerificationSerializer,
 )
+from app.organisations.services import waiting_invitations
 from app.safetyfiles.access import (
     ResponsiblePersonRefused,
     can_edit,
@@ -274,7 +275,7 @@ class VerificationView(APIView):
         serializer = VerificationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            confirm_email_address(**serializer.validated_data)
+            confirmed = confirm_email_address(**serializer.validated_data)
         except InvalidAccountLink:
             return Response(
                 {
@@ -282,8 +283,18 @@ class VerificationView(APIView):
                 },
                 status=400,
             )
+
+        # Only a first confirmation proves the caller holds the link, so only
+        # then does the reply say whether invitations are waiting. Whoever
+        # holds it owns the mailbox they were sent to, so it tells them
+        # nothing their own email does not.
+        waiting = confirmed is not None and bool(waiting_invitations(confirmed))
+
         return Response(
-            {"detail": "Email address confirmed. You can now sign in and open your safety files."}
+            {
+                "detail": "Email address confirmed. You can now sign in and open your safety files.",
+                "invitations_waiting": waiting,
+            }
         )
 
 

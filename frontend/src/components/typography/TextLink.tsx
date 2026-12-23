@@ -25,6 +25,11 @@ interface TextLinkProps {
    * sentence, which keep their line height.
    */
   standalone?: boolean;
+  /**
+   * History state for the page it opens, such as the page a sign-in
+   * should return to. It stays in the tab, never in the address.
+   */
+  state?: unknown;
 }
 
 /**
@@ -34,11 +39,18 @@ interface TextLinkProps {
  * @param props - Component props
  * @returns Styled anchor element wrapping a React Router Link
  */
-export default function TextLink({ to, children, onClick, standalone = false }: TextLinkProps) {
+export default function TextLink({
+  to,
+  children,
+  onClick,
+  standalone = false,
+  state,
+}: TextLinkProps) {
   return (
     <Anchor
       component={Link}
       to={to}
+      state={state}
       size="md"
       underline="always"
       className={standalone ? `${classes.link} ${classes.standalone}` : classes.link}

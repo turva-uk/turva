@@ -1376,8 +1376,13 @@ describe("the invitation page names the organisation", () => {
     ).toBeVisible();
     expect(screen.getByText(/Your account belongs to this Turva installation/)).toBeVisible();
     expect(
-      screen.getByText(/Signing in or creating an account does not accept the invitation/),
+      screen.getByText(
+        "If you are new to Turva, once you confirm your email, Turva shows you this invitation. If you already have an account, sign in, then open this link again. Signing in or creating an account does not accept the invitation.",
+      ),
     ).toBeVisible();
+    // Confirming the email brings a new joiner to the invitation, so only
+    // someone who already has an account is sent back to the link.
+    expect(screen.queryByText(/reopen this invitation link/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Nothing happens until/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
   });
