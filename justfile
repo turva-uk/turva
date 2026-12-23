@@ -109,6 +109,12 @@ alias d := docs
 docs:
     @./s/docs
 
+
+alias dt := docs-test
+# Build the documentation site and run its tests, as the docs CI job does
+docs-test:
+    @./s/docs-site/test
+
 # Explicitly refresh measured floors, without ever lowering an existing floor.
 # The suite-count extension needs the dev stack up for Django collection.
 floors-update:

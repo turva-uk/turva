@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Builds the documentation site and runs its tests, as the docs CI job does.
+#
+# Usage: s/docs-site/test
+#
+# Runs, in docs/, a strict Zensical build, the Python site tests and the
+# Node site tests, in that order, stopping at the first that fails. The
+# tests read the built site, so they need the build first. Uses .venv's
+# Zensical and Python when they are there, as s/docs does, and otherwise
+# the ones on the path.
+set -euo pipefail
+
+main() {
+	local root
+	local zensical=zensical
+	local python=python3
+
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+	cd "${root}/docs"
+
+	if [[ -x "${root}/.venv/bin/zensical" ]]; then
+		zensical="${root}/.venv/bin/zensical"
+	fi
+	if [[ -x "${root}/.venv/bin/python" ]]; then
+		python="${root}/.venv/bin/python"
+	fi
+
+	"${zensical}" build --clean --strict
+	"${python}" -m unittest discover -s tests -v
+	node --test tests/site.test.mjs
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi
