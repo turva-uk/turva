@@ -7,8 +7,9 @@
  * makes. Each story shows the inbox line (sender, subject and preheader)
  * above the email.
  *
- * The real sending does not use these emails yet: invitations, account
- * confirmation and password resets still go out as before.
+ * The organisation invitation is sent as shown here. Account confirmation
+ * and password resets still go out as plain emails until they move to
+ * these templates too.
  */
 
 import { Stack } from "@mantine/core";

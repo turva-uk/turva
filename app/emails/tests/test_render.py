@@ -1,12 +1,17 @@
 """Rendering a styled email: app/emails/render.py and its base layout."""
 
 import re
+import struct
+from pathlib import Path
 
 import pytest
 from jinja2 import DictLoader, Environment, UndefinedError
 
-from app.emails.render import RenderedEmail, font_link, make_environment, render_email
+from app.emails.render import RenderedEmail, make_environment, render_email
 from app.emails.theme import TURVA
+
+#: The public folder the frontend serves, where the email images are.
+_PUBLIC = Path(__file__).resolve().parents[3] / "frontend" / "public"
 
 #: A child template written the way a real email is: extends the base,
 #: uses the components, fills every block.
@@ -83,19 +88,21 @@ class TestTheme:
         html = _render(env)["html_body"]
 
         assert re.search(r'<img\s+src="[^"]*/email/turva-logo\.png"[^>]*alt=""', html)
-        assert re.search(r">\s*Turva\s*</td>", html)
+        assert re.search(r'<img\s+src="[^"]*/email/turva-name\.png"[^>]*alt="Turva"', html)
 
-    def test_sets_the_name_in_the_header_in_the_wordmark_font(self, env: Environment) -> None:
-        html = _render(env)["html_body"]
+    def test_the_name_image_is_three_times_its_display_size(self) -> None:
+        # `just email-name` draws it at 3x, so it stays sharp on dense screens.
+        name = TURVA.header_name
+        header = (_PUBLIC / name.src.lstrip("/")).read_bytes()[:24]
+        width, height = struct.unpack(">II", header[16:24])
 
-        assert re.search(r'style="font-family: Finlandica,[^"]*"\s*>\s*Turva\s*</td>', html)
+        assert header[:8] == b"\x89PNG\r\n\x1a\n"
+        assert (width, height) == (name.width * 3, name.height * 3)
 
-    def test_loads_the_fonts_from_one_stylesheet(self) -> None:
-        assert font_link(TURVA) == (
-            "https://fonts.googleapis.com/css2?"
-            "family=Atkinson+Hyperlegible+Next:wght@400;700"
-            "&family=Finlandica:wght@700&display=swap"
-        )
+    def test_the_name_image_is_drawn_in_the_header_text_colour(self) -> None:
+        # The image is white; if the colour changes, `just email-name`
+        # must draw it again in the new one.
+        assert TURVA.header_text == "#ffffff"
 
 
 class TestLayout:
@@ -108,6 +115,22 @@ class TestLayout:
 
     def test_footer_says_why_it_was_sent(self, env: Environment) -> None:
         assert "You asked for this." in _render(env)["html_body"]
+
+    def test_a_link_a_mail_client_adds_to_the_footer_takes_its_text_colour(
+        self, env: Environment
+    ) -> None:
+        # Mail clients link an email address themselves, in their own blue,
+        # which is 1.4:1 on the footer's purple.
+        html = _render(env)["html_body"]
+
+        for selector in (
+            ".em-footer a,",
+            ".em-footer a[x-apple-data-detectors],",
+            "u + .body .em-footer a,",
+            "#MessageViewBody .em-footer a {",
+        ):
+            assert selector in html
+        assert '<body\n    class="body em-bg"' in html
 
     def test_is_british_english(self, env: Environment) -> None:
         assert '<html lang="en-GB"' in _render(env)["html_body"]
@@ -149,12 +172,18 @@ class TestLayout:
         html = _render(env, asset_base_url="https://assets.example/")["html_body"]
         sources = re.findall(r'src="([^"]+)"', html)
 
-        assert sources == ["https://assets.example/email/turva-logo.png"]
+        assert sources == [
+            "https://assets.example/email/turva-logo.png",
+            "https://assets.example/email/turva-name.png",
+        ]
 
     def test_an_empty_base_gives_paths_from_the_site_root(self, env: Environment) -> None:
         html = _render(env, asset_base_url="")["html_body"]
 
-        assert re.findall(r'src="([^"]+)"', html) == ["/email/turva-logo.png"]
+        assert re.findall(r'src="([^"]+)"', html) == [
+            "/email/turva-logo.png",
+            "/email/turva-name.png",
+        ]
 
     def test_text_part_is_plain(self, env: Environment) -> None:
         assert _render(env)["text_body"] == "Dear Sam,\n\nGo to https://turva.example/go"

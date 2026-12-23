@@ -37,6 +37,10 @@ argon2-cffi
 # WhiteNoise keeps deployment to one moving part.
 whitenoise[brotli]
 
+# Renders the styled emails in app/emails/. Named here because sent email
+# depends on it, not left to arrive only because another package needs it.
+jinja2
+
 # WSGI server for deployment.
 gunicorn
 

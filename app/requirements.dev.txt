@@ -57,6 +57,7 @@ iniconfig==2.3.1
 jinja2==3.1.6
     # via
     #   -r ../safety_file/requirements.in
+    #   -r requirements.in
     #   zensical
 libcst==1.9.0
     # via mutmut

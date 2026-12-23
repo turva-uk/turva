@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Draws the name "Turva" for the styled emails' header, as
+# frontend/public/email/turva-name.png.
+#
+# Usage: s/emails/render-name
+#
+# Safe to run twice: it overwrites the image it drew before.
+#
+# The emails load no web font: a fetched font tells whoever serves it that
+# someone opened the email, and Gmail and Outlook ignore web fonts anyway.
+# So the name, set in the app's wordmark typeface, Finlandica, is an image,
+# loaded from Turva's own site as the logo is.
+#
+# Playwright's Chromium, a frontend dependency, draws it from the
+# Finlandica the frontend bundles, embedded in the page, at weight 700 and
+# 37px high, the app's top ribbon size (1.96 times the 19px body text,
+# 37.24px, in TopRibbon.module.css), three times over, so it stays sharp on high-density screens.
+# It stops if the font has not loaded, rather than draw another. It is
+# white on a transparent background, because the header band is dark in
+# both colour schemes. app/emails/theme.py holds its display size, and
+# app/emails/tests/test_render.py checks the image is three times that.
+# Run this after changing the name or its colour, then `just email-preview`,
+# and commit what changes.
+set -euo pipefail
+
+# The page Chromium draws the name on, and its screenshot. Reads OUT, the
+# image to write, and FONT, the Finlandica file, from the environment.
+# The ${...} inside are JavaScript's, for node to fill in, not the shell's.
+# shellcheck disable=SC2016
+readonly DRAW='
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright";
+
+const SCALE = 3;
+// Embedded in the page: a blank page may not read a file from disk, and
+// Chromium would then draw the name in its default serif without a word.
+const font = readFileSync(process.env.FONT).toString("base64");
+const browser = await chromium.launch();
+const page = await browser.newPage({ deviceScaleFactor: SCALE });
+
+await page.setContent(`<!doctype html>
+<style>
+  @font-face {
+    font-family: Finlandica;
+    src: url("data:font/woff2;base64,${font}") format("woff2");
+    font-weight: 100 900;
+  }
+  body { margin: 0; background: transparent; }
+  span { display: inline-block; font: 700 37px/1 Finlandica; color: #ffffff; }
+</style>
+<span>Turva</span>`);
+await page.evaluate(() => document.fonts.ready);
+
+if (!(await page.evaluate(() => document.fonts.check("700 37px Finlandica")))) {
+  await browser.close();
+  console.error("Finlandica did not load, so the name would be drawn in another font.");
+  process.exit(1);
+}
+
+const name = page.locator("span");
+const box = await name.boundingBox();
+await name.screenshot({ path: process.env.OUT, omitBackground: true });
+await browser.close();
+
+console.log(`  Drew ${process.env.OUT}`);
+console.log(`  Display size: ${Math.ceil(box.width)} by ${Math.ceil(box.height)} pixels`);
+'
+
+main() {
+	local root
+	local out
+	local font
+
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+	out="${root}/frontend/public/email/turva-name.png"
+	font="${root}/frontend/node_modules/@fontsource-variable/finlandica/files/finlandica-latin-wght-normal.woff2"
+
+	if [[ ! -f "${font}" ]]; then
+		echo "Finlandica is not installed. Run \`npm ci\` in frontend/ first." >&2
+		exit 1
+	fi
+
+	cd "${root}/frontend"
+	OUT="${out}" FONT="${font}" node --input-type=module -e "${DRAW}"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi
