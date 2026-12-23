@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
+import type { InboxItem } from "../api/types";
 import { inboxCountChanged } from "../lib/inbox";
 import { renderWithRouter } from "../test/test-utils";
 import { InboxPage } from "./InboxPage";
@@ -14,91 +15,46 @@ function json(body: unknown) {
   });
 }
 
-function item(id: string, title: string, isNew: boolean) {
+function row(values: Partial<InboxItem>): InboxItem {
   return {
+    ask: "give_evidence",
+    opens: "member",
     slug: "demo",
     file_name: "Fictional demo file",
-    mitigation_id: id,
-    title,
-    status: "proposed",
-    new: isNew,
+    mitigation_id: "MIT-001",
+    title: "Fictional daily check",
+    sent_from: "Dr Fictional Officer",
+    at: "2026-12-22T09:00:00+00:00",
+    to_do: false,
+    ...values,
   };
 }
 
-const NO_EVIDENCE = { to_decide: [], returned: [] };
-
-/** Answers each list by its path, so the two fetches never depend on their order. */
-function lists(given: () => Promise<Response>, evidence: () => Promise<Response>) {
-  return vi.fn((url: string) => (url.endsWith("/inbox/evidence/") ? evidence() : given()));
-}
+const WAITING = row({
+  ask: "verify_evidence",
+  opens: "mitigation",
+  mitigation_id: "MIT-003",
+  title: "Fictional handover check",
+  sent_from: "Priya Shah",
+  at: "2026-12-22T10:00:00+00:00",
+  to_do: true,
+});
+const SENT = row({
+  ask: "waiting_for_cso",
+  mitigation_id: "MIT-004",
+  title: "Fictional alert test",
+  file_name: "Fictional second file",
+  at: "2026-12-22T11:00:00+00:00",
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("fetches its lists again when the envelope's count changes, keeping the old ones meanwhile", async () => {
-  let finish!: (response: Response) => void;
-  const given = vi
-    .fn()
-    .mockResolvedValueOnce(
-      json({ mitigations: [item("MIT-001", "Fictional daily check", false)] }),
-    )
-    .mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) => {
-          finish = resolve;
-        }),
-    );
-  const evidence = vi.fn(() => Promise.resolve(json(NO_EVIDENCE)));
-  vi.stubGlobal("fetch", lists(given, evidence));
-  renderWithRouter(<InboxPage />);
-  expect(await screen.findByText("MIT-001: Fictional daily check")).toBeInTheDocument();
-
-  act(() => inboxCountChanged());
-
-  // Still the old list, with no spinner, while the new one is fetched.
-  expect(screen.getByText("MIT-001: Fictional daily check")).toBeInTheDocument();
-  expect(screen.queryByText("Loading your inbox")).not.toBeInTheDocument();
-  await act(async () => {
-    finish(
-      json({
-        mitigations: [
-          item("MIT-002", "Fictional weekly audit", true),
-          item("MIT-001", "Fictional daily check", false),
-        ],
-      }),
-    );
-  });
-  expect(await screen.findByText("MIT-002: Fictional weekly audit")).toBeInTheDocument();
-  expect(screen.getByText("New")).toBeInTheDocument();
-  expect(given).toHaveBeenCalledTimes(2);
-  expect(evidence).toHaveBeenCalledTimes(2);
-});
-
-const WAITING = {
-  slug: "demo",
-  file_name: "Fictional demo file",
-  mitigation_id: "MIT-003",
-  title: "Fictional handover check",
-  sent_by: "Priya Shah",
-  sent_at: "2026-12-22T10:00:00+00:00",
-};
-const RETURNED = {
-  slug: "demo",
-  file_name: "Fictional demo file",
-  mitigation_id: "MIT-004",
-  title: "Fictional alert test",
-  returned_at: "2026-12-22T11:00:00+00:00",
-  reason: "Fictional: name the test dates.",
-};
-
-function withEvidence(body: unknown) {
+function open(items: InboxItem[]) {
   vi.stubGlobal(
     "fetch",
-    lists(
-      () => Promise.resolve(json({ mitigations: [] })),
-      () => Promise.resolve(json(body)),
-    ),
+    vi.fn(() => Promise.resolve(json({ items }))),
   );
   renderWithRouter(
     <Routes>
@@ -110,34 +66,163 @@ function withEvidence(body: unknown) {
   );
 }
 
-it("lists a member's waiting evidence for a CSO, opening the mitigation's page", async () => {
-  withEvidence({ to_decide: [WAITING], returned: [] });
+it("shows one list with Ask, Regarding, Safety file and From, in the server's order", async () => {
+  open([SENT, WAITING]);
 
-  const table = await screen.findByRole("table", { name: "Evidence to verify or return" });
-  expect(
-    screen.getByRole("heading", { name: "Evidence to verify or return" }),
-  ).toBeInTheDocument();
+  const table = await screen.findByRole("table", { name: "Inbox" });
+  const headers = within(table)
+    .getAllByRole("columnheader")
+    .map((header) => header.textContent?.trim());
+  expect(headers).toEqual(["Ask", "Regarding", "Safety file", "From"]);
+  const rows = within(table).getAllByRole("row").slice(1);
+  expect(rows.map((value) => within(value).getAllByRole("cell")[1]?.textContent)).toEqual([
+    "MIT-004: Fictional alert test",
+    "MIT-003: Fictional handover check",
+  ]);
   expect(within(table).getByText("Priya Shah")).toBeInTheDocument();
-  expect(screen.queryByText("Nothing is waiting for you.")).not.toBeInTheDocument();
-  await userEvent.click(within(table).getByText("MIT-003: Fictional handover check"));
+  expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+  expect(screen.queryByText("New")).not.toBeInTheDocument();
+});
+
+it("draws a row to do heavy, and names it so in its button", async () => {
+  open([WAITING, SENT]);
+
+  expect(
+    await screen.findByRole("button", { name: "To do: Verify evidence" }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Waiting for a CSO" })).toBeInTheDocument();
+  // Every cell of the row to do, and none of the one done.
+  for (const text of [
+    "Verify evidence",
+    "MIT-003: Fictional handover check",
+    "Fictional demo file",
+    "Priya Shah",
+  ])
+    expect(screen.getByText(text)).toHaveStyle({ fontWeight: "800" });
+  for (const text of [
+    "Waiting for a CSO",
+    "MIT-004: Fictional alert test",
+    "Fictional second file",
+  ])
+    expect(screen.getByText(text)).toHaveStyle({ fontWeight: "500" });
+});
+
+it("says each Ask in words", async () => {
+  open([
+    row({ ask: "give_evidence", mitigation_id: "MIT-001" }),
+    row({ ask: "waiting_for_cso", mitigation_id: "MIT-002" }),
+    row({ ask: "give_evidence_again", mitigation_id: "MIT-003" }),
+    row({ ask: "evidence_verified", mitigation_id: "MIT-004" }),
+    row({ ask: "verify_evidence", mitigation_id: "MIT-005" }),
+    row({ ask: "evidence_returned", mitigation_id: "MIT-006" }),
+    row({ ask: "evidence_replaced", mitigation_id: "MIT-007" }),
+  ]);
+
+  for (const words of [
+    "Give evidence",
+    "Waiting for a CSO",
+    "Give evidence again",
+    "Evidence verified",
+    "Verify evidence",
+    "Evidence returned",
+    "Replaced",
+  ]) {
+    expect(await screen.findByRole("button", { name: words })).toBeInTheDocument();
+  }
+});
+
+it("opens the mitigation's page for a CSO's row, decided or not", async () => {
+  open([WAITING]);
+
+  await userEvent.click(await screen.findByRole("button", { name: /Verify evidence/ }));
 
   expect(await screen.findByText("CSO page")).toBeInTheDocument();
 });
 
-it("lists a member's returned evidence, marked Returned, opening their page", async () => {
-  withEvidence({ to_decide: [], returned: [RETURNED] });
+it("opens the mitigation's page for evidence a CSO has verified, not the member's", async () => {
+  open([row({ ask: "evidence_verified", opens: "mitigation" })]);
 
-  const table = await screen.findByRole("table", { name: "Evidence returned to you" });
-  expect(within(table).getByText("Returned")).toBeInTheDocument();
-  expect(within(table).getByText("Fictional: name the test dates.")).toBeInTheDocument();
-  await userEvent.click(within(table).getByText("MIT-004: Fictional alert test"));
+  await userEvent.click(await screen.findByRole("button", { name: "Evidence verified" }));
+
+  expect(await screen.findByText("CSO page")).toBeInTheDocument();
+});
+
+it("opens the member's own page for a mitigation given to them", async () => {
+  open([SENT]);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Waiting for a CSO" }));
 
   expect(await screen.findByText("Member page")).toBeInTheDocument();
 });
 
-it("says nothing is waiting only when every list is empty", async () => {
-  withEvidence(NO_EVIDENCE);
+it("searches the rows, as other lists do", async () => {
+  open([WAITING, SENT]);
+  const user = userEvent.setup();
+  await screen.findByRole("table", { name: "Inbox" });
+
+  await user.click(screen.getByLabelText("Open search"));
+  await user.type(screen.getByLabelText("Search"), "Priya");
+
+  expect(await screen.findByText("MIT-003: Fictional handover check")).toBeInTheDocument();
+  expect(screen.queryByText("MIT-004: Fictional alert test")).not.toBeInTheDocument();
+});
+
+it("offers a filter by Ask, Regarding, Safety file, From and whether it is to do", async () => {
+  open([WAITING, SENT]);
+  const user = userEvent.setup();
+  await screen.findByRole("table", { name: "Inbox" });
+
+  await user.click(screen.getByRole("button", { name: "Filter your inbox" }));
+  await user.click(screen.getByLabelText("Filter your inbox", { selector: "input" }));
+
+  // One choice from each group: Ask, Regarding, Safety file, From and To do.
+  for (const choice of [
+    "Verify evidence",
+    "MIT-004: Fictional alert test",
+    "Fictional second file",
+    "Priya Shah",
+    "Done",
+  ]) {
+    expect(await screen.findByRole("option", { name: choice })).toBeInTheDocument();
+  }
+  await user.click(await screen.findByRole("option", { name: "To do" }));
+  const table = screen.getByRole("table", { name: "Inbox" });
+  expect(
+    await within(table).findByText("MIT-003: Fictional handover check"),
+  ).toBeInTheDocument();
+  expect(within(table).queryByText("MIT-004: Fictional alert test")).not.toBeInTheDocument();
+});
+
+it("fetches the list again when the envelope's count changes, keeping the old one meanwhile", async () => {
+  let finish!: (response: Response) => void;
+  const fetched = vi
+    .fn()
+    .mockResolvedValueOnce(json({ items: [row({})] }))
+    .mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    );
+  vi.stubGlobal("fetch", fetched);
+  renderWithRouter(<InboxPage />);
+  expect(await screen.findByText("MIT-001: Fictional daily check")).toBeInTheDocument();
+
+  act(() => inboxCountChanged());
+
+  // Still the old list, with no spinner, while the new one is fetched.
+  expect(screen.getByText("MIT-001: Fictional daily check")).toBeInTheDocument();
+  expect(screen.queryByText("Loading your inbox")).not.toBeInTheDocument();
+  await act(async () => {
+    finish(json({ items: [WAITING, row({})] }));
+  });
+  expect(await screen.findByText("MIT-003: Fictional handover check")).toBeInTheDocument();
+  expect(fetched).toHaveBeenCalledTimes(2);
+  expect(String(fetched.mock.calls[0]?.[0])).toContain("/inbox/items/");
+});
+
+it("says nothing is waiting when the list is empty", async () => {
+  open([]);
 
   expect(await screen.findByText("Nothing is waiting for you.")).toBeInTheDocument();
-  expect(screen.queryByRole("table")).not.toBeInTheDocument();
 });

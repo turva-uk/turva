@@ -13,7 +13,7 @@ describe("inboxTotal", () => {
     expect(
       inboxTotal({
         total: 3,
-        sources: [{ source: "delegation_notice", kind: "notice", count: 3 }],
+        sources: [{ source: "evidence_to_give", kind: "task", count: 3 }],
       }),
     ).toBe(3);
   });
@@ -23,7 +23,7 @@ describe("inboxTotal", () => {
       inboxTotal({
         total: 4,
         sources: [
-          { source: "delegation_notice", kind: "notice", count: 1 },
+          { source: "evidence_to_give", kind: "task", count: 1 },
           { source: "evidence_to_decide", kind: "task", count: 2 },
           { source: "evidence_returned", kind: "task", count: 1 },
         ],
@@ -36,7 +36,7 @@ describe("inboxTotal", () => {
       inboxTotal({
         total: 5,
         sources: [
-          { source: "delegation_notice", kind: "notice", count: 2 },
+          { source: "evidence_to_give", kind: "task", count: 2 },
           { source: "something_new", kind: "task", count: 3 },
         ],
       }),
@@ -48,7 +48,7 @@ describe("inboxTotal", () => {
     ["null", null],
     ["a string", "3"],
     ["no sources", { total: 3 }],
-    ["sources that are not a list", { total: 3, sources: "delegation_notice" }],
+    ["sources that are not a list", { total: 3, sources: "evidence_to_give" }],
   ])("counts %s as nothing", (_name, answer) => {
     expect(inboxTotal(answer)).toBe(0);
   });
@@ -59,14 +59,14 @@ describe("inboxTotal", () => {
     ["a negative count", -1],
     ["a count of nothing", Number.NaN],
   ])("leaves out %s", (_name, count) => {
-    expect(
-      inboxTotal({ sources: [{ source: "delegation_notice", kind: "notice", count }] }),
-    ).toBe(0);
+    expect(inboxTotal({ sources: [{ source: "evidence_to_give", kind: "task", count }] })).toBe(
+      0,
+    );
   });
 
   it("leaves out a source of an unknown kind", () => {
     expect(
-      inboxTotal({ sources: [{ source: "delegation_notice", kind: "reminder", count: 2 }] }),
+      inboxTotal({ sources: [{ source: "evidence_to_give", kind: "reminder", count: 2 }] }),
     ).toBe(0);
   });
 });

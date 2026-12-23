@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from app.api.views import RepositoryView
 from app.inbox.sources import waiting_for
-from app.safetyfiles.inbox import evidence_returned_to, evidence_to_decide
+from app.safetyfiles.inbox import inbox_items
 
 
 class InboxView(RepositoryView):
@@ -33,18 +33,14 @@ class InboxView(RepositoryView):
         )
 
 
-class InboxEvidenceView(RepositoryView):
-    """The evidence waiting on the signed-in person, for the inbox page (ADR 0018).
+class InboxItemsView(RepositoryView):
+    """Everything the signed-in person is asked to do, as one list, for the inbox page.
 
-    Like the count, it takes no file or ID: each list holds only what the
+    Like the count, it takes no file or ID: each row holds only what its
     file confirms is the person's to act on, so the one authorisation
-    decision is that they are a verified account.
+    decision is that they are a verified account. It names no reason for
+    a return: that shows only on the member's own page (ADR 0018).
     """
 
     def get(self, request: Request) -> Response:
-        return Response(
-            {
-                "to_decide": [asdict(item) for item in evidence_to_decide(request.user)],
-                "returned": [asdict(item) for item in evidence_returned_to(request.user)],
-            }
-        )
+        return Response({"items": [asdict(item) for item in inbox_items(request.user)]})

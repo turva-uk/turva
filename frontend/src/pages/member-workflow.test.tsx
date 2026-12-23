@@ -108,12 +108,13 @@ function json(body: unknown, status = 200) {
 function server() {
   let given = false;
   let removed = false;
-  let seen = false;
   // What the CSO typed as the delegation ask, as the delegation record keeps it.
   let ask = "";
   const seenPosts: string[] = [];
   let signedIn: User = person;
   const submissions: EvidenceSubmission[] = [];
+  // Which decisions the member has opened: "Evidence verified" is to do until then.
+  const memberOpened = new Set<string>();
   // What the next evidence send answers, when it is refused.
   let refuse: 404 | 409 | null = null;
   const working = (): MitigationDelegation[] =>
@@ -132,8 +133,8 @@ function server() {
     vi.fn(async (url: string, init: RequestInit) => {
       if (init.method === "POST" && url.endsWith("/as-member/seen/")) {
         if (signedIn !== member || !given) return json({ detail: "Not found." }, 404);
-        seen = true;
         seenPosts.push(url);
+        for (const value of submissions) if (value.decided_at) memberOpened.add(value.id);
         return new Response(null, { status: 204 });
       }
       if (init.method === "POST" && url.endsWith("/mitigations/MIT-001/evidence/")) {
@@ -176,52 +177,83 @@ function server() {
         return json({ submissions, head_sha: head });
       }
       if (init.method === "POST") {
-        // A new delegation is new again.
-        seen = false;
         given = !url.endsWith("/take-back/");
         if (given) ask = (JSON.parse(String(init.body)) as { reason: string }).reason;
         removed = !given;
         return json({ delegations: working(), head_sha: head });
       }
       if (url.endsWith("/auth/session/")) return json({ user: signedIn, authenticated: true });
-      if (url.endsWith("/inbox/evidence/")) {
+      if (url.endsWith("/inbox/items/")) {
         const latest = submissions[0];
-        return json({
-          to_decide:
-            signedIn === person && latest?.standing === "waiting"
-              ? [
-                  {
-                    slug: "demo",
-                    file_name: file.name,
-                    mitigation_id: mitigation.id,
-                    title: mitigation.title,
-                    sent_by: latest.name,
-                    sent_at: latest.submitted_at,
-                  },
-                ]
-              : [],
-          returned:
-            signedIn === member && given && latest?.standing === "returned"
-              ? [
-                  {
-                    slug: "demo",
-                    file_name: file.name,
-                    mitigation_id: mitigation.id,
-                    title: mitigation.title,
-                    returned_at: latest.decided_at,
-                    reason: latest.reason,
-                  },
-                ]
-              : [],
-        });
+        const about = {
+          slug: "demo",
+          file_name: file.name,
+          mitigation_id: mitigation.id,
+          title: mitigation.title,
+        };
+        const items = [];
+        // The CSO keeps a row for every submission, to verify while it waits.
+        if (signedIn === person)
+          for (const value of submissions)
+            items.push({
+              ...about,
+              ask:
+                value.standing === "waiting"
+                  ? "verify_evidence"
+                  : value.standing === "returned"
+                    ? "evidence_returned"
+                    : value.standing === "replaced"
+                      ? "evidence_replaced"
+                      : "evidence_verified",
+              opens: "mitigation",
+              sent_from: value.name,
+              at: value.decided_at ?? value.submitted_at,
+              to_do: value.standing === "waiting",
+            });
+        if (signedIn === member && given) {
+          const mine = { ...about, opens: "member" };
+          if (!latest)
+            items.push({
+              ...mine,
+              ask: "give_evidence",
+              sent_from: person.full_name,
+              at: "2026-12-22T09:00:00+00:00",
+              to_do: true,
+            });
+          else if (latest.standing === "waiting")
+            items.push({
+              ...mine,
+              ask: "waiting_for_cso",
+              sent_from: person.full_name,
+              at: latest.submitted_at,
+              to_do: false,
+            });
+          else if (latest.standing === "returned")
+            items.push({
+              ...mine,
+              ask: "give_evidence_again",
+              sent_from: latest.decided_by,
+              at: latest.decided_at,
+              to_do: true,
+            });
+          else
+            items.push({
+              ...mine,
+              ask: "evidence_verified",
+              sent_from: latest.decided_by,
+              at: latest.decided_at,
+              to_do: !memberOpened.has(latest.id),
+            });
+        }
+        return json({ items });
       }
       if (url.endsWith("/inbox/")) {
         const latest = submissions[0];
         const sources = [
           {
-            source: "delegation_notice",
-            kind: "notice",
-            count: signedIn === member && given && !seen ? 1 : 0,
+            source: "evidence_to_give",
+            kind: "task",
+            count: signedIn === member && given && !latest ? 1 : 0,
           },
           {
             source: "evidence_to_decide",
@@ -239,22 +271,6 @@ function server() {
           sources,
         });
       }
-      if (url.endsWith("/mitigations/given-to-me/"))
-        return json({
-          mitigations:
-            signedIn === member && given
-              ? [
-                  {
-                    slug: "demo",
-                    file_name: file.name,
-                    mitigation_id: mitigation.id,
-                    title: mitigation.title,
-                    status: mitigation.status,
-                    new: !seen,
-                  },
-                ]
-              : [],
-        });
       if (url.endsWith("/mitigations/MIT-001/as-member/"))
         return signedIn === member && given
           ? json({
@@ -350,17 +366,17 @@ it("gives a mitigation, the member is told and reads it from the inbox, and taki
   expect(screen.getByText("Active")).toBeInTheDocument();
 
   actor = app.as(member, "/inbox");
-  // The envelope counts the delegation, and the inbox marks it new.
+  // The envelope counts the delegation, and the inbox draws it to do.
   expect(await screen.findByRole("button", { name: "Inbox (1 waiting)" })).toBeInTheDocument();
-  expect(await screen.findByText("New")).toBeInTheDocument();
-  // The mitigation and its file, and nothing more: its status is on its own page.
-  expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "Mitigation",
-    "Safety file",
-  ]);
+  // One list: what is asked, about what, in which file and from whom.
+  expect(
+    (await screen.findAllByRole("columnheader")).map((header) => header.textContent?.trim()),
+  ).toEqual(["Ask", "Regarding", "Safety file", "From"]);
+  expect(screen.getByText(`${mitigation.id}: ${mitigation.title}`)).toBeInTheDocument();
+  expect(screen.getByText(person.full_name)).toBeInTheDocument();
   expect(screen.queryByText(/nothing else in its safety file/)).not.toBeInTheDocument();
-  // The name and its badge are still the row's button, the keyboard's way in.
-  const row = screen.getByRole("button", { name: `${mitigation.id}: ${mitigation.title} New` });
+  // The Ask, led by its mark, is the row's button, the keyboard's way in.
+  const row = screen.getByRole("button", { name: "To do: Give evidence" });
   row.focus();
   await actor.keyboard("{Enter}");
   expect(
@@ -392,16 +408,17 @@ it("gives a mitigation, the member is told and reads it from the inbox, and taki
     "page",
   );
   expect(screen.queryByRole("button", { name: /Edit mitigation/ })).not.toBeInTheDocument();
-  // Opening it marked it seen, so the envelope asks again and shows no number.
+  // Opening it is not doing it: the row stays to do until they send evidence.
   await waitFor(() =>
     expect(app.seenPosts).toEqual([
       expect.stringMatching(/\/safety-files\/demo\/mitigations\/MIT-001\/as-member\/seen\/$/),
     ]),
   );
-  expect(await screen.findByRole("button", { name: "Inbox" })).toBeInTheDocument();
-  await actor.click(screen.getByRole("button", { name: "Inbox" }));
-  expect(await screen.findByText(`${mitigation.id}: ${mitigation.title}`)).toBeInTheDocument();
-  expect(screen.queryByText("New")).not.toBeInTheDocument();
+  await actor.click(await screen.findByRole("button", { name: "Inbox (1 waiting)" }));
+  expect(
+    await screen.findByRole("button", { name: "To do: Give evidence" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Give evidence")).toHaveStyle({ fontWeight: "800" });
 
   actor = app.as(person, "/safety-files/demo/mitigations/MIT-001");
   await actor.click(await screen.findByRole("button", { name: `Actions for ${choice.name}` }));
@@ -505,9 +522,9 @@ it("the CSO finds a member's evidence in their inbox, returns it, and the member
   expect(await screen.findByText("Evidence sent")).toBeInTheDocument();
 
   actor = app.as(person, "/inbox");
-  const waiting = await screen.findByRole("table", { name: "Evidence to verify or return" });
+  const waiting = await screen.findByRole("table", { name: "Inbox" });
   expect(within(waiting).getByText(choice.name)).toBeInTheDocument();
-  await actor.click(within(waiting).getByText(`MIT-001: ${mitigation.title}`));
+  await actor.click(within(waiting).getByRole("button", { name: "To do: Verify evidence" }));
   const submissions = await screen.findByRole("table", {
     name: "Evidence submissions for MIT-001",
   });
@@ -519,21 +536,34 @@ it("the CSO finds a member's evidence in their inbox, returns it, and the member
   expect(await screen.findByText(/can see your reason on their page/)).toBeInTheDocument();
 
   actor = app.as(member, "/inbox");
-  const returned = await screen.findByRole("table", { name: "Evidence returned to you" });
-  expect(within(returned).getByText("Returned")).toBeInTheDocument();
-  expect(within(returned).getByText("Name the test dates.")).toBeInTheDocument();
-  await actor.click(within(returned).getByText(`MIT-001: ${mitigation.title}`));
+  const returned = await screen.findByRole("table", { name: "Inbox" });
+  // The reason is on the member's page, not in the inbox.
+  expect(within(returned).getByText(person.full_name)).toBeInTheDocument();
+  expect(within(returned).queryByText("Name the test dates.")).not.toBeInTheDocument();
+  await actor.click(
+    within(returned).getByRole("button", { name: "To do: Give evidence again" }),
+  );
   expect(await screen.findByRole("textbox", { name: /^Evidence/ })).toBeInTheDocument();
+  expect(screen.getByText("Name the test dates.")).toBeInTheDocument();
 
-  // Sending again takes it off the member's inbox and back onto the CSO's.
+  // Sending again turns the member's row to waiting, and puts it back on the CSO's.
   await actor.type(screen.getByRole("textbox", { name: /^Evidence/ }), "Tested on 1 December.");
   await actor.click(screen.getByRole("button", { name: "Send evidence" }));
   expect(await screen.findByText("Evidence sent")).toBeInTheDocument();
   app.as(member, "/inbox");
+  expect(await screen.findByRole("button", { name: "Waiting for a CSO" })).toBeInTheDocument();
+  actor = app.as(person, "/inbox");
+  // The returned submission stays in the CSO's list, done, beside the one
+  // sent again, which is to do until a CSO decides it, opened or not.
+  await actor.click(await screen.findByRole("button", { name: "To do: Verify evidence" }));
   expect(
-    await screen.findByRole("table", { name: "Mitigations given to you" }),
+    await screen.findByRole("table", { name: "Evidence submissions for MIT-001" }),
   ).toBeInTheDocument();
+  app.as(person, "/inbox");
   expect(
-    screen.queryByRole("table", { name: "Evidence returned to you" }),
-  ).not.toBeInTheDocument();
+    await screen.findByRole("button", { name: "To do: Verify evidence" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Verify evidence")).toHaveStyle({ fontWeight: "800" });
+  expect(screen.getByRole("button", { name: "Evidence returned" })).toBeInTheDocument();
+  expect(screen.getByText("Evidence returned")).toHaveStyle({ fontWeight: "500" });
 });

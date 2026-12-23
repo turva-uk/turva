@@ -2,130 +2,103 @@ import { Box, Stack } from "@mantine/core";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 
-import type {
-  EvidenceReturned,
-  EvidenceToDecide,
-  InboxEvidence,
-  MitigationGivenToMe,
-} from "../api/types";
+import type { InboxAsk, InboxItem } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
-import { NewBadge } from "../components/badge";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { PageStateMessage } from "../components/page-message";
-import EvidenceStandingBadge from "../components/safety/EvidenceStandingBadge";
-import { DataTable } from "../components/tables";
+import { DataTableControlled, filterGroups, type FilterGroup } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
-import { EmptyState, Heading, PageHeader } from "../components/typography";
+import { PageHeader } from "../components/typography";
 import { onInboxCountChanged } from "../lib/inbox";
 
 const NOTHING = "Nothing is waiting for you.";
 
-const COLUMNS: Column<MitigationGivenToMe>[] = [
+/** What each kind of row asks its person to do, in words. */
+const ASKS: Record<InboxAsk, string> = {
+  verify_evidence: "Verify evidence",
+  evidence_returned: "Evidence returned",
+  evidence_replaced: "Replaced",
+  give_evidence: "Give evidence",
+  waiting_for_cso: "Waiting for a CSO",
+  give_evidence_again: "Give evidence again",
+  evidence_verified: "Evidence verified",
+};
+
+const TO_DO = "To do";
+const DONE = "Done";
+
+function regarding(item: InboxItem): string {
+  return `${item.mitigation_id}: ${item.title}`;
+}
+
+/** Where a row opens: the mitigation's page for a CSO's row, otherwise the member's own. */
+function pageOf(item: InboxItem): string {
+  const mitigation = `/safety-files/${item.slug}/mitigations/${item.mitigation_id}`;
+
+  return item.opens === "mitigation" ? mitigation : `${mitigation}/member`;
+}
+
+const COLUMNS: Column<InboxItem>[] = [
   {
-    header: "Mitigation",
-    // A delegation not yet opened is marked after the name, and the word,
-    // not the badge's colour, says it is new. A fragment, so the table still
-    // draws the cell as the row's button for a keyboard, named with both.
-    render: (item) => (
-      <>
-        <span>{`${item.mitigation_id}: ${item.title}`}</span>
-        {item.new && (
-          <>
-            {" "}
-            <NewBadge />
-          </>
-        )}
-      </>
-    ),
-    accessor: (item) => item.mitigation_id,
+    header: "Ask",
+    render: (item) => ASKS[item.ask],
+    accessor: (item) => ASKS[item.ask],
+  },
+  {
+    header: "Regarding",
+    render: regarding,
+    accessor: regarding,
   },
   {
     header: "Safety file",
     render: (item) => item.file_name,
     accessor: (item) => item.file_name,
+  },
+  {
+    header: "From",
+    render: (item) => item.sent_from,
+    accessor: (item) => item.sent_from,
   },
 ];
 
-const TO_DECIDE_COLUMNS: Column<EvidenceToDecide>[] = [
+const FILTER_GROUPS: FilterGroup<InboxItem>[] = [
+  { key: "ask", label: "Ask", valueOf: (item) => ASKS[item.ask] },
+  { key: "regarding", label: "Regarding", valueOf: regarding },
+  { key: "file", label: "Safety file", valueOf: (item) => item.file_name },
+  { key: "from", label: "From", valueOf: (item) => item.sent_from },
   {
-    header: "Mitigation",
-    render: (item) => `${item.mitigation_id}: ${item.title}`,
-    accessor: (item) => item.mitigation_id,
-  },
-  {
-    header: "Safety file",
-    render: (item) => item.file_name,
-    accessor: (item) => item.file_name,
-  },
-  {
-    header: "Sent by",
-    render: (item) => item.sent_by,
-    accessor: (item) => item.sent_by,
-  },
-];
-
-const RETURNED_COLUMNS: Column<EvidenceReturned>[] = [
-  {
-    header: "Mitigation",
-    // Marked after the name, as a new delegation is, so the row's button
-    // is named with the word as well as the mitigation.
-    render: (item) => (
-      <>
-        <span>{`${item.mitigation_id}: ${item.title}`}</span>{" "}
-        <EvidenceStandingBadge standing="returned" />
-      </>
-    ),
-    accessor: (item) => item.mitigation_id,
-  },
-  {
-    header: "Safety file",
-    render: (item) => item.file_name,
-    accessor: (item) => item.file_name,
-  },
-  {
-    header: "Reason",
-    render: (item) => item.reason,
-    accessor: (item) => item.reason,
+    key: "to-do",
+    label: "To do",
+    valueOf: (item) => (item.to_do ? TO_DO : DONE),
+    values: [TO_DO, DONE],
   },
 ];
 
 /**
- * The inbox the ribbon's envelope opens: what is waiting on the signed-in
- * person. For a CSO, members' evidence waiting for them to verify or
- * return (ADR 0018), each opening the mitigation's page. For a member,
- * their evidence a CSO returned, until they send again, and the
- * mitigations they have been given to work on (ADR 0015), each opening
- * their read of it. Delegations not yet opened come first, marked New, in
- * the server's order. The lists are fetched again whenever the envelope's
- * count changes, so the page and the envelope agree without a reload.
+ * The inbox the ribbon's envelope opens: one list of everything the
+ * signed-in person has been asked, newest first, in the server's order,
+ * and nothing ever leaves it. For a CSO, each member's evidence (ADR
+ * 0018), "Verify evidence" while it waits and then how it ended, opening
+ * the mitigation's page. For a member, each mitigation given to them (ADR
+ * 0015), whose Ask follows their evidence on it, opening their read of
+ * it. A row still to do is drawn heavy, as an email client draws unread
+ * mail, and the envelope counts exactly those rows. Search and a filter
+ * sit above it, as on other lists.
+ *
+ * The list is fetched again whenever the envelope's count changes, so the
+ * page and the envelope agree without a reload.
  */
 export function InboxPage() {
   const navigate = useNavigate();
-  const given = useApiResource<{ mitigations: MitigationGivenToMe[] }>(
-    "/mitigations/given-to-me/",
-  );
-  const evidence = useApiResource<InboxEvidence>("/inbox/evidence/");
-  const refreshGiven = given.refresh;
-  const refreshEvidence = evidence.refresh;
+  const { data, error, refresh } = useApiResource<{ items: InboxItem[] }>("/inbox/items/");
 
   // When the envelope's count changes, such as a mitigation delegated while
-  // this page is open, fetch the lists again so the two agree. Quietly: the
-  // lists stay on screen until the new ones arrive.
-  useEffect(
-    () =>
-      onInboxCountChanged(() => {
-        refreshGiven();
-        refreshEvidence();
-      }),
-    [refreshGiven, refreshEvidence],
-  );
+  // this page is open, fetch the list again so the two agree. Quietly: the
+  // list stays on screen until the new one arrives.
+  useEffect(() => onInboxCountChanged(refresh), [refresh]);
 
-  const error = given.error ?? evidence.error;
-  const loaded = given.data && evidence.data;
-  const mitigations = given.data?.mitigations ?? [];
-  const toDecide = evidence.data?.to_decide ?? [];
-  const returned = evidence.data?.returned ?? [];
+  const items = data?.items ?? [];
 
   return (
     <Box>
@@ -140,61 +113,28 @@ export function InboxPage() {
             description={error}
           />
         )}
-        {!loaded && !error && <PageSpinner label="Loading your inbox" />}
-        {loaded &&
-          mitigations.length === 0 &&
-          toDecide.length === 0 &&
-          returned.length === 0 && <EmptyState>{NOTHING}</EmptyState>}
-        {toDecide.length > 0 && (
-          <Stack gap="xs">
-            <Heading>Evidence to verify or return</Heading>
-            <DataTable<EvidenceToDecide>
-              data={toDecide}
-              columns={TO_DECIDE_COLUMNS}
-              getRowKey={(item) =>
-                `${item.slug}/${item.mitigation_id}/${item.sent_by}/${item.sent_at}`
-              }
-              onRowClick={(item) =>
-                void navigate(`/safety-files/${item.slug}/mitigations/${item.mitigation_id}`)
-              }
-              label="Evidence to verify or return"
-              emptyMessage={NOTHING}
-            />
-          </Stack>
-        )}
-        {returned.length > 0 && (
-          <Stack gap="xs">
-            <Heading>Evidence returned to you</Heading>
-            <DataTable<EvidenceReturned>
-              data={returned}
-              columns={RETURNED_COLUMNS}
-              getRowKey={(item) => `${item.slug}/${item.mitigation_id}`}
-              onRowClick={(item) =>
-                void navigate(
-                  `/safety-files/${item.slug}/mitigations/${item.mitigation_id}/member`,
-                )
-              }
-              label="Evidence returned to you"
-              emptyMessage={NOTHING}
-            />
-          </Stack>
-        )}
-        {mitigations.length > 0 && (
-          <Stack gap="xs">
-            <Heading>Mitigations given to you</Heading>
-            <DataTable<MitigationGivenToMe>
-              data={mitigations}
-              columns={COLUMNS}
-              getRowKey={(item) => `${item.slug}/${item.mitigation_id}`}
-              onRowClick={(item) =>
-                void navigate(
-                  `/safety-files/${item.slug}/mitigations/${item.mitigation_id}/member`,
-                )
-              }
-              label="Mitigations given to you"
-              emptyMessage={NOTHING}
-            />
-          </Stack>
+        {!data && !error && <PageSpinner label="Loading your inbox" />}
+        {data && (
+          <DataTableControlled<InboxItem>
+            data={items}
+            {...filterGroups(items, FILTER_GROUPS)}
+            filterLabel="Filter your inbox"
+            filterAriaLabel="Filter your inbox"
+            searchFields={(item) => [
+              ASKS[item.ask],
+              regarding(item),
+              item.file_name,
+              item.sent_from,
+            ]}
+            columns={COLUMNS}
+            getRowKey={(item) =>
+              `${item.opens}/${item.ask}/${item.slug}/${item.mitigation_id}/${item.sent_from}/${item.at}`
+            }
+            onRowClick={(item) => void navigate(pageOf(item))}
+            isToDo={(item) => item.to_do}
+            label="Inbox"
+            emptyMessage={NOTHING}
+          />
         )}
       </Stack>
     </Box>

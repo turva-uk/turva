@@ -53,6 +53,8 @@ export interface DataCardProps<T> {
    * a wide screen, it shows here on a phone.
    */
   footer?: ReactNode;
+  /** Whether this row still waits on its person: its text is drawn heavy */
+  toDo?: boolean;
 }
 
 /**
@@ -86,6 +88,7 @@ export default function DataCard<T>({
   onClick,
   loading = false,
   footer,
+  toDo = false,
 }: DataCardProps<T>) {
   if (loading) {
     return <DataCardSkeleton />;
@@ -119,6 +122,8 @@ export default function DataCard<T>({
               <OpenableCell
                 content={content}
                 onOpen={onClick && index === 0 ? () => onClick(row) : undefined}
+                toDo={toDo}
+                announce={index === 0}
               />
             </Group>
             {index < fields.length - 1 && <Divider mt="sm" />}

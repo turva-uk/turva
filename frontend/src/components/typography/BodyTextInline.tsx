@@ -22,6 +22,11 @@ export interface BodyTextInlineProps {
    * middle of a line without breaking the sentence around it.
    */
   bold?: boolean;
+  /**
+   * Heavier than bold, for a whole line someone has not opened yet, such
+   * as an inbox row. Defaults to false. Wins over `bold`.
+   */
+  heavy?: boolean;
 }
 
 /**
@@ -30,15 +35,17 @@ export interface BodyTextInlineProps {
  * @param props - Component props
  * @returns Inline text span
  */
-export default function BodyTextInline({ children, c, bold = false }: BodyTextInlineProps) {
+export default function BodyTextInline({
+  children,
+  c,
+  bold = false,
+  heavy = false,
+}: BodyTextInlineProps) {
+  const { fontWeights } = typographyTokens;
+  const weight = heavy ? fontWeights.heavy : bold ? fontWeights.bold : fontWeights.body;
+
   return (
-    <Text
-      component="span"
-      size="md"
-      fw={bold ? typographyTokens.fontWeights.bold : typographyTokens.fontWeights.body}
-      c={c}
-      style={{ whiteSpace: "pre-wrap" }}
-    >
+    <Text component="span" size="md" fw={weight} c={c} style={{ whiteSpace: "pre-wrap" }}>
       {children}
     </Text>
   );

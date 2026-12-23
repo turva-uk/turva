@@ -14,7 +14,7 @@ and file teams are recorded in version-2 Git repositories, not this owner
 column. The organisation binding and team-managed marker are rebuildable
 candidate-list indexes, never an access grant. Current memberships and CSO
 appointments belong to the deployment and must not be recreated from Git.
-`ScannerAlertState` and `DelegationSeen` are operational state of the same
+`ScannerAlertState` and `SubmissionSeen` are operational state of the same
 kind, about this deployment's scanner and what each person has opened, and
 each says so.
 """
@@ -225,6 +225,10 @@ class DelegationSeen(models.Model):
     whenever a file's delegations are saved and would take every mark with
     it. It is keyed on the delegation's own ID instead, so a delegation made
     again after access was removed is a new delegation, and new again.
+
+    Nothing writes or reads it any more (ADR 0018): a delegation's row is
+    to do until its member sends evidence, whatever they open. The table
+    stays, since dropping one is not undone.
     """
 
     user = models.ForeignKey(
@@ -275,3 +279,38 @@ class ScannerAlertState(models.Model):
 
     class Meta:
         verbose_name = _("scanner alert state")
+
+
+class SubmissionSeen(models.Model):
+    """When a member first opened a CSO's decision on their evidence, for their inbox (ADR 0018).
+
+    A member opens it on their own page, and its "Evidence verified" row is
+    done from then. Operational state about one person's reading, not
+    safety evidence: it lives only here, `reindex_safety_files` leaves it
+    alone, and losing it only shows each such row as to do again. Opening
+    a task marks nothing, since a task is done only when the file says so.
+
+    Keyed on the submission's own ID, so each decision is marked on its
+    own.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="seen_submissions"
+    )
+    safety_file = models.ForeignKey(
+        SafetyFile, on_delete=models.CASCADE, related_name="seen_submissions"
+    )
+    #: The submission's own ID in the file's `.turva/evidence.yaml`.
+    submission_id = models.UUIDField()
+    seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "safety_file", "submission_id"],
+                name="one_seen_mark_per_person_and_submission",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.submission_id} seen by {self.user_id}"

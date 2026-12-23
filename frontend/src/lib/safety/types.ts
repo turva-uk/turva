@@ -37,7 +37,6 @@ export type {
   MemberMitigation,
   Mitigation,
   MitigationDetail,
-  MitigationGivenToMe,
   MitigationDelegation,
   TeamMemberStatus,
   DelegationAccess,

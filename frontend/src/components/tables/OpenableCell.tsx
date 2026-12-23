@@ -12,6 +12,10 @@
  * with a menu, is left as it is, because a button cannot hold another
  * control.
  *
+ * In a row still waiting on its person, the text is drawn heavy, and the
+ * row's first cell starts with "To do: " for a screen reader alone, so
+ * the row's button is named with it.
+ *
  * Tabbing to it draws a focus ring round the text, in a colour that shows
  * on the dark page too; see `OpenableCell.module.css`.
  *
@@ -25,26 +29,49 @@
  */
 
 import type { ReactNode } from "react";
-import { UnstyledButton } from "@mantine/core";
+import { UnstyledButton, VisuallyHidden } from "@mantine/core";
 import CellContent from "./CellContent";
 import { isTextContent } from "./cellText";
 import classes from "./OpenableCell.module.css";
+import { TO_DO } from "./toDo";
 
 export interface OpenableCellProps {
   /** What the column's render function returned */
   content: ReactNode;
   /** Opens the row; when given, text content becomes a button */
   onOpen?: () => void;
+  /** Whether the row still waits on its person: its text is drawn heavy */
+  toDo?: boolean;
+  /** Whether this cell says so to a screen reader: the row's first cell, so it is said once */
+  announce?: boolean;
 }
 
-export default function OpenableCell({ content, onOpen }: OpenableCellProps) {
+export default function OpenableCell({
+  content,
+  onOpen,
+  toDo = false,
+  announce = false,
+}: OpenableCellProps) {
+  const cell = (
+    <>
+      {/* The space sits outside the hidden words, where a name keeps it;
+          on screen it starts the line, so it takes no room. */}
+      {toDo && announce && (
+        <>
+          <VisuallyHidden component="span">{`${TO_DO}:`}</VisuallyHidden>{" "}
+        </>
+      )}
+      <CellContent toDo={toDo}>{content}</CellContent>
+    </>
+  );
+
   if (!onOpen || !isTextContent(content)) {
-    return <CellContent>{content}</CellContent>;
+    return cell;
   }
 
   return (
     <UnstyledButton className={classes.open} onClick={onOpen}>
-      <CellContent>{content}</CellContent>
+      {cell}
     </UnstyledButton>
   );
 }

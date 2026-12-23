@@ -10,7 +10,7 @@ function answer(count: number) {
   return new Response(
     JSON.stringify({
       total: count,
-      sources: count ? [{ source: "delegation_notice", kind: "notice", count }] : [],
+      sources: count ? [{ source: "evidence_to_give", kind: "task", count }] : [],
     }),
     { status: 200, headers: { "Content-Type": "application/json" } },
   );

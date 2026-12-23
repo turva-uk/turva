@@ -495,44 +495,31 @@ export interface MemberMitigation {
   head_sha: string;
 }
 
-/** One mitigation the signed-in person has been given, for the inbox. */
-export interface MitigationGivenToMe {
+/** What an inbox row asks its person to do. A later task adds its own. */
+export type InboxAsk =
+  | "verify_evidence"
+  | "evidence_returned"
+  | "evidence_replaced"
+  | "give_evidence"
+  | "waiting_for_cso"
+  | "give_evidence_again"
+  | "evidence_verified";
+
+/** One row of the inbox, as `GET /inbox/items/` sends it, newest first. */
+export interface InboxItem {
+  ask: InboxAsk;
+  /** Which page the row opens: the mitigation's, for a CSO, or the member's own. */
+  opens: "mitigation" | "member";
   slug: string;
   file_name: string;
   mitigation_id: string;
   title: string;
-  status: string;
-  /** Whether the person has not yet opened its delegation. The server lists new ones first. */
-  new: boolean;
-}
-
-/** A member's evidence waiting for the signed-in CSO to verify or return, for the inbox. */
-export interface EvidenceToDecide {
-  slug: string;
-  file_name: string;
-  mitigation_id: string;
-  title: string;
-  /** The member's name, as the file records it. */
-  sent_by: string;
-  /** When they sent it. The server lists the longest waiting first. */
-  sent_at: string;
-}
-
-/** The signed-in member's evidence a CSO returned, with nothing sent since, for the inbox. */
-export interface EvidenceReturned {
-  slug: string;
-  file_name: string;
-  mitigation_id: string;
-  title: string;
-  returned_at: string;
-  /** The CSO's reason, which the member's page shows too. */
-  reason: string;
-}
-
-/** The evidence waiting on the signed-in person, as `GET /inbox/evidence/` sends it. */
-export interface InboxEvidence {
-  to_decide: EvidenceToDecide[];
-  returned: EvidenceReturned[];
+  /** Who the row came from: the member who sent the evidence, or the CSO who delegated or decided it. */
+  sent_from: string;
+  /** When the row's latest event happened: delegated, sent, replaced, returned or verified. */
+  at: string;
+  /** Whether it still waits on the person: a task not done, or news not yet opened. */
+  to_do: boolean;
 }
 
 export interface MitigationDetail {

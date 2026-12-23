@@ -292,6 +292,9 @@ export const typographyTokens = {
   fontWeights: {
     body: 500,
     bold: 700,
+    // A whole row not yet opened, as an email client shows unread mail:
+    // far enough above bold that the row stands out from its neighbours.
+    heavy: 800,
   },
   fontSizes: {
     xs: "1.1875rem", // 19px, the minimum

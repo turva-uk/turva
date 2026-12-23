@@ -8,8 +8,6 @@ never says the file exists.
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -26,7 +24,7 @@ from app.safetyfiles.access import (
     can_take_back_mitigation,
     member_mitigations,
 )
-from app.safetyfiles.inbox import mark_seen, mitigations_given_to, own_active_delegations
+from app.safetyfiles.inbox import mark_seen, own_active_delegations
 from app.safetyfiles.models import SafetyFile
 from app.safetyfiles.teams import give_mitigation, take_back_mitigation
 from safety_file.errors import ValidationError
@@ -170,7 +168,11 @@ class MemberMitigationView(RepositoryView):
 
 
 class MemberMitigationSeenView(RepositoryView):
-    """The member has opened their mitigation, so its delegation is no longer new.
+    """The member has opened their mitigation, so a CSO's decision on their evidence is read.
+
+    It marks each decided submission of theirs under the delegation as
+    opened, so an "Evidence verified" row is done. "Give evidence" stays to
+    do until they send, whatever they open.
 
     The same decision as the member's read: anyone else, including a
     member whose access was removed, is answered 404, so it never says the
@@ -184,12 +186,3 @@ class MemberMitigationSeenView(RepositoryView):
             raise Http404
 
         return Response(status=204)
-
-
-class MitigationsGivenToMeView(RepositoryView):
-    """Every mitigation the signed-in person has been given, for the inbox, new ones first."""
-
-    def get(self, request: Request) -> Response:
-        return Response(
-            {"mitigations": [asdict(item) for item in mitigations_given_to(request.user)]}
-        )

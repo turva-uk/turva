@@ -13,6 +13,9 @@
  * Text here means a string or number, a fragment, which is how cells
  * mix words with a date, or `FormattedDate`, a component that renders
  * bare text and would otherwise lose the body style.
+ *
+ * Text in a row still waiting on its person is drawn heavy, as an
+ * email client draws unread mail. A control is left as it is.
  */
 
 import type { ReactNode } from "react";
@@ -22,11 +25,13 @@ import { isTextContent } from "./cellText";
 export interface CellContentProps {
   /** What the column's render function returned */
   children: ReactNode;
+  /** Whether the row still waits on its person */
+  toDo?: boolean;
 }
 
-export default function CellContent({ children }: CellContentProps) {
+export default function CellContent({ children, toDo = false }: CellContentProps) {
   return isTextContent(children) ? (
-    <BodyTextInline>{children}</BodyTextInline>
+    <BodyTextInline heavy={toDo}>{children}</BodyTextInline>
   ) : (
     <>{children}</>
   );

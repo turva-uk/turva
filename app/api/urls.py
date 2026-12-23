@@ -142,7 +142,7 @@ urlpatterns = [
         name="member-mitigation-seen",
     ),
     path("inbox/", inbox.InboxView.as_view(), name="inbox"),
-    path("inbox/evidence/", inbox.InboxEvidenceView.as_view(), name="inbox-evidence"),
+    path("inbox/items/", inbox.InboxItemsView.as_view(), name="inbox-items"),
     path(
         "safety-files/<slug:slug>/mitigations/<str:mitigation_id>/evidence/",
         evidence.MitigationEvidenceView.as_view(),
@@ -157,11 +157,6 @@ urlpatterns = [
         "safety-files/<slug:slug>/mitigations/<str:mitigation_id>/evidence/<uuid:submission_id>/return/",
         evidence.EvidenceDecisionView.as_view(outcome="return"),
         name="mitigation-evidence-return",
-    ),
-    path(
-        "mitigations/given-to-me/",
-        members.MitigationsGivenToMeView.as_view(),
-        name="mitigations-given-to-me",
     ),
     path(
         "safety-files/<slug:slug>/sources/",

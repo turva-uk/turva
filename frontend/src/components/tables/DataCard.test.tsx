@@ -187,4 +187,25 @@ describe("DataCard", () => {
       expect(screen.queryByTestId("data-card-action")).not.toBeInTheDocument();
     });
   });
+
+  describe("a row to do", () => {
+    it("draws its text heavy and says so before the first field", () => {
+      renderWithMantine(
+        <DataCard
+          row={sampleUser}
+          columns={[
+            { header: "Name", render: (user) => user.name },
+            { header: "Email", render: (user) => user.email },
+          ]}
+          onClick={vi.fn()}
+          toDo
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "To do: Alice" })).toBeInTheDocument();
+      expect(screen.getByText("Alice")).toHaveStyle({ fontWeight: "800" });
+      expect(screen.getByText("alice@example.com")).toHaveStyle({ fontWeight: "800" });
+      expect(screen.getAllByText(/To do/)).toHaveLength(1);
+    });
+  });
 });

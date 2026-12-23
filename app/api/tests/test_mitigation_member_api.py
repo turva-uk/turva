@@ -234,29 +234,33 @@ def test_a_member_read_is_refused_across_files(client, context):
 
 
 def test_the_inbox_lists_only_the_mitigations_given_to_me(client, context):
-    give(context)
-    url = reverse("v1:mitigations-given-to-me")
+    _, delegations, _ = give(context)
+    (given,) = delegations.delegations
+    url = reverse("v1:inbox-items")
 
     client.force_login(context["engineer"])
-    mine = client.get(url).json()["mitigations"]
+    mine = client.get(url).json()["items"]
     client.force_login(context["colleague"])
-    a_cso = client.get(url).json()["mitigations"]
+    a_cso = client.get(url).json()["items"]
 
     assert mine == [
         {
+            "ask": "give_evidence",
+            "opens": "member",
             "slug": context["file"].slug,
             "file_name": context["file"].name,
             "mitigation_id": "MIT-001",
             "title": MITIGATION["title"],
-            "status": MITIGATION["status"],
-            "new": True,
+            "sent_from": given.delegated_by.name,
+            "at": given.delegated_at,
+            "to_do": True,
         }
     ]
     assert a_cso == []
 
 
 def test_the_inbox_needs_a_verified_account(context):
-    assert Client().get(reverse("v1:mitigations-given-to-me")).status_code in {401, 403}
+    assert Client().get(reverse("v1:inbox-items")).status_code in {401, 403}
 
 
 def test_the_mitigation_page_offers_members_only_to_a_cso_who_can_give(client, context):

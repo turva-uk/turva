@@ -85,6 +85,14 @@ export interface DataTableProps<T> {
    * plainly not a way in. Every row may be opened when it is left out.
    */
   canOpenRow?: (row: T) => boolean;
+  /**
+   * Whether a row still waits on its person, for a list like an inbox.
+   * Such a row's text is drawn heavy, as an email client draws unread
+   * mail, and its first cell starts with "To do: " for a screen reader
+   * alone, so the row's button is named with it. Every row is drawn as
+   * usual when it is left out.
+   */
+  isToDo?: (row: T) => boolean;
   /** Loading state */
   loading?: boolean;
   /** Error message */
@@ -218,6 +226,7 @@ function DataTableView<T>({
   columns,
   onRowClick: openRow,
   canOpenRow,
+  isToDo,
   loading = false,
   error = null,
   emptyMessage = "No data found",
@@ -492,6 +501,7 @@ function DataTableView<T>({
             row={row}
             columns={columns}
             onClick={opener(row) ? openRow : undefined}
+            toDo={isToDo?.(row) ?? false}
           />
         ))}
         {showPagination && (
@@ -555,6 +565,7 @@ function DataTableView<T>({
         <Table.Tbody>
           {visibleData.map((row) => {
             const open = opener(row);
+            const toDo = isToDo?.(row) ?? false;
 
             return (
               <Table.Tr
@@ -578,6 +589,8 @@ function DataTableView<T>({
                     <OpenableCell
                       content={column.render(row)}
                       onOpen={index === 0 ? open : undefined}
+                      toDo={toDo}
+                      announce={index === 0}
                     />
                   </Table.Td>
                 ))}

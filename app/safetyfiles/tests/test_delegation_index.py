@@ -29,9 +29,9 @@ def indexed(context) -> list[tuple[str, str, bool]]:
 
 def inbox(client, user) -> list[str]:
     client.force_login(user)
-    body = client.get(reverse("v1:mitigations-given-to-me")).json()
+    body = client.get(reverse("v1:inbox-items")).json()
 
-    return [value["mitigation_id"] for value in body["mitigations"]]
+    return [value["mitigation_id"] for value in body["items"]]
 
 
 def test_delegating_and_removing_access_keep_the_index_level_with_the_file(context):

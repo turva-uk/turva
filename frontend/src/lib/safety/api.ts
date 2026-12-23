@@ -30,7 +30,6 @@ import type {
   MemberMitigation,
   MitigationDelegation,
   MitigationDetail,
-  MitigationGivenToMe,
   MitigationOptions,
   SafetyDocumentDetail,
   SafetyDocumentSave,
@@ -339,18 +338,6 @@ export async function getMemberMitigation(
     `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/as-member/`,
     signal,
   );
-}
-
-/** Every mitigation the signed-in person has been given, for the inbox. */
-export async function mitigationsGivenToMe(
-  signal?: AbortSignal,
-): Promise<MitigationGivenToMe[]> {
-  const body = await api.get<{ mitigations: MitigationGivenToMe[] }>(
-    "/mitigations/given-to-me/",
-    signal,
-  );
-
-  return body.mitigations;
 }
 
 /** Saves a change to a mitigation. Fields left out stay as they are. */
