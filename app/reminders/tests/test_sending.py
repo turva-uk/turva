@@ -7,6 +7,8 @@ for a workshop and claims nothing about one.
 
 from __future__ import annotations
 
+import os
+import signal
 import smtplib
 from datetime import date, datetime, time, timedelta
 from io import StringIO
@@ -280,6 +282,59 @@ class TestFailures:
         assert mail.outbox == []
 
 
+class TestStoppingEarly:
+    """A deployment asks a run to stop: it finishes the send it is on, and the next run sends the rest."""
+
+    def two_files(self, adopted) -> tuple[list[SafetyFile], datetime]:
+        owner = make_user("second.owner@riverbank.example.nhs.uk")
+        a_safety_file(owner, name="A second fictional system")
+        files = list(SafetyFile.objects.order_by("slug"))
+        due = max(days_after_creation(safety_file, 30) for safety_file in files)
+
+        return files, due
+
+    def test_asked_before_the_second_file_it_sends_the_first_and_leaves_the_second_due(
+        self, adopted
+    ) -> None:
+        (first, second), due = self.two_files(adopted)
+        asked: list[bool] = []
+
+        def stopping() -> bool:
+            checked = bool(asked)
+            asked.append(True)
+            return checked
+
+        stopped = send_due_reminders(due, stopping=stopping)
+        stopped_recipients = recipients()
+        mail.outbox.clear()
+        resumed = send_due_reminders(due + timedelta(hours=1))
+
+        assert stopped.stopped and stopped.ok
+        assert stopped.sent == 1
+        assert stopped_recipients == [first.owner.email]
+        assert resumed.sent == 1 and resumed.skipped == 1
+        assert recipients() == [second.owner.email]
+
+    def test_a_send_under_way_when_asked_is_finished_and_marked_sent(
+        self, adopted, monkeypatch
+    ) -> None:
+        (first, second), due = self.two_files(adopted)
+        asked: list[bool] = []
+        working = sending.send_mail
+
+        def asked_while_sending(*args: object, **kwargs: object) -> int:
+            asked.append(True)
+            return working(*args, **kwargs)
+
+        monkeypatch.setattr(sending, "send_mail", asked_while_sending)
+        outcome = send_due_reminders(due, stopping=lambda: bool(asked))
+
+        assert outcome.stopped
+        assert recipients() == [first.owner.email]
+        assert ReminderSent.objects.get().sent_at is not None
+        assert outcome.stuck == []
+
+
 class TestTheCommand:
     def run(self, *args: str) -> str:
         out = StringIO()
@@ -330,3 +385,29 @@ class TestTheCommand:
 
         with pytest.raises(CommandError, match="1 claims may not have been sent"):
             self.run("--as-of", (due + timedelta(hours=2)).isoformat())
+
+    def test_sigterm_stops_it_between_files_and_it_still_succeeds(
+        self, adopted, settings, monkeypatch
+    ) -> None:
+        settings.REMINDERS_ENABLED = True
+        owner = make_user("second.owner@riverbank.example.nhs.uk")
+        a_safety_file(owner, name="A second fictional system")
+        working = sending.send_mail
+        before = signal.getsignal(signal.SIGTERM)
+
+        def terminated_while_sending(*args: object, **kwargs: object) -> int:
+            os.kill(os.getpid(), signal.SIGTERM)
+            return working(*args, **kwargs)
+
+        monkeypatch.setattr(sending, "send_mail", terminated_while_sending)
+        monkeypatch.setattr(
+            timezone,
+            "now",
+            lambda: max(days_after_creation(f, 30) for f in SafetyFile.objects.all()),
+        )
+        output = self.run()
+
+        assert "Sent 1" in output
+        assert "Stopped early when asked: the next run sends the rest." in output
+        assert len(mail.outbox) == 1
+        assert signal.getsignal(signal.SIGTERM) is before

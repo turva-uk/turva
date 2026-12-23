@@ -5,6 +5,10 @@ snapshot and nothing is written to it, so sending never touches the audit
 trail. The person is rechecked against the file as read in this run, so an
 email never reaches someone who has lost access (TH-005).
 
+A run asked to stop, as a deployment asks it, finishes the send it is on
+and stops before the next safety file. The files it did not reach are
+still due, so the next run sends them.
+
 A send claims its `ReminderSent` row first, then sends, then marks it sent.
 A send that fails clears its claim, so the next run tries again. A process
 that dies after claiming leaves a claim with no `sent_at`: that reminder is
@@ -15,6 +19,7 @@ shows in the job's status.
 from __future__ import annotations
 
 import smtplib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -54,6 +59,8 @@ class Outcome:
     failed: list[str] = field(default_factory=list)
     unreadable: list[str] = field(default_factory=list)
     stuck: list[str] = field(default_factory=list)
+    #: Asked to stop before every file was checked.
+    stopped: bool = False
 
     @property
     def ok(self) -> bool:
@@ -129,11 +136,25 @@ def _stuck_claims(now: datetime) -> list[str]:
     ]
 
 
-def send_due_reminders(now: datetime) -> Outcome:
-    """Send every workshop reminder due at `now`, each at most once."""
+def _never() -> bool:
+    return False
+
+
+def send_due_reminders(now: datetime, stopping: Callable[[], bool] = _never) -> Outcome:
+    """Send every workshop reminder due at `now`, each at most once.
+
+    Args:
+        now: The moment the run is for.
+        stopping: Whether the run has been asked to stop. It is asked before
+            each safety file, never during a send.
+    """
     outcome = Outcome()
 
     for safety_file in SafetyFile.objects.select_related("owner").order_by("slug"):
+        if stopping():
+            outcome.stopped = True
+            break
+
         try:
             due = due_workshop_reminder(safety_file, now)
         except (SafetyFileError, OSError) as exc:

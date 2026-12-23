@@ -19,6 +19,10 @@ spec:
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
+    # The deploy script finds a run by this label before its pod exists.
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-reminders
     spec:
       backoffLimit: 0
       activeDeadlineSeconds: 600

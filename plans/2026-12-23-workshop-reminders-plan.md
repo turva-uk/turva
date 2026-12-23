@@ -2,7 +2,7 @@
 
 [#62](https://github.com/turva-uk/turva/issues/62), trimmed to what MBPCC needs: the delivery goal on the turva-uk board says a CSO can "receive workshop reminders". The funded scope says Turva does not host or record workshops. Its part is to know when one is due and email the CSO to arrange one, and the workshop's output comes back as hazards in the log. Today Turva sends no reminder, so a file can go from creation to download without anyone being prompted to hold the workshop where hazards are actually found.
 
-The outcome: 30 days after a safety file is created, a scheduled command emails its accountable CSO, or for a file without a team its owner, to arrange a workshop, and again each week until one is recorded. The CSO records the date a workshop was held, and may give a date the next one is due by. Turva then reminds weekly from the day after that date until a later workshop is recorded. The date record is the only new evidence: it is committed to the safety file's Git history like any other change, and holds no attendees, notes or recording. Every send rechecks the person's live access, and a record of each send in the database stops duplicates. Turva creates, schedules, hosts and records nothing else of a workshop, and emails no one else. The candidate and stalled mitigation reminders, the weekly digest and snoozing in #62 are left for later work.
+The outcome: 30 days after a safety file is created, a scheduled command emails its accountable CSO, or for a file without a team its owner, to arrange a workshop, and again each week until one is recorded. The CSO records the date a workshop was held, and may give a date the next one is due by. Turva then reminds weekly from the day after that date until a later workshop is recorded. The workshop record is the only new evidence: it is committed to the safety file's Git history like any other change. Phase 6 lets it hold an optional title, reason, attendees and minutes beside the dates, and never a recording. Every send rechecks the person's live access, and a record of each send in the database stops duplicates. Turva creates, schedules, hosts and records nothing else of a workshop, and emails no one else. The candidate and stalled mitigation reminders, the weekly digest and snoozing in #62 are left for later work.
 
 ## Open questions
 
@@ -30,6 +30,25 @@ The outcome: 30 days after a safety file is created, a scheduled command emails 
 - [x] **How is a wrong workshop date put right?** History is never rewritten. - By recording a new entry: the latest recorded entry counts, and the wrong one stays in the file's history. Answered by the CSO in `/g`, 23 December 2026.
 - [x] **What does a deployment do with a reminder run already under way?** Suspending the CronJob stops new runs only, and `s/deployment/apply-test` stops only `frontend` and `web` before migrating. - Fix it in this branch: the deploy asks the run to stop, and the reminders it did not reach are sent by the next hourly run. It never kills the run: if the run does not stop, the deploy waits for it. Decided by the CSO, 23 December 2026.
 - [x] **Does the deployment stop the malware scanner check the same way?** - Yes: ask it to stop, and never kill it. Decided by the CSO, 23 December 2026.
+- [x] **Should workshops also have a page listing every one recorded?** - The card shows only the latest, and the API already returns every entry. A list page would match the other cards, whose button opens a list and whose list offers the record button, and would show the corrections a wrong entry was put right with. Raised in the human walk through, 23 December 2026, when Phase 4 was added. Yes: the card's button becomes **Open workshops**, for every reader, and the list offers **Record a workshop** to the person who may record. Answered in `/g`, 23 December 2026.
+- [x] **In what order does the list show workshops, and how does it show the one that counts?** - The latest recorded entry counts for reminders, and it may not be the latest held. Newest recorded first, with the top entry marked as the one reminders go by. Answered in `/g`, 23 December 2026.
+- [x] **May `/f` fold Phase 4 into unit 1 without stopping to ask?** - Saving on the new page commits to the safety file's Git history, as unit 1 already does. Yes: what is recorded and how it is committed are unchanged. Answered in `/g`, 23 December 2026.
+- [x] **How is a mistake in a workshop's details put right?** Entries only append, so a typo in the minutes or a wrong attendee stays. The options are:
+  - **a)** Record the workshop again, as a wrong date is put right now. Simple, but the list then shows the same workshop twice, and the latest one counts for reminders.
+  - **b)** **Add a correction** on a workshop's page, which appends a dated note beneath that entry, attributed to whoever adds it. The entry stays as recorded, and its page shows the corrections under it.
+  - **c)** Keep the minutes as a document in the safety file, which can be edited with its own history, linked from the entry.
+
+  Recommended: b). It keeps one entry per workshop and shows what changed and who changed it. - c): the minutes are a document that can be edited, with its own history. A wrong title, reason or attendee is put right by recording the workshop again, as a wrong date is. Answered in `/g`, 23 December 2026.
+
+- [x] **Is the reason a choice or free text?** A choice list matches what the DCB0129 and DCB0160 guidance says triggers hazard identification: **First deployment**, **Change or upgrade**, **After an incident**, **Regular review** and **Other**, with a short free text for Other. Free text is simpler. Recommended: the choice list. - The choice list, with a short text for Other. Answered in `/g`, 23 December 2026.
+- [x] **How are attendees entered?** The guidance names attendees and lists the roles they come from. The options are free text, one person per line, as "name, role"; or a row per person with a name field and a role field, and **Add attendee**. Recommended: one per line, which fits the pop-up and a list pasted from a meeting invitation. - A multi-select field. Answered in `/g`, 23 December 2026.
+- [x] **Do the workshop details appear in the PDF?** The guidance says the details "should be ... documented in the Clinical Safety Case Report". An earlier answer kept the dates out of the PDF for now. Recommended: not yet, as before, and a separate issue for it. - Not yet. Answered in `/g`, 23 December 2026.
+- [x] **Where does Phase 6 land?** Recommended: **a new unit**, unit 4, on this branch. Unit 1 is already large, and this touches the storage, the API, the pop-up, the list and a new page. The other choice is to fold it into unit 1, where the workshop record began. - A new unit 4. Answered in `/g`, 23 December 2026.
+- [x] **Whose names does the attendee multi-select offer?** A multi-select offers only names from a list, and a workshop often includes people with no Turva account, such as the supplier or IT staff. - The organisation's members, and any name typed in. This needs a new pick-or-type field in `components/form/`, which `.claude/rules/components.md` asks a person to agree before it is built: agreed here. Answered in `/g`, 23 December 2026.
+- [x] **Does each attendee have a role?** - Names only. A typed name can carry a role, such as "J Smith (supplier)". Answered in `/g`, 23 December 2026.
+- [x] **Where are the minutes written?** - On the workshop's own page, after it is recorded: **Write minutes**, then **Edit minutes**, with the document editor Turva already has. The pop-up has no minutes field. Answered in `/g`, 23 December 2026.
+- [x] **Where do the minutes appear?** - Only on the workshop's page, not in the file's Documents list. Answered in `/g`, 23 December 2026.
+- [x] **Who may write and edit the minutes?** Recording a workshop is limited to the accountable CSO, or the owner of a file without a team. - Anyone who can edit the file's documents, through `can_edit` in `app/safetyfiles/access.py`, so whoever took the notes can write them up. Each save is a commit in their name. Answered in `/g`, 23 December 2026.
 
 ## Before running /f
 
@@ -93,59 +112,110 @@ Built before the reminders, though planned after them: the reminders read the da
 
 A deployment suspends the reminders and scanner-watch CronJobs, but a run already under way keeps going while `s/deployment/apply-test` migrates the database. The CSO decided to close the gap here: ask each run to stop, never kill it, and wait.
 
-- [ ] **Let a reminder run stop between files.** `send_reminders` handles `SIGTERM` by setting a flag, and `send_due_reminders` in `app/reminders/sending.py` checks it before each safety file. A send under way, from its claim through the email to `sent_at`, always finishes, so a stop never leaves a claim behind. The files it did not reach are still due, and the next hourly run sends them. The command prints that it stopped early and how many it sent, and exits 0: nothing was lost. The command runs as the container's first process, which ignores a signal it has no handler for, so the handler is what lets it stop at all.
-- [ ] **Leave `check_scanner` as it is.** It does one check and at most one email, within `CLAMD_TIMEOUT`, so finishing is its stop. With no handler, it ignores the signal and the deploy waits for it.
-- [ ] **Ask and wait in `s/deployment/apply-test`**, in a new `stop_scheduled_runs` function. For each of `turva-reminders` and `turva-scanner-watch`, it finds the pods not yet Succeeded or Failed by their `app` label. It sends each running one `SIGTERM` through `k3s kubectl exec`, to process 1 with Python's `os.kill`, never `kubectl delete`, which would kill it after the grace period. Then it waits until none is left running, for up to 11 minutes, longer than either job's own `activeDeadlineSeconds`. If one is still running then, the deploy fails before anything is migrated and says to inspect it, as an interrupted migration does. It runs twice: after `frontend` and `web` stop and before the first `helm upgrade`, and again after that upgrade has suspended the CronJobs and before the migration, to catch a run that started in between. Neither call patches the CronJobs, so Helm stays the only writer of their fields.
-- [ ] **This changes a root-installed control.** The controls hash covers `apply-test`, so after this merges an administrator runs `just test-host-install` on the test server, or every deployment refuses with "Nothing was stopped". The pull request says so under its open risks.
-- [ ] **Docs**: replace the gap's note in `docs/docs/reminders.md` and the "Workshop reminders" section of `docs/docs/test-deployment.md` with what a deployment now does.
-- [ ] **Tests**: in `app/reminders/tests/test_sending.py`, a flag set before the second file sends the first and leaves the second due; a run after it sends the second; a flag set during a send still marks that send sent. A command test sends itself `SIGTERM` through a patched send and checks the message and exit status. In `s/tests/deploy-test.bats`, with the `k3s` stub answering pod lists from a variable: a running reminders pod gets the `exec` signal, no `delete` of a pod is ever logged, the deploy waits and then migrates; a pod that never stops fails the deploy before `migrate=true`, with the wait shortened by a test-only variable; no running pod sends no signal. Prove the negative assertions can fail. Run `./s/test -k reminders` and `bats s/tests/deploy-test.bats`.
-- [ ] **`SAFETY.md`** needs no change: the stop is operational, and no hazard's controls change. Say so in the commit.
+- [x] **Let a reminder run stop between files.** `send_reminders` handles `SIGTERM` by setting a flag, and `send_due_reminders` in `app/reminders/sending.py` checks it before each safety file. A send under way, from its claim through the email to `sent_at`, always finishes, so a stop never leaves a claim behind. The files it did not reach are still due, and the next hourly run sends them. The command prints that it stopped early and how many it sent, and exits 0: nothing was lost. The command runs as the container's first process, which ignores a signal it has no handler for, so the handler is what lets it stop at all. Built with the handler in place only while the run lasts. SMTP sends now give up after 30 seconds (a Phase 2 review fix), so a send under way cannot hold a stop for ever.
+- [x] **Leave `check_scanner` as it is.** It does one check and at most one email, within `CLAMD_TIMEOUT`, so finishing is its stop. With no handler, it ignores the signal and the deploy waits for it.
+- [x] **Ask and wait in `s/deployment/apply-test`**, in a new `stop_scheduled_runs` function. For each of `turva-reminders` and `turva-scanner-watch`, it finds the pods not yet Succeeded or Failed by their `app` label. It sends each running one `SIGTERM` through `k3s kubectl exec`, to process 1 with Python's `os.kill`, never `kubectl delete`, which would kill it after the grace period. Then it waits until none is left running, for up to 13 minutes, longer than either job's own `activeDeadlineSeconds` and the pod's 2-minute grace after it. Built to count a Job as a run before its pod exists, with an `app` label added to each CronJob's Job template, and to ask again on every look, since a pod still starting can miss the first ask. If one is still running then, the deploy fails before anything is migrated and says to inspect it, as an interrupted migration does. It runs twice: first before `frontend` and `web` stop, so a run that will not stop leaves the site serving, and again after the first `helm upgrade` has suspended the CronJobs and before the migration, to catch a run that started in between. Built that way: the plan first said after `frontend` and `web` stop, and asking while the site still serves keeps it up when a run will not stop. A failed read of the pods stops the deployment, since an unread list is never taken as empty. Neither call patches the CronJobs, so Helm stays the only writer of their fields.
+- [x] **This changes a root-installed control.** The controls hash covers `apply-test`, so after this merges an administrator runs `just test-host-install` on the test server, or every deployment refuses with "Nothing was stopped". The pull request says so under its open risks.
+- [x] **Docs**: replace the gap's note in `docs/docs/reminders.md` and the "Workshop reminders" section of `docs/docs/test-deployment.md` with what a deployment now does.
+- [x] **Tests**: in `app/reminders/tests/test_sending.py`, a flag set before the second file sends the first and leaves the second due; a run after it sends the second; a flag set during a send still marks that send sent. A command test sends itself `SIGTERM` through a patched send and checks the message and exit status. In `s/tests/deploy-test.bats`, with the `k3s` stub answering pod lists from a variable: a running reminders pod gets the `exec` signal, no `delete` of a pod is ever logged, the deploy waits and then migrates; a pod that never stops fails the deploy before `migrate=true`, with the wait shortened by a test-only variable; no running pod sends no signal. Prove the negative assertions can fail. Run `./s/test -k reminders` and `bats s/tests/deploy-test.bats`.
+- [x] **`SAFETY.md`** needs no change: the stop is operational, and no hazard's controls change. Say so in the commit.
+
+## Phase 4: workshops get their own pages
+
+From the human walk through, 23 December 2026: the CSO does not want recording done on the safety file's page. The Workshops card should open a page of its own, as every other action card on that page does, such as **Open hazards** and **Open mitigations**. Changes unit 1.
+
+- [x] **Add a Workshops page** at `/safety-files/:slug/workshops`, as `WorkshopsPage` in `frontend/src/pages/`, with its route in `frontend/src/App.tsx` behind `RequireSession verified`, as `mitigations` is. It reads `GET safety-files/<slug>/workshops/`, which already answers every entry with `recorded_by_name` and `recorded_at`, so the API does not change. It lists every workshop recorded, newest recorded first, each with the date held, the next due by date or that none was given, who recorded it and when. The top entry is marked as the one reminders go by, since the latest recorded entry counts and it may not be the latest held (decided in `/g`, 23 December 2026). With none recorded, it says so. The person who may record is offered **Record a workshop**, which opens the record page below; everyone else who can read the file sees the list with no button. A failed read shows its error directly below the title and no list, so it never reads as none recorded. Its trail is Safety files › the file › Workshops, through `usePageSublink`. A short line under the title says the page lists the days workshops were held, and that Turva does not hold them. Built as `SafetyFileWorkshopsPage`, a part view beside the hazards, mitigations and audit trail pages in `SafetyFileDetailPage.tsx`, so it shares their loading, title and validation warning; the list is a new `WorkshopTable` Storybook component, and the read is a shared `useWorkshops` hook in `@/lib/safety`.
+- [x] **Add a "Record a workshop" page** at `/safety-files/:slug/workshops/new`, as `WorkshopRecordPage`. Not `WorkshopFormPage`: the `WorkshopForm` on `main` collects attendees, hazards and notes, which this record leaves out. It asks for the same two dates the modal asked for: the date held, and the optional "Next workshop due by". Built with the side bar marking Workshops while it is open, adding no level of its own, as `.claude/rules/pages.md` sets out and a new mitigation's form does. The form is a new `WorkshopRecordForm` Storybook component, holding the fields the modal had. It is built on `Form`, `FormStatus` and `SubmitButton`, as `MitigationFormPage` is, so a press on an incomplete form, a refused date and a stale save all report directly below the title and keep what was typed. It warns before leaving with unsaved dates, through `DirtyFormNavigation`, as the other form pages do. Someone who cannot record sees the page say so, with no form, and the API still refuses them, so the page is never the control. A save posts with `expected_head` from the version the page read. This is still a commit to a safety file's Git history, and the CSO agreed in `/g` on 23 December 2026 that `/f` folds it into unit 1 without stopping to ask. A recorded workshop returns to the Workshops page, where it is the top entry. **Cancel** returns there too.
+- [x] **The card opens the Workshops page.** `WorkshopCard` loses its `FormModal` and its `onRecord` prop. Its button reads **Open workshops**, for every reader, and calls an `onOpen` that `SafetyFileDetailPage` sets to navigate to `${path}/workshops`, as the other cards' buttons do. The dates, the "none recorded" text and the read error stay as they are, and the read error still offers no button. Update the component's docstring, its `.mdx` guide and its stories: the "recording one" stories go, since the card no longer holds a form. Built so: the overview no longer reloads the file after recording, since nothing is recorded there, so the reload unit 1 added to it is taken out.
+- [x] **Tests**: `WorkshopCard.test.tsx` checks **Open workshops** calls `onOpen`, for a reader who cannot record too, and that no dialog opens. `WorkshopTable.test.tsx` and `WorkshopRecordForm.test.tsx` cover the components, and the pages' tests, in `SafetyFileDetailPage.test.tsx` beside the other part pages, cover the trail, the order newest recorded first with the top entry marked, none recorded, the read error below the title, and **Record a workshop** for the person who may record only. They cover the record page's trail; recording a workshop and returning to the Workshops page; a due-by on or before the date held refused beside its field with the dates kept; a stale save keeping the dates and saying so below the title, with `expectDirectlyBelowTitle`; the leave warning, which is the shared "Leave this page?" dialog; and a reader who cannot record seeing no form. `SafetyFileDetailPage.test.tsx` checks the button opens `/safety-files/<slug>/workshops`. Run `npx vitest run --project unit src/components/safety src/pages/SafetyFileDetailPage.test.tsx src/lib/safety src/components/icons` and the three components' Storybook tests in light and dark.
+- [x] **Screenshots**: render both pages in light, and the record page's refused-date state, into `plans/screenshots/` as `2026-12-23-workshop-reminders-plan-workshops-page.png`, `-record-page.png` and `-record-page-refused.png`. Pages are light only. Built with the refused state taken from the `WorkshopRecordForm` story in light and dark, as a new component, and the list from the `WorkshopTable` story, since the demo file records no workshop. Remove the two `card-recording-one` pictures and their lines in the Debrief, since the modal is gone.
+- [x] **Update the human walk through**: step 4 opens the Workshops page from the card and records from there, and steps 6 and 7 record the same way, with step 7's refused date shown on the record page. Add a step that records an older workshop after a newer one and sees it at the top, marked as the one reminders go by.
+- [x] **`SAFETY.md`** needs no change: who may record, what is recorded and how it is committed are all unchanged. Only where the form is shown moves, and the list shows what any reader of the file could already read. Say so in the commit. Built with one wording change: the "Retained sign-off" paragraph said a file records the dates "through its own card", now "on its own Workshops page". No hazard or control changes.
+
+## Phase 5: recording a workshop opens a pop-up
+
+From the human walk through, 23 December 2026: "when you add a date, a modal should appear, not a new page". The Workshops page stays, and the card still opens it; only **Record a workshop** changes. Changes unit 1.
+
+- [x] **Make `WorkshopRecordForm` a pop-up**, built on the shared `FormModal`, titled "Record a workshop", with the same two date fields and the same checks. A press on an incomplete form, a refused date and a stale save are said under the pop-up's title, with the dates kept, as `FormModal` does for every failure. A recorded workshop is said in the pop-up, with the day held, and a **Close** button. **Cancel** closes it without recording. Update its docstring, `.mdx` guide, tests and stories: a new `Recorded` story, light and dark, and the refused story reads the pop-up from the page body, where it is drawn.
+- [x] **Open it from the Workshops page.** `SafetyFileWorkshopsPage` in `frontend/src/pages/SafetyFileDetailPage.tsx` opens it from **Record a workshop**, given only to the person who may record, and saves with `recordWorkshop` and the `head_sha` it read as `expected_head`. Once one is recorded, the save's own answer, the workshops at the new version, replaces the list through a new `replace` on `useWorkshops`, so the list behind the pop-up shows it and the next save is made at the new version, with no second read that could fail and hide the pop-up's result.
+- [x] **Remove the record page**: `frontend/src/pages/WorkshopRecordPage.tsx` and its route, `/safety-files/:slug/workshops/new`, in `frontend/src/App.tsx`. Recording is still a commit to the safety file's history, which the CSO agreed to fold into unit 1 in `/g`.
+- [x] **Tests**: `WorkshopRecordForm.test.tsx` checks the pop-up is named by its title, sends the dates, says the workshop was recorded and closes on **Close**, refuses a due date no longer after the day held, keeps the dates on a refusal, and closes on **Cancel** without sending. `SafetyFileDetailPage.test.tsx` checks **Record a workshop** opens the pop-up on the Workshops page, without leaving it; a save at the version read, then the list showing the new workshop, and the next save at the new version, which failed with the replace taken out; the list coming from the save's answer with no second read; a stale save kept in the pop-up and said there; and **Cancel** recording nothing. The record page's tests go with it. Run `npx vitest run --project unit src/components/safety src/pages/SafetyFileDetailPage.test.tsx src/lib/safety` and the three components' Storybook tests in light and dark.
+- [x] **Docs**: `docs/docs/reminders.md` says **Record a workshop** opens a pop-up form over the list. The `WorkshopCard` and `WorkshopTable` guides say the same.
+- [x] **Screenshots**: the pop-up's empty, refused and recorded states, from its stories, in light and dark, into `plans/screenshots/` as `2026-12-23-workshop-reminders-plan-record-form-*.png`. Remove `-record-page.png`, since the page is gone.
+- [x] **Update the human walk through**: steps 4, 6, 7 and 8 record in the pop-up.
+- [x] **`SAFETY.md`** needs no change: it says a file records the dates on its own Workshops page, which is still where they are recorded. Who may record, what is recorded and how it is committed are unchanged.
+
+## Phase 6: a workshop can hold a title, reason, attendees and minutes
+
+From the human walk through, 23 December 2026: a list of dates alone "looks so bare", so a workshop may also record a title, a reason and its attendees, and have minutes written for it, each optional. The DCB0160 implementation guidance, section 4.3, and the DCB0129 guidance in the same words, say "Details of the hazard workshop, including date, attendees and minutes should be recorded in the Clinical Risk Management File and documented in the Clinical Safety Case Report". Turva's file is the safety file's Git repository, so the details are kept in Git, never only in the database (`AGENTS.md`, "Git is the system of record"). A new unit, unit 4, as answered in `/g`.
+
+- [ ] **Record the decision.** ADR 0018 says "Only dates. No attendees, notes, agenda or recording". It is not merged yet, so amend it in place rather than writing another ADR: the optional title, reason and attendees on each entry; the minutes as a document that can be edited, by anyone who can edit the file's documents; still never a recording; and why, quoting section 4.3 of the guidance. Update `specifications/phase-one-scope.md` (capability 4 and open question 5) and `specifications/safety-file-layout.md` to match. #399 says Turva "stores no meeting date, attendees, notes or recording"; it is closed out by `/close-issues` with Mark, never edited by this run.
+- [ ] **Store the details on the entry.** In `safety_file/workshops.py`, `Workshop` gains `title`, `reason` and `attendees`, each optional, and `FIELDS` gains them. An entry written before this phase, with none of them, stays valid. `reason` is one of `first_deployment`, `change_or_upgrade`, `after_an_incident`, `regular_review` or `other`, with `reason_other`, a short text, only when it is `other`. `attendees` is a list of names. Limits keep a file readable: a title of up to 120 characters, a reason's text of up to 120, and up to 50 attendees of up to 200 characters each. The append-only check in `_validate_workshops`, in `safety_file/repository.py`, still refuses a changed or removed entry, and covers the new fields. A wrong title, reason or attendee is put right by recording the workshop again, as a wrong date is.
+- [ ] **Store the minutes as a document.** Each workshop's minutes are Markdown in `.turva/workshop-minutes/<number>.md`, where the number is the entry's place in the order recorded, which never changes because entries only append. Not under `docs/`, so they are not a page of the file's site or its Documents list. A file for a number with no entry is refused by validation. Each save is one commit attributed to the person who saved it, with the opened version (`expected_head`), and can change the minutes freely: their history is the file's Git history, as a document's is. Up to 20,000 characters.
+- [ ] **Accept them in the API.** `WorkshopSerializer` in `app/api/workshops.py` takes the title, reason, its text and attendees, each optional, and refuses anything over its limit or unknown, as it does today. Who may record a workshop is unchanged. The response gives them for each entry, with its number and whether it has minutes. A new `safety-files/<slug>/workshops/<number>/minutes/` reads the minutes for anyone who can read the file, and saves them for anyone `can_edit` allows, with `expected_head`, a 409 when somebody saved first, and 404 for a number with no workshop. It calls a service in `app/safetyfiles/workshops.py`, never the storage layer directly. The attendee field's names come from the organisation's members: reuse an existing members read if one fits, or add a read that gives names only to someone who may record. A file without an organisation offers no names, and typing still works. `frontend/src/api/types.ts` and `@/lib/safety` gain all of this.
+- [ ] **Add a pick-or-type field.** A new Storybook component in `components/form/`, beside `MultiSelectField` and matching it: it offers the names given and lets the person type any other, each shown as a pill whose remove button is reached with Tab. Agreed in `/g`. Stories in light and dark, an `.mdx` guide and tests.
+- [ ] **Add the fields to the pop-up.** `WorkshopRecordForm` gains **Title**, **Reason** (a select, with a short **Other** text that shows only when Other is chosen) and **Attendees** (the pick-or-type field), each optional, under the two dates, so the pop-up still saves with the day held alone.
+- [ ] **Give each workshop a page.** `WorkshopTable` shows the title, or "Workshop held on" and the day when there is none, and the reason. Clicking a row opens `/safety-files/:slug/workshops/<number>`. The page shows every detail recorded, read-only, and the minutes drawn as Markdown, or that none are written. Someone who may edit the file's documents is offered **Write minutes**, or **Edit minutes** once there are some, which opens the editor the file's documents use, saving with `expected_head`, keeping the draft on a conflict and asking before leaving with unsaved changes. The editor says "Do not enter patient data", as the hazard and mitigation forms do. The supplier document guide, `docs/docs/supplier-originals.md`, already sets out how an administrator removes patient data that got in, and the same steps cover the minutes. Its trail is Safety files › the file › Workshops › the workshop, through `usePageSublink`, and editing the minutes adds no level. Build it from Storybook components: a new `WorkshopDetail` if nothing already fits.
+- [ ] **`SAFETY.md`**: the "Retained sign-off, assignment and workshop proposals" section says recording attendees and notes is outside phase-one scope. Change it to say a workshop may record a title, reason and attendees, and that its minutes are edited by anyone who can edit the file's documents, through the same `can_edit` check, under the same "Do not enter patient data" control as every free-text field. This touches permissions, so it names TH-005 for who may read and write the minutes. No new hazard: hazards, mitigation evidence and file descriptions already hold free text in Git. A CSO confirms this when the phase is built.
+- [ ] **Tests**: the storage tests in `safety_file/tests/test_workshops.py` for an entry with every field, with none, over each limit, a reason's text without `other`, an unknown field refused, and a changed detail refused by the append-only check; minutes saved, changed, refused for a number with no entry, and refused with a stale `expected_head`. The API tests in `app/api/tests/test_workshops.py` for the same, that a collaborator still gets 403 when recording, that a team member may save minutes, someone who may only read gets 403 and someone outside the file 404. The pick-or-type field's tests for choosing, typing and removing by keyboard. `WorkshopRecordForm.test.tsx` for sending the details, and saving with the day alone. `WorkshopTable.test.tsx` for the title and the reason. The new page's tests for its trail, every detail shown, writing and editing minutes, a conflict keeping the draft, no editor for a reader, and a number that does not exist. Run `./s/test safety_file -k workshop`, `./s/test app/api/tests/test_workshops.py` and `npx vitest run --project unit src/components/safety src/components/form src/pages/SafetyFileDetailPage.test.tsx src/lib/safety`, and the changed components' Storybook tests in light and dark.
+- [ ] **Docs**: `docs/docs/reminders.md` says what a workshop can record and how its minutes are written, and the component guides match.
+- [ ] **Screenshots**: the pop-up with every field filled in, the list with titles and reasons, and a workshop's page with minutes, in light. New components in light and dark.
+- [ ] **Update the human walk through**: record a workshop with a title, a reason, a member and a typed attendee; open its page from the list; write minutes, then edit them; and see a reader offered no **Edit minutes**.
+- [ ] **The PDF stays as it is.** The workshop details are not added to the PDF in this phase, as answered in `/g`. Ask Mark whether it goes in `todo.md` or a new issue.
 
 ## Human walk through
 
 On `feature/workshop-reminders`, with the stack up by `./s/up -d`, the demo seeded by `./s/seed-demo`, `REMINDERS_ENABLED=true` in `app/.env` and `web` recreated, signed in as the demo CSO, who is BP@Home's accountable CSO. The dates are relative to the day the demo file was created. About 10 minutes.
 
-1. [ ] Run `./s/manage send_reminders --as-of <29 days after>T09:00`. It says nothing was sent.
-2. [ ] Run it for 31 days after. The terminal prints one email to the demo CSO. It names BP@Home, links to its page, asks them to arrange a workshop and says Turva does not hold it. It holds no hazard text.
-3. [ ] Run the same command again. Nothing is sent. Run it for 38 days after: the next reminder is printed.
-4. [ ] Open BP@Home's page. The workshop card says no workshop is recorded. Click **Record a workshop**, enter today as the date held and a week from today as the next due by, and save. The card shows both dates.
+1. [x] Run `./s/manage send_reminders --as-of <29 days after>T09:00`. It says nothing was sent.
+2. [x] Run it for 31 days after. The terminal prints one email to the demo CSO. It names BP@Home, links to its page, asks them to arrange a workshop and says Turva does not hold it. It holds no hazard text.
+3. [x] Run the same command again. Nothing is sent. Run it for 38 days after: the next reminder is printed.
+4. [ ] Open BP@Home's page. The Workshops card says no workshop is recorded. Click **Open workshops**: the Workshops page opens, with Workshops marked in the side bar, and offers **Record a workshop**. Click it: a pop-up opens over the list. Enter today as the date held and a week from today as the next due by, and click **Record workshop**. The pop-up says "Workshop recorded", with the day held. Click **Close**: the list shows it at the top, marked "Reminders go by this one". Back on BP@Home's page, the card shows both dates.
 5. [ ] Run the command for 3 days from today: nothing is sent. Run it for 8 days from today: a reminder is printed.
-6. [ ] Record another workshop, held today, with no due-by date. The card shows it. Run the command for 60 days from today: nothing is sent.
-7. [ ] Click **Record a workshop** again, enter today as the date held and yesterday as the next due by, and save. The modal says the due-by date must be after the date held, and keeps both dates as typed.
-8. [ ] Set `REMINDERS_ENABLED=false`, recreate `web` and run the command. It says reminders are off and sends nothing.
+6. [ ] Record another workshop, held today, with no due-by date. The Workshops page lists both, the new one at the top and marked. Run the command for 60 days from today: nothing is sent.
+7. [ ] Record a workshop held a week ago, with no due-by date. Though held earlier, it is now at the top, marked "Reminders go by this one", because it was recorded last.
+8. [ ] Click **Record a workshop**. Enter a week ago as the date held and 5 days ago as the next due by, then change the date held to 3 days ago, and click **Record workshop**. The pop-up says to check the highlighted fields, the due-by field says it must be after the date held, and both dates stay as typed. Click **Cancel**: the pop-up closes and nothing is recorded.
+9. [ ] Set `REMINDERS_ENABLED=false`, recreate `web` and run the command. It says reminders are off and sends nothing.
 
 ## Decisions
 
 - **Only the workshop reminder is built now.** It is the one reminder MBPCC's delivery goal names. The rest of #62 stays open in the issue, and the `kind` field leaves room for it without a new table.
 - **Workshop dates are evidence, and sends are not.** A recorded workshop is part of how the safety case's hazards were found, so it goes in Git, attributed and append-only. Who was emailed and when is not about the safety case, so it lives in the database, as `DelegationSeen` does. Losing it only means a reminder might be sent again.
 - **Claim, then send, so a duplicate is never sent.** The other order, sending first and recording after, as `check_scanner` does, retries a crashed send but can email twice. Here a crash leaves a claim the command reports and fails on, so a lost reminder shows in the job's status.
-- **A deployment asks scheduled runs to stop, and never kills them.** Killing a run in the middle of an email would leave a claim with no answer, and the reminder would never be sent. Asking lets the run finish the email it is on, and the hourly schedule picks up the rest. The cost is that a deployment can wait up to 11 minutes for a slow run.
+- **A deployment asks scheduled runs to stop, and never kills them.** Killing a run in the middle of an email would leave a claim with no answer, and the reminder would never be sent. Asking lets the run finish the email it is on, and the hourly schedule picks up the rest. The cost is that a deployment can wait up to 13 minutes for a slow run, at each of its two asks.
 - **One hourly command decides what is due.** A missed run catches up, and `--as-of` tries any timing through console mail without waiting for it. The same command runs from Docker Compose and Helm.
 
 ## Debrief
 
-Built on `feature/workshop-reminders`, units 1 and 2.
+Built on `feature/workshop-reminders`, units 1 to 3.
 
 ### Your call
 
-- [ ] **`SAFETY.md` gains a "Workshop dates" section.** - It sits under TH-005, for who may record and read the dates, and TH-011, for a date claiming nothing about the hazard log. A CSO decides it. (Unit 1.)
+- [ ] **`SAFETY.md` gains a "Workshop dates and reminders" section.** - Unit 1 adds who may record and read the dates, under TH-005, and that a date claims nothing about the hazard log, under TH-011. It also says a file records the dates on its own Workshops page, where it said "through its own card" before Phase 4. Unit 2 adds the send rules: the live recheck under TH-005, and an email that claims nothing under TH-011. A CSO decides it. (Units 1 and 2.)
 - [ ] **No limit on how far apart the dates may be.** - `held_on` can be 1900 and `next_due_by` 9999. A typo of 2062 for 2026 in the due date would stop reminders for 36 years. The "not in the future" rule is checked by the API only, so a commit made by hand with a future date still validates. The other choice is a limit, such as a due date at most 2 years after the workshop. My reading: the plan set no limit. (Unit 1.)
 
 - [ ] **A claim left without its email fails every later run.** - When a run dies between claiming a reminder and sending it, the command reports that claim and fails, every hour, until someone acts. Nothing yet says how to clear it, or whether the lost reminder should then go. The other choice is a recipe that releases a claim, so the next run sends it. (Unit 2.)
 - [ ] **A file with nobody to remind is skipped quietly.** - When a team file's accountable CSO loses their appointment, no reminder goes, which TH-005 needs. But the job stays green and counts it with "already sent", so nobody learns the file has stopped being reminded. The other choice is to name such files in the command's output, still emailing nobody else. (Unit 2.)
 
+- [ ] **Departed from the plan: the first ask comes before the site stops.** - The plan said after `frontend` and `web` stop. Asking first keeps the site serving when a run will not stop. My reading. (Unit 3.)
+- [ ] **The job's own 10-minute limit still kills a run.** - You chose that a deployment never kills a run. Kubernetes still ends a reminder run that lasts over 10 minutes, and a scanner check over 5, as before this work. A run killed mid-send leaves a stuck claim. The other choice is to raise or remove the limit. (Unit 3.)
+
 ### Worth a second look
 
-- [ ] **You chose that the latest recorded entry counts.** - That is how a wrong date is put right. The cost: recording an older workshop afterwards, with no due date, becomes the latest and stops every reminder. The other choice is that the entry with the latest `held_on` counts, with a correction recorded as a new entry for the same day. (Unit 1.)
+- [ ] **You chose that the latest recorded entry counts.** - That is how a wrong date is put right. The cost: recording an older workshop afterwards, with no due date, becomes the latest and stops every reminder. The Workshops page now shows it at the top, marked as the one reminders go by, so it can be seen. The other choice is that the entry with the latest `held_on` counts, with a correction recorded as a new entry for the same day. (Unit 1.)
+
+- [ ] **The date picker opens as soon as the pop-up does.** - The pop-up puts the focus in its first field, and the date field opens its calendar on focus, so the calendar covers the due-by field until a day is picked or the person clicks away. At 320 wide, the render showed it covering the pop-up's own error message too. The record page did the same. The other choice is to put the first focus elsewhere, such as on the pop-up itself. (Unit 1.)
 
 ### Open risks
 
 - [ ] **The recorder's name is not checked against Git.** - `_validate_workshops` in `safety_file/repository.py` checks that entries only append, but not that `recorded_by` matches the commit's author. Turva's own writes always match. A commit made by hand could name someone else, and the card would show it. (Unit 1.)
-- [ ] **An unknown failure after a save says "Nothing was saved".** - If the reply to a successful save cannot be read, the shared `apiFailure` message is shown, although the commit was made. Trying again gets a conflict, so nothing is recorded twice. (Unit 1.)
-- [ ] **The Workshops card vanishes for a moment after recording.** - The overview reloads at the new version and the card waits for its own read. (Unit 1.)
 - [ ] **Some mail server failures could send a reminder twice.** - If the server accepts the email and then fails on its closing reply, `send_mail` raises, the claim is cleared and the next run sends it again. The docs say each reminder is sent once. (Unit 2.)
 - [ ] **An unexpected error stops the whole run.** - An error other than a mail or file error, such as a database error, stops the run with its claim left behind. The files after it in the run wait until the next hour. (Unit 2.)
 - [ ] **The Compose `reminders` profile was not started for real.** - Its service definition is tested, and the command was run by hand. (Unit 2.)
+- [ ] **The deploy change is tested with a stand-in cluster only.** - `s/tests/deploy-test.bats` checks the order of the asks and waits. Nothing has asked a real pod on k3s to stop. (Unit 3.)
+- [ ] **The test server needs the new deploy script.** - After this merges, an administrator runs `just test-host-install`. Until then every deployment is refused, before anything stops. (Unit 3.)
+- [ ] **A deployment can now take up to 26 minutes longer.** - It waits up to 13 minutes at each of its two asks, but only while a run will not stop. (Unit 3.)
+- [ ] **The Workshops page was rendered with no workshop recorded.** - The demo file records none, and recording one in it would change the walk through's starting point. The list itself was rendered from the `WorkshopTable` story, light and dark, at four widths and 200% zoom. (Unit 1.)
 - [ ] **The card's time-zone test runs in London's zone only.** - The card passed its tests under `TZ=America/Los_Angeles` when run by hand, but the suite does not run it there. (Unit 1.)
 
 ### Settled
@@ -159,6 +229,13 @@ Built on `feature/workshop-reminders`, units 1 and 2.
 - [ ] **Review fix: recording looks the file up with `visible_file()`**, as the confidentiality route does, so a CSO whose team record cannot be read is told why. No test of its own. (Unit 1.)
 - [ ] **Review fix: ADR 0019 now says anyone who can read the file can read the dates.** - It said collaborators and members, which the route never did. (Unit 1.)
 - [ ] **Review addition: `TestWhoMayRecord` in `app/api/tests/test_workshops.py`.** - It pins that an ended appointment, leaving the organisation, an inactive or unverified account and a deactivated version-1 owner may not record. Shown failing with the appointment check taken out. (Unit 1.)
+- [ ] **Workshops get their own page, and the card only opens it.** - You asked for this in the walk through, and chose in `/g` a list page. Nothing is recorded on the safety file's page. (Unit 1.)
+- [ ] **Recording happens in a pop-up over the Workshops page, not a page of its own.** - You asked for this in the walk through, after Phase 4 built a record page. The record page and its address are gone. (Unit 1.)
+- [ ] **The list is newest recorded first, with the top one marked "Reminders go by this one".** - You chose this in `/g`. `lists newest recorded first, so a workshop recorded late comes first` failed with the order reversed. (Unit 1.)
+- [ ] **A save whose answer cannot be read now says Turva could not confirm the outcome.** - The pop-up uses the shared `Form`, whose message says to check whether the change took effect. The modal said nothing was saved, though the commit could have been made. (Unit 1.)
+- [ ] **Phase 4 was folded into unit 1 without stopping to ask.** - You agreed in `/g`. Its code and the `SAFETY.md` wording are in unit 1, its change to `docs/docs/reminders.md` in unit 2, where that page was written, and the plan and its screenshots in unit 3, beside the Debrief. Folding the plan into unit 1 would have clashed with Phase 3 and the Debrief, which unit 1 does not hold. (Unit 1.)
+- [ ] **Phase 5, the pop-up, was folded in the same way.** - Its code is in unit 1, its change to `docs/docs/reminders.md` in unit 2, and the plan and its screenshots in unit 3. (Unit 1.)
+- [ ] **Review fix: the list after recording comes from the save's own answer.** - Reading the workshops again could fail, and the error would have hidden the pop-up's "Workshop recorded", though the save worked. The save already answers with the workshops at the new version, so the page shows that, with no second read. `lists the workshop just recorded from the save's own answer, without reading the workshops again` failed before it. (Unit 1.)
 
 - [ ] **Only the workshop reminder is built.** - The rest of #62 stays in the issue, as you chose. (Unit 2.)
 - [ ] **Reminders go to the accountable CSO only, weekly, and the first at once.** - You chose these in `/g`. (Unit 2.)
@@ -167,44 +244,81 @@ Built on `feature/workshop-reminders`, units 1 and 2.
 - [ ] **Review fix: the chart check now checks the job's command and its 10-minute limit.** - Shown failing on a copy of the chart with each one changed. (Unit 2.)
 - [ ] **Review addition: a file that cannot be read is reported, and the others are still sent.** - `test_a_file_that_cannot_be_read_is_reported_and_the_others_are_still_sent`. (Unit 2.)
 
+- [ ] **A deployment asks scheduled runs to stop and waits, never killing them.** - You chose this, for the reminders and the scanner check alike. (Unit 3.)
+- [ ] **Review fix: a Job counts as a run before its pod exists.** - Each CronJob's Job template now carries its `app` label. `a Job whose pod is not made yet is waited for, and a finished one is not` failed without it. (Unit 3.)
+- [ ] **Review fix: the deployment asks again on every look, and waits 13 minutes, not 11.** - A pod still starting could miss one ask, and a run can outlast its limit by its 2-minute grace. (Unit 3.)
+- [ ] **A failed read of the runs stops the deployment.** - An unread list is never taken as empty. `a failed read of the scheduled runs stops the deployment before anything stops` failed without it. (Unit 3.)
+
 ### Screenshots
 
-1\. BP@Home's overview, with the new Workshops card beside Supplier documents.
+1\. BP@Home's overview, with the Workshops card and its **Open workshops** button.
 
 ![The overview with the Workshops card](screenshots/2026-12-23-workshop-reminders-plan-overview.png)
+
+2\. The Workshops page with no workshop recorded, as the accountable CSO sees it.
+
+![The Workshops page](screenshots/2026-12-23-workshop-reminders-plan-workshops-page.png)
 
 ### New Storybook components
 
 #### WorkshopCard
 
-2\. No workshop recorded yet, in light mode.
+3\. No workshop recorded yet, in light mode.
 
 ![None recorded, light](screenshots/2026-12-23-workshop-reminders-plan-card-none-recorded-light.png)
 
-3\. No workshop recorded yet, in dark mode.
+4\. No workshop recorded yet, in dark mode.
 
 ![None recorded, dark](screenshots/2026-12-23-workshop-reminders-plan-card-none-recorded-dark.png)
 
-4\. A workshop recorded, with the next due by date, in light mode.
+5\. A workshop recorded, with the next due by date, in light mode.
 
 ![Recorded, light](screenshots/2026-12-23-workshop-reminders-plan-card-recorded-light.png)
 
-5\. A workshop recorded, with the next due by date, in dark mode.
+6\. A workshop recorded, with the next due by date, in dark mode.
 
 ![Recorded, dark](screenshots/2026-12-23-workshop-reminders-plan-card-recorded-dark.png)
 
-6\. Recording one, with the date picker open, in light mode.
-
-![Recording one, light](screenshots/2026-12-23-workshop-reminders-plan-card-recording-one-light.png)
-
-7\. Recording one, with the date picker open, in dark mode.
-
-![Recording one, dark](screenshots/2026-12-23-workshop-reminders-plan-card-recording-one-dark.png)
-
-8\. The workshops could not be read, in light mode.
+7\. The workshops could not be read, in light mode.
 
 ![Could not be read, light](screenshots/2026-12-23-workshop-reminders-plan-card-could-not-be-read-light.png)
 
-9\. The workshops could not be read, in dark mode.
+8\. The workshops could not be read, in dark mode.
 
 ![Could not be read, dark](screenshots/2026-12-23-workshop-reminders-plan-card-could-not-be-read-dark.png)
+
+#### WorkshopTable
+
+9\. Three workshops, the one held on 30 November recorded last and so marked, in light mode.
+
+![The workshop table, light](screenshots/2026-12-23-workshop-reminders-plan-table-light.png)
+
+10\. The same, in dark mode.
+
+![The workshop table, dark](screenshots/2026-12-23-workshop-reminders-plan-table-dark.png)
+
+#### WorkshopRecordForm
+
+11\. The pop-up as it opens, with the date picker open on the first field, in light mode.
+
+![The pop-up as it opens, light](screenshots/2026-12-23-workshop-reminders-plan-record-form-empty-light.png)
+
+12\. The same, in dark mode.
+
+![The pop-up as it opens, dark](screenshots/2026-12-23-workshop-reminders-plan-record-form-empty-dark.png)
+
+13\. The date held moved after the due date: the due date is refused beside its field, in light mode.
+
+![The pop-up refusing a date, light](screenshots/2026-12-23-workshop-reminders-plan-record-form-refused-light.png)
+
+14\. The same, in dark mode.
+
+![The pop-up refusing a date, dark](screenshots/2026-12-23-workshop-reminders-plan-record-form-refused-dark.png)
+
+15\. A workshop recorded, with the day held and **Close**, in light mode.
+
+![The pop-up once recorded, light](screenshots/2026-12-23-workshop-reminders-plan-record-form-recorded-light.png)
+
+16\. The same, in dark mode.
+
+![The pop-up once recorded, dark](screenshots/2026-12-23-workshop-reminders-plan-record-form-recorded-dark.png)

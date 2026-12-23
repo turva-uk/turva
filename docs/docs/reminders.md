@@ -29,7 +29,7 @@ Reminders are off until `REMINDERS_ENABLED=true` is set in `app/.env`. The `send
 
 Locally, add `COMPOSE_PROFILES=reminders` to the root `.env` as well, then run `./s/up -d`. The `reminders` service runs the command every hour, and with console mail its emails appear in its log.
 
-The Helm chart runs it as the `reminders` CronJob, seven minutes past each hour, only while the release is serving. It is off until `reminders.enabled` is set to true in the chart's values, which also sets `REMINDERS_ENABLED`. It needs no new keys in `turva-runtime`: it sends by the same SMTP settings as the rest of Turva. A deployment suspends it, but does not stop a run already under way, which takes at most 10 minutes.
+The Helm chart runs it as the `reminders` CronJob, seven minutes past each hour, only while the release is serving. It is off until `reminders.enabled` is set to true in the chart's values, which also sets `REMINDERS_ENABLED`. It needs no new keys in `turva-runtime`: it sends by the same SMTP settings as the rest of Turva. A deployment suspends it and asks a run already under way to stop. The run finishes the email it is sending, stops before the next safety file and reports that it stopped early. The next hourly run sends the reminders it did not reach. The deployment never kills a run: it waits up to 13 minutes for it, longer than a run may last.
 
 ## Trying the timing
 

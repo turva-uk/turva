@@ -6,7 +6,11 @@ Run every hour, by the `reminders` service in Compose. See
 
 from __future__ import annotations
 
+import signal
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from types import FrameType
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
@@ -36,6 +40,26 @@ def _mail_stays_here() -> bool:
     return bool(settings.DEBUG) and backend in local
 
 
+@contextmanager
+def _asked_to_stop() -> Iterator[list[bool]]:
+    """Note a `SIGTERM` instead of dying of it, while the run lasts.
+
+    A deployment asks a run to stop with `SIGTERM` and waits for it, never
+    killing it. The run is the container's first process, which ignores a
+    signal it has no handler for, so without this it could not stop early.
+    """
+    asked: list[bool] = []
+
+    def note(signum: int, frame: FrameType | None) -> None:
+        asked.append(True)
+
+    before = signal.signal(signal.SIGTERM, note)
+    try:
+        yield asked
+    finally:
+        signal.signal(signal.SIGTERM, before)
+
+
 class Command(BaseCommand):
     help = "Email each workshop reminder that is due."
 
@@ -59,9 +83,12 @@ class Command(BaseCommand):
             return
 
         now = _moment(str(as_of)) if as_of is not None else timezone.now()
-        outcome = send_due_reminders(now.astimezone(UTC))
+        with _asked_to_stop() as asked:
+            outcome = send_due_reminders(now.astimezone(UTC), stopping=lambda: bool(asked))
 
         self.stdout.write(f"Sent {outcome.sent}, skipped {outcome.skipped}.")
+        if outcome.stopped:
+            self.stdout.write("Stopped early when asked: the next run sends the rest.")
         for problem in (*outcome.failed, *outcome.unreadable, *outcome.stuck):
             self.stderr.write(problem)
         if not outcome.ok:
