@@ -30,6 +30,11 @@ interface AllProvidersOptions extends Omit<RenderOptions, "wrapper"> {
   initialRoute?: string;
   /** Route path pattern (e.g. "/safety-files/:slug") for route params */
   routePath?: string;
+  /**
+   * Navigation state for the initial route, as the page before it passes
+   * with `navigate(path, { state })`. Needs `routePath`.
+   */
+  initialState?: unknown;
 }
 
 /**
@@ -92,7 +97,7 @@ export function renderWithMantine(ui: ReactElement, options?: Omit<RenderOptions
  * const { getByRole } = renderWithRouter(<LoginPage />);
  */
 export function renderWithRouter(ui: ReactElement, options?: AllProvidersOptions) {
-  const { initialRoute, routePath, ...renderOptions } = options ?? {};
+  const { initialRoute, routePath, initialState, ...renderOptions } = options ?? {};
 
   // If a routePath is provided, use a data router to support useBlocker/useParams
   if (routePath) {
@@ -104,7 +109,7 @@ export function renderWithRouter(ui: ReactElement, options?: AllProvidersOptions
         },
       ],
       {
-        initialEntries: [initialRoute || "/"],
+        initialEntries: [{ pathname: initialRoute || "/", state: initialState }],
       },
     );
     const Wrapper = ({ children }: { children: ReactNode }) => (
@@ -292,6 +297,31 @@ export function expectDirectlyBelowTitle(element: HTMLElement): void {
     "the element comes after the title",
   ).toBeTruthy();
   expect(between, "text between the title and the element").toEqual([]);
+}
+
+/** The test ids of the message cards too big for a welcome page's form column. */
+const MESSAGE_CARDS = ["state-message", "result-message", "form-status"] as const;
+
+/**
+ * Assert that the form column of a `WelcomeLayout` page holds no message
+ * card. That column is 40% of the width, where `StateMessage`,
+ * `ResultMessage` and `FormStatus` are too big: a page there says how it
+ * went with `MiniStateMessage` instead. Fails if the page
+ * has no welcome form column, so a page that moves to another layout is
+ * noticed rather than passed.
+ *
+ * @example
+ * await screen.findByText("Request sent");
+ * expectNoMessageCard();
+ */
+export function expectNoMessageCard(): void {
+  const column = screen.getByTestId("welcome-form");
+
+  for (const card of MESSAGE_CARDS) {
+    expect(within(column).queryAllByTestId(card), `a ${card} card in the form column`).toEqual(
+      [],
+    );
+  }
 }
 
 /**

@@ -5,11 +5,12 @@ import { useNavigate } from "react-router";
 import { useSession } from "../auth/useSession";
 import { SecondaryButton } from "../components/button";
 import { EMAIL_PATTERN, EmailField, PasswordField, TextField } from "../components/form";
-import { Form, FormStatusNarrow, SubmitButton, useFormContext } from "../components/form/Form";
+import { Form, SubmitButton, useFormContext } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, PageHeader, TextLink } from "../components/typography";
 import { WelcomeLayout } from "../components/layouts";
 import { apiFailure } from "../lib/forms";
+import MiniStateMessage from "../components/mini-state-message";
 
 type RegistrationValues = {
   email: string;
@@ -155,7 +156,7 @@ export function RegistrationPage() {
           submittingLabel="Creating account…"
         >
           <Stack>
-            <FormStatusNarrow retainsDraft />
+            <MiniStateMessage retainsDraft />
             <RegistrationFields />
             <SubmitButton />
           </Stack>

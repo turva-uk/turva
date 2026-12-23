@@ -6,8 +6,18 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { IconAlertCircle } from "@/components/icons/appIcons";
+import { StateMessage } from "@/components/message-cards";
+import MiniStateMessage from "@/components/mini-state-message";
+import { WelcomeLayout } from "@/components/layouts";
+import { FormStatus } from "@/components/form/Form";
 import { PageHeader } from "@/components/typography";
-import { expectDirectlyBelowTitle, renderWithMantine } from "./test-utils";
+import {
+  expectDirectlyBelowTitle,
+  expectNoMessageCard,
+  renderWithMantine,
+  renderWithRouter,
+} from "./test-utils";
 
 describe("expectDirectlyBelowTitle", () => {
   it("passes an error straight after a title and its subtitle", () => {
@@ -47,5 +57,51 @@ describe("expectDirectlyBelowTitle", () => {
     expect(() => expectDirectlyBelowTitle(screen.getByRole("alert"))).toThrow(
       /comes after the title/,
     );
+  });
+});
+
+describe("expectNoMessageCard", () => {
+  it("passes a welcome page that says how it went in a mini state message", () => {
+    renderWithRouter(
+      <WelcomeLayout>
+        <PageHeader title="Reset your password" />
+        <MiniStateMessage variant="success" title="Request sent" />
+      </WelcomeLayout>,
+    );
+
+    expectNoMessageCard();
+  });
+
+  it("fails when a state message is in the form column", () => {
+    renderWithRouter(
+      <WelcomeLayout>
+        <PageHeader title="Join an organisation" />
+        <StateMessage
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="This invitation cannot be used"
+          description="Ask whoever invited you to send a new invitation."
+        />
+      </WelcomeLayout>,
+    );
+
+    expect(() => expectNoMessageCard()).toThrow(/state-message/);
+  });
+
+  it("fails when a form status card is in the form column", () => {
+    renderWithRouter(
+      <WelcomeLayout>
+        <PageHeader title="Reset your password" />
+        <FormStatus variant="success" title="Request sent" />
+      </WelcomeLayout>,
+    );
+
+    expect(() => expectNoMessageCard()).toThrow(/form-status/);
+  });
+
+  it("fails on a page with no welcome form column", () => {
+    renderWithMantine(<MiniStateMessage variant="success" title="Request sent" />);
+
+    expect(() => expectNoMessageCard()).toThrow();
   });
 });

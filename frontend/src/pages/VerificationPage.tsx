@@ -5,12 +5,12 @@ import { Navigate, useLocation, useParams } from "react-router";
 import { api } from "../api/client";
 import { useSession } from "../auth/useSession";
 import { SecondaryButton } from "../components/button";
-import { Form, FormStatus, SubmitButton } from "../components/form/Form";
-import { StatusLine } from "../components/message-cards";
+import { Form, SubmitButton } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, PageHeader, TextLink } from "../components/typography";
 import { WelcomeLayout } from "../components/layouts";
 import { apiFailure } from "../lib/forms";
+import MiniStateMessage from "../components/mini-state-message";
 
 /** These forms send no fields, only the request itself. */
 type NoValues = Record<string, never>;
@@ -18,12 +18,21 @@ type NoValues = Record<string, never>;
 export function VerificationNoticePage() {
   const { user, refresh, signOut, signingOut } = useSession();
   const location = useLocation();
+  // The server's word on the last resend that worked, and whether anybody
+  // has pressed resend yet. Once they have, the lines about registration's
+  // own email give way, so the page never shows two outcomes at once.
+  const [resent, setResent] = useState<string | null>(null);
+  const [resendTried, setResendTried] = useState(false);
 
   if (user?.is_verified) return <Navigate to="/safety-files" replace />;
 
   async function resend(): Promise<FormSubmitResult<NoValues>> {
+    setResendTried(true);
+    setResent(null);
+
     try {
       const response = await api.post<{ detail: string }>("/auth/verify/resend/");
+      setResent(response.detail);
 
       return {
         state: "success",
@@ -54,16 +63,19 @@ export function VerificationNoticePage() {
           blockNavigation={false}
         >
           <Stack>
-            <FormStatus />
-            {location.state?.emailSent === false && (
-              <StatusLine
+            <MiniStateMessage />
+            {resent !== null && (
+              <MiniStateMessage variant="success" title="Email sent" description={resent} />
+            )}
+            {!resendTried && location.state?.emailSent === false && (
+              <MiniStateMessage
                 variant="warning"
                 title="Account created, but email delivery failed"
                 description="Your account exists. Please wait ten minutes, then request another confirmation email. Contact an administrator if delivery keeps failing."
               />
             )}
-            {location.state?.emailSent === true && (
-              <StatusLine
+            {!resendTried && location.state?.emailSent === true && (
+              <MiniStateMessage
                 variant="success"
                 title="A confirmation email was sent"
                 description="Follow the link in it to confirm your email address."
@@ -149,7 +161,7 @@ export function VerificationConfirmPage() {
             blockNavigation={false}
           >
             <Stack>
-              <FormStatus />
+              <MiniStateMessage />
               <BodyText>
                 This confirms the address for the account named in your email. It does not sign
                 you in or change which account is signed in.

@@ -5,17 +5,12 @@ import { useParams } from "react-router";
 import { api } from "../api/client";
 import { useSession } from "../auth/useSession";
 import { EMAIL_PATTERN, EmailField, PasswordField } from "../components/form";
-import {
-  Form,
-  FormStatus,
-  FormStatusNarrow,
-  SubmitButton,
-  useFormContext,
-} from "../components/form/Form";
+import { Form, SubmitButton, useFormContext } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, PageHeader, TextLink } from "../components/typography";
 import { WelcomeLayout } from "../components/layouts";
 import { apiFailure } from "../lib/forms";
+import MiniStateMessage from "../components/mini-state-message";
 
 type ResetRequestValues = { email: string };
 
@@ -64,7 +59,7 @@ export function PasswordResetRequestPage() {
         <PageHeader title="Reset your password" />
 
         {reply ? (
-          <FormStatus variant="success" title="Request sent" description={reply} />
+          <MiniStateMessage variant="success" title="Request sent" description={reply} />
         ) : (
           <Form<ResetRequestValues>
             defaultValues={{ email: "" }}
@@ -73,7 +68,7 @@ export function PasswordResetRequestPage() {
             submittingLabel="Requesting…"
           >
             <Stack>
-              <FormStatusNarrow retainsDraft />
+              <MiniStateMessage retainsDraft />
               <BodyText>
                 Enter your account email address. We will not confirm whether an account exists.
               </BodyText>
@@ -151,7 +146,7 @@ export function PasswordResetConfirmPage() {
 
         {complete ? (
           <Stack>
-            <FormStatus
+            <MiniStateMessage
               variant="success"
               title="Password changed"
               description="Your previous sessions will no longer work."
@@ -168,7 +163,7 @@ export function PasswordResetConfirmPage() {
             submittingLabel="Changing password…"
           >
             <Stack>
-              <FormStatusNarrow retainsDraft />
+              <MiniStateMessage retainsDraft />
               <NewPasswordFields />
               <SubmitButton />
               <TextLink to="/password-reset" standalone>

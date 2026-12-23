@@ -19,6 +19,7 @@ import { StateMessage } from "../components/message-cards";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, BodyTextBold, PageHeader, TextLink } from "../components/typography";
 import { apiFailure } from "../lib/forms";
+import MiniStateMessage from "../components/mini-state-message";
 
 /** Accepting sends no fields, only the token from the link. */
 type NoValues = Record<string, never>;
@@ -100,27 +101,49 @@ function InvitationDetails({ preview }: { preview: InvitationPreview }) {
   );
 }
 
-function MissingToken() {
+function MissingToken({ welcome }: { welcome: boolean }) {
   return (
-    <Box role="alert">
-      <StateMessage
-        icon={<IconAlertCircle />}
-        colour="alert"
-        title="The invitation token is missing"
-        description="Reopen the complete link from the email."
-      />
-    </Box>
+    <LinkError
+      welcome={welcome}
+      title="The invitation token is missing"
+      description="Reopen the complete link from the email."
+    />
   );
 }
 
-function Unusable({ message }: { message: string }) {
+function Unusable({ message, welcome }: { message: string; welcome: boolean }) {
+  return (
+    <LinkError
+      welcome={welcome}
+      title="This invitation cannot be used"
+      description={`${message} Ask whoever invited you to send a new invitation.`}
+    />
+  );
+}
+
+interface LinkErrorProps {
+  /** Signed out, in `WelcomeLayout`'s narrow form column */
+  welcome: boolean;
+  title: string;
+  description: string;
+}
+
+// Signed out, the page is a welcome page, so the error is a
+// `MiniStateMessage`: a card would be the loudest thing in the narrow
+// column. Signed in, the page is full width and keeps its card, as every
+// other page does.
+function LinkError({ welcome, title, description }: LinkErrorProps) {
+  if (welcome) {
+    return <MiniStateMessage variant="error" title={title} description={description} />;
+  }
+
   return (
     <Box role="alert">
       <StateMessage
         icon={<IconAlertCircle />}
         colour="alert"
-        title="This invitation cannot be used"
-        description={`${message} Ask whoever invited you to send a new invitation.`}
+        title={title}
+        description={description}
       />
     </Box>
   );
@@ -151,12 +174,13 @@ export function InvitationPage() {
 
   // The organisation is named before anything else, so the page never asks
   // anyone to sign in for, or accept, an invitation it has not described.
+  const welcome = !user;
   const about = !token ? (
-    <MissingToken />
+    <MissingToken welcome={welcome} />
   ) : preview.status === "loading" ? (
     <PageSpinner label="Checking the invitation" />
   ) : preview.status === "failed" ? (
-    <Unusable message={preview.message} />
+    <Unusable message={preview.message} welcome={welcome} />
   ) : (
     <InvitationDetails preview={preview.preview} />
   );
