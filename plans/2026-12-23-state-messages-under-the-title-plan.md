@@ -35,12 +35,12 @@ The outcome is one rule, decided by Mark on 23 December 2026: every state messag
 
 ## Phase 3: the components' state messages move under the title
 
-- [ ] Change every `StateMessage` in `frontend/src/components/` outside `message-cards` and `page-message` to `PageStateMessage`: 12 uses in 8 components, `DataTable` ("Error loading data"), `DocumentNodes` (the part that could not be shown, and "Some content is not shown"), `HazardDetail` ("Linked mitigation unavailable"), `MitigationDetail` ("Linked hazard unavailable"), `MitigationForm` ("Read-only mitigation" and "Read-only draft"), `NextStepCard` ("Process status unavailable"), `OfficerList` ("Safety posts unavailable") and `SupplierSourceDetail` ("The original is not available" and "This document was withdrawn").
-- [ ] In `HazardForm`, make "Closing or transferring does not reduce risk" a `FieldNotice` beside the close or transfer choice, as the open question settled, keeping its words. Check it with `expectFieldNotice` in the hazard form's tests.
-- [ ] Each section left with a heading and nothing under it says a short plain line in place, such as "Not available.", as the open question settled: the linked hazard part of `MitigationDetail`, the linked mitigation part of `HazardDetail`, `OfficerList`, `NextStepCard` and `DataTable`, whose table body says it in place of its rows. `DocumentNodes` draws a document's parts in order, so the line goes where the part that could not be shown would have been, or the document would read as if the part did not exist.
-- [ ] Each component's stories show the message where it is written, since a story has no page. Check each still renders, and add a story with a `PageHeader` around the component wherever the message's place under the title is the point of the story.
-- [ ] Tests: each component's own tests keep passing, and for each component add or change one page test that the message shows directly under the title, with `expectDirectlyBelowTitle`, and that the short line shows in place, for example a mitigation page whose linked hazard cannot be read.
-- [ ] Run `npx vitest run --project unit src/components/safety src/components/tables src/pages` and the stories under `src/components/safety` and `src/components/tables`.
+- [x] Change every `StateMessage` in `frontend/src/components/` outside `message-cards` and `page-message` to `PageStateMessage`: 12 uses in 8 components, `DataTable` ("Error loading data"), `DocumentNodes` (the part that could not be shown, and "Some content is not shown"), `HazardDetail` ("Linked mitigation unavailable"), `MitigationDetail` ("Linked hazard unavailable"), `MitigationForm` ("Read-only mitigation" and "Read-only draft"), `NextStepCard` ("Process status unavailable"), `OfficerList` ("Safety posts unavailable") and `SupplierSourceDetail` ("The original is not available" and "This document was withdrawn"). Built: as listed. A component that passed `role="alert"` to the card, `OfficerList` and `NextStepCard`, now has it round the whole message, so its alert is no longer named by the title alone, and their tests and the `OfficerList` story changed to match.
+- [x] In `HazardForm`, make "Closing or transferring does not reduce risk" a `FieldNotice` beside the close or transfer choice, as the open question settled, keeping its words. Check it with `expectFieldNotice` in the hazard form's tests.
+- [x] Each section left with a heading and nothing under it says a short plain line in place, such as "Not available.", as the open question settled: the linked hazard part of `MitigationDetail`, the linked mitigation part of `HazardDetail`, `OfficerList`, `NextStepCard` and `DataTable`, whose table body says it in place of its rows. `DocumentNodes` draws a document's parts in order, so the line goes where the part that could not be shown would have been, or the document would read as if the part did not exist. Built: "Not available." in `OfficerList`, `NextStepCard`, `DataTable` and `DocumentNodes`, and "Not available: MIT-004." naming the records in the two linked parts, since they also list the ones that could be read.
+- [x] Each component's stories show the message where it is written, since a story has no page. Check each still renders, and add a story with a `PageHeader` around the component wherever the message's place under the title is the point of the story. Built: each still renders, in light and dark. No new story: the `PageStateMessage` stories already show a message moving under a title.
+- [x] Tests: each component's own tests keep passing, and for each component add or change one page test that the message shows directly under the title, with `expectDirectlyBelowTitle`, and that the short line shows in place, for example a mitigation page whose linked hazard cannot be read. Built: page tests for the table, both document messages, the narrative, both linked parts, the read-only mitigation and both supplier document messages. `OfficerList` and `NextStepCard` are on no page yet, so their own tests check the line in place.
+- [x] Run `npx vitest run --project unit src/components/safety src/components/tables src/pages` and the stories under `src/components/safety` and `src/components/tables`.
 
 ## Phase 4: a form's status shows under the page's title
 
@@ -77,7 +77,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 4. [ ] On the same page, change the standards form so a save fails, for example by clearing a required field, and press its save button. "Please check the highlighted fields" shows under the title with focus on it, and the field shows its error beside it.
 5. [ ] Open a hazard for editing and pick the close or transfer option. "Closing or transferring does not reduce risk" shows as a small notice beside that choice, not at the top. Leave without saving.
 6. [ ] Make the window about the width of a phone and repeat step 1. The message is still directly under the title.
-7. [ ] In Storybook, open the `HazardDetail` story where the linked mitigation is unavailable. "Linked mitigation unavailable" still shows in the story, where the component writes it.
+7. [ ] In Storybook, open the `HazardDetail` story where the linked mitigation is unavailable. "Linked mitigation unavailable" still shows in the story, where the component writes it, with "Not available: MIT-001." beneath it.
 
 ## Decisions
 
@@ -89,27 +89,41 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 
 ## Debrief
 
-Built on `feature/messages-under-the-title`, units 1 and 2.
+Built on `feature/messages-under-the-title`, units 1 to 3.
 
 ### Your call
 
 - [ ] **Every pop-up is now `PopUpModal`, and ESLint refuses Mantine's own `Modal`.** - Departed from the plan: added. The plan marked only `FormModal` and `ConfirmModal`. `KeyboardHelp` and the delegation pop-up in `AssignMitigationForm` draw Mantine's `Modal` too, so a `PageStateMessage` in either would have gone to the page behind it unnoticed. `PopUpModal` in `frontend/src/components/page-message/InPopUp.tsx` is Mantine's `Modal` with its content marked, and all four use it. The other choice was to mark each pop-up by hand and hope the next one remembers. (Unit 1.)
 - [ ] **With no slot showing, a `PageStateMessage` draws its card where it is written.** - Departed from the plan: the plan said it draws nothing inside a provider until the slot is there. The header sets the slot during the commit, and React draws the card again in the slot before the page is painted, so it is never seen low. Drawing nothing would have hidden the message in a component's test, where there is a provider but no header. (Unit 1.)
 - [ ] **`PageStateMessage` gained a `recovery` prop**, for a link that helps someone recover. - The plan was silent. Two page messages had a link straight after them, "Open the latest organisation in another tab" and "Confirm your email". Left on the page, each link would have stayed low while its message moved to the top. The prop shows the link straight after the card, outside it, as AGENTS.md asks. My reading. (Unit 2.)
+- [ ] **A part that lists the records it could read names the ones it could not**, as "Not available: MIT-004.", not only "Not available.". - The open question said a short line such as "Not available.". The linked parts of a hazard and a mitigation can show some records and miss others, so a bare line would not say which. My reading. (Unit 3.)
+- [ ] **A hazard whose only linked mitigation could not be read still says "No linked mitigations recorded."** under "Not available: MIT-001.", from the empty table. - Not changed: the test "is not shown when a recorded mitigation's details were not supplied" in `HazardDetail.test.tsx` asserts it. The mitigation page hides its table in the same case. Hiding the hazard's table too would match it. A guess that the test only recorded what happened. (Unit 3.)
+- [ ] **A component's alert is no longer named by its title.** - `OfficerList` and `NextStepCard` passed `role="alert"` to the card, which names it by its title. The role now goes round the whole message, unnamed, as everywhere else, so a screen reader reads all of it. My reading. (Unit 3.)
 - [ ] **In production, a `PageStateMessage` inside a pop-up is drawn where it is written.** - It throws only in development and tests. A live page that broke would hide more than a card that is too big. My reading. (Unit 1.)
 
 ### Open risks
+
+- [ ] **`OfficerList` and `NextStepCard` are on no page yet**, so no page test shows their messages under a title. Their own tests check the line in place. (Unit 3.)
 
 - [ ] **The messages that moved were not seen in a browser.** - The demo data shows none of them: its team page offers the adoption form, and its files validate. The page tests check each one's place under the title. The missing hazard page was rendered at 320 and 1440 pixels wide and shows its message under the title as before. (Unit 2.)
 - [ ] **Until Phase 4, a form's own outcome on the team page shows below a state message.** - "Some recorded appointments are no longer current" now shows under the title, above the form's own `FormStatus`, which moves under the title in Phase 4. (Unit 2.)
 
 ### Settled
 
+- [ ] **"Closing or transferring does not reduce risk" is a small notice beside the status choice**, as the open question settled, with the same words. (Unit 3.)
+- [ ] **Six component and page tests, and one story, changed on purpose**, as unit 3's commit body names. (Unit 3.)
+
 - [ ] **A title hidden under the app's ribbon counts as out of view.** - Found in the review: a card that appeared with its slot under the fixed ribbon would not have taken focus. The test "takes focus when the title is hidden under the app's ribbon" in `PageStateMessage.test.tsx` failed before the fix. (Unit 1.)
 - [ ] **Two tests draw `PopUpModal` instead of Mantine's `Modal`**, on purpose: "names the modal close button" in `theme.test.tsx` and "reaches the modal close button" in `touch-targets.test.tsx`. Both check the same close button. (Unit 1.)
 - [ ] **A `Box role="alert"` round a message became the message's own `role="alert"`**, which goes round the card and any recovery link, unnamed, as the box did. The test "puts an alert's role round the card and its link, unnamed, so all of it is read" checks it. (Unit 2.)
 - [ ] **Six page tests changed on purpose**, to check each moved message's place under the title, as the commit body names. One test was added, for "Confirm your email address first". (Unit 2.)
 - [ ] **Nothing on a page changes yet.** - No page uses `PageStateMessage` until Phase 2. The header's slot draws the same outcome messages it did, and the page and component tests pass unchanged. (Unit 1.)
+
+### Screenshots
+
+1. "Closing or transferring does not reduce risk" as a small notice beside the hazard status, in the hazard form's story at 320 pixels wide:
+
+   ![The close or transfer notice beside the status choice](screenshots/2026-12-23-state-messages-under-the-title-plan-close-or-transfer-notice.png)
 
 ### New Storybook components
 

@@ -515,6 +515,10 @@ it("says it could not load the invitations, not that none were sent, when they a
       "Error loading data: Turva could not load this organisation's invitations. Reload the page to try again.",
     ),
   ).toBeInTheDocument();
+  // The table's message shows under the page's title, and the table says so in place.
+  const message = screen.getByText("Error loading data", { selector: "h2, h3, h4, p, div" });
+  expectDirectlyBelowTitle(message);
+  expect(screen.getByText("Not available.")).toBeInTheDocument();
   // A list that never arrived is not an empty one.
   expect(
     screen.queryByRole("heading", { name: "No invitations sent yet" }),

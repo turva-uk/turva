@@ -110,6 +110,7 @@ function start({
   history = [],
   ownerName = null,
   newer = [],
+  recordedAs = {},
   narrative = {
     blocks: [opened(0, "## Notes", { kind: "heading" }), opened(1, "Fictional only.")],
     unavailable: null,
@@ -124,6 +125,8 @@ function start({
   history?: Commit[];
   /** The responsible person's name, when the server gives one */
   ownerName?: string | null;
+  /** Changes to the recorded mitigation, as the server sends it */
+  recordedAs?: Partial<Mitigation>;
   /** The narrative's parts as the server sends them; by default, a heading and a paragraph */
   narrative?: NarrativeParts;
   /** The newer versions a `?since=` request answers with, in turn, and who changed which field */
@@ -135,7 +138,7 @@ function start({
     commits?: Commit[];
   }[];
 } = {}) {
-  let recorded = mitigation;
+  let recorded: Mitigation = { ...mitigation, ...recordedAs };
   let current = head;
   let changedSince: unknown = null;
   const versions = [...newer];
@@ -800,4 +803,24 @@ it("makes no check while recording a new mitigation", async () => {
 
   expect(fetcher.mock.calls.some(([url]) => String(url).includes("?since="))).toBe(false);
   expect(screen.queryByText(NEWER_BESIDE_RECORD_SAVE)).toBeNull();
+});
+
+it("shows a linked hazard it could not read under the title, and names it in place", async () => {
+  start({
+    path: "/safety-files/demo/mitigations/MIT-001",
+    recordedAs: { hazards: [hazard.id, "HAZ-009"] },
+  });
+
+  expectDirectlyBelowTitle(await screen.findByText("Linked hazard unavailable"));
+  // In the linked hazards part, after its heading, with the hazard that could be read.
+  const line = screen.getByText("Not available: HAZ-009.");
+  const heading = screen.getByRole("heading", { name: "Linked hazards" });
+  expect(heading.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("says a mitigation it cannot edit is read only, under the title", async () => {
+  start({ editing: true, recordedAs: { status: "under review" } });
+
+  expectDirectlyBelowTitle(await screen.findByText("Read-only mitigation"));
+  expect(screen.getByRole("textbox", { name: "Recorded status" })).toHaveValue("under review");
 });

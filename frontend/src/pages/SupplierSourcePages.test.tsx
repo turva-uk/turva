@@ -531,6 +531,20 @@ it.each([
   expect(screen.queryByRole("button", { name: "Review the hazard extraction" })).toBeNull();
 });
 
+it.each([
+  ["withdrawn", { ...DETAIL, source: WITHDRAWN_SOURCE }, "This document was withdrawn"],
+  [
+    "missing its original",
+    { ...DETAIL, source: { ...SAMPLE_SOURCE, original_available: false } },
+    "The original is not available",
+  ],
+])("says a document is %s directly under the title", async (_state, detail, title) => {
+  vi.spyOn(api, "get").mockResolvedValue(detail);
+  show("/safety-files/bp-at-home/sources/SRC-001");
+
+  expectDirectlyBelowTitle(await screen.findByText(title));
+});
+
 it("uploads once, however quickly the form is sent twice", async () => {
   // Found in the Phase 9 review, beside the same fault on the reading page.
   vi.spyOn(api, "get").mockResolvedValueOnce(LIST).mockResolvedValue(DETAIL);

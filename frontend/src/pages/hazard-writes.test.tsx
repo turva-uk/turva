@@ -19,7 +19,11 @@ import { structureOf } from "../components/markdown-editor/structure";
 import { NEWER_BESIDE_RECORD_SAVE } from "../components/safety/documentSaveOutcome";
 import { NEWER_EDITS_NOT_SAVED, SAVE_IN_PROGRESS_MESSAGE } from "../components/warnings";
 import { deletePart, lockedPart, SAMPLE_NARRATIVE } from "../test/narrativeParts";
-import { expectDirectlyBelowTitle, expectHoverHint } from "../test/test-utils";
+import {
+  expectDirectlyBelowTitle,
+  expectFieldNotice,
+  expectHoverHint,
+} from "../test/test-utils";
 
 const person: User = {
   id: "demo-user",
@@ -768,7 +772,12 @@ it("preserves both assessments and narrative on edit, and makes closure explicit
     "1 - Very low",
   );
   await choose(actor, "Hazard status", "Closed");
-  expect(screen.getByText(/Closing or transferring does not reduce risk/)).toBeInTheDocument();
+  // A small notice beside the choice, not a large card under the title.
+  expectFieldNotice(
+    "Closing or transferring does not reduce risk",
+    "The assessment and history remain. Closing needs a reason; transferring does not record acceptance by another organisation.",
+  );
+  expect(screen.queryByTestId("page-state-message")).not.toBeInTheDocument();
   expect(
     screen.getByRole("textbox", { name: "Risk justification or closure reason" }),
   ).toBeRequired();

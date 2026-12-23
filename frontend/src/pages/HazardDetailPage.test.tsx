@@ -5,7 +5,8 @@ import { expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
 import { HazardDetailPage } from "./HazardDetailPage";
-import { expectHoverHint } from "../test/test-utils";
+import { PageMessageProvider } from "../components/page-message";
+import { expectDirectlyBelowTitle, expectHoverHint } from "../test/test-utils";
 
 /** A hazard as the API sends it, with `overrides` on top. */
 function detail(overrides: Record<string, unknown> = {}) {
@@ -67,7 +68,16 @@ function detail(overrides: Record<string, unknown> = {}) {
 
 function show() {
   const router = createMemoryRouter(
-    [{ path: "/safety-files/:slug/hazards/:hazardId", element: <HazardDetailPage /> }],
+    [
+      {
+        path: "/safety-files/:slug/hazards/:hazardId",
+        element: (
+          <PageMessageProvider>
+            <HazardDetailPage />
+          </PageMessageProvider>
+        ),
+      },
+    ],
     { initialEntries: ["/safety-files/demo/hazards/HAZ-001"] },
   );
   render(
@@ -102,9 +112,9 @@ it("says a narrative it cannot read is not shown, rather than showing none", asy
   try {
     show();
     const narrative = await screen.findByRole("region", { name: "Recorded narrative" });
-    expect(
-      within(narrative).getByText(/Turva could not read this narrative/),
-    ).toBeInTheDocument();
+    // The reason shows under the page's title; the narrative says so in place.
+    expect(within(narrative).getByText("Not available.")).toBeInTheDocument();
+    expectDirectlyBelowTitle(screen.getByText(/Turva could not read this narrative/));
   } finally {
     spy.mockRestore();
   }
@@ -283,4 +293,21 @@ it("shows the hazard's version and short reference under the responsible person"
   } finally {
     spy.mockRestore();
   }
+});
+
+it("shows a linked mitigation it could not read under the title, and names it in place", async () => {
+  vi.spyOn(api, "get").mockResolvedValue(
+    detail({
+      hazard: { ...detail().hazard, mitigations: ["MIT-001", "MIT-004"] },
+    }),
+  );
+  show();
+
+  const message = await screen.findByText("Linked mitigation unavailable");
+  expectDirectlyBelowTitle(message);
+  const section = screen.getByRole("region", { name: "Linked mitigations" });
+  expect(within(section).getByText("Not available: MIT-004.")).toBeInTheDocument();
+  expect(within(section).queryByText("Linked mitigation unavailable")).toBeNull();
+  // MIT-001 was read, so its table still shows beside the missing one.
+  expect(within(section).getByRole("cell", { name: "MIT-001" })).toBeInTheDocument();
 });

@@ -40,12 +40,17 @@ export const Editable: Story = {
   args: { posts: SAMPLE_POSTS, onEdit: fn() },
 };
 
-/** The safety posts could not be read: a red card in place of the list. */
+/**
+ * The safety posts could not be read. On a page the red card shows under
+ * the title, and the list says "Not available." in place; a story has no
+ * title, so the card shows where it is written.
+ */
 export const Unavailable: Story = {
   args: { posts: [], error: "Turva could not read the safety posts. Try again." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("alert", { name: "Safety posts unavailable" })).toBeVisible();
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Safety posts unavailable");
+    await expect(canvas.getByText("Not available.")).toBeVisible();
   },
 };
 

@@ -23,9 +23,13 @@ describe("NextStepCard", () => {
       <NextStepCard process={{ ...SAMPLE_PROCESS, next_step: null }} onOpenGuide={vi.fn()} />,
     );
 
-    expect(screen.getByRole("alert", { name: "Process status unavailable" })).toHaveTextContent(
+    // The whole message is the alert, so all of it is read out.
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Process status unavailable");
+    expect(alert).toHaveTextContent(
       "No completion or next action can be established from this view.",
     );
+    expect(screen.getByText("Not available.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 

@@ -17,7 +17,8 @@ import { SimpleGrid, Stack } from "@mantine/core";
 import { BaseCard, CardActionRow } from "@/components/base-card";
 import IconButton from "@/components/button/IconButton";
 import { IconAlertCircle, IconAlertTriangle, IconPencil } from "@/components/icons/appIcons";
-import { GuidanceNote, StateMessage } from "@/components/message-cards";
+import { GuidanceNote } from "@/components/message-cards";
+import { PageStateMessage } from "@/components/page-message";
 import { BodyText, BodyTextBold } from "@/components/typography";
 import type { Post } from "@/lib/safety";
 import { postHolderProblem } from "./proposedWorkflow";
@@ -37,13 +38,17 @@ export interface OfficerListProps {
 export default function OfficerList({ posts, onEdit, loading, error }: OfficerListProps) {
   if (error)
     return (
-      <StateMessage
-        icon={<IconAlertCircle />}
-        colour="alert"
-        title="Safety posts unavailable"
-        description={error}
-        role="alert"
-      />
+      <>
+        <PageStateMessage
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Safety posts unavailable"
+          description={error}
+          role="alert"
+        />
+        {/* The message shows under the page's title; this says why the list is empty. */}
+        <BodyText>Not available.</BodyText>
+      </>
     );
   if (loading) return <BrandSpinner label="Reading safety posts" />;
   if (posts.length === 0) return <BodyText>No safety posts were supplied.</BodyText>;
