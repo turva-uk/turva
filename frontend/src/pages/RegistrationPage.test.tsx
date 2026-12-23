@@ -87,3 +87,13 @@ describe("RegistrationPage, signed in", () => {
     );
   });
 });
+
+describe("RegistrationPage, signed out", () => {
+  it("goes from its title straight to the form, with no notice about the account", () => {
+    show(session({ user: null }));
+
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create account" })).toBeInTheDocument();
+    expect(screen.queryByText(/Turva installation/)).not.toBeInTheDocument();
+  });
+});

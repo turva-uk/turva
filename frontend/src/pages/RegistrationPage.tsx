@@ -156,13 +156,6 @@ export function RegistrationPage() {
         >
           <Stack>
             <FormStatusNarrow retainsDraft />
-            <BodyText>
-              This creates an account on this Turva installation only. It does not join an
-              organisation or create an account on other Turva services. Confirm your email
-              before creating safety files; if you were invited to an organisation, reopen the
-              invitation afterwards to accept membership. A CSO declaration is recorded
-              separately in your profile.
-            </BodyText>
             <RegistrationFields />
             <SubmitButton />
           </Stack>
