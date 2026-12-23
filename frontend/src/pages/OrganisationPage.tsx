@@ -1,4 +1,4 @@
-import { Box, Group, Stack } from "@mantine/core";
+import { Box, SimpleGrid, Stack } from "@mantine/core";
 import { useState } from "react";
 import { Controller } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
@@ -18,11 +18,18 @@ import { NotActivatedBadge } from "../components/badge";
 import { BaseCard, FieldsetCard } from "../components/base-card";
 import { ExtraButton, SecondaryButton } from "../components/button";
 import ConfirmModal from "../components/confirm-modal/ConfirmModal";
-import { CheckboxField, EMAIL_PATTERN, EmailField } from "../components/form";
+import { CheckboxField, EMAIL_PATTERN, EmailField, TextField } from "../components/form";
 import { FormModal } from "../components/form-modal";
 import { Form, FormStatus, SubmitButton, useFormContext } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
-import { IconAlertCircle, IconAlertTriangle, IconMailPlus } from "../components/icons/appIcons";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconMail,
+  IconMailPlus,
+  IconPencil,
+  IconX,
+} from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote } from "../components/message-cards";
 import { PageStateMessage } from "../components/page-message";
@@ -241,22 +248,45 @@ function WaitingOrganisation({
             The organisation is activated when they accept. Until then only you can see it.
           </BodyText>
           {sendFailure && <ErrorMessage>{sendFailure}</ErrorMessage>}
-          <Group justify="flex-end">
-            {invitation && (
-              <SecondaryButton loading={sending} onClick={() => void sendAgain()}>
-                Send again
-              </SecondaryButton>
-            )}
-            <SecondaryButton onClick={() => setChanging(true)}>
-              Send to a different email
-            </SecondaryButton>
-            {invitation?.state === "outstanding" && (
-              <SecondaryButton onClick={() => setWithdrawing(true)}>
-                Withdraw invitation
-              </SecondaryButton>
-            )}
-          </Group>
         </Stack>
+
+        {/* Each action has a card of its own, so withdrawing never sits
+            beside sending, and all four read two by two. */}
+        <SimpleGrid cols={{ base: 1, md: 2 }}>
+          {invitation && (
+            <ActionCard
+              icon={<IconMail />}
+              title="Send again"
+              subtitle={`Send the invitation to ${invitation.email} again. The earlier link stops working.`}
+              buttonLabel={sending ? "Sending…" : "Send again"}
+              disabled={sending}
+              onClick={() => void sendAgain()}
+              fullWidth
+            />
+          )}
+          <ActionCard
+            icon={<IconMailPlus />}
+            title="Send to a different email"
+            subtitle="Invite someone else to be its first administrator. Any earlier link stops working."
+            buttonLabel="Send to a different email"
+            onClick={() => setChanging(true)}
+            fullWidth
+          />
+          {invitation?.state === "outstanding" && (
+            <ActionCard
+              icon={<IconX />}
+              title="Withdraw invitation"
+              subtitle={`The invitation to ${invitation.email} stops working. The organisation stays, not activated.`}
+              buttonLabel="Withdraw invitation"
+              buttonDestructive
+              onClick={() => setWithdrawing(true)}
+              fullWidth
+            />
+          )}
+          {/* Until it is activated, only the operator renames it, and
+              nobody can afterwards. */}
+          <RenameOrganisation organisationId={data.id} name={data.name} onRenamed={refresh} />
+        </SimpleGrid>
       </Stack>
 
       <FormModal<EmailValues>
@@ -285,6 +315,91 @@ function WaitingOrganisation({
         {null}
       </FormModal>
     </Box>
+  );
+}
+
+type NameValues = { name: string };
+
+/**
+ * Rename an organisation not activated yet, from an action card and its
+ * pop-up. It sends the name it opened with, so a rename made since is
+ * refused rather than overwritten, and the draft is kept. Once activated
+ * the organisation cannot be renamed, since its name is then in its safety
+ * files' documents.
+ */
+function RenameOrganisation({
+  organisationId,
+  name,
+  onRenamed,
+}: {
+  organisationId: string;
+  name: string;
+  onRenamed: () => void | Promise<void>;
+}) {
+  const [opened, setOpened] = useState(false);
+  const showRenamed = useReplaceableMessage();
+
+  async function rename(values: NameValues): Promise<FormSubmitResult<NameValues>> {
+    showRenamed(null);
+    try {
+      const result = await api.put<{ id: string; name: string }>(
+        `/organisations/${organisationId}/name/`,
+        { expected: name, name: values.name },
+      );
+      await onRenamed();
+      showRenamed({
+        variant: "success",
+        title: "Organisation renamed",
+        description: `It is now called ${result.name}.`,
+      });
+
+      return { state: "success", message: { title: "Organisation renamed" } };
+    } catch (error) {
+      return apiFailure<NameValues>(error, "Could not rename the organisation", ["name"]);
+    }
+  }
+
+  return (
+    <>
+      <ActionCard
+        icon={<IconPencil />}
+        title="Rename"
+        subtitle="Change the organisation's name. It cannot be renamed once it is activated."
+        buttonLabel="Rename"
+        onClick={() => setOpened(true)}
+        fullWidth
+      />
+      <FormModal<NameValues>
+        opened={opened}
+        onClose={() => setOpened(false)}
+        title="Rename organisation"
+        intro="An organisation cannot be renamed once it is activated."
+        defaultValues={{ name }}
+        onSubmit={rename}
+        submitLabel="Rename"
+        submittingLabel="Renaming…"
+        closeOnSuccess
+      >
+        <OrganisationNameField />
+      </FormModal>
+    </>
+  );
+}
+
+function OrganisationNameField() {
+  const { methods } = useFormContext<NameValues>();
+
+  return (
+    <TextField
+      label="Organisation name"
+      required
+      data-autofocus
+      {...methods.register("name", {
+        required: "Enter the organisation's name",
+        validate: (value) => value.trim() !== "" || "Enter the organisation's name",
+      })}
+      error={methods.formState.errors.name?.message}
+    />
   );
 }
 

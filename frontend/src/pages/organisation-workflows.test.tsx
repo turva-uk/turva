@@ -1978,6 +1978,44 @@ describe("the operator's organisations not activated yet", () => {
     );
   });
 
+  it("puts each action on a card of its own, two by two, with withdrawing in red", async () => {
+    start("/organisations/riverbank", { user: operator, detail: waiting });
+
+    const titles = ["Send again", "Send to a different email", "Withdraw invitation", "Rename"];
+    for (const title of titles) {
+      expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+    }
+    expect(
+      screen.getByText(
+        `Send the invitation to ${sent.email} again. The earlier link stops working.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `The invitation to ${sent.email} stops working. The organisation stays, not activated.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Withdraw invitation" }).getAttribute("style"),
+    ).toContain("var(--alert-color)");
+  });
+
+  it("offers only a different email and Rename when no invitation has been sent", async () => {
+    start("/organisations/riverbank", {
+      user: operator,
+      detail: { ...waiting, administrator_invitation: null },
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Send to a different email" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rename" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Withdraw invitation" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("sends the invitation again to the same email and says so below the title", async () => {
     const { actor, writes } = start("/organisations/riverbank", {
       user: operator,
@@ -2070,5 +2108,96 @@ describe("the operator's organisations not activated yet", () => {
 
     await waitFor(() => expect(activated).toBe(true));
     await waitFor(() => expect(reads()).toBe(2));
+  });
+});
+
+describe("renaming an organisation", () => {
+  const operator: User = { ...person, can_add_organisations: true };
+  const renamed = "Fictional Riverside Federation";
+  const waiting: NotActivatedOrganisation = { ...notActivated, id: "riverbank" };
+
+  /** The operator, on the page of an organisation not activated yet. */
+  function startWaiting(write?: (path: string, payload: Record<string, unknown>) => Response) {
+    return start("/organisations/riverbank", { user: operator, detail: waiting, write });
+  }
+
+  it("offers no Rename to an administrator of an activated organisation", async () => {
+    start("/organisations/riverbank");
+
+    await screen.findByRole("heading", { level: 1, name: organisation.name });
+    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+  });
+
+  it("offers no Rename to a member who is not an administrator", async () => {
+    start("/organisations/riverbank", {
+      detail: { ...organisation, membership: { ...self, is_administrator: false } },
+    });
+
+    await screen.findByRole("heading", { level: 1, name: organisation.name });
+    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+  });
+
+  it("offers Rename to the operator before it is activated, on a card of its own", async () => {
+    startWaiting();
+
+    const button = await screen.findByRole("button", { name: "Rename" });
+    expect(
+      screen.getByText(
+        "Change the organisation's name. It cannot be renamed once it is activated.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Rename" })).toBeInTheDocument();
+    expect(button).toBeInTheDocument();
+  });
+
+  it("sends the name it opened with, then shows the new name below the title", async () => {
+    const { actor, writes } = startWaiting((_path, payload) =>
+      json({ id: waiting.id, name: String(payload.name) }),
+    );
+    await actor.click(await screen.findByRole("button", { name: "Rename" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename organisation" });
+    expect(
+      within(dialog).getByText("An organisation cannot be renamed once it is activated."),
+    ).toBeInTheDocument();
+    const field = within(dialog).getByRole("textbox", { name: /Organisation name/ });
+    expect(field).toHaveValue(waiting.name);
+    await actor.clear(field);
+    await actor.type(field, renamed);
+    await actor.click(within(dialog).getByRole("button", { name: "Rename" }));
+
+    const done = await screen.findByText("Organisation renamed");
+    expectDirectlyBelowTitle(done);
+    expect(writes[0]).toMatchObject({
+      path: expect.stringMatching(/\/organisations\/riverbank\/name\/$/),
+      method: "PUT",
+      payload: { expected: waiting.name, name: renamed },
+    });
+    expect(screen.getByText(`It is now called ${renamed}.`)).toBeInTheDocument();
+  });
+
+  it("keeps the draft and says to reload when it was renamed since", async () => {
+    const { actor } = startWaiting(() =>
+      json(
+        {
+          detail:
+            "This organisation was renamed after you opened it. Reload before renaming it.",
+        },
+        409,
+      ),
+    );
+
+    await actor.click(await screen.findByRole("button", { name: "Rename" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename organisation" });
+    const field = within(dialog).getByRole("textbox", { name: /Organisation name/ });
+    await actor.clear(field);
+    await actor.type(field, renamed);
+    await actor.click(within(dialog).getByRole("button", { name: "Rename" }));
+
+    expect(
+      await within(dialog).findByText(
+        /This organisation was renamed after you opened it\. Reload before renaming it\./,
+      ),
+    ).toBeInTheDocument();
+    expect(field).toHaveValue(renamed);
   });
 });

@@ -86,10 +86,10 @@ This adds a new kind of grant: an invitation that makes someone an organisation'
 
 ## Phase 7: renaming in the interface, and the note on a safety file
 
-- [ ] On `frontend/src/pages/OrganisationPage.tsx`, a "Rename" button for the operator on a not-activated organisation and for administrators on an activated one, opening a `FormModal` with one "Organisation name" field filled with the current name. It sends the name it opened with as `expected`. Its description: "Safety files keep the name their documents were written with. Their CSOs decide whether to change them." On success, the page shows the new name and "Organisation renamed" below the title. A stale rename keeps the draft and says to reload, with `FormStatusNarrow`.
-- [ ] On the safety file's page, when `earlier_organisation_names` is not empty, show a note after the title and any error: "This file's documents still call the organisation Riverbank Health Federation. It is now called Riverbank Primary Care Federation. Edit them if they should use the new name." Then name the documents in plain text, with links to them on the page around the note, never inside it, since the note is a coloured message.
-- [ ] Tests: the Rename button shows only to the operator before activation and to administrators after; the pop-up sends `expected`; success and a stale rename each show as above. The safety file's page shows the note with the documents when the list is not empty, and no note when it is empty.
-- [ ] Run `npx vitest run src/pages/organisation-workflows.test.tsx src/pages/SafetyFileDetailPage`.
+- [x] On `frontend/src/pages/OrganisationPage.tsx`, a "Rename" button for the operator on a not-activated organisation and for administrators on an activated one, opening a `FormModal` with one "Organisation name" field filled with the current name. It sends the name it opened with as `expected`. Its description: "Safety files keep the name their documents were written with. Their CSOs decide whether to change them." On success, the page shows the new name and "Organisation renamed" below the title. A stale rename keeps the draft and says to reload, with `FormStatusNarrow`.
+- [x] On the safety file's page, when `earlier_organisation_names` is not empty, show a note after the title and any error: "This file's documents still call the organisation Riverbank Health Federation. It is now called Riverbank Primary Care Federation. Edit them if they should use the new name." Then name the documents in plain text, with links to them on the page around the note, never inside it, since the note is a coloured message.
+- [x] Tests: the Rename button shows only to the operator before activation and to administrators after; the pop-up sends `expected`; success and a stale rename each show as above. The safety file's page shows the note with the documents when the list is not empty, and no note when it is empty.
+- [x] Run `npx vitest run src/pages/organisation-workflows.test.tsx src/pages/SafetyFileDetailPage`. Ran 23 December 2026 with `src/components/safety/EarlierNamesNote.test.tsx` added: 134 passed; the note's stories in light and dark: 6 passed; and `./s/test app/api/tests/test_organisation_renames.py`: 15 passed. Built 23 December 2026: the note is a new component, `EarlierNamesNote` in `frontend/src/components/safety/`, made from `GuidanceNote` and `TextLink`, with its stories and test. To link each document, the server now names each one with its title and key, and `mkdocs.yml` as "Site settings", which opens the file's settings page; a page Turva does not show is named by its path, with no link. That change is in this unit, since the note needs it. The Rename button sits beside the title, for administrators, and beside the Not activated badge for the operator.
 
 ## Phase 8: "operator" means one person
 
@@ -127,7 +127,7 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 
 ## Debrief
 
-Built on `feature/organisations-added-by-the-operator`, units 1 to 6.
+Built on `feature/organisations-added-by-the-operator`, units 1 to 7.
 
 ### Your call
 
@@ -147,10 +147,16 @@ Built on `feature/organisations-added-by-the-operator`, units 1 to 6.
 
 - [ ] **The operator's organisation page words.** - The plan gave the heading "Waiting for its first administrator". The sentence under it is mine: "An invitation was sent to … on 23 December 2026. It expires on 30 December 2026.", or "It expired on …" or "It was withdrawn.", then "The organisation is activated when they accept. Until then only you can see it." Withdraw shows only while the invitation is outstanding. (Unit 6.)
 
+- [ ] **The note on a safety file names the documents, then links them after it.** - "This file's documents still call the organisation Riverbank Health Federation", then "It is now called … Edit them if they should use the new name. Overview, Site settings and … hold the earlier name." Each document Turva shows is linked below the note, never inside it. A page Turva does not show is named by its path, with no link. The wording after the plan's two sentences is mine. (Unit 7.)
+
+  ![The note on a safety file](screenshots/2026-12-23-operator-adds-organisations-plan-earlier-names-note.png)
+
 ### Worth a second look
 
 - [ ] **A PDF export keeps the organisation's earlier name until the file's next team save.** - The PDF prints the organisation's name from the team record in Git, which a rename leaves alone, as the plan decided. So for a while the pages show the new name and a fresh PDF the old one. The next team save brings it up to date. (Unit 4.)
 - [ ] **Renaming answers 403, not 404, to someone with no link to the organisation.** - So it confirms an organisation exists at that reference, which the detail page does not. References are random, so it cannot be guessed, and the plan asked for 403. (Unit 4.)
+
+- [ ] **A safety file's Clinical safety team card still shows the earlier name after a rename.** - The card reads the organisation's name from the team record in Git, which a rename leaves alone, while the page's subtitle shows the live name. The next team save brings the two together. Showing the live name on the card too was the other choice. (Unit 7.)
 
 ### Open risks
 
@@ -176,3 +182,5 @@ Built on `feature/organisations-added-by-the-operator`, units 1 to 6.
 - [ ] **A refusal of any of the operator's actions reads the organisation again**, so one activated meanwhile is then not found, and one refused for the ten-minute wait stays, with the reason beside Send again. A test for each. (Unit 6.)
 - [ ] **The Not activated badge is `NotActivatedBadge` in `frontend/src/components/badge/`**, made as `UnavailableBadge` is, with stories passing the accessibility check in light and dark. (Unit 6.)
 - [ ] **Two unit 3 tests changed on purpose.** They said the operator's view was not built yet, so a not-activated organisation was left out or not found; they now say anyone but the operator sees only their memberships, with no Status column. (Unit 6.)
+- [ ] **Each document holding an earlier name comes with its title and key**, so the page can link it. This server change is in unit 7, which needs it, rather than folded into unit 4. (Unit 7.)
+- [ ] **A refused rename stays in its pop-up with the draft kept**, through `FormModal`'s `FormStatusNarrow`, and a full success closes it and says "Organisation renamed" below the page's title. (Unit 7.)
