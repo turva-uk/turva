@@ -114,6 +114,30 @@ describe("the app shell", () => {
     );
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
+    // A session that ended on its own keeps the page asked for.
+    expect(router.state.location.state).toMatchObject({
+      from: { pathname: "/settings/profile" },
+    });
+  });
+
+  it("forgets the page when the person signs out on purpose", async () => {
+    const router = start("/settings/profile", async () =>
+      json({ user: person, authenticated: true }),
+    );
+    await screen.findByLabelText("Draft");
+    const fetchStub = vi.mocked(fetch);
+    const answer = fetchStub.getMockImplementation()!;
+    fetchStub.mockImplementation(async (url, init) =>
+      String(url).endsWith("/auth/logout/")
+        ? json({ user: null, authenticated: false })
+        : answer(url, init),
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
+
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.state).toBeFalsy();
   });
 
   it("manual retry opens the requested page without changing its address", async () => {

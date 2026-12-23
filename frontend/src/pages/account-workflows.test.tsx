@@ -98,7 +98,7 @@ function start(
       <RouterProvider router={router} />
     </MantineProvider>,
   );
-  return { actor: userEvent.setup(), writes };
+  return { actor: userEvent.setup(), writes, router };
 }
 
 it("registers, preserves the new session and reports failed email delivery honestly", async () => {
@@ -154,7 +154,7 @@ it.each([
   ["/verify-email", "Confirm your email address", "Sign in"],
   ["/register", "You are already signed in", "Create your account"],
 ])("signs out from %s with the page's own button", async (path, title, after) => {
-  const { actor, writes } = start(path, person, (url) =>
+  const { actor, writes, router } = start(path, person, (url) =>
     url.endsWith("/auth/logout/")
       ? json({ authenticated: false, user: null })
       : json({ detail: "Unexpected" }, 500),
@@ -169,6 +169,8 @@ it.each([
 
   expect(await screen.findByRole("heading", { name: after })).toBeInTheDocument();
   expect(writes).toEqual(["/api/v1/auth/logout/"]);
+  // Signing out on purpose keeps no page to return to after the next sign-in.
+  expect(router.state.location.state).toBeFalsy();
 });
 
 it("shows the non-enumerating reset request response", async () => {

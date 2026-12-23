@@ -37,6 +37,7 @@ function session(overrides: Partial<SessionValue> = {}): SessionValue {
     signOut: vi.fn(async () => undefined),
     signOutError: null,
     signingOut: false,
+    signedOut: false,
     refresh: vi.fn(async () => undefined),
     retry: vi.fn(async () => undefined),
     ...overrides,

@@ -43,6 +43,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [failures, setFailures] = useState(0);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const generation = useRef(0);
   const pending = useRef<PendingRead | null>(null);
   const signingOutNow = useRef<Promise<void> | null>(null);
@@ -64,6 +65,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // replace its result, even if the aborted read still delivers a reply.
       stopReads();
       setUser(nextUser);
+      if (nextUser) setSignedOut(false);
       setStatus("ready");
       setUnavailable(false);
       setChecking(false);
@@ -108,6 +110,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             throw new Error("Invalid session response");
           }
           setUser(session.user);
+          if (session.user) setSignedOut(false);
           applyRiskColourSet(riskColourSetFrom(session.display));
           setStatus("ready");
           setUnavailable(false);
@@ -201,6 +204,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSignOutError(null);
       try {
         await api.post<Session>("/auth/logout/");
+        // Set with the user, in the same render, so the page guard never
+        // sees a signed-out person without knowing they signed out on purpose.
+        setSignedOut(true);
         acceptSession(null);
       } catch (error) {
         // Never claim a logout succeeded while the server session may still be
@@ -233,6 +239,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       signOutError,
       signingOut,
+      signedOut,
       refresh,
       retry,
     }),
@@ -246,6 +253,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       signOutError,
       signingOut,
+      signedOut,
       refresh,
       retry,
     ],

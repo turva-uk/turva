@@ -17,6 +17,10 @@ export interface SessionValue {
   signOut: () => Promise<void>;
   signOutError: string | null;
   signingOut: boolean;
+  /** True once the person has signed out on purpose, until someone signs in
+   *  again. The page guard then forgets the page they were on, so the next
+   *  person to sign in on a shared computer does not land on it. */
+  signedOut: boolean;
   /** Re-read the user after a profile change, so the header and the CSO
    *  status do not go stale. Always a new read: one already running may have
    *  started before the change, and would show the old session. */

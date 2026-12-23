@@ -67,11 +67,14 @@ function RequireSession({
    *  not-found page, as for an address that does not exist. */
   creator?: boolean;
 }) {
-  const { user, loading } = useSession();
+  const { user, loading, signedOut } = useSession();
   const location = useLocation();
 
   if (loading) return <PageSpinner label="Checking your session" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  // The page asked for is kept for after signing in, unless the person signed
+  // out on purpose: then the next person to sign in should not land on it.
+  if (!user)
+    return <Navigate to="/login" replace state={signedOut ? undefined : { from: location }} />;
   if (verified && !user.is_verified) return <Navigate to="/verify-email" replace />;
   if (creator && !user.can_create_safety_file) return <NotFound />;
   return <>{children}</>;
