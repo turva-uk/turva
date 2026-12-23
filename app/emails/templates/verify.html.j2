@@ -1,0 +1,35 @@
+{#-
+  Somebody has registered for a Turva account, and is asked to confirm
+  the address they registered with. Sent by send_verification_email, in
+  app/accounts/emails.py. Context:
+    first_name        the person's first name, as they registered it
+    email             the address they registered with
+    verification_url  the link that confirms the address, valid for
+                      eight hours and once
+-#}
+{% extends "base.html.j2" %}
+{% import "_components.html.j2" as c with context %}
+{% block subject %}Confirm your email address for Turva{% endblock subject %}
+{% block preheader %}Confirm it to finish setting up your account. The link lasts eight hours.{% endblock preheader %}
+{% block body %}
+{{ c.heading("Confirm your email address") }}
+{{ c.paragraph("Hello " ~ first_name ~ ",") }}
+{% call c.paragraph() %}Please confirm <strong>{{ email }}</strong> as the address for your Turva account.{% endcall %}
+{{ c.button("Confirm your email address", verification_url) }}
+{% call c.paragraph() %}If the button does not work, copy this link into your browser: <a href="{{ verification_url }}">{{ verification_url }}</a>{% endcall %}
+{{ c.paragraph("Turva keeps clinical safety evidence under version control, and attributes every change to the person who made it. Confirming your address is how we establish that those attributions are yours.") }}
+{{ c.note("The link is valid for eight hours and can be used once. If you did not create a Turva account, you can ignore this email and no account will be confirmed.") }}
+{% endblock body %}
+{% block reason %}You are receiving this because somebody registered {{ email }} for a Turva account.{% endblock reason %}
+
+{% block text %}
+Hello {{ first_name }},
+
+Please confirm {{ email }} as the address for your Turva account by opening this link:
+
+{{ verification_url }}
+
+Turva keeps clinical safety evidence under version control, and attributes every change to the person who made it. Confirming your address is how we establish that those attributions are yours.
+
+The link is valid for eight hours and can be used once. If you did not create a Turva account, you can ignore this email and no account will be confirmed.
+{% endblock text %}

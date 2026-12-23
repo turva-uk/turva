@@ -74,9 +74,12 @@ class TestRegistration:
         assert len(mail.outbox) == 1
         message = mail.outbox[0]
         assert message.to == [REGISTRATION["email"]]
-        assert "confirm" in message.subject.lower()
+        assert message.subject == "Confirm your email address for Turva"
+        assert message.from_email.startswith("Turva <")
         user = User.objects.get(email=REGISTRATION["email"])
-        assert user.verification_token in message.body
+        link = verification_url(user, user.verification_token)
+        assert link in message.body
+        assert link in str(message.alternatives[0].content)
 
     @pytest.mark.parametrize(
         ("field", "token"),

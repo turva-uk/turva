@@ -189,6 +189,56 @@ class TestLayout:
         assert _render(env)["text_body"] == "Dear Sam,\n\nGo to https://turva.example/go"
 
 
+class TestEmailConfirmation:
+    @pytest.fixture
+    def rendered(self) -> RenderedEmail:
+        return render_email(
+            "verify.html.j2",
+            {
+                "first_name": "Rotimi",
+                "email": "r.adeyemi@riverbank.example.nhs.uk",
+                "verification_url": "https://turva.example/accounts/verify/1/abc/",
+            },
+            asset_base_url="https://turva.example",
+        )
+
+    def test_subject_asks_them_to_confirm(self, rendered: RenderedEmail) -> None:
+        assert rendered["subject"] == "Confirm your email address for Turva"
+
+    def test_greets_them_by_first_name(self, rendered: RenderedEmail) -> None:
+        for part in (rendered["html_body"], rendered["text_body"]):
+            assert "Hello Rotimi," in part
+
+    def test_has_a_button_and_the_link_written_out(self, rendered: RenderedEmail) -> None:
+        links = re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', rendered["html_body"])
+
+        assert links == [
+            ("https://turva.example/accounts/verify/1/abc/", "Confirm your email address"),
+            (
+                "https://turva.example/accounts/verify/1/abc/",
+                "https://turva.example/accounts/verify/1/abc/",
+            ),
+        ]
+        assert "https://turva.example/accounts/verify/1/abc/" in rendered["text_body"]
+
+    def test_says_how_long_it_lasts_and_what_to_do_if_unexpected(
+        self, rendered: RenderedEmail
+    ) -> None:
+        for part in (rendered["html_body"], rendered["text_body"]):
+            assert "The link is valid for eight hours and can be used once." in part
+            assert "If you did not create a Turva account, you can ignore this email" in part
+
+    def test_escapes_a_hostile_first_name(self) -> None:
+        rendered = render_email(
+            "verify.html.j2",
+            {"first_name": "<b>Sam</b>", "email": "a@example.org", "verification_url": "https://x"},
+            asset_base_url="",
+        )
+
+        assert "<b>Sam</b>" not in rendered["html_body"]
+        assert "Hello <b>Sam</b>," in rendered["text_body"]
+
+
 class TestOrganisationInvitation:
     @pytest.fixture
     def rendered(self) -> RenderedEmail:

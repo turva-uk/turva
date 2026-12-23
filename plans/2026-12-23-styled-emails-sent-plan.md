@@ -46,11 +46,11 @@ This plan sends the invitation, the email confirmation and the password reset th
 
 ## Phase 2: Email confirmation is sent styled
 
-- [ ] **Write `app/emails/templates/verify.html.j2`** from the components in `_components.html.j2`, with the wording of today's `app/templates/accounts/email/verify.txt`: the greeting by first name, a button to confirm the address, the link written out for copying, that it lasts eight hours and works once, why Turva confirms addresses, and what to do if they did not register.
-- [ ] **Add it to `previews()`** in `app/emails/previews.py`, with made-up values, and run `just email-preview`, so Storybook's control lists it after the invitation.
-- [ ] **Send it from `send_verification_email`** in `app/accounts/emails.py`, through `send_rendered`, then delete `verify.html` and `verify.txt` from `app/templates/accounts/email/`.
-- [ ] **Test it**: update the tests that read the confirmation email in `app/accounts/tests/test_views.py` and `app/api/tests/test_auth.py`, so each checks the styled subject, the link in both parts and the "Turva" sender.
-- [ ] **Run the targeted tests**: `./s/test app/accounts app/api app/emails -k "verification or email"`.
+- [x] **Write `app/emails/templates/verify.html.j2`** from the components in `_components.html.j2`, with the wording of today's `app/templates/accounts/email/verify.txt`: the greeting by first name, a button to confirm the address, the link written out for copying, that it lasts eight hours and works once, why Turva confirms addresses, and what to do if they did not register.
+- [x] **Add it to `previews()`** in `app/emails/previews.py`, with made-up values, and run `just email-preview`, so Storybook's control lists it after the invitation. It also has its own story, `EmailConfirmation`.
+- [x] **Send it from `send_verification_email`** in `app/accounts/emails.py`, through `send_rendered`, then delete `verify.html` and `verify.txt` from `app/templates/accounts/email/`.
+- [x] **Test it**: update the tests that read the confirmation email in `app/accounts/tests/test_views.py` and `app/api/tests/test_auth.py`, so each checks the styled subject, the link in both parts and the "Turva" sender. The renderer's own tests, in `app/emails/tests/test_render.py`, check the greeting, both links, the wording and that a first name is escaped.
+- [x] **Run the targeted tests**: `./s/test app/accounts app/api app/emails -k "verification or email"`.
 
 ## Phase 3: Password reset is sent styled
 
@@ -79,16 +79,17 @@ On the plan's branch, with the stack up, `app/.env` set to your Mailgun sandbox,
 
 ## Debrief
 
-Built on `feature/email-sent-styled`, unit 1.
+Built on `feature/email-sent-styled`, units 1 and 2.
 
 ### Your call
 
 - [ ] **`SAFETY.md` now says the invitation email no longer claims it grants membership only (TH-005, TH-006).** - Your decision as Clinical Safety Officer, recorded in the organisation access paragraph. It points to the invitation page, which still says joining grants membership only before anyone accepts. (Unit 1.)
 - [ ] **The web container now mounts `frontend/public/email` read-only.** - The plan was silent. The test that the name image is three times its display size needs to read the image, and the container saw only `frontend/src`. It follows the other read-only mounts a test needs. My reading. (Unit 1.)
+- [ ] **The confirmation email names the address it confirms.** - It reads "Please confirm `<address>` as the address for your Turva account", where the plain email said "Please confirm your email address for Turva". It also gains the footer every styled email has, "You are receiving this because somebody registered `<address>` for a Turva account". The rest of the wording is unchanged. My reading. (Unit 2.)
 
 ### Open risks
 
-- [ ] **Not yet seen in a real inbox.** - The styled invitation was rendered in Storybook at every width, light and dark, but not sent through the Mailgun sandbox. Walk through step 2 checks it. (Unit 1.)
+- [ ] **Not yet seen in a real inbox.** - The styled invitation and confirmation were rendered in Storybook at every width, light and dark, but not sent through the Mailgun sandbox. Walk through steps 2 and 3 check them. (Units 1 and 2.)
 - [ ] **A client that forces its own dark mode may lighten the header band**, and the white name, being an image, cannot be recoloured. The logo has the same limit today. (Unit 1.)
 
 ### Settled
@@ -98,9 +99,16 @@ Built on `feature/email-sent-styled`, unit 1.
 - [ ] **Body text falls back to Arial for readers without Atkinson Hyperlegible Next installed.** (Unit 1.)
 - [ ] **`jinja2` is named in `app/requirements.in`.** The lock changed only its "via" comment. (Unit 1.)
 - [ ] **`test_only_admins_invite_and_failed_delivery_keeps_cooldown` changed on purpose**, to stand in for `send_rendered` rather than `send_mail`. (Unit 1.)
+- [ ] **`verify.html` and `verify.txt` are deleted from `app/templates/accounts/email/`.** (Unit 2.)
+- [ ] **The confirmation tests in `test_views.py` and `test_auth.py` now check the exact subject, the "Turva" sender and the link in both parts.** (Unit 2.)
+- [ ] **`renderedEmails.ts` no longer says nothing sends these emails**, a docstring unit 1 missed. (Unit 2.)
 
 ### Screenshots
 
 1. The styled invitation in Storybook, light, with the name drawn as an image.
 
    ![The styled invitation](screenshots/2026-12-23-styled-emails-sent-plan-invitation.png)
+
+2. The styled email confirmation in Storybook, light.
+
+   ![The styled email confirmation](screenshots/2026-12-23-styled-emails-sent-plan-email-confirmation.png)

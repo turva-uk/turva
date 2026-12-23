@@ -1,19 +1,18 @@
 """Outgoing account email.
 
-Uses Django's mail backend, so the test suite captures messages in
-`django.core.mail.outbox` rather than needing an SMTP server. The console is the
-default backend, so development prints each email to the log unless
-`EMAIL_BACKEND` chooses SMTP.
+Sent styled, through `app.emails.send.send_rendered`, which uses Django's mail
+backend, so the test suite captures messages in `django.core.mail.outbox`
+rather than needing an SMTP server. The console is the default backend, so
+development prints each email to the log unless `EMAIL_BACKEND` chooses SMTP.
 """
 
 from __future__ import annotations
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
-from django.template.loader import render_to_string
 from django.urls import reverse
 
 from app.accounts.models import User
+from app.emails.send import send_rendered
 
 
 def verification_url(user: User, token: str) -> str:
@@ -33,18 +32,9 @@ def send_verification_email(user: User, token: str) -> None:
     surfaces as a user-visible message rather than a failed send.
     """
     context = {
-        "user": user,
+        "first_name": user.first_name,
+        "email": user.email,
         "verification_url": verification_url(user, token),
     }
-    subject = "Confirm your email address for Turva"
-    text_body = render_to_string("accounts/email/verify.txt", context)
-    html_body = render_to_string("accounts/email/verify.html", context)
 
-    message = EmailMultiAlternatives(
-        subject=subject,
-        body=text_body,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        to=[user.email],
-    )
-    message.attach_alternative(html_body, "text/html")
-    message.send()
+    send_rendered("verify.html.j2", context, user.email)

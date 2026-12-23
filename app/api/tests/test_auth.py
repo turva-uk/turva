@@ -16,6 +16,7 @@ from __future__ import annotations
 import pytest
 from django.urls import reverse
 
+from app.accounts.emails import verification_url
 from app.accounts.models import User
 
 pytestmark = pytest.mark.django_db
@@ -243,7 +244,14 @@ class TestRegistration:
         ).json()
         assert body["confirmation_email_sent"] is True
         assert len(mailoutbox) == 1
-        assert mailoutbox[0].to == [self.PAYLOAD["email"]]
+        message = mailoutbox[0]
+        assert message.to == [self.PAYLOAD["email"]]
+        assert message.subject == "Confirm your email address for Turva"
+        assert message.from_email.startswith("Turva <")
+        created = User.objects.get(email=self.PAYLOAD["email"])
+        link = verification_url(created, created.verification_token)
+        assert link in message.body
+        assert link in str(message.alternatives[0].content)
 
     def test_a_duplicate_address_is_rejected(self, client, user):
         response = client.post(

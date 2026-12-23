@@ -76,6 +76,16 @@ def previews() -> list[Preview]:
                 "expires": "11 December 2026",
             },
         ),
+        Preview(
+            id="email-confirmation",
+            label="Email confirmation",
+            template="verify.html.j2",
+            context={
+                "first_name": "Rotimi",
+                "email": "r.adeyemi@riverbank.example.nhs.uk",
+                "verification_url": "https://turva.example/accounts/verify/sample/sample-token/",
+            },
+        ),
     ]
 
 

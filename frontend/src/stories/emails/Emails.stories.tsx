@@ -7,8 +7,8 @@
  * makes. Each story shows the inbox line (sender, subject and preheader)
  * above the email.
  *
- * The organisation invitation is sent as shown here. Account confirmation
- * and password resets still go out as plain emails until they move to
+ * The organisation invitation and email confirmation are sent as shown
+ * here. Password resets still go out as plain emails until they move to
  * these templates too.
  */
 
@@ -86,6 +86,11 @@ export const OrganisationInvitation: Story = {
 
 export const OnAPhone: Story = {
   args: { email: "organisation-invitation", device: "phone" },
+};
+
+/** Somebody has registered, and confirms the address they used. */
+export const EmailConfirmation: Story = {
+  args: { email: "email-confirmation" },
 };
 
 /** What a mail client in dark mode shows. */
