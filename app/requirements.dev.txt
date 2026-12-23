@@ -153,7 +153,7 @@ sortedcontainers==2.4.0
     # via hypothesis
 soupsieve==4.1
     # via beautifulsoup4
-sqlparse==0.6.0
+sqlparse==0.6.1
     # via django
 textual==8.2.8
     # via mutmut

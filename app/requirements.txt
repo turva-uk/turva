@@ -97,7 +97,7 @@ pyyaml==6.0.4
     #   zensical
 soupsieve==4.1
     # via beautifulsoup4
-sqlparse==0.6.0
+sqlparse==0.6.1
     # via django
 tinycss2==1.5.1
     # via
