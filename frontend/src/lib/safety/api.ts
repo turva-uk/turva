@@ -48,6 +48,8 @@ import type {
   SubmitEvidenceInput,
   VerifyEvidenceInput,
   RecordWorkshopInput,
+  SaveWorkshopMinutesInput,
+  WorkshopMinutes,
   WorkshopRecord,
 } from "@/api/types";
 import type { SaveEntry } from "@/components/markdown-editor/blocks";
@@ -282,12 +284,36 @@ export async function getWorkshops(
   return api.get<WorkshopRecord>(`${filePath(slug)}workshops/`, signal);
 }
 
-/** Records when a workshop was held, and optionally when the next is due by. */
+/** Records when a workshop was held, and optionally when the next is due by and its details. */
 export async function recordWorkshop(
   slug: string,
   input: RecordWorkshopInput,
 ): Promise<WorkshopRecord> {
   return api.post<WorkshopRecord>(`${filePath(slug)}workshops/`, input);
+}
+
+function minutesPath(slug: string, number: number): string {
+  if (!Number.isInteger(number) || number < 1) throw new Error("Not a workshop number");
+
+  return `${filePath(slug)}workshops/${number}/minutes/`;
+}
+
+/** One workshop, by its number, with its minutes. */
+export async function getWorkshopMinutes(
+  slug: string,
+  number: number,
+  signal?: AbortSignal,
+): Promise<WorkshopMinutes> {
+  return api.get<WorkshopMinutes>(minutesPath(slug, number), signal);
+}
+
+/** Saves one workshop's minutes, against the version the person opened. */
+export async function saveWorkshopMinutes(
+  slug: string,
+  number: number,
+  input: SaveWorkshopMinutesInput,
+): Promise<WorkshopMinutes> {
+  return api.put<WorkshopMinutes>(minutesPath(slug, number), input);
 }
 
 /** Takes a mitigation back from one member. The answer holds nothing of it. */

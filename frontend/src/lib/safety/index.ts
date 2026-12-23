@@ -46,7 +46,9 @@ export {
   updateMitigation,
   verifyEvidence,
   getWorkshops,
+  getWorkshopMinutes,
   recordWorkshop,
+  saveWorkshopMinutes,
 } from "./api";
 export {
   blankHazard,
@@ -176,7 +178,10 @@ export type {
   SupplierSourceWrite,
   TakeBackMitigationInput,
   RecordWorkshopInput,
+  SaveWorkshopMinutesInput,
   WorkshopEntry,
+  WorkshopMinutes,
+  WorkshopReason,
   WorkshopRecord,
   SupplierBlock,
   SupplierBreak,

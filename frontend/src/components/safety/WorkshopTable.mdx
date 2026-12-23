@@ -4,14 +4,16 @@ import { Meta } from "@storybook/addon-docs/blocks";
 
 # Workshop table
 
-Every clinical safety workshop a safety file records, on its **Workshops** page. Turva does not host or record workshops: it keeps the day each was held, the day the next is due by when one was given, who recorded it and when (ADR 0018).
+Every clinical safety workshop a safety file records, on its **Workshops** page. It shows the day each was held, its title and attendees, and the day the next is due by (ADR 0019). A detail that was not given shows "-". The attendees column is the widest, and lists the names separated by commas. Who recorded a workshop and when, and its minutes, are on its own page.
 
 ## How it behaves
 
-- **Newest recorded first.** The latest recorded entry is the one reminders go by, and it may not be the latest held: a workshop recorded late, after a newer one, still counts. So the top row says "Reminders go by this one", and the rows never re-sort.
+- **Newest held first.** Two held the same day show the one recorded later first. Reminders go by the latest recorded entry, which may sit lower down: a workshop recorded late, after a newer one, still counts. Nothing marks it.
 - **Recording is offered only to the person who may**: the accountable CSO, or the owner of a file without a team. It is an icon in the table's bar, or a card when none is recorded yet. Anyone else who can read the file sees the list alone.
+- **A row opens the workshop's own page**, with its minutes. The day held is the keyboard way into the row, since every workshop has one.
+- **Search finds a workshop** by its day held, title, attendees or next due by day.
 - **An entry is never changed.** A wrong one is put right by recording another, so both stay listed.
 
 ## Use it
 
-A page reads the record with `useWorkshops(slug)` from `@/lib/safety`, passes its `workshops`, and gives `onRecord` only when `can_record` is true. `onRecord` opens the **Record a workshop** pop-up form, `WorkshopRecordForm`, over the page.
+A page reads the record with `useWorkshops(slug)` from `@/lib/safety`, passes its `workshops`, opens a workshop's page from `onOpen` with its number, and gives `onRecord` only when `can_record` is true. `onRecord` opens the file's **Record a workshop** page, which holds `WorkshopRecordForm`.

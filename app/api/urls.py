@@ -100,6 +100,11 @@ urlpatterns = [
         workshops.WorkshopsView.as_view(),
         name="safety-file-workshops",
     ),
+    path(
+        "safety-files/<slug:slug>/workshops/<int:number>/minutes/",
+        workshops.WorkshopMinutesView.as_view(),
+        name="safety-file-workshop-minutes",
+    ),
     # Session and authentication. `session/` also sets the CSRF cookie, so the
     # client calls it before its first unsafe request.
     path("auth/session/", views.SessionView.as_view(), name="session"),

@@ -14,13 +14,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
-import type {
-  Mitigation,
-  SafetyDocumentListing,
-  SafetyFileDetail,
-  WorkshopRecord,
-} from "../api/types";
-import type { FormSubmitResult } from "../components/form/Form";
+import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
 import ActionCard from "../components/action-card";
 import { ExtraButton } from "../components/button";
 import {
@@ -55,20 +49,8 @@ import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
 import NdaBadge from "../components/safety/NdaBadge";
 import WorkshopCard from "../components/safety/WorkshopCard";
-import WorkshopRecordForm, {
-  type WorkshopValues,
-} from "../components/safety/WorkshopRecordForm";
 import WorkshopTable from "../components/safety/WorkshopTable";
-import { dayText } from "../components/safety/workshopText";
-import { apiFailure } from "../lib/forms";
-import {
-  documentPath,
-  getFile,
-  isConflict,
-  isNotFound,
-  recordWorkshop,
-  useWorkshops,
-} from "../lib/safety";
+import { documentPath, getFile, isNotFound, useWorkshops } from "../lib/safety";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
 
@@ -660,22 +642,16 @@ export function SafetyFileWorkshopsPage() {
   );
 }
 
-const WORKSHOP_CONFLICT =
-  "Somebody changed this safety file after you opened it. Nothing was saved. Reload the page and try again.";
-
 /**
- * Every workshop the file records, newest recorded first (ADR 0019). The
+ * Every workshop the file records, newest held first (ADR 0019). The
  * person who may record one is offered **Record a workshop**, which opens
- * the pop-up form over the list. A save sends the version read as
- * `expected_head`, and the save's answer, the workshops at the new version,
- * replaces the list, so the next save is made against it. A
- * failed read says so in place of the list, so it never reads as none
- * recorded.
+ * the file's Record a workshop page. A failed read says so in place of the
+ * list, so it never reads as none recorded.
  */
 function Workshops({ detail }: { detail: SafetyFileDetail }) {
   const slug = detail.safety_file.slug;
-  const { record, error, replace } = useWorkshops(slug);
-  const [recording, setRecording] = useState(false);
+  const { record, error } = useWorkshops(slug);
+  const navigate = useNavigate();
 
   if (error) {
     return (
@@ -690,56 +666,21 @@ function Workshops({ detail }: { detail: SafetyFileDetail }) {
   }
   if (record === null) return <PageSpinner label="Loading the workshops" />;
 
-  const expectedHead = record.head_sha;
-
-  async function save(values: WorkshopValues): Promise<FormSubmitResult<WorkshopValues>> {
-    let answered: WorkshopRecord;
-
-    try {
-      answered = await recordWorkshop(slug, {
-        held_on: values.held_on,
-        next_due_by: values.next_due_by || null,
-        expected_head: expectedHead,
-      });
-    } catch (failed: unknown) {
-      if (isConflict(failed)) {
-        return {
-          state: "error",
-          message: { title: "Not recorded", description: WORKSHOP_CONFLICT },
-        };
-      }
-
-      return apiFailure<WorkshopValues>(failed, "Not recorded", ["held_on", "next_due_by"]);
-    }
-
-    replace(answered);
-
-    return {
-      state: "success",
-      message: {
-        title: "Workshop recorded",
-        description: `Held on ${dayText(values.held_on)}.`,
-      },
-    };
-  }
-
   return (
     <>
       <BodyText>
-        The days this file's clinical safety workshops were held. Turva does not hold workshops:
-        it reminds the accountable CSO when one is due, until the next is recorded.
+        This file's clinical safety workshops. Open one to see who attended and its minutes.
+        Turva reminds the accountable CSO when the next is due, until it is recorded.
       </BodyText>
       <WorkshopTable
         workshops={record.workshops}
-        onRecord={record.can_record ? () => setRecording(true) : undefined}
+        onOpen={(number) => void navigate(`/safety-files/${slug}/workshops/${number}`)}
+        onRecord={
+          record.can_record
+            ? () => void navigate(`/safety-files/${slug}/workshops/new`)
+            : undefined
+        }
       />
-      {record.can_record && (
-        <WorkshopRecordForm
-          opened={recording}
-          onClose={() => setRecording(false)}
-          onSubmit={save}
-        />
-      )}
     </>
   );
 }

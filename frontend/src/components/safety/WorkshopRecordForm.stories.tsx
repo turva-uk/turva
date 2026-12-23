@@ -1,14 +1,16 @@
 /**
  * WorkshopRecordForm Storybook Stories
  *
- * The pop-up form that records a clinical safety workshop: the day it was
- * held, and optionally the day the next is due by (ADR 0018). The save is
- * a stub, so nothing leaves the page.
+ * The form that records a clinical safety workshop, on the file's Record a
+ * workshop page: the day it was held, and optionally the day the next is
+ * due by, a title and who attended (ADR 0019). The save is a
+ * stub, so nothing leaves the page.
  */
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 
+import { SAMPLE_ATTENDEE_NAMES } from "@/test/safetyFile";
 import WorkshopRecordForm from "./WorkshopRecordForm";
 
 const meta: Meta<typeof WorkshopRecordForm> = {
@@ -16,9 +18,10 @@ const meta: Meta<typeof WorkshopRecordForm> = {
   component: WorkshopRecordForm,
   parameters: { layout: "padded" },
   args: {
-    opened: true,
     today: "2026-12-23",
-    onClose: fn(),
+    attendeeNames: SAMPLE_ATTENDEE_NAMES,
+    onSuccess: fn(),
+    onCancel: fn(),
     onSubmit: fn(async () => ({
       state: "success" as const,
       message: { title: "Workshop recorded", description: "Held on 20 December 2026." },
@@ -38,7 +41,6 @@ export const Empty: Story = {};
  */
 export const DueDateRefused: Story = {
   play: async ({ args }) => {
-    // The pop-up is drawn at the end of the page, outside the story's root.
     const canvas = within(document.body);
     const held = await canvas.findByLabelText(/Held on/);
 
@@ -58,21 +60,36 @@ export const DueDateRefused: Story = {
   },
 };
 
-/** Recorded: the pop-up says so, with the day held, and offers Close. */
-export const Recorded: Story = {
-  play: async ({ args }) => {
+/**
+ * Every field filled in: a title, a member chosen beside Other, with the
+ * names typed for it, and the minutes.
+ */
+export const EveryDetail: Story = {
+  play: async () => {
     const canvas = within(document.body);
 
     await userEvent.type(await canvas.findByLabelText(/Held on/), "20/12/2026");
     await userEvent.tab();
-    await userEvent.click(canvas.getByRole("button", { name: "Record workshop" }));
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Title" }),
+      "Ward expansion review",
+    );
+    // The field's input lets clicks through to the box, so open it from its label.
+    await userEvent.click(canvas.getByText("Attendees", { selector: "label" }));
+    await userEvent.click(await canvas.findByRole("option", { name: "Fictional Sam Okafor" }));
+    await userEvent.click(await canvas.findByRole("option", { name: "Other" }));
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: /Other attendees/ }),
+      "Fictional Visitor from the supplier, Fictional Ward Manager",
+    );
+    const minutes = await canvas.findByRole("textbox", { name: "Minutes" });
+    await userEvent.click(minutes);
+    await userEvent.type(minutes, "Two hazards found, both logged.");
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 
-    await expect(await canvas.findByText("Workshop recorded")).toBeVisible();
-    await expect(canvas.getByText("Held on 20 December 2026.")).toBeVisible();
-    await expect(args.onSubmit).toHaveBeenCalledWith({
-      held_on: "2026-12-20",
-      next_due_by: "",
-    });
+    await expect(canvas.getByRole("button", { name: "Remove Other" })).toBeVisible();
+    await expect(canvas.queryByRole("listbox")).toBeNull();
+    await expect(minutes).toHaveTextContent("Two hazards found, both logged.");
   },
 };
 
@@ -85,7 +102,7 @@ export const DueDateRefusedDarkMode: Story = {
   globals: { colorScheme: "dark" },
 };
 
-export const RecordedDarkMode: Story = {
-  ...Recorded,
+export const EveryDetailDarkMode: Story = {
+  ...EveryDetail,
   globals: { colorScheme: "dark" },
 };

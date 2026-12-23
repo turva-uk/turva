@@ -3,7 +3,7 @@
  * overview's card and the Workshops page.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import type { WorkshopRecord } from "@/api/types";
@@ -15,12 +15,6 @@ export interface Workshops {
   record: WorkshopRecord | null;
   /** Why they could not be read, or null. */
   error: string | null;
-  /**
-   * Shows the record a save answered with, as after one is recorded, so the
-   * list and the version the next save is made against are current without
-   * reading them again.
-   */
-  replace: (record: WorkshopRecord) => void;
 }
 
 /**
@@ -30,10 +24,6 @@ export interface Workshops {
 export function useWorkshops(slug: string, skip = false): Workshops {
   const [record, setRecord] = useState<WorkshopRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const replace = useCallback((answered: WorkshopRecord) => {
-    setRecord(answered);
-    setError(null);
-  }, []);
 
   useEffect(() => {
     if (skip) return;
@@ -51,5 +41,5 @@ export function useWorkshops(slug: string, skip = false): Workshops {
     return () => controller.abort();
   }, [slug, skip]);
 
-  return { record, error, replace };
+  return { record, error };
 }

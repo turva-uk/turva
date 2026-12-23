@@ -40,6 +40,8 @@ import type {
   ReviewStatus,
   SupplierSource,
   UnreadableItem,
+  WorkshopEntry,
+  WorkshopMinutes,
   WorkshopRecord,
 } from "@/lib/safety";
 import type { MemberOrganisation, OrganisationSummary } from "@/api/types";
@@ -1266,66 +1268,142 @@ export const SAMPLE_CREATION_ORGANISATIONS: OrganisationSummary[] = [
   SAMPLE_UNAPPOINTED_ORGANISATION,
 ];
 
+/** The organisation members' names offered to the person recording a workshop. */
+export const SAMPLE_ATTENDEE_NAMES = [
+  "Dr Anita Patel",
+  "Fictional Priya Shah",
+  "Fictional Sam Okafor",
+  "Fictional Tom Wright",
+];
+
+/** A workshop with only its days given, as one recorded before the details existed. */
+function dated(
+  number: number,
+  held_on: string,
+  next_due_by: string | null,
+  recorded_at: string,
+): WorkshopEntry {
+  return {
+    number,
+    held_on,
+    next_due_by,
+    title: null,
+    reason: null,
+    reason_other: null,
+    attendees: [],
+    has_minutes: false,
+    recorded_by_name: "Dr Anita Patel",
+    recorded_at,
+  };
+}
+
+/** A workshop with every detail given, and minutes written. */
+export const DETAILED_WORKSHOP: WorkshopEntry = {
+  ...dated(1, "2026-12-14", "2027-06-01", "2026-12-15T09:30:00+00:00"),
+  title: "Go-live hazard workshop",
+  reason: "first_deployment",
+  attendees: ["Dr Anita Patel", "Fictional Sam Okafor", "Fictional Visitor from the supplier"],
+  has_minutes: true,
+};
+
+/**
+ * Minutes for `DETAILED_WORKSHOP`, as the server reads them: a heading and
+ * a paragraph. Fictional, with no patient data.
+ */
+export const SAMPLE_MINUTES_READING: DocumentReading = {
+  available: true,
+  unsupported: 0,
+  blocks: [
+    {
+      type: "element",
+      tag: "h2",
+      attrs: { id: "outcome" },
+      children: [{ type: "text", text: "Outcome" }],
+    },
+    {
+      type: "element",
+      tag: "p",
+      children: [
+        {
+          type: "text",
+          text: "Two new hazards were raised. The supplier will send an updated safety case.",
+        },
+      ],
+    },
+  ],
+};
+
+/** `DETAILED_WORKSHOP` and its minutes, read by someone who may edit the file. */
+export const SAMPLE_WORKSHOP_MINUTES: WorkshopMinutes = {
+  safety_file: { name: SAMPLE_FILE.name, slug: SAMPLE_FILE.slug },
+  workshop: DETAILED_WORKSHOP,
+  reading: SAMPLE_MINUTES_READING,
+  editing: SAMPLE_NARRATIVE,
+  can_edit: true,
+  head_sha: SAMPLE_HEAD,
+};
+
+/** A workshop with no minutes yet, read by someone who may edit the file. */
+export const NO_MINUTES: WorkshopMinutes = {
+  ...SAMPLE_WORKSHOP_MINUTES,
+  workshop: { ...DETAILED_WORKSHOP, has_minutes: false },
+  reading: null,
+  editing: { blocks: [], unavailable: null },
+};
+
+/** The parts a new workshop's minutes open on: none, as an empty document. */
+export const NEW_MINUTES: NarrativeParts = { blocks: [], unavailable: null };
+
 /** A file with no workshop recorded, read by its accountable CSO (ADR 0019). */
 export const NO_WORKSHOPS: WorkshopRecord = {
   latest: null,
   workshops: [],
   can_record: true,
+  attendee_names: SAMPLE_ATTENDEE_NAMES,
+  new_minutes: NEW_MINUTES,
   head_sha: SAMPLE_HEAD,
 };
 
 /** A file whose last workshop gave a day the next is due by. */
 export const RECORDED_WORKSHOPS: WorkshopRecord = {
-  latest: {
-    held_on: "2026-12-14",
-    next_due_by: "2027-06-01",
-    recorded_by_name: "Dr Anita Patel",
-    recorded_at: "2026-12-15T09:30:00+00:00",
-  },
-  workshops: [
-    {
-      held_on: "2026-12-14",
-      next_due_by: "2027-06-01",
-      recorded_by_name: "Dr Anita Patel",
-      recorded_at: "2026-12-15T09:30:00+00:00",
-    },
-  ],
+  latest: dated(1, "2026-12-14", "2027-06-01", "2026-12-15T09:30:00+00:00"),
+  workshops: [dated(1, "2026-12-14", "2027-06-01", "2026-12-15T09:30:00+00:00")],
   can_record: true,
+  attendee_names: SAMPLE_ATTENDEE_NAMES,
+  new_minutes: NEW_MINUTES,
+  head_sha: SAMPLE_HEAD,
+};
+
+/** A file whose one workshop gave every detail. */
+export const DETAILED_WORKSHOPS: WorkshopRecord = {
+  latest: DETAILED_WORKSHOP,
+  workshops: [DETAILED_WORKSHOP],
+  can_record: true,
+  attendee_names: SAMPLE_ATTENDEE_NAMES,
+  new_minutes: NEW_MINUTES,
   head_sha: SAMPLE_HEAD,
 };
 
 /**
  * A file where a workshop was recorded late, after a newer one, with no due
  * date. The latest recorded is the one that counts, so it comes first in
- * the Workshops table though it was held earlier.
+ * the Workshops table though it was held earlier. The second gives a title
+ * and a reason of Other.
  */
 export const LATE_RECORDED_WORKSHOPS: WorkshopRecord = {
-  latest: {
-    held_on: "2026-11-30",
-    next_due_by: null,
-    recorded_by_name: "Dr Anita Patel",
-    recorded_at: "2026-12-20T14:05:00+00:00",
-  },
+  latest: dated(3, "2026-11-30", null, "2026-12-20T14:05:00+00:00"),
   workshops: [
+    dated(1, "2026-06-10", "2026-12-10", "2026-06-11T10:00:00+00:00"),
     {
-      held_on: "2026-06-10",
-      next_due_by: "2026-12-10",
-      recorded_by_name: "Dr Anita Patel",
-      recorded_at: "2026-06-11T10:00:00+00:00",
+      ...dated(2, "2026-12-14", "2027-06-01", "2026-12-15T09:30:00+00:00"),
+      title: "Ward expansion review",
+      reason: "other",
+      reason_other: "New ward opening",
     },
-    {
-      held_on: "2026-12-14",
-      next_due_by: "2027-06-01",
-      recorded_by_name: "Dr Anita Patel",
-      recorded_at: "2026-12-15T09:30:00+00:00",
-    },
-    {
-      held_on: "2026-11-30",
-      next_due_by: null,
-      recorded_by_name: "Dr Anita Patel",
-      recorded_at: "2026-12-20T14:05:00+00:00",
-    },
+    dated(3, "2026-11-30", null, "2026-12-20T14:05:00+00:00"),
   ],
   can_record: true,
+  attendee_names: SAMPLE_ATTENDEE_NAMES,
+  new_minutes: NEW_MINUTES,
   head_sha: SAMPLE_HEAD,
 };

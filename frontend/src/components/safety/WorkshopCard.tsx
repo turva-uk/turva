@@ -2,10 +2,10 @@
  * WorkshopCard Component
  *
  * A safety file's workshops, on its overview (ADR 0019). Turva does not
- * host or record workshops: people hold them, and the hazards they find go
- * in the hazard log. The file records only the day each was held, and
- * optionally the day the next is due by, so Turva knows when to remind the
- * accountable CSO to arrange one.
+ * host workshops: people hold them, and the hazards they find go in the
+ * hazard log. The file records each workshop held, and optionally the day
+ * the next is due by, so Turva knows when to remind the accountable CSO to
+ * arrange one.
  *
  * - **The card says when the last workshop was held**, or that none is
  *   recorded, and when the next is due by if that was given.

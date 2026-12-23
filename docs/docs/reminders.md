@@ -1,6 +1,6 @@
 # Workshop reminders
 
-The clinical safety workshop is where a safety file's hazards are found, by people in a room or on a call. Turva does not host or record workshops. It knows when one is due and emails the CSO to arrange one, and the hazards the workshop finds go in the hazard log as any hazard does. [ADR 0018](https://github.com/turva-uk/turva/blob/main/specifications/adr/0018-workshop-dates-are-recorded.md) records why.
+The clinical safety workshop is where a safety file's hazards are found, by people in a room or on a call. Turva does not host workshops. It knows when one is due and emails the CSO to arrange one, keeps a record of each one held, and the hazards the workshop finds go in the hazard log as any hazard does. [ADR 0019](https://github.com/turva-uk/turva/blob/main/specifications/adr/0019-workshop-dates-are-recorded.md) records why.
 
 ## When a reminder is sent
 
@@ -19,9 +19,20 @@ Its subject is "Time to arrange a clinical safety workshop". It names the safety
 
 ## Recording a workshop
 
-On the safety file's page, the **Workshops** card shows when the last workshop was held and when the next is due by. **Open workshops** opens the file's Workshops page, which lists every workshop recorded, newest recorded first, with who recorded each and when. The top one is marked as the one reminders go by.
+On the safety file's page, the **Workshops** card shows when the last workshop was held and when the next is due by. **Open workshops** opens the file's Workshops page, which lists every workshop recorded, newest held first, with the day each was held, its title, who attended and when the next is due by. Reminders go by the latest recorded, which is not always the top row: a workshop recorded late, after a newer one, still counts. Each workshop's own page says who recorded it and when.
 
-The accountable CSO, or a file's owner, records one from that page with **Record a workshop**, which opens a pop-up form over the list: the day it was held, which cannot be after today, and if they choose the day the next is due by. Each one recorded is a commit in the safety file, attributed to them. It is never changed: a wrong date is put right by recording another, and the latest recorded is the one that counts, even when it was held before another.
+The accountable CSO, or a file's owner, records one from that page with **Record a workshop**, which opens its own page. Once recorded, it goes back to the list, which says so. Only the day it was held is needed, which cannot be after today. They may also give:
+
+- **the day the next is due by**, which sets when the reminders start again. It must be after the day held and no more than 2 years after it, so a mistyped year cannot stop the reminders for decades;
+- **a title**, which names the workshop in the list. Without one it is called by the day it was held;
+- **who attended**, chosen from the organisation's members. Choosing **Other** asks for anyone else, such as a supplier's staff, with the names separated by commas;
+- **its minutes**, written in the editor the file's documents use. Do not enter patient data.
+
+Each one recorded is a commit in the safety file, attributed to them. It is never changed: a wrong date, title or attendee is put right by recording another, and the latest recorded is the one that counts, even when it was held before another.
+
+## Minutes
+
+Minutes can be written when the workshop is recorded, or afterwards. Each workshop in the list opens its own page, with everything recorded and its minutes. Anyone who may edit the safety file writes them there with **Write minutes**, or changes them with **Edit minutes**, in the editor the file's documents use. Each save is a commit attributed to them, so the file's history keeps every version. Do not enter patient data. If some gets in, an administrator removes it as [the supplier documents guide](supplier-originals.md#removing-a-mistaken-upload) sets out for an upload.
 
 ## Turning it on
 

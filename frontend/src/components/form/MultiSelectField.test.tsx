@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine, expectInlineStyle } from "@/test/test-utils";
 import MultiSelectField from "./MultiSelectField";
@@ -30,6 +30,88 @@ describe("MultiSelectField", () => {
     await user.click(screen.getByRole("combobox"));
     expect(screen.getAllByText("Dr Fenwick").length).toBeGreaterThan(0);
     expect(screen.getByText("Nurse Adams")).toBeInTheDocument();
+  });
+
+  describe("closesOn", () => {
+    const withOther = [...options, { value: "other", label: "Other" }];
+
+    it("closes the list when a closesOn option is chosen", async () => {
+      const user = userEvent.setup();
+      renderWithMantine(
+        <MultiSelectField label="Participants" data={withOther} closesOn={["other"]} />,
+      );
+
+      await user.click(screen.getByRole("combobox"));
+      await user.click(screen.getByRole("option", { name: "Other" }));
+
+      await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+      expect(screen.getByRole("combobox")).toHaveFocus();
+    });
+
+    it("keeps the list open when any other option is chosen", async () => {
+      const user = userEvent.setup();
+      renderWithMantine(
+        <MultiSelectField label="Participants" data={withOther} closesOn={["other"]} />,
+      );
+
+      await user.click(screen.getByRole("combobox"));
+      await user.click(screen.getByRole("option", { name: "Dr Fenwick" }));
+
+      expect(screen.getByRole("listbox")).toBeVisible();
+    });
+
+    it("keeps the list open when a closesOn option is taken off", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      renderWithMantine(
+        <MultiSelectField
+          label="Participants"
+          data={withOther}
+          defaultValue={["other"]}
+          closesOn={["other"]}
+          onChange={onChange}
+        />,
+      );
+
+      await user.click(screen.getByRole("combobox"));
+      await user.click(screen.getByRole("option", { name: "Other" }));
+
+      expect(onChange).toHaveBeenLastCalledWith([]);
+      expect(screen.getByRole("listbox")).toBeVisible();
+    });
+
+    it("closes the list when the closesOn option is chosen with Enter", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      renderWithMantine(
+        <MultiSelectField
+          label="Participants"
+          data={withOther}
+          closesOn={["other"]}
+          onChange={onChange}
+        />,
+      );
+
+      await user.click(screen.getByRole("combobox"));
+      await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+
+      expect(onChange).toHaveBeenLastCalledWith(["other"]);
+      await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    });
+
+    it("opens again on the next click", async () => {
+      const user = userEvent.setup();
+      renderWithMantine(
+        <MultiSelectField label="Participants" data={withOther} closesOn={["other"]} />,
+      );
+
+      await user.click(screen.getByRole("combobox"));
+      await user.click(screen.getByRole("option", { name: "Other" }));
+      await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+      await user.click(screen.getByRole("combobox"));
+
+      expect(screen.getByRole("listbox")).toBeVisible();
+    });
   });
 
   it("applies standardised label styles", () => {
