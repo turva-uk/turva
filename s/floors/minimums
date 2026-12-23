@@ -10,7 +10,7 @@
 # One line per check: <check> <floor>  # how it was set
 bandit-lines 19389  # 90% of 21544, measured 2026-12-23
 mypy-files 54  # 90% of 61, measured 2026-12-14
-cspell-files 101  # 90% of 113, measured 2026-12-14
+cspell-files 131  # 90% of 146, measured 2026-12-23
 zizmor-files 5  # 90% of 6, measured 2026-12-10
 dev-details-files 972  # 90% of 1080, measured 2026-12-14
 safety-file-tests 756  # 90% of 841, measured 2026-12-21

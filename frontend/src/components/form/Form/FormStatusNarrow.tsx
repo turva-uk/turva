@@ -61,10 +61,10 @@ function NarrowLine({ children, takesFocus }: { children: ReactNode; takesFocus:
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!takesFocus) return;
-
-    const id = requestAnimationFrame(() => ref.current?.focus());
-    return () => cancelAnimationFrame(id);
+    // At once, as the line appears, as `FormStatus` does. Waiting for the
+    // next frame let a person click back into a field first, and then the
+    // late focus pulled the rest of their typing out of it.
+    if (takesFocus) ref.current?.focus();
   }, [takesFocus]);
 
   return (

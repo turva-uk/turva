@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
@@ -33,6 +33,10 @@ function TestForm({
     </Form>
   );
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("FormStatusNarrow", () => {
   it("renders nothing in idle state", () => {
@@ -151,6 +155,48 @@ describe("FormStatusNarrow", () => {
     // The browser would draw a black box round it. It is text, which Tab never reaches.
     expect(screen.getByTestId("form-status-narrow").style.outlineStyle).toBe("none");
     expect(screen.getByTestId("form-status-narrow")).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("takes focus as it appears, not a frame later", async () => {
+    // A frame that never comes. Focus moved on the next frame would land
+    // after a person had already clicked back into a field, and pull the
+    // rest of their typing out of it.
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    const user = userEvent.setup();
+
+    renderWithMantine(
+      <TestForm
+        onSubmit={async () => ({
+          state: "error",
+          message: { title: "Something went wrong" },
+        })}
+      />,
+    );
+
+    await user.click(screen.getByTestId("submit-button"));
+
+    expect(await screen.findByTestId("form-status-narrow")).toHaveFocus();
+  });
+
+  it("leaves a field clicked straight after a failed press with the focus", async () => {
+    const user = userEvent.setup();
+
+    renderWithMantine(
+      <TestForm
+        onSubmit={async () => ({
+          state: "error",
+          message: { title: "Something went wrong" },
+        })}
+      />,
+    );
+
+    await user.click(screen.getByTestId("submit-button"));
+    await screen.findByTestId("form-status-narrow");
+    const field = screen.getByRole("textbox", { name: "Name" });
+    await user.type(field, "Fictional name");
+
+    expect(field).toHaveValue("Fictional name");
+    expect(field).toHaveFocus();
   });
 
   it("renders nothing during submitting", async () => {
