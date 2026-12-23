@@ -72,6 +72,10 @@ The chart sends email by SMTP: invitations, email confirmation, password resets 
 2. **While a Mailgun sandbox domain is in use, authorise every recipient in Mailgun.** A sandbox delivers only to its authorised recipients, so add each tester's address and every `SCANNER_ALERT_EMAILS` address. Its mail tends to land in spam.
 3. **Check a password reset arrives**, once the deployment has finished, by asking for one at an authorised address.
 
+### Workshop reminders
+
+The chart has a `reminders` CronJob that emails each safety file's accountable CSO when a workshop is due ([ADR 0019](https://github.com/turva-uk/turva/blob/main/specifications/adr/0019-workshop-dates-are-recorded.md)). It is off: `reminders.enabled` is false in `helm/turva/values.yaml`, so the job stays suspended and `REMINDERS_ENABLED` is false. Turning it on is a change to that file through a reviewed pull request. It mounts the evidence to read the safety files and writes nothing to them. See [Workshop reminders](reminders.md).
+
 ### Malware scanner
 
 The chart runs ClamAV's `clamd` beside the application, and a `scanner-watch` CronJob that emails an alert before the scanner stops uploads ([ADR 0013](https://github.com/turva-uk/turva/blob/main/specifications/adr/0013-scan-supplier-uploads-with-clamav.md)). The application refuses to start without either, so an administrator does these jobs before the first deployment of a commit that has them. Until then, such a deployment stops at the migration Job's system check, with serving left off.

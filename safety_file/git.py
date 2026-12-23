@@ -159,6 +159,18 @@ def history(path: Path, file_path: str | None = None, limit: int | None = 50) ->
     return _commits(run(args, cwd=path))
 
 
+def first_commit(path: Path) -> Commit:
+    """The commit that created the repository: its root.
+
+    Reads one commit, not the whole history, so a scheduled job can ask it of
+    every safety file. A safety file has exactly one root, the commit
+    `SafetyFileRepository.create` made.
+    """
+    commits = _commits(run(["log", "--max-parents=0", f"--format={_FORMAT}", "HEAD"], cwd=path))
+
+    return commits[-1]
+
+
 def history_between(path: Path, since: str, until: str, file_path: str) -> list[Commit]:
     """Commits after `since`, up to and including `until`, that changed `file_path`.
 

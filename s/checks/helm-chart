@@ -109,11 +109,49 @@ check_mail() {
 		fi
 	done
 }
+# The workshop reminders run only while serving with reminders turned on,
+# read the safety files and send by SMTP (ADR 0019).
+check_reminders() {
+	local rendered="$1"
+	local phase="$2"
+	local enabled="$3"
+	local job
+	local key
+
+	job=$(document "$rendered" CronJob turva-reminders) || {
+		echo "${phase}: no reminders CronJob" >&2
+		exit 1
+	}
+
+	if [[ "$phase" == serving=true* ]] && [ "$enabled" = true ]; then
+		require "$job" '  suspend: false' "${phase}: reminders"
+	else
+		require "$job" '  suspend: true' "${phase}: reminders"
+	fi
+	require "$job" '  concurrencyPolicy: Forbid' "${phase}: reminders"
+	require "$job" '              command: ["python","manage.py","send_reminders"]' "${phase}: reminders"
+	# The deploy script waits longer than this for a run to stop.
+	require "$job" '      activeDeadlineSeconds: 600' "${phase}: reminders"
+	require "$job" '                claimName: turva-evidence' "${phase}: reminders"
+	require "$(document "$rendered" ConfigMap turva-web)" "  REMINDERS_ENABLED: \"${enabled}\"" "${phase}: turva-web"
+	require "$(document "$rendered" NetworkPolicy turva-database)" '              app: turva-reminders' "${phase}: database policy"
+
+	for key in SMTP_HOST SMTP_USER SMTP_PASSWORD SMTP_FROM_ADDRESS; do
+		if ! grep -qE "^ +key: ${key}$" <<<"$job"; then
+			echo "${phase}: reminders does not read ${key} from the Secret" >&2
+			exit 1
+		fi
+	done
+}
 helm lint helm/turva --strict --set-string "imageTag=$sha"
 for phase in 'serving=false,migrate=false' 'serving=false,migrate=true' 'serving=true,migrate=false'; do
 	rendered=$(helm template turva helm/turva --namespace turva-test --set-string "imageTag=$sha" --set "$phase")
 	check_scanner "$rendered" "$phase"
 	check_mail "$rendered" "$phase"
+	check_reminders "$rendered" "$phase" false
+
+	rendered=$(helm template turva helm/turva --namespace turva-test --set-string "imageTag=$sha" --set "$phase" --set reminders.enabled=true)
+	check_reminders "$rendered" "${phase},reminders" true
 done
 if helm template turva helm/turva --set-string "imageTag=$sha" --set serving=true,migrate=true >/dev/null 2>&1; then
 	echo 'The chart must refuse serving while migrations are enabled.' >&2

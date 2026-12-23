@@ -75,6 +75,7 @@ def test_smtp_defaults_to_port_587_with_tls(monkeypatch: pytest.MonkeyPatch) -> 
                 "username": "",
                 "password": "",  # nosec B105 - no SMTP password is set.
                 "use_tls": True,
+                "timeout": 30,
             },
         }
     }
@@ -97,6 +98,7 @@ def test_smtp_takes_the_port_tls_and_login_that_are_set(
         "username": "postmaster@example.test",
         "password": "test-only-password",  # nosec B105 - fictional SMTP login.
         "use_tls": False,
+        "timeout": 30,
     }
 
 

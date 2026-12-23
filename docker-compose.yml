@@ -216,6 +216,34 @@ services:
       clamav:
         condition: service_healthy
 
+  # Emails each safety file's accountable CSO when a workshop is due, every
+  # hour (ADR 0019). In the `reminders` profile, and it sends nothing until
+  # REMINDERS_ENABLED is set in app/.env. With the console mail backend, the
+  # email appears in this service's log.
+  reminders:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    profiles: [reminders]
+    # The code, as `web` mounts it, and the safety files, which it only reads.
+    # Not read-only: even a read takes the repository's shared lock, in its
+    # `.git` folder, so it keeps to the same locking rules as `web`.
+    volumes:
+      - ./app:/srv/app
+      - ./safety_file:/srv/safety_file
+      - ./manage.py:/srv/manage.py
+      - ./pyproject.toml:/srv/pyproject.toml
+      - ${TURVA_DATA_DIR:-./.turva-data}/safety-files:/srv/.turva-data/safety-files
+    env_file:
+      - app/.env
+    command:
+      - sh
+      - -c
+      - while true; do python manage.py send_reminders || echo "send_reminders failed" >&2; sleep 3600; done
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   caddy_data:
   caddy_config:

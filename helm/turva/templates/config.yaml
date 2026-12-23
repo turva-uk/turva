@@ -24,6 +24,9 @@ data:
   EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
   SMTP_PORT: {{ .Values.smtpPort | quote }}
   SMTP_USE_TLS: {{ .Values.smtpUseTls | quote }}
+  # Workshop reminders (ADR 0019). The reminders CronJob is suspended too
+  # while this is off.
+  REMINDERS_ENABLED: {{ .Values.reminders.enabled | quote }}
 ---
 apiVersion: v1
 kind: ConfigMap

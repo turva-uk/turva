@@ -153,3 +153,12 @@ class TestWhatIsRefused:
         git.commit_all(repo.root, "chore: remove the workshops by hand", author=author)
 
         assert repo.validate() == [".turva/workshops.yaml was removed; workshops only append"]
+
+
+def test_the_first_commit_is_the_one_that_created_the_file(
+    repo: SafetyFileRepository, author: Author
+) -> None:
+    created = repo.history(limit=None)[-1]
+    repo.record_workshop(workshop(date(2026, 12, 21)), author)
+
+    assert repo.first_commit() == created

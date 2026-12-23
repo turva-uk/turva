@@ -111,6 +111,7 @@ INSTALLED_APPS = [
     "app.api",
     "app.organisations",
     "app.safetyfiles",
+    "app.reminders",
 ]
 
 MIDDLEWARE = [
@@ -379,6 +380,10 @@ def mailers_from_environment() -> dict[str, dict[str, object]]:
             "username": os.environ.get("SMTP_USER", ""),
             "password": os.environ.get("SMTP_PASSWORD", ""),
             "use_tls": env_bool("SMTP_USE_TLS", True),
+            # Seconds before a stalled mail server fails the send. With none,
+            # a send can wait for ever, and a scheduled job waiting on it is
+            # never stopped by anything but a kill.
+            "timeout": 30,
         }
         _required_for_smtp("SMTP_FROM_ADDRESS")
 
@@ -444,6 +449,12 @@ CLAMD_TIMEOUT = env_int("CLAMD_TIMEOUT", 60)
 #: before uploads are refused, or when it cannot be reached for 15 minutes.
 #: A comma-separated list. With DEBUG off, Turva refuses to start without one.
 SCANNER_ALERT_EMAILS = env_list("SCANNER_ALERT_EMAILS")
+
+# ----------------------------------------------------------------- reminders
+
+#: Whether `send_reminders` emails workshop reminders (ADR 0019). Off unless
+#: set, so an installation sends none until someone chooses to.
+REMINDERS_ENABLED = env_bool("REMINDERS_ENABLED", False)
 
 # -------------------------------------------------------------------- logging
 

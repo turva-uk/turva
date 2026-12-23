@@ -958,6 +958,10 @@ class SafetyFileRepository:
                 author=author,
             )
 
+    def first_commit(self) -> Commit:
+        """The commit that created this safety file."""
+        return git.first_commit(self.root)
+
     def confidentiality(self) -> Confidentiality | None:
         """The file's NDA setting, or None when it has never been set (ADR 0011).
 

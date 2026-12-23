@@ -1,0 +1,31 @@
+# Emails each safety file's accountable CSO when a workshop is due, every
+# hour (ADR 0019). Suspended while serving is false, so it never runs
+# against a database in the middle of a migration, and while
+# reminders.enabled is false.
+#
+# It reads the safety files, so it mounts the evidence. It writes nothing to
+# Git: each read takes the shared lock, beside web's saves on the same node,
+# as ADR 0004 and ADR 0008 require. A ReadWriteOnce claim keeps it on web's
+# node. What it sends is recorded in the database only.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-reminders
+spec:
+  schedule: "7 * * * *"
+  concurrencyPolicy: Forbid
+  suspend: {{ not (and .Values.serving .Values.reminders.enabled) }}
+  startingDeadlineSeconds: 900
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app: {{ .Release.Name }}-reminders
+        spec:
+          restartPolicy: Never
+          {{- include "turva.webPod" (dict "root" . "serves" false "evidence" true "command" (list "python" "manage.py" "send_reminders")) | nindent 10 }}
