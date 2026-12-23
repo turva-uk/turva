@@ -12,7 +12,7 @@
 import { Box, Stack } from "@mantine/core";
 import { Controller } from "react-hook-form";
 
-import type { OrganisationSummary } from "@/api/types";
+import { isMemberOrganisation, type OrganisationSummary } from "@/api/types";
 import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { Form, FormStatus, SubmitButton, useFormContext } from "@/components/form/Form";
 import type { FormSubmitResult } from "@/components/form/Form";
@@ -56,7 +56,9 @@ const STANDARDS: { value: SafetyFileInput["standard"]; label: string }[] = [
 function creationChoices(
   organisations: OrganisationSummary[],
 ): { value: string; label: string }[] {
-  const eligible = organisations.filter((organisation) => organisation.membership.eligible_cso);
+  const eligible = organisations
+    .filter(isMemberOrganisation)
+    .filter((organisation) => organisation.membership.eligible_cso);
 
   return eligible.map((organisation) => {
     // Two organisations can share a name, so a shared one shows its reference.
@@ -143,7 +145,10 @@ function CreateFields({ organisations, onCancel }: FieldsProps) {
               // The appointment the form shows goes with the choice, so the
               // server refuses the file if it changes before the save.
               const chosen = organisations.data?.find((choice) => choice.id === value);
-              methods.setValue("expected_appointment", chosen?.membership.appointment_id ?? "");
+              methods.setValue(
+                "expected_appointment",
+                chosen?.membership?.appointment_id ?? "",
+              );
               field.onChange(value ?? "");
             }}
             onBlur={field.onBlur}

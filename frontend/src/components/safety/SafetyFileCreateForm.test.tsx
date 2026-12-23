@@ -56,6 +56,29 @@ describe("SafetyFileCreateForm", () => {
     expect(screen.queryByRole("option", { name: "Hillside Fictional Practice" })).toBeNull();
   });
 
+  it("never offers an organisation the person is not a member of", async () => {
+    const { actor } = renderForm({
+      data: [
+        ...SAMPLE_CREATION_ORGANISATIONS,
+        {
+          id: "meadow-lane",
+          name: "Meadow Lane Fictional Surgery",
+          standards: ["DCB0160"],
+          activated: false,
+          membership: null,
+          administrator_invitation: null,
+        },
+      ],
+    });
+
+    await actor.click(screen.getByRole("combobox", { name: "Organisation" }));
+
+    expect(
+      await screen.findByRole("option", { name: "Riverbank Health Federation" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Meadow Lane Fictional Surgery" })).toBeNull();
+  });
+
   it("tells two organisations with the same name apart", async () => {
     const first = SAMPLE_APPOINTED_ORGANISATION;
     const twin = { ...first, id: "f0e1d2c3-0000-4000-8000-000000000009" };

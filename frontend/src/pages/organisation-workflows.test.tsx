@@ -9,7 +9,9 @@ import type {
   InvitationPreview,
   FileTeam,
   FileTeamDetail,
+  NotActivatedOrganisation,
   OrganisationDetail,
+  OrganisationSummary,
   OrganisationMember,
   User,
 } from "../api/types";
@@ -63,6 +65,7 @@ const organisation: OrganisationDetail = {
   id: "riverbank",
   name: "Fictional Riverbank Federation",
   standards: ["DCB0160", "DCB0129"],
+  activated: true,
   membership: self,
   members: [self, colleague],
   invitations: [],
@@ -120,9 +123,9 @@ function start(
     signedOut = false,
     user = person,
   }: {
-    detail?: OrganisationDetail;
+    detail?: OrganisationDetail | NotActivatedOrganisation;
     teamDetail?: Partial<FileTeamDetail>;
-    orgList?: OrganisationDetail[];
+    orgList?: OrganisationSummary[];
     write?: (path: string, payload: Record<string, unknown>) => Response;
     failRefresh?: boolean;
     preview?: () => Response;
@@ -261,6 +264,35 @@ it("lists each organisation with its reference, your role and your CSO appointme
   expect(row).toHaveTextContent("Organisation administrator");
   expect(row).toHaveTextContent("Appointed CSO");
   expect(writes).toHaveLength(0);
+});
+
+/** An organisation the operator added, whose first administrator has not joined. */
+const notActivated: NotActivatedOrganisation = {
+  id: "meadow-lane",
+  name: "Meadow Lane Fictional Surgery",
+  activated: false,
+  membership: null,
+  administrator_invitation: null,
+};
+
+it("leaves out an organisation not activated yet, until the operator's view is built", async () => {
+  start("/organisations", {
+    orgList: [organisation, { ...notActivated, standards: ["DCB0160"] }],
+  });
+
+  await screen.findByRole("link", { name: organisation.name });
+
+  expect(screen.queryByText(notActivated.name)).not.toBeInTheDocument();
+});
+
+it("says an organisation not activated yet is not found, until the operator's view is built", async () => {
+  start("/organisations/riverbank", { detail: { ...notActivated, id: "riverbank" } });
+
+  expect(
+    await screen.findByText(
+      "That organisation does not exist, or you are not an active member.",
+    ),
+  ).toBeInTheDocument();
 });
 
 it("filters the organisations list by your role in each", async () => {
@@ -1315,6 +1347,7 @@ describe("the standards an organisation works to", () => {
       detail: {
         ...organisation,
         standards: ["DCB0160"],
+        activated: true,
         membership: { ...self, is_administrator: false },
       },
     });

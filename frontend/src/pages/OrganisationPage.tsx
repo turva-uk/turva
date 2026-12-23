@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router";
 
 import { ApiError, api } from "../api/client";
 import type {
+  NotActivatedOrganisation,
   OrganisationDetail,
   OrganisationInvitation,
   OrganisationMember,
@@ -43,12 +44,17 @@ import { apiFailure } from "../lib/forms";
 import { usePageMessage, useReplaceableMessage } from "../components/page-message";
 import { type RoleValues, whatChanged } from "./roleChanges";
 
+const NOT_FOUND = "That organisation does not exist, or you are not an active member.";
+
 export function OrganisationPage() {
   const { organisationId } = useParams();
-  const { data, error } = useApiResource<OrganisationDetail>(
-    `/organisations/${organisationId}/`,
-    "That organisation does not exist, or you are not an active member.",
-  );
+  const { data: found, error: failed } = useApiResource<
+    OrganisationDetail | NotActivatedOrganisation
+  >(`/organisations/${organisationId}/`, NOT_FOUND);
+  // The operator's view of an organisation not activated yet is not built
+  // yet, so the operator is told what everyone else is.
+  const data = found && found.membership !== null ? found : null;
+  const error = failed ?? (found && !data ? NOT_FOUND : null);
   // The organisation's name sits under "Organisations" in the side bar, in
   // place of a link back to the list.
   usePageSublink(

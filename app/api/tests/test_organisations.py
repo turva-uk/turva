@@ -396,7 +396,8 @@ def test_operator_bootstrap_does_not_appoint_a_cso_or_adopt_by_organisation_text
     assert context["file"].repository().team() is None
     client.force_login(context["admin"])
     assert client.get(reverse("v1:safety-file-list")).json() == []
-    assert client.post(reverse("v1:organisation-list"), {"name": "Self-claimed"}).status_code == 405
+    # Only the operator adds an organisation, so an administrator is refused.
+    assert client.post(reverse("v1:organisation-list"), {"name": "Self-claimed"}).status_code == 403
     assert client.get(context["file"].get_absolute_url()).status_code == 404
     out = StringIO()
     call_command(

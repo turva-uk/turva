@@ -6,7 +6,9 @@ from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied as Refused
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -19,13 +21,19 @@ from app.organisations.services import (
     OrganisationConflict,
     accept_invitation,
     accept_waiting_invitation,
+    add_organisation,
     administrator,
+    checked_organisation_name,
+    current_operator,
+    invite_administrator,
     invite_member,
+    is_operator,
     preview_invitation,
     revoke_invitation,
     update_membership,
     update_standards,
     waiting_invitations,
+    withdraw_administrator_invitation,
 )
 from app.safetyfiles.access import can_manage_team, can_read, can_take_back_mitigation
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
@@ -72,21 +80,115 @@ class OrganisationView(PrivateAPIView):
         return super().handle_exception(exc)
 
 
+def refuse_unless_operator(request) -> None:
+    """Refuse anyone but the operator, before anything they sent is read.
+
+    Raises:
+        rest_framework.exceptions.PermissionDenied: They are not the operator.
+    """
+    try:
+        current_operator(request.user)
+    except PermissionDenied as exc:
+        raise Refused(str(exc)) from exc
+
+
+def administrator_invitation_data(organisation: Organisation) -> dict[str, object] | None:
+    """The latest administrator invitation of an organisation not activated yet.
+
+    Its state is "outstanding" while its link works, "expired" once its seven
+    days are up, and "withdrawn" once the operator withdrew it or sent a new
+    one.
+    """
+    invitation = organisation.invitations.filter(as_administrator=True).first()
+    if invitation is None:
+        return None
+
+    if invitation.revoked_at:
+        state = "withdrawn"
+    elif invitation.expires_at <= timezone.now():
+        state = "expired"
+    else:
+        state = "outstanding"
+
+    return {
+        "id": str(invitation.pk),
+        "email": invitation.email,
+        "created_at": invitation.created_at,
+        "expires_at": invitation.expires_at,
+        "state": state,
+    }
+
+
+def not_activated_data(organisation: Organisation) -> dict[str, object]:
+    """What the operator sees of an organisation not activated yet, and no more."""
+    return {
+        "id": str(organisation.pk),
+        "name": organisation.name,
+        "activated": False,
+        "membership": None,
+        "administrator_invitation": administrator_invitation_data(organisation),
+    }
+
+
+class OrganisationCreateSerializer(StrictWriteSerializer):
+    """An organisation the operator adds, and who to invite as its administrator."""
+
+    name = serializers.CharField(max_length=500, trim_whitespace=False)
+    administrator_email = serializers.EmailField()
+
+    def validate_name(self, value: str) -> str:
+        # Checked again under the names lock when it is saved.
+        try:
+            return checked_organisation_name(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+
 class OrganisationListView(OrganisationView):
     def get(self, request):
         members = Membership.objects.filter(user=request.user, active=True).select_related(
             "organisation", "user"
         )
-        return Response(
-            [
-                {
-                    "id": str(member.organisation_id),
-                    "name": member.organisation.name,
-                    "standards": member.organisation.standards,
-                    "membership": member_data(member),
-                }
-                for member in members
+        rows = [
+            {
+                "id": str(member.organisation_id),
+                "name": member.organisation.name,
+                "standards": member.organisation.standards,
+                "activated": member.organisation.activated,
+                "membership": member_data(member),
+            }
+            for member in members
+        ]
+        if is_operator(request.user):
+            joined = {member.organisation_id for member in members}
+            rows += [
+                {**not_activated_data(organisation), "standards": organisation.standards}
+                for organisation in Organisation.objects.filter(activated_at__isnull=True)
+                if organisation.pk not in joined
             ]
+            rows.sort(key=lambda row: str(row["name"]).casefold())
+
+        return Response(rows)
+
+    def post(self, request):
+        """Add an organisation and invite its first administrator: the operator only."""
+        refuse_unless_operator(request)
+        serializer = OrganisationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        organisation, sent = add_organisation(
+            request.user,
+            serializer.validated_data["name"],
+            serializer.validated_data["administrator_email"],
+        )
+
+        return Response(
+            {
+                "id": str(organisation.pk),
+                "name": organisation.name,
+                "administrator_email": serializer.validated_data["administrator_email"].lower(),
+                "invitation_sent": sent,
+            },
+            status=201,
         )
 
 
@@ -181,18 +283,28 @@ def listed_members(member: Membership, members: list[Membership]) -> list[Member
 
 class OrganisationDetailView(OrganisationView):
     def get(self, request, organisation_id):
-        member = get_object_or_404(
-            Membership.objects.select_related("organisation", "user"),
-            organisation_id=organisation_id,
-            user=request.user,
-            active=True,
+        member = (
+            Membership.objects.select_related("organisation", "user")
+            .filter(organisation_id=organisation_id, user=request.user, active=True)
+            .first()
         )
+        if member is None:
+            # The operator sees an organisation not activated yet, and only
+            # until it is: then it is its administrators' alone.
+            if is_operator(request.user):
+                waiting = Organisation.objects.filter(
+                    pk=organisation_id, activated_at__isnull=True
+                ).first()
+                if waiting is not None:
+                    return Response(not_activated_data(waiting))
+            raise Http404
         organisation = member.organisation
         members = list(Membership.objects.filter(organisation=organisation).select_related("user"))
         payload = {
             "id": str(organisation.pk),
             "name": organisation.name,
             "standards": organisation.standards,
+            "activated": organisation.activated,
             "membership": member_data(member),
             "members": [member_data(value) for value in listed_members(member, members)],
         }
@@ -274,6 +386,38 @@ class InvitationView(OrganisationView):
         serializer.is_valid(raise_exception=True)
         invitation, sent = invite_member(organisation, request.user, **serializer.validated_data)
         return Response({"invitation": invitation_data(invitation), "email_sent": sent}, status=201)
+
+
+class AdministratorInvitationView(OrganisationView):
+    """The operator sends an administrator invitation again, to any email."""
+
+    def post(self, request, organisation_id):
+        refuse_unless_operator(request)
+        organisation = get_object_or_404(Organisation, pk=organisation_id)
+        serializer = InvitationWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        _, sent = invite_administrator(
+            organisation, request.user, serializer.validated_data["email"]
+        )
+
+        return Response(
+            {
+                "administrator_invitation": administrator_invitation_data(organisation),
+                "email_sent": sent,
+            },
+            status=201,
+        )
+
+
+class AdministratorInvitationWithdrawView(OrganisationView):
+    """The operator withdraws an organisation's outstanding administrator invitation."""
+
+    def post(self, request, organisation_id):
+        refuse_unless_operator(request)
+        organisation = get_object_or_404(Organisation, pk=organisation_id)
+        withdraw_administrator_invitation(organisation, request.user)
+
+        return Response({"administrator_invitation": administrator_invitation_data(organisation)})
 
 
 class InvitationRevokeView(OrganisationView):

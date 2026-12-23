@@ -51,6 +51,27 @@ describe("GuidesPage", () => {
     expect(screen.queryByText(NO_GUIDES)).not.toBeInTheDocument();
   });
 
+  it("leaves out the standards of an organisation the person only looks after as the operator", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        createMockResponse([
+          {
+            id: "meadow-lane",
+            name: "Meadow Lane Fictional Surgery",
+            standards: ["DCB0160"],
+            activated: false,
+            membership: null,
+            administrator_invitation: null,
+          },
+        ]),
+      ),
+    );
+    renderWithRouter(<GuidesPage />);
+
+    expect(await screen.findByText(NO_GUIDES)).toBeInTheDocument();
+  });
+
   it("leaves out a standard with no guides yet", async () => {
     organisationsUsing(["DCB0160", "DCB0129"]);
     renderWithRouter(<GuidesPage />);
