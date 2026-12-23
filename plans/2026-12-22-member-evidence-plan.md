@@ -103,22 +103,22 @@ Built only once the inbox work for #385 has merged into `main`. If it has not, `
 
 ## Phase 8: record evidence and decisions in the PDF
 
-- [ ] In `app/safetyfiles/pdf_worker.py`, under the "Delegations" list, add each submission at the PDF's source version: who sent it and when, its statement and references, and its outcome with who decided, when and why. Label it as recorded history, as the delegations are, and say that a verification is a CSO's recorded judgement.
-- [ ] Tests for the section with a waiting, a verified, a returned and a superseded submission. Run `./s/test -k pdf`.
-- [ ] `SAFETY.md`: say under TH-006 that the PDF shows every submission and decision to anyone reviewing the safety case.
+- [x] In `app/safetyfiles/pdf_worker.py`, under the "Delegations" list, add each submission at the PDF's source version: who sent it and when, its statement and references, and its outcome with who decided, when and why. Label it as recorded history, as the delegations are, and say that a verification is a CSO's recorded judgement.
+- [x] Tests for the section with a waiting, a verified, a returned and a superseded submission. Run `./s/test -k pdf`.
+- [x] `SAFETY.md`: say under TH-006 that the PDF shows every submission and decision to anyone reviewing the safety case.
 
 ## Human walk through
 
 On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./s/seed-demo --force`). The seed gives the demo CSO a clinical safety team and a fictional ordinary member with one mitigation delegated to them; the seed prints both sign-ins. About 15 minutes.
 
-1. [ ] Signed in as the member, Joseph Okafor, open the inbox and then MIT-001. "What you have been asked to do" shows the fictional ask. Further down is a "Your evidence" section with an empty form, and an empty "Evidence submissions" table.
-2. [ ] Leave the Evidence field empty and press "Send evidence". Nothing is sent: "Please check the highlighted fields", with "1 field needs attention.", appears at the top of the form, and the Evidence field says to write what shows it is in place.
+1. [x] Signed in as the member, Joseph Okafor, open the inbox and then MIT-001. "What you have been asked to do" shows the fictional ask. Further down is a "Your evidence" section with an empty form, and an empty "Evidence submissions" table.
+2. [ ] Leave the Evidence field empty and press "Send evidence". Nothing is sent: "Please check the highlighted fields", with "1 field needs attention.", appears directly under the page's title, and the page moves up to it. The Evidence field says to write what shows it is in place.
 3. [ ] Write a short statement, add two references, one of them a web address, and send it. "Evidence sent" appears under the title, the form is blank again, and a "Waiting" row appears in the table. Open the row: the web address is plain text, not a link.
 4. [ ] Sign in as the CSO. The envelope in the top ribbon shows 1. Open the inbox: "Evidence to verify or return" lists MIT-001, sent by Joseph Okafor. Open the row: it is MIT-001's page, with the submission under "Evidence submissions", below Delegation. Open its row: the statement and references are as typed.
 5. [ ] Choose "Return" from the row's menu and press "Return" with no reason: nothing is sent, and the pop-up says "Please check the highlighted fields". Then give a reason and press it again. "Returned" appears under the page's title, and the envelope no longer counts it. As the member, open the inbox: "Evidence returned to you" lists MIT-001, marked "Returned", with your reason. Open the row: the submission reads "Returned" there too.
 6. [ ] As the member, send a corrected submission: it leaves the member's inbox, and the CSO's inbox lists it again. As the CSO, choose "Verify": the confirmation says Turva has not checked the control. Accept it. "Verified" appears under the title, and the mitigation's status and evidence have changed. Open a hazard it controls: its scores are unchanged.
 7. [ ] As the member, start a new draft. As the CSO, in another browser, remove the member's access. As the member, send the draft: it is refused, and every word you wrote is still in the form.
-8. [ ] As the CSO, download the PDF. Its delegations list shows each submission, with who decided and why.
+8. [ ] As the CSO, download the PDF. On its clinical safety team page, "Evidence from members" follows Delegations and lists every submission: the returned one with your reason, the verified one with your name, and the one refused in step 7 is not there, since nothing was sent.
 
 ## Decisions
 
@@ -128,7 +128,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./
 
 ## Debrief
 
-Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 7.
+Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 8.
 
 ### Your call
 
@@ -146,10 +146,11 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 7.
 - [ ] **`SAFETY.md` records the CSO's side under TH-006 and TH-001.** - A paragraph under "Member evidence" says who is offered Verify and Return, what the confirmation says and that a refusal keeps the pop-up open. TH-006 stays open. (Unit 6.)
 - [ ] **The Verify confirmation's words.** - "MIT-001 will read verified, with Joseph Okafor's statement and references as its evidence, recorded as your judgement. Turva has not checked that the control works. No hazard's scores change." The button is the ordinary colour, not red. My reading. (Unit 6.)
 - [ ] **The evidence section shows only once something has been sent.** - As the plan said, so a mitigation nobody has sent evidence for shows no empty table. (Unit 6.)
-- [ ] **On the member's page, the "Please check the highlighted fields" message shows at the top of the evidence form, not under the page's title.** The new rule in `AGENTS.md` puts it below the page's title, but the older rule keeps an error about one part of a page with that part, and the form is one section of a longer page. I left it with the form, where the field is. Moving it under the title would put it a screen away from the field on a phone. My reading. (Unit 5.)
 - [ ] **The member's inbox shows the CSO's reason beside a returned submission.** - ADR 0018 says the reason shows "there and in the member's inbox"; the plan's Phase 7 named only "Returned" and the link. I followed the ADR, so the list has a Reason column. The member is checked against their live delegation first, the same check as their page. The other choice is "Returned" alone, with the reason only on their page. My reading. (Unit 7.)
 - [ ] **The envelope counts the evidence as well as the list showing it.** - Waiting evidence counts for every CSO on the file's team until one of them decides it, and returned evidence counts for its member until they send again. Both are tasks, which clear when done, not when opened. The plan named only the inbox page. My reading. (Unit 7.)
 - [ ] **The CSO's list has Mitigation, Safety file and Sent by, the longest waiting first**, with no date column. My reading. (Unit 7.)
+- [ ] **`SAFETY.md` records the PDF's evidence section under TH-006.** - A paragraph under "Member evidence" says what each submission shows and that the section calls a verification a CSO's recorded judgement. TH-006 stays open. (Unit 8.)
+- [ ] **The PDF's section is "Evidence from members", after Delegations**, and shows each statement in the same boxed style as the recorded team reason, with the full source version the member opened. The plan said "under the Delegations list" and no heading. My reading. (Unit 8.)
 
 ### Worth a second look
 
@@ -157,6 +158,7 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 7.
 
 ### Open risks
 
+- [ ] **After a failed press, the page's title sits just above the window.** - The evidence form's message now shows directly below the title, and takes focus. But the shared `FormStatus` scrolls its own card to the top of the window, so at 1440 pixels wide the title is about 120 pixels out of view. Every form built on `FormStatus` does the same. The work to put every page's message under its title, under way separately, is where scrolling to the top of the page belongs. (Unit 5.)
 - [ ] **The member's inbox was not rendered.** - The render set-up signs in as the demo CSO only. `member-workflow.test.tsx` walks the member's side: the returned row, its reason, and its leaving once they send again. Walk-through step 5 shows it. (Unit 7.)
 
 ### Settled
@@ -180,11 +182,13 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 7.
   - Tests check each: `MitigationDetail.test.tsx`, `EvidenceSubmissionForm.test.tsx` and `member-workflow.test.tsx`. (Unit 5.)
 - [ ] **The branch moved onto `main` again on 23 December 2026, after #396 let every submit button be pressed on an incomplete form.** The evidence form and the Return pop-up are built on the shared `Form` and `FormModal`, so they took it with no change: a press with the field empty sends nothing, marks the field and says "Please check the highlighted fields" with the count. `main` had also given the old `AssignmentEvidenceForm` a count; it stays deleted, as unit 5 replaced it. `EvidenceSubmissionForm.test.tsx` now presses the button rather than checking it is unavailable (unit 5), and the Return test waits for the message to take focus before typing again, since it takes focus a frame after the press (unit 6). (Units 5 and 6.)
 
+- [ ] **The evidence form's messages show directly below the page's title**, as you asked on 23 December 2026, though the form is further down the page. `EvidenceSubmissionForm` takes a `statusTarget`, the member's page passes the element below its title, and a failure takes focus there. A success shows only as the page's "Evidence sent", so it never shows twice. Two tests in `MemberMitigationPage.test.tsx` check the position, for a press with the field empty and for a refused send. (Unit 5.)
 - [ ] **Every CSO on the team sees the same waiting submission, and it leaves every list once one decides it.** - A CSO of the organisation who is not on the file's team, an administrator and the member see nothing; `test_submission_index.py` covers each. (Unit 7.)
 - [ ] **A stale index row shows nothing.** - `test_a_stale_index_row_shows_nothing` writes a waiting and a returned row the file does not hold. (Unit 7.)
 - [ ] **The inbox page test answers each list by its address**, since the page now fetches two lists and the order they arrive in is not fixed. It checks both are fetched again when the envelope's count changes. (Unit 7.)
 - [ ] **Sending evidence, verifying and returning tell the envelope to ask again**, so its count changes without waiting a minute. (Unit 7.)
 - [ ] **The branch moved onto `main` again on 23 December 2026, after #407, #408 and #409.** Two clashes: `app/api/views.py`, where `main` renamed the file check to `visible_file` and unit 4 added `submissions_of`, kept both (unit 4); and `AssignmentTable`, which `main` gave the app's tooltip and two new timestamp tests in `ProposedWorkflows.integrity.test.tsx`. It stays deleted, as unit 5 replaced it, so those two tests went with it (unit 5). (Units 4 and 5.)
+- [ ] **The PDF test covers a waiting, a verified, a returned and a replaced submission**, in one fictional file, with each outcome's words and each statement: `test_the_pdf_records_every_member_submission_and_what_became_of_it`. (Unit 8.)
 
 ### Screenshots
 
@@ -231,3 +235,11 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 7.
 11. The CSO's inbox, with one member's evidence waiting, in light.
 
     ![The CSO's inbox](screenshots/2026-12-22-member-evidence-plan-cso-inbox.png)
+
+12. The PDF's clinical safety team page, with one waiting submission under "Evidence from members".
+
+    ![The PDF's evidence section](screenshots/2026-12-22-member-evidence-plan-pdf-evidence.png)
+
+13. The member's page after pressing "Send evidence" with the Evidence field empty, at 1440 pixels wide: the message is directly below the title, which is scrolled just out of view.
+
+    ![The member's page with fields to check](screenshots/2026-12-22-member-evidence-plan-member-problems.png)

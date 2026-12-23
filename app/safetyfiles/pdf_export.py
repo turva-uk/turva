@@ -266,6 +266,10 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             # Every delegation at this version, removed ones included, so the
             # export shows who has or had access to each mitigation (ADR 0016).
             "delegations": [value.to_dict() for value in repository.delegations().delegations],
+            # Every evidence submission at this version and what became of it,
+            # replaced ones included, so a reviewer sees what each member sent
+            # and who verified or returned it (ADR 0018).
+            "evidence": [value.to_dict() for value in repository.evidence().submissions],
             # Everyone who has made a commit to the file up to this version,
             # so the export names everyone who touched the safety case
             # (ADR 0015), not only those on the team now.
