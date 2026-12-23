@@ -61,11 +61,11 @@ The outcome is one rule, decided by Mark on 23 December 2026: every state messag
 
 ## Phase 6: nothing else can draw a message card, and the rule is written down
 
-- [ ] In `frontend/eslint.config.js`, add a `NO_STATE_MESSAGE_CARD` entry to `no-restricted-imports`, beside `NO_MANTINE_ALERT`, refusing `StateMessage` from `@/components/message-cards` and from `@/components/message-cards/StateMessage` (and the relative paths the pages use), with a message pointing to `PageStateMessage`. Allow it only in `src/components/page-message/`, in the `StateMessage` stories and tests, and in `message-cards` itself, in a `files` block like the `AppTooltip` one. Take `StateMessage` out of `message-cards/index.ts` if nothing else allowed needs it there. `FormStatus` needs no ban, since it now always draws in the slot, and `FormStatusCard` is not exported. Run `npx eslint src` to show nothing is left.
-- [ ] Update the doc comments that point people at `StateMessage`, in `StatusLine.tsx`, `FieldNotice.tsx`, `GuidanceNote.tsx` and `FormModal.tsx`, to name `PageStateMessage`, and say in `StateMessage.tsx`'s own doc comment that it is drawn only through `PageStateMessage`. Say in `FormStatus.tsx`'s doc comment that it always shows under the page's title.
-- [ ] In `AGENTS.md`, reword the invariant "A page's error is directly below its title". It becomes: every state message and every `FormStatus` shows directly below the page's title, drawn there by `PageStateMessage` and `FormStatus`, wherever on the page it is written, and ESLint refuses the card anywhere else. A part of the page whose message moved says a short line in place. An error about one field stays beside its field, as does a `FieldNotice`, and a pop-up's message stays under the pop-up's title. Keep the parts on a recovery link straight after the error, a failed download's reason repeated beside the download, and `expectDirectlyBelowTitle`. Check the "Every form submits and reports problems the same way" invariant still reads true.
-- [ ] Add the rule to `.claude/rules/pages.md` as a bullet: a page never places a message card itself; it writes `PageStateMessage` where the condition is worked out, and the card shows under the title. Add the same for components to `.claude/rules/components.md`.
-- [ ] Run `./s/frontend`, since the ESLint change reaches every file.
+- [x] In `frontend/eslint.config.js`, add a `NO_STATE_MESSAGE_CARD` entry to `no-restricted-imports`, beside `NO_MANTINE_ALERT`, refusing `StateMessage` from `@/components/message-cards` and from `@/components/message-cards/StateMessage` (and the relative paths the pages use), with a message pointing to `PageStateMessage`. Allow it only in `src/components/page-message/`, in the `StateMessage` stories and tests, and in `message-cards` itself, in a `files` block like the `AppTooltip` one. Take `StateMessage` out of `message-cards/index.ts` if nothing else allowed needs it there. `FormStatus` needs no ban, since it now always draws in the slot, and `FormStatusCard` is not exported. Run `npx eslint src` to show nothing is left. Built: `NO_MESSAGE_CARD` refuses the `StateMessage` file by any path, and `FormStatusCard`, which unit 4 exported for `PageMessageDisplay`. `StateMessage` is out of the `message-cards` index. A check by hand, linting a page, a component and `PageStateMessage` with each import, showed the first two refused and the third allowed.
+- [x] Update the doc comments that point people at `StateMessage`, in `StatusLine.tsx`, `FieldNotice.tsx`, `GuidanceNote.tsx` and `FormModal.tsx`, to name `PageStateMessage`, and say in `StateMessage.tsx`'s own doc comment that it is drawn only through `PageStateMessage`. Say in `FormStatus.tsx`'s doc comment that it always shows under the page's title. Built: and the form guide, `Form.mdx`, which named `StateMessage` for a state.
+- [x] In `AGENTS.md`, reword the invariant "A page's error is directly below its title". It becomes: every state message and every `FormStatus` shows directly below the page's title, drawn there by `PageStateMessage` and `FormStatus`, wherever on the page it is written, and ESLint refuses the card anywhere else. A part of the page whose message moved says a short line in place. An error about one field stays beside its field, as does a `FieldNotice`, and a pop-up's message stays under the pop-up's title. Keep the parts on a recovery link straight after the error, a failed download's reason repeated beside the download, and `expectDirectlyBelowTitle`. Check the "Every form submits and reports problems the same way" invariant still reads true. Built: the invariant is now "Every message card is directly below the page's title", and names `PageOutcomes` and `recovery`. The two message invariants above it name `PageStateMessage` and `PopUpModal`. "Every form submits and reports problems the same way" still reads true.
+- [x] Add the rule to `.claude/rules/pages.md` as a bullet: a page never places a message card itself; it writes `PageStateMessage` where the condition is worked out, and the card shows under the title. Add the same for components to `.claude/rules/components.md`. Built: in mark-house-style's `projects/turva/rules/pages.md` and `components.md`, which `just -g turva-link` copies here, left uncommitted there for `/mhs`.
+- [x] Run `./s/frontend`, since the ESLint change reaches every file. Built: it passed, with every story in light, dark and the gate project too.
 
 ## Human walk through
 
@@ -89,7 +89,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 
 ## Debrief
 
-Built on `feature/messages-under-the-title`, units 1 to 5.
+Built on `feature/messages-under-the-title`, units 1 to 6.
 
 ### Your call
 
@@ -106,6 +106,9 @@ Built on `feature/messages-under-the-title`, units 1 to 5.
 
 ### Open risks
 
+- [ ] **The pages and components rules are changed in mark-house-style, not committed.** - `projects/turva/rules/pages.md` and `components.md` are where the copies in `.claude/rules/` come from, so the new bullets are there, waiting for `/mhs`. Until then, a fresh worktree's copy lacks them. (Unit 6.)
+- [ ] **The ESLint ban has no automatic canary.** - It was checked by hand, linting a page and a component with each refused import. Nothing in the suite fails if the ban is loosened. (Unit 6.)
+
 - [ ] **The turva-5 branch `feature/evidence-from-members-verified-or-returned` still has its own `statusTarget`.** - Neither piece of work has merged. Whichever merges second takes `statusTarget` out and lets `EvidenceSubmissionForm`'s status use the slot. (Unit 4.)
 - [ ] **A form's status under the title was not seen in a browser.** - It appears only after a save, which the render cannot press. The page tests check its place and focus. (Unit 4.)
 
@@ -117,6 +120,7 @@ Built on `feature/messages-under-the-title`, units 1 to 5.
 ### Settled
 
 - [ ] **"Closing or transferring does not reduce risk" is a small notice beside the status choice**, as the open question settled, with the same words. (Unit 3.)
+- [ ] **`StateMessage` is out of the `message-cards` index**, and its own file is refused by ESLint outside `page-message` and `message-cards`. (Unit 6.)
 - [ ] **A refused revoke says its reason in red beside the invitations table too**, with `ErrorMessage`, as a failed download does. (Unit 5.)
 - [ ] **One page test changed on purpose** in unit 5, the refused revoke test, as its commit body names. (Unit 5.)
 - [ ] **One page test changed on purpose**, "asks before taking a role away and keeps stale membership decisions", which now finds the refusal under the title, as unit 4's commit body names. (Unit 4.)

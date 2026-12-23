@@ -7,7 +7,6 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { IconAlertCircle, IconAlertTriangle } from "@/components/icons/appIcons";
-import { StateMessage } from "@/components/message-cards";
 import MiniStateMessage from "@/components/mini-state-message";
 import { WelcomeLayout } from "@/components/layouts";
 import { FormStatus } from "@/components/form/Form";
@@ -117,7 +116,7 @@ describe("expectNoMessageCard", () => {
     renderWithRouter(
       <WelcomeLayout>
         <PageHeader title="Join an organisation" />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertCircle />}
           colour="alert"
           title="This invitation cannot be used"

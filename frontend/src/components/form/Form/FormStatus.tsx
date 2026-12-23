@@ -1,7 +1,7 @@
 /**
  * FormStatus Component
  *
- * Displays a form's submission status directly under the page's title,
+ * Displays a form's submission status always directly under the page's title,
  * wherever it is written on the page. Subscribes to Form context, or
  * takes its message as props. Inside a pop-up, it stays where it is
  * written, and inside `PageOutcomes` it draws in that group.

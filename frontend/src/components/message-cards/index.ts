@@ -1,6 +1,7 @@
 export { default as GuidanceNote } from "./GuidanceNote";
 export type { GuidanceNoteAction, GuidanceNoteProps } from "./GuidanceNote";
-export { default as StateMessage } from "./StateMessage";
+// StateMessage is drawn only through PageStateMessage, from
+// @/components/page-message, which shows it under the page's title.
 export { default as ResultMessage } from "./ResultMessage";
 export { default as StatusLine } from "./StatusLine";
 export { default as FieldNotice } from "./FieldNotice";

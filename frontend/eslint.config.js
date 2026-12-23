@@ -12,7 +12,7 @@ const NO_MANTINE_ALERT = {
   name: "@mantine/core",
   importNames: ["Alert"],
   message:
-    "Use GuidanceNote, StateMessage, FieldNotice or StatusLine from @/components/message-cards, FormStatus, or ErrorMessage.",
+    "Use GuidanceNote, FieldNotice or StatusLine from @/components/message-cards, PageStateMessage, FormStatus, or ErrorMessage.",
 };
 
 // Every hint shown on hover is AppTooltip, which takes the theme's surface,
@@ -33,6 +33,23 @@ const NO_MANTINE_MODAL = {
   message:
     "Use PopUpModal from @/components/page-message, which marks what is inside a pop-up.",
 };
+
+// A message card shows directly under the page's title, wherever it is
+// written: PageStateMessage draws the state card there, and FormStatus
+// draws its own. Only those two may draw either card itself.
+const NO_MESSAGE_CARD = [
+  {
+    regex: "message-cards/StateMessage$",
+    message:
+      "Use PageStateMessage from @/components/page-message, which shows the card under the page's title.",
+  },
+  {
+    regex: "form/Form/FormStatus$",
+    importNames: ["FormStatusCard"],
+    message:
+      "Use FormStatus from @/components/form/Form, which shows the card under the page's title.",
+  },
+];
 
 // The browser's own tooltip, from a `title` attribute, has neither the
 // theme's look nor keyboard focus. It is caught on a plain HTML element,
@@ -112,7 +129,8 @@ export default tseslint.config(
       // concern, that is worth an error rather than a warning.
       "@typescript-eslint/no-floating-promises": "error",
       // Only Turva's own message components, and only the one leave guard.
-      // Only Turva's own tooltip and pop-up too.
+      // Only Turva's own tooltip and pop-up too, and no message card drawn
+      // anywhere but under the page's title.
       "no-restricted-imports": [
         "error",
         {
@@ -122,6 +140,7 @@ export default tseslint.config(
             NO_MANTINE_TOOLTIP,
             NO_MANTINE_MODAL,
           ],
+          patterns: NO_MESSAGE_CARD,
         },
       ],
       // The same for the browser's own warning on a reload, a typed address
@@ -143,7 +162,10 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": [
         "error",
-        { paths: [NO_MANTINE_ALERT, NO_MANTINE_TOOLTIP, NO_MANTINE_MODAL] },
+        {
+          paths: [NO_MANTINE_ALERT, NO_MANTINE_TOOLTIP, NO_MANTINE_MODAL],
+          patterns: NO_MESSAGE_CARD,
+        },
       ],
       "no-restricted-syntax": ["error", ...NO_BROWSER_TOOLTIP],
     },
@@ -154,7 +176,10 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": [
         "error",
-        { paths: [NO_MANTINE_ALERT, NO_SECOND_LEAVE_GUARD, NO_MANTINE_MODAL] },
+        {
+          paths: [NO_MANTINE_ALERT, NO_SECOND_LEAVE_GUARD, NO_MANTINE_MODAL],
+          patterns: NO_MESSAGE_CARD,
+        },
       ],
     },
   },
@@ -165,6 +190,28 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         { paths: [NO_MANTINE_ALERT, NO_SECOND_LEAVE_GUARD, NO_MANTINE_TOOLTIP] },
+      ],
+    },
+  },
+  {
+    // The page's messages, which draw the cards under the title, and the
+    // cards themselves, with their stories and tests.
+    files: [
+      "src/components/page-message/**/*.{ts,tsx}",
+      "src/components/message-cards/**/*.{ts,tsx}",
+    ],
+    ignores: ["src/components/page-message/InPopUp.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            NO_MANTINE_ALERT,
+            NO_SECOND_LEAVE_GUARD,
+            NO_MANTINE_TOOLTIP,
+            NO_MANTINE_MODAL,
+          ],
+        },
       ],
     },
   },

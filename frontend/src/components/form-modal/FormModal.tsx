@@ -18,7 +18,7 @@
  *   focus on that message, and the person reads down into the fields.
  *
  * The result is text, never a filled card such as `ResultMessage` or
- * `StateMessage`, which is too big for a modal.
+ * `PageStateMessage`, which is too big for a modal.
  *
  * Pressing Cancel leaves the focus where it was, as `SubmitButton` does
  * for both its buttons. The form checks a field when it is left, and the

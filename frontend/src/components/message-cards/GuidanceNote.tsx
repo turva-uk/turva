@@ -17,7 +17,7 @@
  * the page's own main action keeps the filled one, and stand as tall as
  * every other button.
  *
- * Quieter than `StateMessage` on purpose. `StateMessage` fills the card
+ * Quieter than `PageStateMessage` on purpose. `PageStateMessage` fills the card
  * with colour, which says something has gone wrong; use it for an error,
  * a failed save or an empty state. Use this for guidance that is always
  * there, so the page does not open looking like a warning.

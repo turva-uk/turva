@@ -106,8 +106,9 @@ Every page says what an action did in the same way:
 - **A save that moves to another page** carries its message there as `state.flash`, sent from `onSuccess`, as above.
 - **An action that stays on the page** calls `showMessage` from `usePageMessage()`. The message shows under the page's title, with a close button, and survives the page reloading its data.
 - **An error from an action outside a form**, such as preparing a PDF, calls `showMessage` with `variant: "error"`. It takes focus, as every failure does.
-- **An error from a form** stays in that form's own `FormStatus`, which keeps the draft and takes focus.
-- **A state**, such as a record that could not be loaded, is a `StateMessage`. It is not something the person can dismiss.
+- **An error from a form** is in that form's own `FormStatus`, which keeps the draft and takes focus. It shows directly under the page's title, wherever the form is.
+- **A state**, such as a record that could not be loaded, is a `PageStateMessage`, which shows under the page's title too. It is not something the person can dismiss.
+- **Several cards written together**, such as a refused save and the count of fields to check, go in one `PageOutcomes`, so they keep their order under the title.
 
 A success message does not take focus. It is announced through `role="status"` and scrolled into view, so a keyboard user stays where they were working.
 

@@ -7,7 +7,7 @@
  * `notice` wash, with a small icon, a bold title and the explanation
  * beneath, kept beside the part it is about.
  *
- * Smaller than `StateMessage`, whose fill and heading are for a whole
+ * Smaller than `PageStateMessage`, whose fill and heading are for a whole
  * page's state, and louder than `StatusLine`, which is text alone. Its
  * title is bold text, not a heading, so it adds nothing to the page's
  * outline. An error is never a notice: it uses `ErrorMessage` beside the
