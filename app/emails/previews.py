@@ -74,6 +74,20 @@ def previews() -> list[Preview]:
                 "email": "r.adeyemi@riverbank.example.nhs.uk",
                 "invitation_url": "https://turva.example/organisations/invitations/sample",
                 "expires": "11 December 2026",
+                "as_administrator": False,
+            },
+        ),
+        Preview(
+            id="administrator-invitation",
+            label="Administrator invitation",
+            template="organisation_invitation.html.j2",
+            context={
+                "inviter": "Olu Adeyemi",
+                "organisation": "Meadow Lane Fictional Surgery",
+                "email": "s.okafor@meadowlane.example.nhs.uk",
+                "invitation_url": "https://turva.example/organisations/invitations/sample",
+                "expires": "30 December 2026",
+                "as_administrator": True,
             },
         ),
         Preview(

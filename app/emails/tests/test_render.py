@@ -280,6 +280,7 @@ class TestOrganisationInvitation:
                 "email": "r.adeyemi@riverbank.example.nhs.uk",
                 "invitation_url": "https://turva.example/organisations/invitations/abc",
                 "expires": "11 December 2026",
+                "as_administrator": False,
             },
             asset_base_url="https://turva.example",
         )
@@ -307,3 +308,42 @@ class TestOrganisationInvitation:
             "Open your invitation: https://turva.example/organisations/invitations/abc"
             in rendered["text_body"]
         )
+
+
+class TestAdministratorInvitation:
+    @pytest.fixture
+    def rendered(self) -> RenderedEmail:
+        return render_email(
+            "organisation_invitation.html.j2",
+            {
+                "inviter": "Olu Adeyemi",
+                "organisation": "Meadow Lane Fictional Surgery",
+                "email": "a.patel@meadowlane.example.nhs.uk",
+                "invitation_url": "https://turva.example/organisations/invitations/abc",
+                "expires": "30 December 2026",
+                "as_administrator": True,
+            },
+            asset_base_url="https://turva.example",
+        )
+
+    def test_subject_says_they_are_invited_to_be_its_administrator(
+        self, rendered: RenderedEmail
+    ) -> None:
+        assert rendered["subject"] == (
+            "Olu Adeyemi invited you to be the administrator of Meadow Lane Fictional Surgery on Turva"
+        )
+
+    def test_every_part_says_administrator_and_never_join(self, rendered: RenderedEmail) -> None:
+        for part in (rendered["html_body"], rendered["text_body"]):
+            assert (
+                "Olu Adeyemi has invited you to be the administrator of "
+                "Meadow Lane Fictional Surgery on Turva" in part
+            )
+            assert "to join" not in part
+
+    def test_has_the_same_one_button(self, rendered: RenderedEmail) -> None:
+        links = re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', rendered["html_body"])
+
+        assert links == [
+            ("https://turva.example/organisations/invitations/abc", "Open your invitation")
+        ]

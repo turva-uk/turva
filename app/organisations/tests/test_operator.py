@@ -6,28 +6,43 @@ granted on the server alone, never by staff status or in the interface.
 
 from __future__ import annotations
 
+import importlib
+import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from io import StringIO
 from threading import Event
 
 import pytest
+from django.apps import apps as django_apps
 from django.contrib.auth.models import Permission
-from django.core.exceptions import ValidationError
+from django.core import mail
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from app.accounts.models import User
 from app.api.tests.test_safety_files import make_user
-from app.organisations.models import Membership, Organisation, OrganisationEvent
+from app.organisations.models import Invitation, Membership, Organisation, OrganisationEvent
 from app.organisations.services import (
+    OrganisationConflict,
+    accept_invitation,
+    accept_waiting_invitation,
+    add_organisation,
     checked_organisation_name,
+    invite_administrator,
     is_operator,
     lock_organisation_names,
+    preview_invitation,
     provision_organisation,
+    waiting_invitations,
+    withdraw_administrator_invitation,
 )
+from app.organisations.testing import appointed_organisation
 
 pytestmark = pytest.mark.django_db
 
@@ -272,3 +287,237 @@ def test_the_session_says_whether_the_person_is_the_operator(client: Client) -> 
 
     call_command("set_operator", email=OPERATOR_EMAIL, remove=True, stdout=StringIO())
     assert client.get(session).json()["user"]["can_add_organisations"] is False
+
+
+# Adding an organisation invites its first administrator ---------------------
+
+ADMIN_EMAIL = "s.okafor@meadowlane.example.nhs.uk"
+NAME = "Meadow Lane Fictional Surgery"
+
+
+def token_from(message: mail.EmailMessage) -> tuple[str, str]:
+    """The invitation's id and token, from the link in its email."""
+    found = re.search(r"/organisations/invitations/([0-9a-f-]+)#([\w-]+)", message.body)
+    assert found, message.body
+    return found.group(1), found.group(2)
+
+
+@pytest.fixture
+def added() -> dict[str, object]:
+    operator = an_operator()
+    mail.outbox.clear()
+    organisation, sent = add_organisation(operator, NAME, ADMIN_EMAIL)
+    invitation_id, token = token_from(mail.outbox[-1])
+
+    return {
+        "operator": operator,
+        "organisation": organisation,
+        "sent": sent,
+        "invitation": Invitation.objects.get(pk=invitation_id),
+        "token": token,
+    }
+
+
+class TestAddOrganisation:
+    def test_adds_it_not_activated_with_nobody_in_it(self, added: dict) -> None:
+        organisation = added["organisation"]
+
+        assert added["sent"] is True
+        assert not organisation.activated
+        assert not Membership.objects.filter(organisation=organisation).exists()
+
+    def test_records_the_operator_as_the_one_who_added_it(self, added: dict) -> None:
+        event = OrganisationEvent.objects.get(
+            organisation=added["organisation"], action="organisation.added"
+        )
+
+        assert event.actor == added["operator"]
+        assert event.detail == {"via": "interface"}
+
+    def test_sends_an_administrator_invitation_naming_the_operator(self, added: dict) -> None:
+        invitation = added["invitation"]
+        message = mail.outbox[-1]
+
+        assert invitation.as_administrator and invitation.operator == added["operator"]
+        assert invitation.issuer is None
+        assert message.to == [ADMIN_EMAIL]
+        assert message.subject == (
+            f"Olu Adeyemi invited you to be the administrator of {NAME} on Turva"
+        )
+
+    @pytest.mark.parametrize("who", ["nobody", "administrator", "cso", "staff"])
+    def test_only_the_operator_may(self, who: str) -> None:
+        user = make_user("someone@riverbank.example.nhs.uk")
+        if who == "administrator":
+            provision_organisation("Riverbank Health Federation", user)
+        elif who == "cso":
+            appointed_organisation(user)
+        elif who == "staff":
+            user.is_staff = True
+            user.save(update_fields=["is_staff"])
+
+        with pytest.raises(PermissionDenied, match="Only the operator can add organisations."):
+            add_organisation(fresh(user), NAME, ADMIN_EMAIL)
+
+        assert not Organisation.objects.filter(name=NAME).exists()
+
+    def test_someone_else_is_refused_before_their_entries_are_checked(self) -> None:
+        someone = make_user("someone@riverbank.example.nhs.uk")
+
+        with pytest.raises(PermissionDenied):
+            add_organisation(someone, "", "not an address")
+
+    @pytest.mark.parametrize("email", ["", "not an address", None])
+    def test_refuses_an_email_that_is_not_an_address(self, email: object) -> None:
+        with pytest.raises(ValidationError):
+            add_organisation(an_operator(), NAME, email)
+
+        assert not Organisation.objects.exists()
+
+    def test_refuses_a_repeated_name(self, added: dict) -> None:
+        with pytest.raises(ValidationError, match="Another organisation is already called"):
+            add_organisation(added["operator"], NAME.upper(), "x@meadowlane.example.nhs.uk")
+
+        assert Organisation.objects.count() == 1
+
+
+class TestAcceptingAnAdministratorInvitation:
+    def test_makes_them_administrator_with_no_cso_appointment_and_activates_it(
+        self, added: dict
+    ) -> None:
+        person = make_user(ADMIN_EMAIL, first="Sade", last="Okafor")
+
+        member = accept_invitation(added["invitation"].pk, person, added["token"])
+
+        organisation = Organisation.objects.get(pk=added["organisation"].pk)
+        assert member.active and member.is_administrator and not member.cso_appointment
+        assert organisation.activated
+        assert set(organisation.events.values_list("action", flat=True)) >= {
+            "invitation.accepted",
+            "organisation.activated",
+        }
+
+    def test_the_operator_gains_no_membership(self, added: dict) -> None:
+        accept_invitation(added["invitation"].pk, make_user(ADMIN_EMAIL), added["token"])
+
+        assert not Membership.objects.filter(user=added["operator"]).exists()
+
+    def test_the_preview_names_the_operator_and_says_administrator(self, added: dict) -> None:
+        shown = preview_invitation(added["invitation"].pk, added["token"])
+
+        assert shown["inviter_name"] == "Olu Adeyemi"
+        assert shown["organisation_name"] == NAME
+        assert shown["as_administrator"] is True
+
+    @pytest.mark.parametrize(
+        "failure",
+        ["wrong-account", "expired", "withdrawn", "used", "operator-removed", "operator-inactive"],
+    )
+    def test_is_refused_when_it_no_longer_works(self, added: dict, failure: str) -> None:
+        invitation, token = added["invitation"], added["token"]
+        person = make_user(ADMIN_EMAIL)
+        if failure == "wrong-account":
+            person = make_user("someone-else@meadowlane.example.nhs.uk")
+        elif failure == "expired":
+            invitation.expires_at = timezone.now() - timedelta(seconds=1)
+            invitation.save(update_fields=["expires_at"])
+        elif failure == "withdrawn":
+            withdraw_administrator_invitation(added["organisation"], added["operator"])
+        elif failure == "used":
+            accept_invitation(invitation.pk, person, token)
+            person = make_user("second@meadowlane.example.nhs.uk")
+        elif failure == "operator-removed":
+            call_command("set_operator", email=OPERATOR_EMAIL, remove=True, stdout=StringIO())
+        elif failure == "operator-inactive":
+            User.objects.filter(pk=added["operator"].pk).update(is_active=False)
+
+        with pytest.raises(ValidationError):
+            accept_invitation(invitation.pk, person, token)
+
+        assert not Membership.objects.filter(
+            organisation=added["organisation"], user=person
+        ).exists()
+
+    def test_is_never_among_the_invitations_waiting_for_a_confirmed_email(
+        self, added: dict
+    ) -> None:
+        person = make_user(ADMIN_EMAIL)
+
+        assert waiting_invitations(person) == []
+
+    def test_cannot_be_accepted_by_confirmed_email_without_its_link(self, added: dict) -> None:
+        person = make_user(ADMIN_EMAIL)
+
+        with pytest.raises(ValidationError):
+            accept_waiting_invitation(added["invitation"].pk, person)
+
+        assert not Organisation.objects.get(pk=added["organisation"].pk).activated
+        assert not Membership.objects.filter(user=person).exists()
+
+
+class TestTheOperatorLooksAfterItUntilActivated:
+    def test_sending_again_withdraws_the_earlier_invitation(self, added: dict) -> None:
+        mail.outbox.clear()
+        invitation, sent = invite_administrator(
+            added["organisation"], added["operator"], "other@meadowlane.example.nhs.uk"
+        )
+
+        added["invitation"].refresh_from_db()
+        assert sent and invitation.email == "other@meadowlane.example.nhs.uk"
+        assert added["invitation"].revoked_at is not None
+        with pytest.raises(ValidationError):
+            preview_invitation(added["invitation"].pk, added["token"])
+
+    def test_sending_again_to_the_same_address_waits_for_the_cooldown(self, added: dict) -> None:
+        with pytest.raises(OrganisationConflict, match="Wait ten minutes"):
+            invite_administrator(added["organisation"], added["operator"], ADMIN_EMAIL)
+
+        Invitation.objects.filter(pk=added["invitation"].pk).update(
+            created_at=timezone.now() - timedelta(minutes=11)
+        )
+        invitation, _ = invite_administrator(added["organisation"], added["operator"], ADMIN_EMAIL)
+
+        assert invitation.email == ADMIN_EMAIL
+
+    def test_withdrawing_keeps_the_organisation(self, added: dict) -> None:
+        withdraw_administrator_invitation(added["organisation"], added["operator"])
+
+        added["invitation"].refresh_from_db()
+        assert added["invitation"].revoked_at is not None
+        assert Organisation.objects.filter(pk=added["organisation"].pk).exists()
+
+    def test_an_activated_organisation_is_no_longer_the_operators(self, added: dict) -> None:
+        accept_invitation(added["invitation"].pk, make_user(ADMIN_EMAIL), added["token"])
+
+        with pytest.raises(OrganisationConflict, match="its administrators invite people now"):
+            invite_administrator(added["organisation"], added["operator"], "x@example.org")
+        with pytest.raises(OrganisationConflict, match="its administrators invite people now"):
+            withdraw_administrator_invitation(added["organisation"], added["operator"])
+
+    def test_only_the_operator_may_send_or_withdraw(self, added: dict) -> None:
+        someone = make_user("someone@riverbank.example.nhs.uk")
+
+        with pytest.raises(PermissionDenied):
+            invite_administrator(added["organisation"], someone, "x@example.org")
+        with pytest.raises(PermissionDenied):
+            invite_administrator(added["organisation"], someone, "not an address")
+        with pytest.raises(PermissionDenied):
+            withdraw_administrator_invitation(added["organisation"], someone)
+
+
+def test_the_server_command_activates_what_it_provisions() -> None:
+    organisation = provision_organisation(NAME, make_user(ADMIN_EMAIL))
+
+    assert organisation.activated
+
+
+def test_the_migration_marks_every_existing_organisation_activated() -> None:
+    migration = importlib.import_module(
+        "app.organisations.migrations.0004_administrator_invitations"
+    )
+    older = Organisation.objects.create(name=NAME)
+
+    migration.activate_existing(django_apps, None)
+
+    older.refresh_from_db()
+    assert older.activated_at == older.created_at

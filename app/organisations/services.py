@@ -174,7 +174,9 @@ def provision_organisation(name: str, initial_administrator: User):
     """Add an organisation with an existing account as its administrator.
 
     Operator-only: the server command, which makes an existing verified
-    account administrator at once. Never a self-service action.
+    account administrator at once, so the organisation is activated. The
+    operator's page invites one instead, through `add_organisation()`.
+    Never a self-service action.
 
     Raises:
         PermissionDenied: The account is not active and verified.
@@ -184,7 +186,7 @@ def provision_organisation(name: str, initial_administrator: User):
         actor = verified_actor(initial_administrator, lock=True)
         lock_organisation_names()
         name = checked_organisation_name(name)
-        organisation = Organisation.objects.create(name=name)
+        organisation = Organisation.objects.create(name=name, activated_at=timezone.now())
         Membership.objects.create(organisation=organisation, user=actor, is_administrator=True)
         record_event(
             organisation,
@@ -397,6 +399,85 @@ def _update_membership(
         return member
 
 
+#: How long an invitation's link works.
+INVITATION_LIFETIME = timedelta(days=7)
+
+#: How long an address waits before an organisation may invite it again.
+INVITATION_COOLDOWN = timedelta(minutes=10)
+
+
+def _refuse_during_cooldown(organisation: Organisation, email: str) -> None:
+    """Refuse a second invitation to an address within the cooldown.
+
+    An attempt counts even if its email was never delivered, so a failing
+    mail server cannot be used to send an invitation over and over.
+    """
+    recent = Invitation.objects.filter(
+        organisation=organisation,
+        email=email,
+        created_at__gt=timezone.now() - INVITATION_COOLDOWN,
+    )
+    if recent.exists():
+        raise OrganisationConflict(
+            "An invitation was attempted recently. Wait ten minutes before inviting this address again."
+        )
+
+
+def _new_invitation(
+    organisation: Organisation, email: str, **sender: object
+) -> tuple[Invitation, str]:
+    """Store a new invitation, with only its token's hash, and return the token."""
+    token = secrets.token_urlsafe(32)
+    invitation = Invitation.objects.create(
+        organisation=organisation,
+        email=email,
+        token_hash=hashlib.sha256(token.encode()).hexdigest(),
+        expires_at=timezone.now() + INVITATION_LIFETIME,
+        **sender,
+    )
+
+    return invitation, token
+
+
+def _sender(invitation: Invitation) -> User:
+    """Who sent an invitation: its administrator, or the operator."""
+    if invitation.as_administrator:
+        return invitation.operator
+
+    return invitation.issuer.user
+
+
+def _send_invitation(invitation: Invitation, token: str) -> bool:
+    """Email an invitation's link, and say whether it was sent.
+
+    Raises:
+        ValidationError: `FRONTEND_BASE_URL` is not an absolute HTTP(S) URL.
+    """
+    origin = urlsplit(settings.FRONTEND_BASE_URL)
+    if origin.scheme not in {"http", "https"} or not origin.netloc:
+        raise ValidationError("FRONTEND_BASE_URL must be an absolute HTTP(S) URL.")
+
+    # Fragment tokens stay out of request paths, proxy logs and Referer headers.
+    link = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/organisations/invitations/{invitation.pk}#{token}"
+    inviter = _sender(invitation)
+    expires = timezone.localtime(invitation.expires_at)
+    context = {
+        "inviter": inviter.get_full_name() or inviter.email,
+        "organisation": invitation.organisation.name,
+        "email": invitation.email,
+        "invitation_url": link,
+        "expires": f"{expires.day} {expires:%B %Y}",
+        "as_administrator": invitation.as_administrator,
+    }
+
+    try:
+        send_rendered("organisation_invitation.html.j2", context, invitation.email)
+    except OSError:
+        return False
+
+    return True
+
+
 def invite_member(organisation, actor, email: str):
     """Issue a one-use token; retain an attempt even if mail delivery fails."""
     email = email.strip().lower()
@@ -408,51 +489,181 @@ def invite_member(organisation, actor, email: str):
             organisation=organisation, user__email__iexact=email, active=True
         ).exists():
             raise ValidationError("That address is already an active member of this organisation.")
-        recent = Invitation.objects.filter(
-            organisation=organisation,
-            email=email,
-            created_at__gt=timezone.now() - timedelta(minutes=10),
-        )
-        if recent.exists():
-            raise OrganisationConflict(
-                "An invitation was attempted recently. Wait ten minutes before inviting this address again."
-            )
+        _refuse_during_cooldown(organisation, email)
         Invitation.objects.filter(
             organisation=organisation,
             email=email,
             accepted_at__isnull=True,
             revoked_at__isnull=True,
         ).update(revoked_at=timezone.now())
-        token = secrets.token_urlsafe(32)
-        invitation = Invitation.objects.create(
-            organisation=organisation,
-            email=email,
-            issuer=issuer,
-            token_hash=hashlib.sha256(token.encode()).hexdigest(),
-            expires_at=timezone.now() + timedelta(days=7),
-        )
+        invitation, token = _new_invitation(organisation, email, issuer=issuer)
         record_event(organisation, actor, "invitation.issued", email)
-    origin = urlsplit(settings.FRONTEND_BASE_URL)
-    if origin.scheme not in {"http", "https"} or not origin.netloc:
-        raise ValidationError("FRONTEND_BASE_URL must be an absolute HTTP(S) URL.")
-    # Fragment tokens stay out of request paths, proxy logs and Referer headers.
-    link = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/organisations/invitations/{invitation.pk}#{token}"
-    inviter = issuer.user
-    expires = timezone.localtime(invitation.expires_at)
-    context = {
-        "inviter": inviter.get_full_name() or inviter.email,
-        "organisation": organisation.name,
-        "email": email,
-        "invitation_url": link,
-        "expires": f"{expires.day} {expires:%B %Y}",
-    }
 
-    try:
-        send_rendered("organisation_invitation.html.j2", context, email)
-    except OSError:
-        return invitation, False
+    return invitation, _send_invitation(invitation, token)
 
-    return invitation, True
+
+def current_operator(actor: User, *, lock: bool = False) -> User:
+    """The acting account, read again, when it is the operator.
+
+    Raises:
+        PermissionDenied: The account is not active and verified, or is not
+            the operator.
+    """
+    current = verified_actor(actor, lock=lock)
+    if not is_operator(current):
+        raise PermissionDenied("Only the operator can add organisations.")
+
+    return current
+
+
+NOT_AN_OPERATORS_ORGANISATION = (
+    "This organisation is activated, so its administrators invite people now."
+)
+
+
+def _operators_organisation(organisation: Organisation, actor: User) -> tuple[Organisation, User]:
+    """Lock an organisation that is not activated, then the operator acting on it.
+
+    Locks the organisation's row before the acting user's, as every change to
+    an organisation does (ADR 0006).
+
+    Raises:
+        PermissionDenied: The actor is not the operator.
+        OrganisationConflict: The organisation is activated.
+    """
+    organisation = Organisation.objects.select_for_update().get(pk=organisation.pk)
+    operator = current_operator(actor, lock=True)
+    if organisation.activated:
+        raise OrganisationConflict(NOT_AN_OPERATORS_ORGANISATION)
+
+    return organisation, operator
+
+
+def _issue_administrator_invitation(
+    organisation: Organisation, operator: User, email: str
+) -> tuple[Invitation, str]:
+    """Store an organisation's administrator invitation, withdrawing any other.
+
+    Only one administrator invitation is ever usable, whatever its email, so
+    an organisation cannot gain two first administrators. Call it with the
+    organisation's row locked.
+    """
+    _refuse_during_cooldown(organisation, email)
+    Invitation.objects.filter(
+        organisation=organisation,
+        as_administrator=True,
+        accepted_at__isnull=True,
+        revoked_at__isnull=True,
+    ).update(revoked_at=timezone.now())
+    invitation, token = _new_invitation(
+        organisation, email, operator=operator, as_administrator=True
+    )
+    record_event(organisation, operator, "invitation.issued", email, as_administrator=True)
+
+    return invitation, token
+
+
+def _checked_email(email: object) -> str:
+    """An email address as invitations store it, or a refusal."""
+    if not isinstance(email, str):
+        raise ValidationError("Enter a valid email address.")
+
+    email = email.strip().lower()
+    validate_email(email)
+
+    return email
+
+
+def add_organisation(
+    operator: User, name: object, administrator_email: object
+) -> tuple[Organisation, bool]:
+    """Add an organisation and invite its first administrator.
+
+    Only the operator may. The organisation is not activated until the person
+    invited accepts, and the operator gains no membership of it. Accepting
+    makes that person its administrator only, never a CSO, and gives no
+    access to a safety file.
+
+    Args:
+        operator: The person adding it, who must be the operator.
+        name: The organisation's name.
+        administrator_email: Who to invite as its first administrator.
+
+    Returns:
+        The organisation, and whether the invitation email was sent.
+
+    Raises:
+        PermissionDenied: The person is not the operator.
+        ValidationError: The name or the email address is refused.
+    """
+    with transaction.atomic():
+        # The organisation row does not exist yet, so ADR 0006's order
+        # starts at the acting user here, and the names lock comes last.
+        # Someone who is not the operator is refused before anything they
+        # sent is looked at.
+        current = current_operator(operator, lock=True)
+        email = _checked_email(administrator_email)
+        lock_organisation_names()
+        name = checked_organisation_name(name)
+        organisation = Organisation.objects.create(name=name)
+        record_event(
+            organisation, current, "organisation.added", organisation.name, via="interface"
+        )
+        invitation, token = _issue_administrator_invitation(organisation, current, email)
+
+    return organisation, _send_invitation(invitation, token)
+
+
+def invite_administrator(
+    organisation: Organisation, operator: User, email: object
+) -> tuple[Invitation, bool]:
+    """Send an organisation's administrator invitation again, to any email.
+
+    Only the operator may, and only while the organisation is not activated.
+    Any outstanding administrator invitation is withdrawn first.
+
+    Returns:
+        The invitation, and whether its email was sent.
+
+    Raises:
+        PermissionDenied: The person is not the operator.
+        OrganisationConflict: The organisation is activated, or the address
+            was invited within the cooldown.
+        ValidationError: The email address is refused.
+    """
+    with transaction.atomic():
+        organisation, current = _operators_organisation(organisation, operator)
+        invitation, token = _issue_administrator_invitation(
+            organisation, current, _checked_email(email)
+        )
+
+    return invitation, _send_invitation(invitation, token)
+
+
+def withdraw_administrator_invitation(organisation: Organisation, operator: User) -> None:
+    """Withdraw an organisation's outstanding administrator invitation.
+
+    The organisation stays, not activated, so the operator can invite
+    someone else.
+
+    Raises:
+        PermissionDenied: The person is not the operator.
+        OrganisationConflict: The organisation is activated.
+    """
+    with transaction.atomic():
+        organisation, current = _operators_organisation(organisation, operator)
+        outstanding = Invitation.objects.filter(
+            organisation=organisation,
+            as_administrator=True,
+            accepted_at__isnull=True,
+            revoked_at__isnull=True,
+        )
+        for invitation in outstanding:
+            invitation.revoked_at = timezone.now()
+            invitation.save(update_fields=["revoked_at"])
+            record_event(
+                organisation, current, "invitation.revoked", invitation.email, as_administrator=True
+            )
 
 
 INVALID_INVITATION = "This invitation is invalid, expired or no longer available."
@@ -461,22 +672,25 @@ INVALID_INVITATION = "This invitation is invalid, expired or no longer available
 def _invitation_open(invitation: Invitation) -> bool:
     """Whether an invitation could still be accepted, its secret aside.
 
-    It must be unaccepted, unrevoked and unexpired, and whoever sent it must
-    still be an active, verified administrator. The link's route adds the
-    secret to this; acceptance by confirmed email relies on it alone.
+    It must be unaccepted, unrevoked and unexpired. A member invitation's
+    administrator must still be an active, verified administrator. An
+    administrator invitation's operator must still be the operator, and its
+    organisation not yet activated. The link's route adds the secret to this;
+    acceptance by confirmed email relies on it alone.
     """
+    if invitation.accepted_at or invitation.revoked_at or invitation.expires_at <= timezone.now():
+        return False
+
+    if invitation.as_administrator:
+        return not invitation.organisation.activated and is_operator(invitation.operator)
+
     issuer = invitation.issuer
 
-    return not (
-        invitation.accepted_at
-        or invitation.revoked_at
-        or invitation.expires_at <= timezone.now()
-        or not (
-            issuer.active
-            and issuer.is_administrator
-            and issuer.user.is_active
-            and issuer.user.is_verified
-        )
+    return bool(
+        issuer.active
+        and issuer.is_administrator
+        and issuer.user.is_active
+        and issuer.user.is_verified
     )
 
 
@@ -506,20 +720,21 @@ def preview_invitation(invitation_id: uuid.UUID, token: str) -> dict[str, object
     reveals no organisation.
     """
     invitation = (
-        Invitation.objects.select_related("organisation", "issuer__user")
+        Invitation.objects.select_related("organisation", "issuer__user", "operator")
         .filter(pk=invitation_id)
         .first()
     )
     if invitation is None or not _invitation_usable(invitation, token):
         raise ValidationError(INVALID_INVITATION)
 
-    inviter = invitation.issuer.user
+    inviter = _sender(invitation)
 
     return {
         "organisation_name": invitation.organisation.name,
         "inviter_name": inviter.get_full_name() or inviter.email,
         "email": invitation.email,
         "expires_at": invitation.expires_at,
+        "as_administrator": invitation.as_administrator,
     }
 
 
@@ -528,7 +743,9 @@ def waiting_invitations(actor: User) -> list[Invitation]:
 
     Confirming the address proved the person can read the mailbox the
     invitations were sent to, which is all the link's secret proves, so an
-    unconfirmed account is refused rather than shown an empty list.
+    unconfirmed account is refused rather than shown an empty list. An
+    administrator invitation is never among them: it is accepted only
+    through its link, whose page says what being the administrator means.
 
     Args:
         actor: The signed-in person.
@@ -543,7 +760,7 @@ def waiting_invitations(actor: User) -> list[Invitation]:
     current = verified_actor(actor)
     found = (
         Invitation.objects.select_related("organisation", "issuer__user")
-        .filter(email__iexact=current.email)
+        .filter(email__iexact=current.email, as_administrator=False)
         .order_by("created_at", "id")
     )
 
@@ -551,7 +768,12 @@ def waiting_invitations(actor: User) -> list[Invitation]:
 
 
 def accept_invitation(invitation_id: uuid.UUID, actor: User, token: str) -> Membership:
-    """Accept an invitation through its link, which carries the secret."""
+    """Accept an invitation through its link, which carries the secret.
+
+    A member invitation gives membership only. An administrator invitation
+    makes the person the organisation's administrator, with no CSO
+    appointment, and activates the organisation.
+    """
     return _accept(
         invitation_id,
         actor,
@@ -565,9 +787,15 @@ def accept_waiting_invitation(invitation_id: uuid.UUID, actor: User) -> Membersh
 
     Every check the link's route makes still applies, except the secret: the
     confirmed address stands in for it. An invitation to another address, or
-    one no longer open, is refused with the same words as a wrong secret.
+    one no longer open, is refused with the same words as a wrong secret. An
+    administrator invitation is refused too: only its link accepts it.
     """
-    return _accept(invitation_id, actor, usable=_invitation_open, route="confirmed_email")
+    return _accept(
+        invitation_id,
+        actor,
+        usable=lambda invitation: not invitation.as_administrator and _invitation_open(invitation),
+        route="confirmed_email",
+    )
 
 
 def _accept(
@@ -586,6 +814,7 @@ def _accept(
         organisation = Organisation.objects.select_for_update().get(pk=invitation.organisation_id)
         current = verified_actor(actor, lock=True)
         invitation.refresh_from_db()
+        invitation.organisation = organisation
         if invitation.email != current.email.lower() or not usable(invitation):
             raise ValidationError(
                 "This invitation is invalid, expired or no longer available for this verified account."
@@ -599,9 +828,17 @@ def _accept(
             member.cso_declaration = None
             member.revision += 1
             member.save()
+        if invitation.as_administrator:
+            member.is_administrator = True
+            member.revision += 1
+            member.save(update_fields=["is_administrator", "revision"])
+            organisation.activated_at = timezone.now()
+            organisation.save(update_fields=["activated_at"])
         invitation.accepted_at = timezone.now()
         invitation.save(update_fields=["accepted_at"])
         record_event(organisation, current, "invitation.accepted", current.email, route=route)
+        if invitation.as_administrator:
+            record_event(organisation, current, "organisation.activated", organisation.name)
         return member
 
 

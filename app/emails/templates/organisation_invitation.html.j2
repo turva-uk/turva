@@ -1,6 +1,8 @@
 {#-
   An organisation's administrator has invited somebody to join it on
-  Turva. Sent by invite_member, in app/organisations/services.py.
+  Turva, or the operator has invited somebody to be the first
+  administrator of an organisation they added. Sent by _send_invitation,
+  in app/organisations/services.py.
   Context:
     inviter         who sent the invitation, by name
     organisation    the organisation they are invited to join
@@ -9,25 +11,30 @@
     invitation_url  the link that opens the invitation
     expires         the day the invitation expires, written out, such as
                     "11 December 2026"
+    as_administrator  true when accepting makes them the organisation's
+                    administrator. Like a member invitation, it does not
+                    say what that grants: the invitation page does.
 -#}
 {% extends "base.html.j2" %}
 {% import "_components.html.j2" as c with context %}
-{% block subject %}{{ inviter }} invited you to join {{ organisation }} on Turva{% endblock subject %}
-{% block preheader %}Open the invitation to join its safety team. It expires on {{ expires }}.{% endblock preheader %}
+{% block subject %}{% set invited_to = ("be the administrator of " if as_administrator else "join ") ~ organisation %}{{ inviter }} invited you to {{ invited_to }} on Turva{% endblock subject %}
+{% block preheader %}{% if as_administrator %}Open the invitation to set up its safety team{% else %}Open the invitation to join its safety team{% endif %}. It expires on {{ expires }}.{% endblock preheader %}
 {% block body %}
-{{ c.heading("Join " ~ organisation ~ " on Turva") }}
+{% set invited_to = ("be the administrator of " if as_administrator else "join ") ~ organisation %}
+{{ c.heading(("Be the administrator of " if as_administrator else "Join ") ~ organisation ~ " on Turva") }}
 {{ c.paragraph("Hello,") }}
-{{ c.paragraph(inviter ~ " has invited you to join " ~ organisation ~ " on Turva, where its safety team keeps its clinical safety files.") }}
+{{ c.paragraph(inviter ~ " has invited you to " ~ invited_to ~ " on Turva, where its safety team keeps its clinical safety files.") }}
 {% call c.paragraph() %}Open the invitation to see it, then create your account or sign in as <strong>{{ email }}</strong>. It brings you back to the invitation when you are done.{% endcall %}
 {{ c.button("Open your invitation", invitation_url) }}
 {{ c.note("The invitation expires on " ~ expires ~ ". If you were not expecting it, you can ignore this email.") }}
 {% endblock body %}
-{% block reason %}You are receiving this because {{ inviter }} invited {{ email }} to join {{ organisation }} on Turva.{% endblock reason %}
+{% block reason %}{% set invited_to = ("be the administrator of " if as_administrator else "join ") ~ organisation %}You are receiving this because {{ inviter }} invited {{ email }} to {{ invited_to }} on Turva.{% endblock reason %}
 
 {% block text %}
+{% set invited_to = ("be the administrator of " if as_administrator else "join ") ~ organisation %}
 Hello,
 
-{{ inviter }} has invited you to join {{ organisation }} on Turva, where its safety team keeps its clinical safety files.
+{{ inviter }} has invited you to {{ invited_to }} on Turva, where its safety team keeps its clinical safety files.
 
 Open the invitation to see it, then create your account or sign in as {{ email }}. It brings you back to the invitation when you are done.
 

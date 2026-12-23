@@ -83,6 +83,11 @@ export const OrganisationInvitation: Story = {
   args: { email: "organisation-invitation" },
 };
 
+/** The operator invites the first administrator of an organisation they added. */
+export const AdministratorInvitation: Story = {
+  args: { email: "administrator-invitation" },
+};
+
 export const OnAPhone: Story = {
   args: { email: "organisation-invitation", device: "phone" },
 };

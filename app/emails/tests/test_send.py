@@ -16,6 +16,7 @@ _INVITATION = {
     "email": "r.adeyemi@riverbank.example.nhs.uk",
     "invitation_url": "https://turva.example/organisations/invitations/abc#token",
     "expires": "30 December 2026",
+    "as_administrator": False,
 }
 
 
