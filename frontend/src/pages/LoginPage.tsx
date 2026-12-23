@@ -1,6 +1,9 @@
 import { Stack } from "@mantine/core";
-import { useNavigate } from "react-router";
+import { useRef } from "react";
+import { useLocation, useNavigate } from "react-router";
 
+import type { User } from "../api/types";
+import { signedInDestination } from "../auth/signedInDestination";
 import { useSession } from "../auth/useSession";
 import { EMAIL_PATTERN, EmailField, PasswordField } from "../components/form";
 import { Form, FormStatusNarrow, SubmitButton, useFormContext } from "../components/form/Form";
@@ -42,13 +45,15 @@ function SignInFields() {
 export function LoginPage() {
   const { signIn } = useSession();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const signedIn = useRef<User | null>(null);
 
   async function submit({
     email,
     password,
   }: SignInValues): Promise<FormSubmitResult<SignInValues>> {
     try {
-      await signIn(email, password);
+      signedIn.current = await signIn(email, password);
 
       return { state: "success", message: { title: "Signed in" } };
     } catch (error) {
@@ -66,7 +71,13 @@ export function LoginPage() {
         <Form<SignInValues>
           defaultValues={{ email: "", password: "" }}
           onSubmit={submit}
-          onSuccess={() => void navigate("/safety-files")}
+          onSuccess={() => {
+            // Back to the page the person was sent here from, if any. Replace,
+            // so Back after signing in does not return to this form.
+            if (signedIn.current) {
+              void navigate(signedInDestination(signedIn.current, state), { replace: true });
+            }
+          }}
           submitLabel="Sign in"
           submittingLabel="Signing in…"
           blockNavigation={false}

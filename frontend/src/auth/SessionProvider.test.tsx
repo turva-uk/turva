@@ -382,6 +382,33 @@ describe("session reads racing with deliberate account actions", () => {
     expect(session.signedOut).toBe(false);
   });
 
+  it("resolves a sign-in to the person signed in", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(signedOut);
+    vi.spyOn(api, "post").mockResolvedValue(signedIn);
+    await start();
+
+    let answer: unknown;
+    await act(async () => {
+      answer = await session.signIn("anita@example.com", "fictional-password");
+    });
+
+    expect(answer).toBe(person);
+  });
+
+  it("refuses a sign-in reply that names nobody", async () => {
+    vi.spyOn(api, "get").mockResolvedValue(signedOut);
+    vi.spyOn(api, "post").mockResolvedValue(signedOut);
+    await start();
+
+    await act(async () => {
+      await expect(session.signIn("anita@example.com", "fictional-password")).rejects.toThrow(
+        "Invalid session response",
+      );
+    });
+
+    expect(session.user).toBeNull();
+  });
+
   it("does not record a failed sign-out as a sign-out", async () => {
     vi.spyOn(api, "get").mockResolvedValue(signedIn);
     vi.spyOn(api, "post").mockRejectedValue(new ApiError(503, "Unavailable"));

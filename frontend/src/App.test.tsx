@@ -140,6 +140,45 @@ describe("the app shell", () => {
     expect(router.state.location.state).toBeFalsy();
   });
 
+  it("returns to the page asked for after signing in", async () => {
+    const router = start("/settings/profile?from=test#details", async () =>
+      json({ user: null, authenticated: false }),
+    );
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    const fetchStub = vi.mocked(fetch);
+    const answer = fetchStub.getMockImplementation()!;
+    fetchStub.mockImplementation(async (url, init) =>
+      String(url).endsWith("/auth/login/")
+        ? json({ user: person, authenticated: true })
+        : answer(url, init),
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Email address" }), {
+      target: { value: person.email },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/, { selector: "input" }), {
+      target: { value: "fictional-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    // Through the real `/login` route and the real page together, so
+    // whichever redirects first, both land in the same place.
+    expect(await screen.findByLabelText("Draft")).toBeInTheDocument();
+    expect(
+      router.state.location.pathname +
+        router.state.location.search +
+        router.state.location.hash,
+    ).toBe("/settings/profile?from=test#details");
+  });
+
+  it("opens the safety files list from the sign-in page when already signed in", async () => {
+    const router = start("/login", async () => json({ user: person, authenticated: true }));
+
+    await act(async () => {});
+
+    expect(router.state.location.pathname).toBe("/safety-files");
+  });
+
   it("manual retry opens the requested page without changing its address", async () => {
     const session = vi
       .fn()

@@ -23,19 +23,19 @@ The outcome is that a person sent to sign in from a page returns to that page, w
 
 ## Phase 2: Signing in returns to the page asked for
 
-- [ ] Add `frontend/src/auth/signedInDestination.ts`, exporting `signedInDestination(user: User, state: unknown): string`. It is the one answer to "where does a signed-in person go from `/login`?", used by both callers below, so they cannot disagree:
+- [x] Add `frontend/src/auth/signedInDestination.ts`, exporting `signedInDestination(user: User, state: unknown): string`. It is the one answer to "where does a signed-in person go from `/login`?", used by both callers below, so they cannot disagree:
   - A person who still needs to verify their email goes to `/verify-email`, whatever `from` holds. Today that happens because `/safety-files` is a verified route, but some routes, such as `/settings/profile`, are not, and following `from` to one of them would skip verification. The saved page is not kept through verification: see `## Decisions`.
-  - Otherwise, read `state.from` with a type guard, never `as`. It must be an object whose `pathname` is a string starting with a single `/`. Reject a `pathname` starting `//` or `/\`, which a browser can read as another site, and `/login` itself. `search` must be empty or start with `?`, and `hash` empty or start with `#`. A valid `from` returns `pathname + search + hash`.
+  - Otherwise, read `state.from` with a type guard, never `as`. It must be an object whose `pathname` is a string starting with a single `/`. Reject a `pathname` starting `//` or `/\`, which a browser can read as another site, and `/login` itself. `search` must be empty or start with `?`, and `hash` empty or start with `#`. A valid `from` returns `pathname + search + hash`. Built 23 December 2026 with one more refusal, from the unit's review: any control character in the path, search or hash. A browser drops tabs and newlines before reading an address, so `/<tab>/evil.example` would read as `//evil.example`. The cases for it failed before the check was added.
   - Anything else, including no state at all, returns `/safety-files`, as now.
-- [ ] In `frontend/src/auth/SessionProvider.tsx`, make `signIn` resolve to the signed-in `User`, which `session.user` already holds, and update `sessionContext.ts` to match. `LoginPage` needs it to make the verification decision without waiting for the session state to update.
-- [ ] In `frontend/src/pages/LoginPage.tsx`, read `useLocation().state`, keep the user that `signIn` returns, and in `onSuccess` navigate to `signedInDestination(user, state)` with `replace`, so **Back** after signing in does not return to the sign-in form. `replace` is new here: today the page pushes `/safety-files`.
-- [ ] In `frontend/src/App.tsx`, the `/login` route's redirect for a signed-in person becomes `<Navigate to={signedInDestination(user, location.state)} replace />`. It needs `useLocation()` in `App`. A person who opens `/login` directly while signed in has no `from`, so still lands on `/safety-files`.
-- [ ] Tests:
+- [x] In `frontend/src/auth/SessionProvider.tsx`, make `signIn` resolve to the signed-in `User`, which `session.user` already holds, and update `sessionContext.ts` to match. A sign-in reply that names nobody now rejects with "Invalid session response", the same words a malformed session read uses, rather than resolving with no one. `LoginPage` needs it to make the verification decision without waiting for the session state to update.
+- [x] In `frontend/src/pages/LoginPage.tsx`, read `useLocation().state`, keep the user that `signIn` returns, and in `onSuccess` navigate to `signedInDestination(user, state)` with `replace`, so **Back** after signing in does not return to the sign-in form. `replace` is new here: today the page pushes `/safety-files`.
+- [x] In `frontend/src/App.tsx`, the `/login` route's redirect for a signed-in person becomes `<Navigate to={signedInDestination(user, location.state)} replace />`. It needs `useLocation()` in `App`. A person who opens `/login` directly while signed in has no `from`, so still lands on `/safety-files`.
+- [x] Tests:
   - New `frontend/src/auth/signedInDestination.test.ts`: a valid `from` with search and hash is returned whole; no state, a string, `null`, a `from` with no `pathname`, `//evil.example`, `/\evil.example`, `https://evil.example`, `/login` and a bad `search` all return `/safety-files`; an unverified person goes to `/verify-email` even with a valid `from`.
   - New `frontend/src/pages/LoginPage.test.tsx`: with `from` in the router state, a successful sign-in ends on that page; with none, on `/safety-files`; an unverified person ends on `/verify-email`; a refused sign-in stays on the form, as `account-workflows.test.tsx` already checks for the message.
   - `frontend/src/App.test.tsx`: opening `/settings/profile?from=test#details` signed out, then signing in, ends on `/settings/profile?from=test#details`. Opening `/login` while signed in ends on `/safety-files`. This covers the race, because it runs through the real route and the real page together.
-- [ ] Run, in `frontend/`: `npx vitest run src/auth src/pages/LoginPage.test.tsx src/App.test.tsx src/pages/account-workflows.test.tsx src/pages/VerificationPage.test.tsx`.
-- [ ] `SAFETY.md` does not change and the commit does not mention it. This changes only which page a person sees after signing in. Every page still makes its own access decision, and no control in `SAFETY.md` names the sign-in redirect.
+- [x] Run, in `frontend/`: `npx vitest run src/auth src/pages/LoginPage.test.tsx src/App.test.tsx src/pages/account-workflows.test.tsx src/pages/VerificationPage.test.tsx`. Run 23 December 2026, with `src/pages/RegistrationPage.test.tsx` too: 6 files and 107 tests passed, then `account-workflows.test.tsx` on its own, 14 passed. Its password reset test fails now and then, on this branch and on a clean copy of `main` alike, so it is not this work's. With the `/login` route's old redirect put back, the new sign-in test in `App.test.tsx` failed: the route redirects before the page, so both needed the helper. `npm run typecheck` and `eslint` on the changed files passed.
+- [x] `SAFETY.md` does not change and the commit does not mention it. This changes only which page a person sees after signing in. Every page still makes its own access decision, and no control in `SAFETY.md` names the sign-in redirect.
 
 ## Human walk through
 
@@ -58,10 +58,22 @@ On the plan's branch, with the stack up from `./s/up -d` and the demo data seede
 
 ## Debrief
 
-Built on `feature/sign-in-return-to-page`, unit 1.
+Built on `feature/sign-in-return-to-page`, units 1 and 2.
+
+### Your call
+
+- [ ] **A sign-in reply that names nobody now shows an error.** - `signIn` has to hand the sign-in page a person, so a successful reply with no user in it rejects with "Invalid session response", and the form shows it as a failed sign-in. Before, it would have quietly accepted no one. The real server never sends that reply. The plan was silent. My reading. (Unit 2.)
+
+### Open risks
+
+- [ ] **Neither unit was run in a real browser.** - Nothing on screen looks different: the change is which page opens after signing in or out. The routing tests cover it through the real `/login` route and sign-in page together, and the walk through is the check by eye. (Units 1 and 2.)
+- [ ] **One password reset test fails now and then, on `main` too.** - "checks matching passwords and completes a password reset without automatic login", in `frontend/src/pages/account-workflows.test.tsx`, failed in about one run in three on its own, here and on a clean copy of `main`. It waits a second for the "Password changed" message, and under load that is not always long enough. Neither unit touches the password reset page. Where it goes, `todo.md` or a new issue, is yours to say. (Found while testing unit 2.)
 
 ### Settled
 
 - [ ] **Signing out forgets the page in the shared guard, so every Sign out button does it**, the side bar's and the one on `/verify-email` alike. (Unit 1.)
 - [ ] **A session that ends on its own still keeps the page**, as before: the "still redirects to login" tests in `App.test.tsx` now check `from` too. (Unit 1.)
 - [ ] **`account-workflows.test.tsx`'s `start` returns its router as well**, so the `/verify-email` sign-out case can check no page is kept. (Unit 1.)
+- [ ] **The sign-in page and the `/login` route share `signedInDestination`.** With the route's old redirect put back, "returns to the page asked for after signing in" in `App.test.tsx` failed: the route redirects first. (Unit 2.)
+- [ ] **A saved page with a control character in it is refused**, from the review: a browser drops tabs and newlines, so `/<tab>/evil.example` reads as another site. The two cases in `signedInDestination.test.ts` failed before the check. (Unit 2.)
+- [ ] **The sign-in page replaces its history entry**, so Back after signing in does not return to the form, as the plan set out. (Unit 2.)

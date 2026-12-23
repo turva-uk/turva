@@ -2,6 +2,7 @@ import { Box, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
+import { signedInDestination } from "./auth/signedInDestination";
 import { useSession } from "./auth/useSession";
 import { FormStatus } from "./components/form/Form";
 import { MainLayout } from "./components/layouts";
@@ -106,6 +107,7 @@ function SessionRoutes({ children }: { children: ReactNode }) {
 
 export function App() {
   const { user, loading, signOutError, signOut, signingOut } = useSession();
+  const location = useLocation();
 
   return (
     <>
@@ -217,7 +219,9 @@ export function App() {
               loading ? (
                 <PageSpinner label="Checking your session" />
               ) : user ? (
-                <Navigate to="/safety-files" replace />
+                // The same answer as the sign-in page's own, so whichever
+                // redirects first after signing in, the two cannot disagree.
+                <Navigate to={signedInDestination(user, location.state)} replace />
               ) : (
                 <LoginPage />
               )

@@ -174,8 +174,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       const session = await api.post<Session>("/auth/login/", { email, password });
+      if (!session.user) throw new Error("Invalid session response");
+
       acceptSession(session.user);
       setSignOutError(null);
+
+      return session.user;
     },
     [acceptSession],
   );
