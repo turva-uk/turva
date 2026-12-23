@@ -22,7 +22,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from app.safetyfiles.inbox import Actor, mitigations_given_to
+from app.safetyfiles.inbox import (
+    Actor,
+    evidence_returned_to,
+    evidence_to_decide,
+    mitigations_given_to,
+)
 
 
 class Kind(StrEnum):
@@ -69,9 +74,21 @@ def _delegation_notices(actor: Actor) -> int:
     return sum(1 for item in mitigations_given_to(actor) if item.new)
 
 
+def _evidence_to_decide(actor: Actor) -> int:
+    """Members' evidence waiting for the person, as a CSO on its file's team, to decide."""
+    return len(evidence_to_decide(actor))
+
+
+def _evidence_returned(actor: Actor) -> int:
+    """The person's evidence a CSO returned, which they have not sent again."""
+    return len(evidence_returned_to(actor))
+
+
 #: Every source, in the order the inbox shows them.
 SOURCES: tuple[InboxSource, ...] = (
     InboxSource(key="delegation_notice", kind=Kind.NOTICE, count=_delegation_notices),
+    InboxSource(key="evidence_to_decide", kind=Kind.TASK, count=_evidence_to_decide),
+    InboxSource(key="evidence_returned", kind=Kind.TASK, count=_evidence_returned),
 )
 
 

@@ -96,10 +96,10 @@ Storage only: after this phase the safety file can hold submissions, but nothing
 
 Built only once the inbox work for #385 has merged into `main`. If it has not, `/f` stops before this phase, as agreed in `/g`, and reports that Phases 7 and 8 are waiting for it.
 
-- [ ] Add an `IndexedSubmission` model, with its migration, for waiting submissions and for returned ones not yet followed by a newer submission under the same delegation, rebuilt from each file's `.turva/evidence.yaml` after every evidence save and by `reindex_safety_files`, as `app/safetyfiles/delegation_index.py` does for delegations. It is never the authority.
-- [ ] On `frontend/src/pages/InboxPage.tsx`, list for a CSO the waiting submissions on files whose team names them, each linking to the mitigation's page. For a member, list their returned submissions that have no newer one under the same delegation, each with "Returned" and linking to their page for the mitigation; one leaves the list when they send again or their access is removed. The server finds candidates from the index, then confirms each against the file and the CSO's live appointment, or against the member's live delegation, so a stale row never shows anything.
-- [ ] Tests, including a stale index row that the file does not confirm, in `app/safetyfiles/tests/` and beside the inbox page. Run `./s/test -k "submission_index or member_evidence"` and `npx vitest run --project unit src/pages/`.
-- [ ] `SAFETY.md` needs no change: the index grants nothing. The commit body says so.
+- [x] Add an `IndexedSubmission` model, with its migration, for waiting submissions and for returned ones not yet followed by a newer submission under the same delegation, rebuilt from each file's `.turva/evidence.yaml` after every evidence save and by `reindex_safety_files`, as `app/safetyfiles/delegation_index.py` does for delegations. It is never the authority.
+- [x] On `frontend/src/pages/InboxPage.tsx`, list for a CSO the waiting submissions on files whose team names them, each linking to the mitigation's page. For a member, list their returned submissions that have no newer one under the same delegation, each with "Returned" and linking to their page for the mitigation; one leaves the list when they send again or their access is removed. The server finds candidates from the index, then confirms each against the file and the CSO's live appointment, or against the member's live delegation, so a stale row never shows anything.
+- [x] Tests, including a stale index row that the file does not confirm, in `app/safetyfiles/tests/` and beside the inbox page. Run `./s/test -k "submission_index or member_evidence"` and `npx vitest run --project unit src/pages/`.
+- [x] `SAFETY.md` needs no change: the index grants nothing. The commit body says so.
 
 ## Phase 8: record evidence and decisions in the PDF
 
@@ -114,9 +114,9 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./
 1. [ ] Signed in as the member, Joseph Okafor, open the inbox and then MIT-001. "What you have been asked to do" shows the fictional ask. Further down is a "Your evidence" section with an empty form, and an empty "Evidence submissions" table.
 2. [ ] Leave the Evidence field empty and press "Send evidence". Nothing is sent: "Please check the highlighted fields", with "1 field needs attention.", appears at the top of the form, and the Evidence field says to write what shows it is in place.
 3. [ ] Write a short statement, add two references, one of them a web address, and send it. "Evidence sent" appears under the title, the form is blank again, and a "Waiting" row appears in the table. Open the row: the web address is plain text, not a link.
-4. [ ] Sign in as the CSO and open MIT-001 from the safety file's mitigations. The submission is under "Evidence submissions", below Delegation. Open its row: the statement and references are as typed. (Until Phase 7 is built, the inbox does not list it.)
-5. [ ] Choose "Return" from the row's menu and press "Return" with no reason: nothing is sent, and the pop-up says "Please check the highlighted fields". Then give a reason and press it again. "Returned" appears under the page's title. As the member, open MIT-001: the submission reads "Returned", with your reason.
-6. [ ] As the member, send a corrected submission. As the CSO, choose "Verify": the confirmation says Turva has not checked the control. Accept it. "Verified" appears under the title, and the mitigation's status and evidence have changed. Open a hazard it controls: its scores are unchanged.
+4. [ ] Sign in as the CSO. The envelope in the top ribbon shows 1. Open the inbox: "Evidence to verify or return" lists MIT-001, sent by Joseph Okafor. Open the row: it is MIT-001's page, with the submission under "Evidence submissions", below Delegation. Open its row: the statement and references are as typed.
+5. [ ] Choose "Return" from the row's menu and press "Return" with no reason: nothing is sent, and the pop-up says "Please check the highlighted fields". Then give a reason and press it again. "Returned" appears under the page's title, and the envelope no longer counts it. As the member, open the inbox: "Evidence returned to you" lists MIT-001, marked "Returned", with your reason. Open the row: the submission reads "Returned" there too.
+6. [ ] As the member, send a corrected submission: it leaves the member's inbox, and the CSO's inbox lists it again. As the CSO, choose "Verify": the confirmation says Turva has not checked the control. Accept it. "Verified" appears under the title, and the mitigation's status and evidence have changed. Open a hazard it controls: its scores are unchanged.
 7. [ ] As the member, start a new draft. As the CSO, in another browser, remove the member's access. As the member, send the draft: it is refused, and every word you wrote is still in the form.
 8. [ ] As the CSO, download the PDF. Its delegations list shows each submission, with who decided and why.
 
@@ -128,7 +128,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo reseeded (`./
 
 ## Debrief
 
-Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 6.
+Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 7.
 
 ### Your call
 
@@ -147,6 +147,17 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 6.
 - [ ] **The Verify confirmation's words.** - "MIT-001 will read verified, with Joseph Okafor's statement and references as its evidence, recorded as your judgement. Turva has not checked that the control works. No hazard's scores change." The button is the ordinary colour, not red. My reading. (Unit 6.)
 - [ ] **The evidence section shows only once something has been sent.** - As the plan said, so a mitigation nobody has sent evidence for shows no empty table. (Unit 6.)
 - [ ] **On the member's page, the "Please check the highlighted fields" message shows at the top of the evidence form, not under the page's title.** The new rule in `AGENTS.md` puts it below the page's title, but the older rule keeps an error about one part of a page with that part, and the form is one section of a longer page. I left it with the form, where the field is. Moving it under the title would put it a screen away from the field on a phone. My reading. (Unit 5.)
+- [ ] **The member's inbox shows the CSO's reason beside a returned submission.** - ADR 0018 says the reason shows "there and in the member's inbox"; the plan's Phase 7 named only "Returned" and the link. I followed the ADR, so the list has a Reason column. The member is checked against their live delegation first, the same check as their page. The other choice is "Returned" alone, with the reason only on their page. My reading. (Unit 7.)
+- [ ] **The envelope counts the evidence as well as the list showing it.** - Waiting evidence counts for every CSO on the file's team until one of them decides it, and returned evidence counts for its member until they send again. Both are tasks, which clear when done, not when opened. The plan named only the inbox page. My reading. (Unit 7.)
+- [ ] **The CSO's list has Mitigation, Safety file and Sent by, the longest waiting first**, with no date column. My reading. (Unit 7.)
+
+### Worth a second look
+
+- [ ] **A malformed `.turva/evidence.yaml` now makes `reindex_safety_files` skip that file**, as a malformed `.turva/delegation.yaml` already does, since both are read in the same step. The file is reported as skipped with the reason, and its index rows stay as they were. (Unit 7.)
+
+### Open risks
+
+- [ ] **The member's inbox was not rendered.** - The render set-up signs in as the demo CSO only. `member-workflow.test.tsx` walks the member's side: the returned row, its reason, and its leaving once they send again. Walk-through step 5 shows it. (Unit 7.)
 
 ### Settled
 
@@ -168,6 +179,12 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 6.
   - The evidence form no longer ends with "A CSO on the safety file's team reads your evidence for MIT-001, then verifies it or returns it to you with a reason.", so it no longer takes `mitigationId`.
   - Tests check each: `MitigationDetail.test.tsx`, `EvidenceSubmissionForm.test.tsx` and `member-workflow.test.tsx`. (Unit 5.)
 - [ ] **The branch moved onto `main` again on 23 December 2026, after #396 let every submit button be pressed on an incomplete form.** The evidence form and the Return pop-up are built on the shared `Form` and `FormModal`, so they took it with no change: a press with the field empty sends nothing, marks the field and says "Please check the highlighted fields" with the count. `main` had also given the old `AssignmentEvidenceForm` a count; it stays deleted, as unit 5 replaced it. `EvidenceSubmissionForm.test.tsx` now presses the button rather than checking it is unavailable (unit 5), and the Return test waits for the message to take focus before typing again, since it takes focus a frame after the press (unit 6). (Units 5 and 6.)
+
+- [ ] **Every CSO on the team sees the same waiting submission, and it leaves every list once one decides it.** - A CSO of the organisation who is not on the file's team, an administrator and the member see nothing; `test_submission_index.py` covers each. (Unit 7.)
+- [ ] **A stale index row shows nothing.** - `test_a_stale_index_row_shows_nothing` writes a waiting and a returned row the file does not hold. (Unit 7.)
+- [ ] **The inbox page test answers each list by its address**, since the page now fetches two lists and the order they arrive in is not fixed. It checks both are fetched again when the envelope's count changes. (Unit 7.)
+- [ ] **Sending evidence, verifying and returning tell the envelope to ask again**, so its count changes without waiting a minute. (Unit 7.)
+- [ ] **The branch moved onto `main` again on 23 December 2026, after #407, #408 and #409.** Two clashes: `app/api/views.py`, where `main` renamed the file check to `visible_file` and unit 4 added `submissions_of`, kept both (unit 4); and `AssignmentTable`, which `main` gave the app's tooltip and two new timestamp tests in `ProposedWorkflows.integrity.test.tsx`. It stays deleted, as unit 5 replaced it, so those two tests went with it (unit 5). (Units 4 and 5.)
 
 ### Screenshots
 
@@ -210,3 +227,7 @@ Built on `feature/evidence-from-members-verified-or-returned`, units 1 to 6.
 10. The evidence submissions table as a CSO sees it, in Storybook, in dark.
 
     ![The submissions table for a CSO, dark](screenshots/2026-12-22-member-evidence-plan-submissions-cso-dark.png)
+
+11. The CSO's inbox, with one member's evidence waiting, in light.
+
+    ![The CSO's inbox](screenshots/2026-12-22-member-evidence-plan-cso-inbox.png)

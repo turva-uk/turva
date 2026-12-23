@@ -1,4 +1,4 @@
-"""TH-006: the envelope's count, and marking a delegation seen, through the API (ADR 0016)."""
+"""TH-006: the envelope's count, marking a delegation seen and the evidence lists, through the API (ADRs 0016 and 0018)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from django.urls import reverse
 from app.api.tests.test_organisations import team_context
 from app.api.tests.test_safety_files import make_user
 from app.safetyfiles.models import DelegationSeen, SafetyFile
+from app.safetyfiles.tests.test_member_evidence import give_back, submit
 from app.safetyfiles.tests.test_mitigation_members import context, give, take_back
 
 pytestmark = pytest.mark.django_db
@@ -117,3 +118,58 @@ def test_the_inbox_lists_new_delegations_first(client, context):
         ("MIT-002", True),
         ("MIT-001", False),
     ]
+
+
+def evidence_url() -> str:
+    return reverse("v1:inbox-evidence")
+
+
+def test_the_envelope_counts_evidence_waiting_for_a_cso_on_the_team(client, context):
+    give(context)
+    sent, _record, _head = submit(context)
+    client.force_login(context["owner"])
+
+    counted = client.get(reverse("v1:inbox"))
+    listed = client.get(evidence_url())
+
+    assert counted.json() == {
+        "total": 1,
+        "sources": [{"source": "evidence_to_decide", "kind": "task", "count": 1}],
+    }
+    assert listed.status_code == 200
+    assert listed["Cache-Control"] == "private, no-store"
+    assert listed.json()["returned"] == []
+    [item] = listed.json()["to_decide"]
+    assert item == {
+        "slug": context["file"].slug,
+        "file_name": context["file"].name,
+        "mitigation_id": "MIT-001",
+        "title": item["title"],
+        "sent_by": sent.person.name,
+        "sent_at": sent.submitted_at,
+    }
+
+
+def test_the_envelope_counts_returned_evidence_for_its_member(client, context):
+    give(context)
+    sent, _record, _head = submit(context)
+    decided, _record, _head = give_back(context, sent.id)
+    client.force_login(context["engineer"])
+    client.post(seen_url(context["file"]))
+
+    counted = client.get(reverse("v1:inbox"))
+    listed = client.get(evidence_url())
+
+    assert counted.json() == {
+        "total": 1,
+        "sources": [{"source": "evidence_returned", "kind": "task", "count": 1}],
+    }
+    assert listed.json()["to_decide"] == []
+    [item] = listed.json()["returned"]
+    assert item["mitigation_id"] == "MIT-001"
+    assert item["returned_at"] == decided.decision.at
+    assert item["reason"] == decided.decision.reason
+
+
+def test_the_inbox_evidence_needs_a_verified_account(context):
+    assert Client().get(evidence_url()).status_code in {401, 403}

@@ -18,6 +18,19 @@ describe("inboxTotal", () => {
     ).toBe(3);
   });
 
+  it("adds the evidence tasks to the delegation notices", () => {
+    expect(
+      inboxTotal({
+        total: 4,
+        sources: [
+          { source: "delegation_notice", kind: "notice", count: 1 },
+          { source: "evidence_to_decide", kind: "task", count: 2 },
+          { source: "evidence_returned", kind: "task", count: 1 },
+        ],
+      }),
+    ).toBe(4);
+  });
+
   it("leaves out a source this client does not know", () => {
     expect(
       inboxTotal({

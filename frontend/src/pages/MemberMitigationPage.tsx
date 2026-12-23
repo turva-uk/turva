@@ -141,6 +141,8 @@ export function MemberMitigationPage() {
     };
     showOutcome({ variant: "success", ...message });
     reload();
+    // Sending again takes a returned submission off the inbox.
+    inboxChanged();
 
     return { state: "success", message };
   }

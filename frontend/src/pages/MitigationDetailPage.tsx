@@ -36,6 +36,7 @@ import {
   verifyEvidence,
 } from "../lib/safety";
 import { apiFailure } from "../lib/forms";
+import { inboxChanged } from "../lib/inbox";
 
 const NOT_FOUND = "That mitigation does not exist, or you do not have access to it.";
 const CONFLICT =
@@ -201,6 +202,8 @@ function Mitigation({
     }
 
     await reload();
+    // A decided submission leaves the inbox, so the envelope asks again.
+    inboxChanged();
     showOutcome({
       variant: "success",
       title: "Verified",
@@ -232,6 +235,7 @@ function Mitigation({
     }
 
     await reload();
+    inboxChanged();
     const message = {
       title: "Returned",
       description: `${submission.name} can see your reason on their page. ${mitigation.id} has not changed.`,

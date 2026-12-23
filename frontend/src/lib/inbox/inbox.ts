@@ -16,7 +16,11 @@ export const INBOX_REFRESH_MS = 60_000;
 export type InboxKind = "notice" | "task";
 
 /** The sources this client knows. A new source on the server needs adding here. */
-export const KNOWN_SOURCES = ["delegation_notice"] as const;
+export const KNOWN_SOURCES = [
+  "delegation_notice",
+  "evidence_to_decide",
+  "evidence_returned",
+] as const;
 
 /** One of the sources this client knows. */
 export type InboxSourceKey = (typeof KNOWN_SOURCES)[number];

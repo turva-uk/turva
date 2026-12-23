@@ -164,6 +164,17 @@ function server() {
         });
         return json({ id: submissions[0]!.id, submissions, head_sha: head }, 201);
       }
+      if (init.method === "POST" && url.endsWith("/return/")) {
+        if (signedIn !== person) return json({ detail: "Not a CSO." }, 403);
+        const returned = submissions.find((value) => url.includes(`/evidence/${value.id}/`));
+        if (!returned || returned.standing !== "waiting")
+          return json({ detail: "Not waiting." }, 400);
+        returned.standing = "returned";
+        returned.reason = (JSON.parse(String(init.body)) as { reason: string }).reason;
+        returned.decided_by = person.full_name;
+        returned.decided_at = "2026-12-22T11:00:00+00:00";
+        return json({ submissions, head_sha: head });
+      }
       if (init.method === "POST") {
         // A new delegation is new again.
         seen = false;
@@ -173,11 +184,59 @@ function server() {
         return json({ delegations: working(), head_sha: head });
       }
       if (url.endsWith("/auth/session/")) return json({ user: signedIn, authenticated: true });
-      if (url.endsWith("/inbox/")) {
-        const count = signedIn === member && given && !seen ? 1 : 0;
+      if (url.endsWith("/inbox/evidence/")) {
+        const latest = submissions[0];
         return json({
-          total: count,
-          sources: count ? [{ source: "delegation_notice", kind: "notice", count }] : [],
+          to_decide:
+            signedIn === person && latest?.standing === "waiting"
+              ? [
+                  {
+                    slug: "demo",
+                    file_name: file.name,
+                    mitigation_id: mitigation.id,
+                    title: mitigation.title,
+                    sent_by: latest.name,
+                    sent_at: latest.submitted_at,
+                  },
+                ]
+              : [],
+          returned:
+            signedIn === member && given && latest?.standing === "returned"
+              ? [
+                  {
+                    slug: "demo",
+                    file_name: file.name,
+                    mitigation_id: mitigation.id,
+                    title: mitigation.title,
+                    returned_at: latest.decided_at,
+                    reason: latest.reason,
+                  },
+                ]
+              : [],
+        });
+      }
+      if (url.endsWith("/inbox/")) {
+        const latest = submissions[0];
+        const sources = [
+          {
+            source: "delegation_notice",
+            kind: "notice",
+            count: signedIn === member && given && !seen ? 1 : 0,
+          },
+          {
+            source: "evidence_to_decide",
+            kind: "task",
+            count: signedIn === person && latest?.standing === "waiting" ? 1 : 0,
+          },
+          {
+            source: "evidence_returned",
+            kind: "task",
+            count: signedIn === member && given && latest?.standing === "returned" ? 1 : 0,
+          },
+        ].filter((value) => value.count > 0);
+        return json({
+          total: sources.reduce((total, value) => total + value.count, 0),
+          sources,
         });
       }
       if (url.endsWith("/mitigations/given-to-me/"))
@@ -214,7 +273,11 @@ function server() {
               can_give: true,
               delegations: working(),
               member_choices: given ? [] : [choice],
-              submissions,
+              // The CSO decides what is still waiting.
+              submissions: submissions.map((value) => ({
+                ...value,
+                can_decide: value.standing === "waiting",
+              })),
               mitigation,
               owner_name: null,
               hazards: [hazard],
@@ -417,4 +480,60 @@ it("a member sends evidence, sees it waiting, and a refused send keeps every wor
     "A corrected statement.",
   );
   expect(screen.getByLabelText("Reference 1")).toHaveValue("CHG-1042");
+});
+
+it("the CSO finds a member's evidence in their inbox, returns it, and the member finds it returned", async () => {
+  const app = server();
+
+  let actor = app.as(person, "/safety-files/demo/mitigations/MIT-001");
+  await actor.click(await screen.findByRole("button", { name: "Delegate to a member" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Delegate MIT-001" }));
+  await actor.click(dialog.getByRole("combobox", { name: "Member" }));
+  await actor.click(
+    await screen.findByRole("option", { name: `${choice.name}, ${choice.email}` }),
+  );
+  await actor.type(dialog.getByRole("textbox", { name: "Delegation ask" }), "Evidence it.");
+  await actor.click(dialog.getByRole("button", { name: "Delegate" }));
+  expect(await screen.findByText("Delegated")).toBeInTheDocument();
+
+  actor = app.as(member, "/safety-files/demo/mitigations/MIT-001/member");
+  await actor.type(
+    await screen.findByRole("textbox", { name: /^Evidence/ }),
+    "Daily report switched on.",
+  );
+  await actor.click(screen.getByRole("button", { name: "Send evidence" }));
+  expect(await screen.findByText("Evidence sent")).toBeInTheDocument();
+
+  actor = app.as(person, "/inbox");
+  const waiting = await screen.findByRole("table", { name: "Evidence to verify or return" });
+  expect(within(waiting).getByText(choice.name)).toBeInTheDocument();
+  await actor.click(within(waiting).getByText(`MIT-001: ${mitigation.title}`));
+  const submissions = await screen.findByRole("table", {
+    name: "Evidence submissions for MIT-001",
+  });
+  await actor.click(within(submissions).getByRole("button", { name: /actions/i }));
+  await actor.click(await screen.findByRole("menuitem", { name: "Return" }));
+  const returning = within(await screen.findByRole("dialog"));
+  await actor.type(returning.getByRole("textbox", { name: /Reason/ }), "Name the test dates.");
+  await actor.click(returning.getByRole("button", { name: "Return" }));
+  expect(await screen.findByText(/can see your reason on their page/)).toBeInTheDocument();
+
+  actor = app.as(member, "/inbox");
+  const returned = await screen.findByRole("table", { name: "Evidence returned to you" });
+  expect(within(returned).getByText("Returned")).toBeInTheDocument();
+  expect(within(returned).getByText("Name the test dates.")).toBeInTheDocument();
+  await actor.click(within(returned).getByText(`MIT-001: ${mitigation.title}`));
+  expect(await screen.findByRole("textbox", { name: /^Evidence/ })).toBeInTheDocument();
+
+  // Sending again takes it off the member's inbox and back onto the CSO's.
+  await actor.type(screen.getByRole("textbox", { name: /^Evidence/ }), "Tested on 1 December.");
+  await actor.click(screen.getByRole("button", { name: "Send evidence" }));
+  expect(await screen.findByText("Evidence sent")).toBeInTheDocument();
+  app.as(member, "/inbox");
+  expect(
+    await screen.findByRole("table", { name: "Mitigations given to you" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("table", { name: "Evidence returned to you" }),
+  ).not.toBeInTheDocument();
 });

@@ -506,6 +506,35 @@ export interface MitigationGivenToMe {
   new: boolean;
 }
 
+/** A member's evidence waiting for the signed-in CSO to verify or return, for the inbox. */
+export interface EvidenceToDecide {
+  slug: string;
+  file_name: string;
+  mitigation_id: string;
+  title: string;
+  /** The member's name, as the file records it. */
+  sent_by: string;
+  /** When they sent it. The server lists the longest waiting first. */
+  sent_at: string;
+}
+
+/** The signed-in member's evidence a CSO returned, with nothing sent since, for the inbox. */
+export interface EvidenceReturned {
+  slug: string;
+  file_name: string;
+  mitigation_id: string;
+  title: string;
+  returned_at: string;
+  /** The CSO's reason, which the member's page shows too. */
+  reason: string;
+}
+
+/** The evidence waiting on the signed-in person, as `GET /inbox/evidence/` sends it. */
+export interface InboxEvidence {
+  to_decide: EvidenceToDecide[];
+  returned: EvidenceReturned[];
+}
+
 export interface MitigationDetail {
   safety_file: SafetyFile;
   can_edit: boolean;

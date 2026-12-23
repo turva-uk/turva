@@ -142,6 +142,7 @@ urlpatterns = [
         name="member-mitigation-seen",
     ),
     path("inbox/", inbox.InboxView.as_view(), name="inbox"),
+    path("inbox/evidence/", inbox.InboxEvidenceView.as_view(), name="inbox-evidence"),
     path(
         "safety-files/<slug:slug>/mitigations/<str:mitigation_id>/evidence/",
         evidence.MitigationEvidenceView.as_view(),
