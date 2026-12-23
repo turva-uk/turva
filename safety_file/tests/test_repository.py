@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess  # nosec B404 - runs git on a test repository
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -18,7 +19,12 @@ import pytest
 import yaml
 
 from safety_file import Author, SafetyFileRepository, git
-from safety_file.errors import NotASafetyFileError, SchemaVersionError, ValidationError
+from safety_file.errors import (
+    DirtyRepositoryError,
+    NotASafetyFileError,
+    SchemaVersionError,
+    ValidationError,
+)
 from safety_file.models import Assessment, Hazard, Mitigation
 from safety_file.render import (
     GENERATED_BANNER,
@@ -28,7 +34,7 @@ from safety_file.render import (
     is_current_hazard_log,
     render_hazard_log,
 )
-from safety_file.repository import committed_organisation_id, slugify
+from safety_file.repository import committed_organisation_id, lacks_members_list, slugify
 from safety_file.team import FileTeam, TeamPerson
 
 from .conftest import TEMPLATE_DIR
@@ -236,6 +242,118 @@ class TestCommittedOrganisation:
         git.commit_all(repository.root, "test: an unreadable team", author)
 
         assert committed_organisation_id(repository.root) is None
+
+
+class TestAddMembersList:
+    """A team record written before mitigation members gets its empty list (ADR 0015)."""
+
+    def older(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> SafetyFileRepository:
+        """A file whose committed team record has no `members`, as before ADR 0015."""
+        repository = TestCreatedWithItsTeam().create(
+            tmp_path / "safety-file", author, template_values, team=TestCreatedWithItsTeam.a_team()
+        )
+        path = repository.root / ".turva" / "team.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        del data["members"]
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        git.commit_all(repository.root, "feat(team): record named CSOs", author=author)
+
+        return repository
+
+    def test_it_adds_the_list_alone_in_one_commit_by_the_author(
+        self,
+        tmp_path: Path,
+        author: Author,
+        other_author: Author,
+        template_values: dict[str, str],
+    ) -> None:
+        repository = self.older(tmp_path, author, template_values)
+        before = yaml.safe_load((repository.root / ".turva" / "team.yaml").read_text())
+        commits = len(repository.history())
+
+        sha = repository.add_members_list(other_author)
+
+        after = yaml.safe_load((repository.root / ".turva" / "team.yaml").read_text())
+        assert after == {**before, "members": []}
+        assert repository.team() == FileTeam.from_dict(after)
+        assert len(repository.history()) == commits + 1
+        assert repository.head_sha == sha
+        changed = git.run(["show", "--name-only", "--format=%an <%ae>", sha], cwd=repository.root)
+        assert changed.split() == [
+            "Joseph",
+            "Okafor",
+            "<j.okafor@riverbank.example.nhs.uk>",
+            ".turva/team.yaml",
+        ]
+        assert not lacks_members_list(repository.root)
+
+    def test_a_record_with_its_list_is_refused_and_left_alone(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        repository = TestCreatedWithItsTeam().create(
+            tmp_path / "safety-file", author, template_values, team=TestCreatedWithItsTeam.a_team()
+        )
+        head = repository.head_sha
+
+        with pytest.raises(ValidationError, match="not written before mitigation members"):
+            repository.add_members_list(author)
+
+        assert repository.head_sha == head
+        assert not lacks_members_list(repository.root)
+
+    def test_uncommitted_changes_are_refused_and_left_for_inspection(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        repository = self.older(tmp_path, author, template_values)
+        head = repository.head_sha
+        path = repository.root / ".turva" / "team.yaml"
+        path.write_text(path.read_text() + "# an unattributed edit\n", encoding="utf-8")
+
+        with pytest.raises(DirtyRepositoryError):
+            repository.add_members_list(author)
+
+        assert repository.head_sha == head
+        assert path.read_text().endswith("# an unattributed edit\n")
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(lambda data: data.pop("reason"), id="another key missing"),
+            pytest.param(lambda data: data.update(note="extra"), id="an extra key"),
+        ],
+    )
+    def test_any_other_shape_is_refused(
+        self,
+        tmp_path: Path,
+        author: Author,
+        template_values: dict[str, str],
+        change: Callable[[dict[str, object]], object],
+    ) -> None:
+        repository = self.older(tmp_path, author, template_values)
+        path = repository.root / ".turva" / "team.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        change(data)
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        git.commit_all(repository.root, "test: another shape", author=author)
+        head = repository.head_sha
+
+        assert not lacks_members_list(repository.root)
+        with pytest.raises(ValidationError):
+            repository.add_members_list(author)
+        assert repository.head_sha == head
+
+    def test_it_reads_the_committed_record_not_the_working_tree(
+        self, tmp_path: Path, author: Author, template_values: dict[str, str]
+    ) -> None:
+        repository = self.older(tmp_path, author, template_values)
+        (repository.root / ".turva" / "team.yaml").write_text("members: []\n", encoding="utf-8")
+
+        assert lacks_members_list(repository.root)
+
+    def test_a_folder_with_no_repository_does_not_lack_it(self, tmp_path: Path) -> None:
+        assert not lacks_members_list(tmp_path / "missing")
 
 
 class TestTypedDetailsInSettings:

@@ -114,11 +114,11 @@ Asked for during the walk through, 23 December 2026: the Unavailable badge's hin
 
 Asked for during the walk through, 23 December 2026, after the older dev safety files could not be read. Built on 23 December 2026 before this phase was written; `/f` checks it and lands it. A new unit.
 
-- [ ] `lacks_members_list()` and `SafetyFileRepository.add_members_list()` in `safety_file/repository.py` add the empty `members` list ADR 0015 made required, in one commit by a named author, refusing a dirty tree or any other shape of record.
-- [ ] The `upgrade_team_files` management command lists them, or with `--apply` upgrades them and rebuilds the index. It runs only on a development stack (`DEBUG` on and a `localhost` address) or at test.turva.org, and refuses everywhere else.
-- [ ] `s/safety-files/upgrade-team-files` and `just upgrade-team-files` (alias `utf`) run it on the dev stack; `docs/docs/test-deployment.md` gives the command on the test server.
-- [ ] Run `./s/test safety_file -k AddMembersList` and `./s/test app/safetyfiles/tests/test_upgrade_team_files.py`.
-- [ ] `SAFETY.md`: this commits to safety files' Git history, so say under the Debrief's `### Your call` why no change is needed: each upgrade is a new attributed commit, history is never rewritten, a dirty tree is skipped, and it cannot run in production. A Clinical Safety Officer decides.
+- [x] `lacks_members_list()` and `SafetyFileRepository.add_members_list()` in `safety_file/repository.py` add the empty `members` list ADR 0015 made required, in one commit by a named author, refusing a dirty tree or any other shape of record.
+- [x] The `upgrade_team_files` management command lists them, or with `--apply` upgrades them and rebuilds the index. It runs only on a development stack (`DEBUG` on and a `localhost` address) or at test.turva.org, and refuses everywhere else.
+- [x] `s/safety-files/upgrade-team-files` and `just upgrade-team-files` (alias `utf`) run it on the dev stack; `docs/docs/test-deployment.md` gives the command on the test server.
+- [x] Run `./s/test safety_file -k AddMembersList` and `./s/test app/safetyfiles/tests/test_upgrade_team_files.py`. Run 23 December 2026: `./s/test safety_file -k "AddMembersList or CommittedOrganisation"`, 17 passed; `./s/test app/safetyfiles/tests/test_upgrade_team_files.py app/safetyfiles/tests/test_reindex.py`, 24 passed. With the environment guard switched off, 6 tests failed.
+- [x] `SAFETY.md`: this commits to safety files' Git history, so say under the Debrief's `### Your call` why no change is needed: each upgrade is a new attributed commit, history is never rewritten, a dirty tree is skipped, and it cannot run in production. A Clinical Safety Officer decides.
 
 ## Phase 8: the guide to creating a safety file describes the drop-down and the reason
 
@@ -129,6 +129,22 @@ From the Debrief, 23 December 2026: "The new guide to creating a safety file sti
 - [ ] Update `frontend/e2e/guides/create-a-safety-file.spec.ts` to choose the organisation from the drop-down and give a reason, and to photograph both, then retake the screenshots with `just guide-screenshots`. Keep the numbering in order, and update `frontend/src/guides/highlights.json` as the run writes it.
 - [ ] Run `npx vitest run --project unit src/guides` and the guide page's tests.
 - [ ] `SAFETY.md`: TH-011 covers guidance that could mislead. Say in the Debrief whether the change needs it, for a Clinical Safety Officer to decide.
+
+## Phase 9: `SAFETY.md` notes the team record upgrade under TH-005
+
+From the Debrief, 23 December 2026: "`SAFETY.md` is unchanged for the team record upgrade". Changes unit 5.
+
+- [x] Add a dated paragraph to `SAFETY.md` beside the other TH-005 notes, scores unchanged. It says `upgrade_team_files` gives an older team record the empty `members` list ADR 0015 made required: one new commit attributed to a named, active account, adding nothing else and granting nobody anything; history is never rewritten; a file with uncommitted changes is skipped; and the command refuses outside a development stack and test.turva.org, which it knows by the site's address. A Clinical Safety Officer decided in `/g`, 23 December 2026, that it is noted here.
+- [x] The commit message of unit 5 says `SAFETY.md` changed, naming TH-005.
+- [x] Run the cspell and Prettier hooks on `SAFETY.md`; no code changes, so no tests beyond those unit 5 already ran. Built 23 December 2026: the paragraph follows the 22 December TH-005 note, under Organisational collaboration and revocation evidence.
+
+## Phase 10: `SAFETY.md` notes the guide change under TH-011
+
+From the Debrief, 23 December 2026: "`SAFETY.md` is unchanged for the guide". Changes unit 6.
+
+- [ ] Add a dated paragraph to `SAFETY.md` beside the other TH-011 notes, scores unchanged. It says the create a safety file guide now describes choosing an organisation where the person holds a current CSO appointment, that the choice is final, and the reason for the team decision; it adds no step that stands in for a clinical judgement, and keeps its DCB0160 quotes unchanged. A Clinical Safety Officer decided in `/g`, 23 December 2026, that it is noted here.
+- [ ] The commit message of unit 6 says `SAFETY.md` changed, naming TH-011.
+- [ ] Run the cspell and Prettier hooks on `SAFETY.md`; no code changes, so no tests beyond those unit 6 already ran.
 
 ## Human walk through
 
@@ -141,7 +157,8 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 5. [x] Open **Safety files** from the side bar, without reloading. There is no **Create safety file** button, and no new file in the list.
 6. [x] Go to `/safety-files/new` in the address bar. The not-found page shows. Reappoint yourself on the organisation page.
 7. [x] **This step makes a safety file unreadable on purpose: put it back at the end.** On **Organisations**, open Riverbank Health Federation and reappoint yourself as its CSO. Then create a new safety file there, named **Unavailable badge test**, standard DCB0160, with any intended use and reason; Turva gives it the address `/safety-files/unavailable-badge-test`. On the dev box, in a terminal, run `cd ~/github/turva/.turva-data/safety-files/unavailable-badge-test && echo broken > .turva/team.yaml`, which changes the safety file's team without committing it. Open **Safety files** from the side bar: **Unavailable badge test** is listed with an **Unavailable** badge and "Not known" for its standard, visibility and created date, and clicking it does nothing. Go to `http://turva.localhost:5223/safety-files/unavailable-badge-test`: "This safety file cannot be read" shows. Then put it back, in the same folder: `git checkout -- .turva/team.yaml`. Reload **Safety files**: the safety file opens as normal.
-8. [ ] On **Safety files**, hover over the **Unavailable** badge left by step 7 (break the team again as step 7 says, then put it back). Its hint sits on the page's own colour with a thin line round it, clear of the grey row beneath, and looks the same as the hint on the table's search button. Then open a hazard and hover over its saved version, beside its title: the same hint shows the full reference. No small plain browser hint appears anywhere.
+8. [x] On **Safety files**, hover over the **Unavailable** badge left by step 7 (break the team again as step 7 says, then put it back). Its hint sits on the page's own colour with a thin line round it, clear of the grey row beneath, and looks the same as the hint on the table's search button. Then open a hazard and hover over its saved version, beside its title: the same hint shows the full reference. No small plain browser hint appears anywhere.
+9. [x] In the worktree, run `just upgrade-team-files --author <the demo account's email>`. It lists nothing to upgrade and says "No older team records found (development)." Nothing is changed without `--apply`.
 
 ## Decisions
 
@@ -153,7 +170,7 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 
 ## Debrief
 
-Built on `feature/organisation-chosen-on-create`, units 1 to 4.
+Built on `feature/organisation-chosen-on-create`, units 1 to 5.
 
 ### Your call
 
@@ -167,9 +184,12 @@ Built on `feature/organisation-chosen-on-create`, units 1 to 4.
 - [x] **The note on the form says "You become its accountable CSO", with a lock icon.** - The plan gave the description only. I chose the title and the icon, to say the choice is final. My reading. (Unit 2.) Seen in the walk through, steps 1 and 2, with no change asked. Settled in `/g`, 22 December 2026.
 - [x] **A file listed in the wrong organisation by a stale index tells that organisation's CSOs it is unavailable.** - The unavailable check reads the organisation from the index, since the team cannot be read. It says only that a file with that name exists and cannot be read, which the organisation's page already lists, and grants nothing. (Unit 2.) Change: say unavailable only when the file's last committed team in Git names the same organisation, so a missing repository says not found to everyone, in Phase 5. Answered in `/g`, 22 December 2026.
 
-- [ ] **The hints on the badges, dates and version references reach only a mouse.** - The Unavailable and Under NDA badges, the full dates in the safety files and assignments tables, and a hazard's or mitigation's version reference cannot take keyboard focus, so `AppTooltip` opens on hover alone. A screen reader is told the hint only while it is open. The browser's `title` they had before was hover only too, but some screen readers read it as a description. Two fixes would each change a shared component: make each one focusable, which adds a Tab stop for every date in a table, or give each a hidden description that a screen reader always reads. Not changed here. A question for you. (Unit 4, Phase 6.)
-- [ ] **In dark mode the tooltip's line is a mid purple, not the drop-downs' border.** - `AppTooltip.module.css` uses `primary-6`. Turva's dark drop-down border is `DARK_SURFACES.inputBorder`, near black, which barely shows on the dark page. My reading. (Unit 4, Phase 6.)
-- [ ] **Departed from the plan: the guide moved to Phase 8.** - `/g` added the guide as Phase 6, but the tooltip and upgrade work were already built and uncommitted together. Landing them first, as Phases 6 and 7, kept each unit to its own files. (Unit 4.)
+- [x] **The hints on the badges, dates and version references reach only a mouse.** - The Unavailable and Under NDA badges, the full dates in the safety files and assignments tables, and a hazard's or mitigation's version reference cannot take keyboard focus, so `AppTooltip` opens on hover alone. A screen reader is told the hint only while it is open. The browser's `title` they had before was hover only too, but some screen readers read it as a description. Two fixes would each change a shared component: make each one focusable, which adds a Tab stop for every date in a table, or give each a hidden description that a screen reader always reads. Not changed here. A question for you. (Unit 4, Phase 6.) Kept as built: a hidden description for each is added to the to-do list. Answered in `/g`, 23 December 2026.
+- [x] **In dark mode the tooltip's line is a mid purple, not the drop-downs' border.** - `AppTooltip.module.css` uses `primary-6`. Turva's dark drop-down border is `DARK_SURFACES.inputBorder`, near black, which barely shows on the dark page. My reading. (Unit 4, Phase 6.) My call, technical: the drop-downs' dark border barely shows on the dark page.
+- [x] **Departed from the plan: the guide moved to Phase 8.** - `/g` added the guide as Phase 6, but the tooltip and upgrade work were already built and uncommitted together. Landing them first, as Phases 6 and 7, kept each unit to its own files. (Unit 4.) My call, technical.
+
+- [x] **`SAFETY.md` is unchanged for the team record upgrade.** - It commits to safety files' Git history, which the audit trail covers, so a Clinical Safety Officer decides. My reasoning: each upgrade is a new commit attributed to a named, active account, adding an empty `members` list and nothing else; history is never rewritten; a file with uncommitted changes is skipped; and the command refuses outside a development stack and test.turva.org. An empty list grants nobody anything. A question for you. (Unit 5, Phase 7.) Change: note it under TH-005, scores unchanged, in Phase 9. Answered in `/g`, 23 December 2026, by a Clinical Safety Officer.
+- [x] **The upgrade knows test.turva.org by its address alone.** - `maintenance_environment()` in `app/safetyfiles/management/commands/upgrade_team_files.py` reads the host from `SITE_BASE_URL`. The Helm chart's default `host` in `helm/turva/values.yaml` is test.turva.org, so a production install that kept that default would let it run. The other choice is an explicit setting naming the environment, which the deployment would have to set. My reading. (Unit 5, Phase 7.) Kept as built: a production install with the test address would be broken anyway. Answered in `/g`, 23 December 2026.
 
 ### Worth a second look
 
@@ -189,7 +209,7 @@ Built on `feature/organisation-chosen-on-create`, units 1 to 4.
 - [x] **The Safety files list still leaves out a broken file with a team.** - Its CSOs can open it by its address, or find it on the organisation's page, and are told it is unavailable. Listing it as unavailable would be a further change. (Unit 2.) Change: list it as unavailable to current CSOs in its organisation, with no link, in Phase 5. Answered in `/g`, 22 December 2026.
 - [x] **Two frontend tests timed out once under load.** - `SupplierSourcePages.test.tsx` and `HazardForm.test.tsx` failed in the full run of the pages, the app and the library, then passed when run alone. Neither touches this work. (Unit 1.) My call, technical: left for the full run at `/publish`. Settled in `/g`, 22 December 2026.
 
-- [ ] **Found, not part of this work: the editor's writing area shows no focus ring.** - The render's keyboard pass found no visible focus on the "Residual risk statement" textbox in the Markdown editor story, in light or dark. In dark mode the editor's border changes colour on focus, which the pass does not count; in light mode nothing changes. `MarkdownEditor.module.css` in `frontend/src/components/markdown-editor/`. This unit changed only the toolbar. Not changed here. (Found in unit 4's review.)
+- [x] **Found, not part of this work: the editor's writing area shows no focus ring.** - The render's keyboard pass found no visible focus on the "Residual risk statement" textbox in the Markdown editor story, in light or dark. In dark mode the editor's border changes colour on focus, which the pass does not count; in light mode nothing changes. `MarkdownEditor.module.css` in `frontend/src/components/markdown-editor/`. This unit changed only the toolbar. Not changed here. (Found in unit 4's review.) Added to the to-do list. Answered in `/g`, 23 December 2026.
 
 ### Settled
 
@@ -214,7 +234,11 @@ Built on `feature/organisation-chosen-on-create`, units 1 to 4.
 - [x] **The create form is a Storybook component**, `SafetyFileCreateForm`, with five stories and its own tests, and the page keeps the reading and saving. (Unit 3.) Settled in discussion before the build.
 - [x] **Review fix: the stale-session message**, proved by `says so when the session is out of date and no organisation can be chosen`, which failed first. (Unit 1.) Settled in discussion before the build.
 
-- [ ] **Every hint on hover is `AppTooltip`, drawn clear of table rows**, as asked in the walk through on 23 December 2026. ESLint refuses Mantine's `Tooltip` outside `AppTooltip` and a `title` that the browser would show, and `AGENTS.md` records the rule. `expectHoverHint` in `frontend/src/test/test-utils.tsx` checks a hint shows and no `title` is left on the page. `names each toolbar button in the app's tooltip, never the browser's` in `MarkdownEditor.test.tsx` failed with `ToolbarHint`'s `title` removal switched off. Run: `npx vitest run --project unit --maxWorkers=12`, 3905 passed; the stories of every part that uses the tooltip in `storybook-light` and `storybook-dark`, 1336 passed. Rendered the changed stories at 320, 390, 768 and 1440 wide and 200% zoom, light and dark: the long hint wraps at 320 wide. (Unit 4, Phase 6.)
+- [x] **Every hint on hover is `AppTooltip`, drawn clear of table rows**, as asked in the walk through on 23 December 2026. ESLint refuses Mantine's `Tooltip` outside `AppTooltip` and a `title` that the browser would show, and `AGENTS.md` records the rule. `expectHoverHint` in `frontend/src/test/test-utils.tsx` checks a hint shows and no `title` is left on the page. `names each toolbar button in the app's tooltip, never the browser's` in `MarkdownEditor.test.tsx` failed with `ToolbarHint`'s `title` removal switched off. Run: `npx vitest run --project unit --maxWorkers=12`, 3905 passed; the stories of every part that uses the tooltip in `storybook-light` and `storybook-dark`, 1336 passed. Rendered the changed stories at 320, 390, 768 and 1440 wide and 200% zoom, light and dark: the long hint wraps at 320 wide. (Unit 4, Phase 6.) Settled.
+
+- [x] **The upgrade script lands as asked in the walk through**, on 23 December 2026: `just upgrade-team-files` (alias `utf`) and `s/safety-files/upgrade-team-files` run the `upgrade_team_files` command, which lists older team records, or with `--apply` upgrades them and rebuilds the index. Run: `./s/test safety_file -k "AddMembersList or CommittedOrganisation"`, 17 passed; `./s/test app/safetyfiles/tests/test_upgrade_team_files.py app/safetyfiles/tests/test_reindex.py`, 24 passed. Six of the command's tests failed with its environment guard switched off. (Unit 5, Phase 7.) Settled.
+
+- [ ] **`SAFETY.md` notes the team record upgrade under TH-005**, scores unchanged, as decided in `/g` on 23 December 2026. The paragraph follows the 22 December TH-005 note. (Unit 5, Phase 9.)
 
 ### Screenshots
 

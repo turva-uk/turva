@@ -125,6 +125,17 @@ helm -n turva-test history turva
 
 Application logs can contain console-mail bearer links. Do not copy them into Actions logs, issues or shared transcripts. Keep a failed migration's pod/logs until inspected. A new deployment removes completed or failed Jobs from the previous Helm revision, so capture any needed diagnostic evidence privately first. If a migration partially applied, fix forward or restore a verified compatible database/evidence pair. Do not automatically resume the old release.
 
+### Upgrade older team records
+
+A safety file created before mitigation members were recorded (ADR 0015) has a team record with no `members` list. Turva cannot read its team, so the file opens for nobody and its organisation's CSOs see it listed as unavailable. On the host, list them first, then upgrade them, naming the active account each commit is attributed to:
+
+```sh
+k3s kubectl -n turva-test exec deployment/turva-web -- python manage.py upgrade_team_files --author <email>
+k3s kubectl -n turva-test exec deployment/turva-web -- python manage.py upgrade_team_files --author <email> --apply
+```
+
+Each upgrade is one new commit that adds the empty list and changes nothing else, and the index is rebuilt afterwards. A file with uncommitted changes is skipped and left for inspection. The command runs only on a development stack, where it is `just upgrade-team-files`, and on test.turva.org. It refuses anywhere else.
+
 ## Storage, email and readiness limits
 
 The evidence, database and malware signature claims use `turva-local-retain`, backed by this server's local disk. The signatures are not evidence, so their claim is not kept on uninstall. Both PVCs are retained on Helm uninstall and their PVs have a `Retain` reclaim policy. This does not protect against host loss, administrator deletion or corruption. Local-path requested sizes are not filesystem quotas. Image imports also accumulate on the node; monitor disk use and prune only inspected unused images, never evidence or database volumes.
