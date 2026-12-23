@@ -50,7 +50,8 @@
  * ```
  */
 
-import { Modal, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
+import { PopUpModal } from "@/components/page-message";
 import { useState, type ReactNode } from "react";
 import type { DefaultValues, FieldValues } from "react-hook-form";
 
@@ -142,7 +143,7 @@ export default function FormModal<T extends FieldValues>({
   if (!opened) return null;
 
   return (
-    <Modal
+    <PopUpModal
       opened={opened}
       onClose={close}
       closeOnClickOutside={false}
@@ -156,9 +157,9 @@ export default function FormModal<T extends FieldValues>({
           Mantine's modal title, so the dialog is named by it, drawn as a
           plain wrapper round our own heading, which stays the h2.
         */}
-        <Modal.Title renderRoot={(props) => <div {...props} />}>
+        <PopUpModal.Title renderRoot={(props) => <div {...props} />}>
           <Heading>{title}</Heading>
-        </Modal.Title>
+        </PopUpModal.Title>
 
         {outcome ? (
           <>
@@ -184,6 +185,6 @@ export default function FormModal<T extends FieldValues>({
           </>
         )}
       </Stack>
-    </Modal>
+    </PopUpModal>
   );
 }

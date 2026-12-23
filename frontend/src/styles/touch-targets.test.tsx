@@ -7,7 +7,7 @@
  * these would fail.
  */
 
-import { Button, Modal, PasswordInput, TextInput } from "@mantine/core";
+import { Button, PasswordInput, TextInput } from "@mantine/core";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -15,13 +15,14 @@ import FormStatus from "@/components/form/Form/FormStatus";
 import PasswordField from "@/components/form/PasswordField";
 import TextField from "@/components/form/TextField";
 import { renderWithMantine } from "@/test/test-utils";
+import { PopUpModal } from "@/components/page-message";
 
 describe("touch-targets.css selectors", () => {
   it("reaches the modal close button", () => {
     renderWithMantine(
-      <Modal opened onClose={vi.fn()} title="Example">
+      <PopUpModal opened onClose={vi.fn()} title="Example">
         Body
-      </Modal>,
+      </PopUpModal>,
     );
 
     const close = screen.getByRole("button", { name: "Close dialog" });

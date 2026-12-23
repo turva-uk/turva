@@ -1,0 +1,21 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Page message/Page state message/Guide" />
+
+# Page state message
+
+A page state message is the large coloured card that says something about the page while it holds: "This safety file does not validate", "Linked hazard unavailable", "Could not load that hazard". It always shows directly under the page's title, wherever on the page it is written, so nobody misses it below the fold.
+
+## How to use it
+
+- **Write it where its condition is worked out**, as a page or a component would have placed the card itself. A reader of the code still sees why it shows.
+- **Leave a short line in its place** when the part it is about would otherwise show a heading with nothing under it, such as "Not available.".
+- **It takes the same props as `StateMessage`**, the card it draws. Nothing else may draw that card: ESLint refuses it outside this folder.
+
+## How it behaves
+
+- **The outcome of what the person just did comes first**, such as "Hazard saved", then the state messages in the order they appeared.
+- **One that appears while the title is scrolled out of view** scrolls the page up to it and takes focus. One that appears while the title is showing only appears, so opening a page never jumps.
+- **On a page with no title**, it shows above the page's content.
+- **Outside a page**, as in a component's story, it shows where it is written.
+- **Never in a pop-up.** The page's title is behind it, and a pop-up says how things went in small text, as `FormModal` does. Inside one, it throws in development and tests.

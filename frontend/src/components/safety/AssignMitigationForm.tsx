@@ -50,7 +50,8 @@
 
 import { useEffect, useState } from "react";
 import { Controller } from "react-hook-form";
-import { Modal, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
+import { PopUpModal } from "@/components/page-message";
 import ActionCard from "@/components/action-card";
 import { ActiveStatusBadge } from "@/components/badge";
 import type { BadgeColour } from "@/components/badge/badgeColours";
@@ -317,7 +318,7 @@ export default function AssignMitigationForm({
         </ConfirmModal>
       )}
       {canGive && (
-        <Modal
+        <PopUpModal
           opened={nobody}
           onClose={() => setNobody(false)}
           withCloseButton={false}
@@ -329,13 +330,13 @@ export default function AssignMitigationForm({
               Mantine's modal title, so the dialog is named by it, drawn as
               a plain wrapper round our own heading, as FormModal does.
             */}
-            <Modal.Title renderRoot={(props) => <div {...props} />}>
+            <PopUpModal.Title renderRoot={(props) => <div {...props} />}>
               <Heading>{`Delegate ${mitigation.id}`}</Heading>
-            </Modal.Title>
+            </PopUpModal.Title>
             <StatusLine variant="info" title="Nobody to delegate to" description={NOBODY} />
             <ButtonPair acceptLabel="Close" onAccept={() => setNobody(false)} />
           </Stack>
-        </Modal>
+        </PopUpModal>
       )}
       {canGive && (
         <FormModal<DelegationValues>
