@@ -171,7 +171,7 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 
 ## Debrief
 
-Built on `feature/organisation-chosen-on-create`, units 1 to 6.
+Built on `feature/organisation-chosen-on-create`, units 1 to 7.
 
 ### Your call
 
@@ -248,6 +248,9 @@ Built on `feature/organisation-chosen-on-create`, units 1 to 6.
 - [x] **`SAFETY.md` notes the team record upgrade under TH-005**, scores unchanged, as decided in `/g` on 23 December 2026. The paragraph follows the 22 December TH-005 note. (Unit 5, Phase 9.) Settled: the note says what was decided in `/g`.
 
 - [x] **`SAFETY.md` notes the guide change under TH-011**, scores unchanged, as decided in `/g` on 23 December 2026. The paragraph closes the In-app guides section. (Unit 6, Phase 10.) Settled: the note says what was decided in `/g`.
+
+- [x] **Unit tests allow 15 seconds, not Vitest's default 5.** - The full local frontend gate failed twice at `/publish` on 23 December 2026, each time on the slowest form tests, in `HazardForm.test.tsx`, `hazard-writes.test.tsx` and `mitigation-writes.test.tsx`. Each passed alone in about 1.5 seconds, and takes up to 3.3 seconds on CI, but went over 5 seconds while another worktree's tests shared the machine. The libraries match the lockfile and CI. `testTimeout: 15000` in the `unit` project of `frontend/vitest.config.ts`. The same unit carries the higher Bandit floors that `./s/lint` measured, as `s/floors/minimums` asks. (Unit 7.) Asked for in discussion, 23 December 2026.
+- [x] **The full local gates did not pass before publishing.** - `./s/lint` and `./s/test` passed; `./s/frontend` failed only on those time limits, and was not run again with the new limit, at the author's request. GitHub CI is the gate. Asked for in discussion, 23 December 2026.
 
 ### Screenshots
 
