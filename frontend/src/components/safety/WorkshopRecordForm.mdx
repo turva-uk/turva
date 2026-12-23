@@ -1,0 +1,20 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Safety/Workshop record form/Guide" />
+
+# Workshop record form
+
+The pop-up form that **Record a workshop** opens over a safety file's Workshops page. Turva does not host or record workshops: people hold them in a room or on a call, and the hazards they find go in the hazard log. The file records only the day each workshop was held, and optionally the day the next one is due by, so Turva knows when to remind the accountable CSO to arrange one (ADR 0018).
+
+## How it behaves
+
+- **The day held is required**, and cannot be after today.
+- **The next due by day is optional**, and must be after the day held. Turva reminds the accountable CSO from the day after it.
+- **A press on an incomplete form sends nothing.** Each problem shows beside its field, and "Please check the highlighted fields" shows under the pop-up's title, as every `FormModal` does.
+- **A refusal or a stale save keeps the dates as typed**, and says why under the pop-up's title.
+- **Once recorded, the pop-up says so**, with the day held, and offers **Close**. **Cancel** closes it without recording.
+- **A recorded workshop is never changed.** A wrong one is put right by recording another: the latest recorded is the one that counts.
+
+## Use it
+
+Only the Workshops page opens it, and only for the person who may record a workshop. The page's `onSubmit` calls `recordWorkshop` from `@/lib/safety`, sending the `head_sha` it read as `expected_head`, answers with how it went, and reads the workshops again once one is recorded, so the list behind the pop-up is current. Stories and tests pass a stub.

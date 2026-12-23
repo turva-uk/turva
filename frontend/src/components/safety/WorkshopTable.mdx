@@ -1,0 +1,17 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Safety/Workshop table/Guide" />
+
+# Workshop table
+
+Every clinical safety workshop a safety file records, on its **Workshops** page. Turva does not host or record workshops: it keeps the day each was held, the day the next is due by when one was given, who recorded it and when (ADR 0018).
+
+## How it behaves
+
+- **Newest recorded first.** The latest recorded entry is the one reminders go by, and it may not be the latest held: a workshop recorded late, after a newer one, still counts. So the top row says "Reminders go by this one", and the rows never re-sort.
+- **Recording is offered only to the person who may**: the accountable CSO, or the owner of a file without a team. It is an icon in the table's bar, or a card when none is recorded yet. Anyone else who can read the file sees the list alone.
+- **An entry is never changed.** A wrong one is put right by recording another, so both stay listed.
+
+## Use it
+
+A page reads the record with `useWorkshops(slug)` from `@/lib/safety`, passes its `workshops`, and gives `onRecord` only when `can_record` is true. `onRecord` opens the **Record a workshop** pop-up form, `WorkshopRecordForm`, over the page.

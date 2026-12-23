@@ -3,7 +3,7 @@
  *
  * The overview shows the file's name and anything that needs attention,
  * then a card for each part: documents, team, hazards, mitigations, supplier
- * documents and the audit trail, and last the PDF download. Each card opens that part's own view,
+ * documents, workshops and the audit trail, and last the PDF download. Each card opens that part's own view,
  * at its own address, which the side bar names beneath the file. All of
  * them read the same `getFile` response, so a view shows exactly what the
  * overview counted.
@@ -14,7 +14,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
-import type { Mitigation, SafetyDocumentListing, SafetyFileDetail } from "../api/types";
+import type {
+  Mitigation,
+  SafetyDocumentListing,
+  SafetyFileDetail,
+  WorkshopRecord,
+} from "../api/types";
+import type { FormSubmitResult } from "../components/form/Form";
 import ActionCard from "../components/action-card";
 import { ExtraButton } from "../components/button";
 import {
@@ -48,17 +54,32 @@ import {
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
 import NdaBadge from "../components/safety/NdaBadge";
-import { documentPath, getFile, isNotFound } from "../lib/safety";
+import WorkshopCard from "../components/safety/WorkshopCard";
+import WorkshopRecordForm, {
+  type WorkshopValues,
+} from "../components/safety/WorkshopRecordForm";
+import WorkshopTable from "../components/safety/WorkshopTable";
+import { dayText } from "../components/safety/workshopText";
+import { apiFailure } from "../lib/forms";
+import {
+  documentPath,
+  getFile,
+  isConflict,
+  isNotFound,
+  recordWorkshop,
+  useWorkshops,
+} from "../lib/safety";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
 
 /** The parts of a file that have a view of their own. */
-type Part = "documents" | "hazards" | "mitigations" | "audit-trail";
+export type Part = "documents" | "hazards" | "mitigations" | "workshops" | "audit-trail";
 
 const PART_TITLES: Record<Part, string> = {
   documents: "Documents",
   hazards: "Hazards",
   mitigations: "Mitigations",
+  workshops: "Workshops",
   "audit-trail": "Audit trail",
 };
 
@@ -134,7 +155,7 @@ const documentColumns: Column<SafetyDocumentListing>[] = [
  * until it arrives. A part's view names itself beneath the file, as the
  * file team page does.
  */
-function SafetyFileLoader({
+export function SafetyFileLoader({
   part,
   children,
 }: {
@@ -233,19 +254,26 @@ function RepositoryMissing({ detail }: { detail: SafetyFileDetail }) {
   );
 }
 
-/** A part's view: its title, the file it belongs to, then its content. */
-function PartView({
+/**
+ * A part's view: its title, the file it belongs to, then its content. A
+ * form that adds to the part, such as recording a workshop, gives its own
+ * title. It adds no level to the side bar, which marks the part, as a new
+ * mitigation's form marks "Mitigations".
+ */
+export function PartView({
   part,
   detail,
+  title,
   children,
 }: {
   part: Part;
   detail: SafetyFileDetail;
+  title?: string;
   children: ReactNode;
 }) {
   return (
     <Stack gap="lg">
-      <PageHeader title={PART_TITLES[part]} subtitle={detail.safety_file.name} />
+      <PageHeader title={title ?? PART_TITLES[part]} subtitle={detail.safety_file.name} />
       <ValidationProblems detail={detail} />
       {detail.repository_missing ? <RepositoryMissing detail={detail} /> : children}
     </Stack>
@@ -341,6 +369,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
   const blocking = detail.blocking ?? [];
   const open = hazards.filter((hazard) => hazard.status === "open").length;
   const team = detail.team;
+  const workshops = useWorkshops(file.slug, Boolean(detail.repository_missing));
 
   const teamSummary = team
     ? `Accountable CSO: ${team.accountable.name} (${team.accountable.email}). ${team.organisation_name}, ${count(team.collaborators.length, "named CSO collaborator")}.`
@@ -429,6 +458,13 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
                 void navigate(uploadFirst ? `${path}/sources/new` : `${path}/sources`)
               }
             />
+            {(workshops.record || workshops.error) && (
+              <WorkshopCard
+                record={workshops.record ?? { latest: null }}
+                error={workshops.error}
+                onOpen={() => void navigate(`${path}/workshops`)}
+              />
+            )}
             <ActionCard
               icon={<IconClock />}
               title="Audit trail"
@@ -609,6 +645,102 @@ export function SafetyFileMitigationsPage() {
         );
       }}
     </SafetyFileLoader>
+  );
+}
+
+export function SafetyFileWorkshopsPage() {
+  return (
+    <SafetyFileLoader part="workshops">
+      {(detail) => (
+        <PartView part="workshops" detail={detail}>
+          <Workshops detail={detail} />
+        </PartView>
+      )}
+    </SafetyFileLoader>
+  );
+}
+
+const WORKSHOP_CONFLICT =
+  "Somebody changed this safety file after you opened it. Nothing was saved. Reload the page and try again.";
+
+/**
+ * Every workshop the file records, newest recorded first (ADR 0019). The
+ * person who may record one is offered **Record a workshop**, which opens
+ * the pop-up form over the list. A save sends the version read as
+ * `expected_head`, and the save's answer, the workshops at the new version,
+ * replaces the list, so the next save is made against it. A
+ * failed read says so in place of the list, so it never reads as none
+ * recorded.
+ */
+function Workshops({ detail }: { detail: SafetyFileDetail }) {
+  const slug = detail.safety_file.slug;
+  const { record, error, replace } = useWorkshops(slug);
+  const [recording, setRecording] = useState(false);
+
+  if (error) {
+    return (
+      <PageStateMessage
+        role="alert"
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="Could not read the workshops"
+        description={error}
+      />
+    );
+  }
+  if (record === null) return <PageSpinner label="Loading the workshops" />;
+
+  const expectedHead = record.head_sha;
+
+  async function save(values: WorkshopValues): Promise<FormSubmitResult<WorkshopValues>> {
+    let answered: WorkshopRecord;
+
+    try {
+      answered = await recordWorkshop(slug, {
+        held_on: values.held_on,
+        next_due_by: values.next_due_by || null,
+        expected_head: expectedHead,
+      });
+    } catch (failed: unknown) {
+      if (isConflict(failed)) {
+        return {
+          state: "error",
+          message: { title: "Not recorded", description: WORKSHOP_CONFLICT },
+        };
+      }
+
+      return apiFailure<WorkshopValues>(failed, "Not recorded", ["held_on", "next_due_by"]);
+    }
+
+    replace(answered);
+
+    return {
+      state: "success",
+      message: {
+        title: "Workshop recorded",
+        description: `Held on ${dayText(values.held_on)}.`,
+      },
+    };
+  }
+
+  return (
+    <>
+      <BodyText>
+        The days this file's clinical safety workshops were held. Turva does not hold workshops:
+        it reminds the accountable CSO when one is due, until the next is recorded.
+      </BodyText>
+      <WorkshopTable
+        workshops={record.workshops}
+        onRecord={record.can_record ? () => setRecording(true) : undefined}
+      />
+      {record.can_record && (
+        <WorkshopRecordForm
+          opened={recording}
+          onClose={() => setRecording(false)}
+          onSubmit={save}
+        />
+      )}
+    </>
   );
 }
 

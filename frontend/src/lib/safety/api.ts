@@ -47,6 +47,8 @@ import type {
   ReturnEvidenceInput,
   SubmitEvidenceInput,
   VerifyEvidenceInput,
+  RecordWorkshopInput,
+  WorkshopRecord,
 } from "@/api/types";
 import type { SaveEntry } from "@/components/markdown-editor/blocks";
 
@@ -270,6 +272,22 @@ export async function giveMitigation(
     `${filePath(slug)}mitigations/${routeIdentifier(mitigationId, "mitigation")}/members/`,
     input,
   );
+}
+
+/** The workshops a file records, and whether the reader may record one (ADR 0019). */
+export async function getWorkshops(
+  slug: string,
+  signal?: AbortSignal,
+): Promise<WorkshopRecord> {
+  return api.get<WorkshopRecord>(`${filePath(slug)}workshops/`, signal);
+}
+
+/** Records when a workshop was held, and optionally when the next is due by. */
+export async function recordWorkshop(
+  slug: string,
+  input: RecordWorkshopInput,
+): Promise<WorkshopRecord> {
+  return api.post<WorkshopRecord>(`${filePath(slug)}workshops/`, input);
 }
 
 /** Takes a mitigation back from one member. The answer holds nothing of it. */

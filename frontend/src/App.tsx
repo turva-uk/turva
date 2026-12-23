@@ -12,6 +12,7 @@ import { PageHeader } from "./components/typography";
 import { LoginPage } from "./pages/LoginPage";
 import {
   SafetyFileAuditTrailPage,
+  SafetyFileWorkshopsPage,
   SafetyFileDetailPage,
   SafetyFileDocumentsPage,
   SafetyFileHazardsPage,
@@ -427,6 +428,14 @@ export function App() {
             element={
               <RequireSession verified>
                 <SafetyFileMitigationsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/workshops"
+            element={
+              <RequireSession verified>
+                <SafetyFileWorkshopsPage />
               </RequireSession>
             }
           />

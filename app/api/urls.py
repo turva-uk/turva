@@ -10,7 +10,16 @@ a second `include()` rather than a branch inside every view.
 
 from django.urls import path
 
-from app.api import confidentiality, evidence, inbox, members, organisations, sources, views
+from app.api import (
+    confidentiality,
+    evidence,
+    inbox,
+    members,
+    organisations,
+    sources,
+    views,
+    workshops,
+)
 
 app_name = "v1"
 
@@ -85,6 +94,11 @@ urlpatterns = [
         "safety-files/<slug:slug>/confidentiality/",
         confidentiality.ConfidentialityView.as_view(),
         name="safety-file-confidentiality",
+    ),
+    path(
+        "safety-files/<slug:slug>/workshops/",
+        workshops.WorkshopsView.as_view(),
+        name="safety-file-workshops",
     ),
     # Session and authentication. `session/` also sets the CSRF cookie, so the
     # client calls it before its first unsafe request.

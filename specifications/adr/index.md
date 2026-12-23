@@ -22,6 +22,7 @@ One file per decision, numbered, never rewritten once accepted. A decision that 
 - [0016: Delegations are recorded in their own file](0016-delegations-in-their-own-file.md) - Accepted; implementation in progress, 2026-12-21
 - [0017: Narratives are formatted in the PDF, as on their pages](0017-narratives-formatted-in-the-pdf.md) - Accepted; implemented, 2026-12-22
 - [0018: Members submit evidence, and a CSO verifies or returns it](0018-member-evidence-and-cso-decisions.md) - Accepted; implementation in progress, 2026-12-22
+- [0018: Workshop dates are recorded](0018-workshop-dates-are-recorded.md) - Accepted; implementation in progress, 2026-12-23
 
 0002 and 0003 are a matched pair, and reading them together is more use than reading either alone: 0002 withdrew the API and named the condition under which it should come back, and 0003 is that condition being met. The constraint 0002 offered as reassurance - that an HTTP layer over the core cannot weaken the safety rules, because the core holds them - is the main design instruction in 0003.
 

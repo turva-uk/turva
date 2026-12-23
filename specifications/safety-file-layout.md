@@ -13,7 +13,8 @@ This document is the contract between the storage layer, the document pipeline, 
 │   ├── team.yaml                  # Required from version 2; absent in owner-only version 1
 │   ├── delegation.yaml            # Who was delegated which mitigation, from version 2; absent until the first
 │   ├── evidence.yaml              # Members' evidence and CSOs' decisions, from version 2; absent until the first
-│   └── confidentiality.yaml       # The NDA setting, from version 2; absent until first set
+│   ├── confidentiality.yaml       # The NDA setting, from version 2; absent until first set
+│   └── workshops.yaml             # When workshops were held, any version; absent until the first
 ├── mkdocs.yml                     # Zensical site configuration
 ├── sources/                       # Version 3 only: supplier input, never published
 │   └── SRC-001/
@@ -173,6 +174,8 @@ The supplier's document is committed in the repository ([ADR 0011](adr/0011-supp
 ### The NDA setting
 
 `.turva/confidentiality.yaml` records whether the file is held under a non-disclosure agreement (NDA), as [ADR 0011](adr/0011-supplier-documents-in-git-and-the-nda-setting.md) sets out. It contains exactly `under_nda`, true or false, and `reason`, why the setting was last turned off, which must be non-empty when `under_nda` is false. A file without it has never been under an NDA. Only a file with a team may hold it, and each change is one attributable commit; who changed it and when come from Git. While it is on, the application treats the file as private whatever its visibility says, and the PDF export's cover says it is not to be shared.
+
+`.turva/workshops.yaml` records when the file's clinical safety workshops were held ([ADR 0018](adr/0018-workshop-dates-are-recorded.md)), so Turva knows when to remind the accountable CSO to arrange one. It contains exactly `workshops`, a list, oldest first. Each workshop has exactly `held_on`, a date written as `YYYY-MM-DD`; `next_due_by`, a date after `held_on`, or `null`; `recorded_by`, with exactly `user_id`, `name` and `email`; and `recorded_at`, an ISO 8601 date and time with its zone. It holds no attendees, notes or recording. An entry is never changed or removed: a wrong one is put right by recording another, and the latest recorded entry is the one that counts. Version-1 and version-2 files may both hold it, and each workshop recorded is one attributable commit. The file is written by the server, so its names and times come from the acting account and the server's clock.
 
 Identifiers are `SRC-001` per source and `EXT-001` per run within a source, with `C-001` for a candidate and `U-001` for an unreadable item within a run. None is reused.
 

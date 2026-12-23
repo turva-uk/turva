@@ -40,6 +40,7 @@ import type {
   ReviewStatus,
   SupplierSource,
   UnreadableItem,
+  WorkshopRecord,
 } from "@/lib/safety";
 import type { MemberOrganisation, OrganisationSummary } from "@/api/types";
 import type { ResponsibleChoices } from "@/components/safety/useResponsiblePeople";
@@ -1264,3 +1265,67 @@ export const SAMPLE_CREATION_ORGANISATIONS: OrganisationSummary[] = [
   SAMPLE_APPOINTED_ORGANISATION,
   SAMPLE_UNAPPOINTED_ORGANISATION,
 ];
+
+/** A file with no workshop recorded, read by its accountable CSO (ADR 0019). */
+export const NO_WORKSHOPS: WorkshopRecord = {
+  latest: null,
+  workshops: [],
+  can_record: true,
+  head_sha: SAMPLE_HEAD,
+};
+
+/** A file whose last workshop gave a day the next is due by. */
+export const RECORDED_WORKSHOPS: WorkshopRecord = {
+  latest: {
+    held_on: "2026-12-14",
+    next_due_by: "2027-06-01",
+    recorded_by_name: "Dr Anita Patel",
+    recorded_at: "2026-12-15T09:30:00+00:00",
+  },
+  workshops: [
+    {
+      held_on: "2026-12-14",
+      next_due_by: "2027-06-01",
+      recorded_by_name: "Dr Anita Patel",
+      recorded_at: "2026-12-15T09:30:00+00:00",
+    },
+  ],
+  can_record: true,
+  head_sha: SAMPLE_HEAD,
+};
+
+/**
+ * A file where a workshop was recorded late, after a newer one, with no due
+ * date. The latest recorded is the one that counts, so it comes first in
+ * the Workshops table though it was held earlier.
+ */
+export const LATE_RECORDED_WORKSHOPS: WorkshopRecord = {
+  latest: {
+    held_on: "2026-11-30",
+    next_due_by: null,
+    recorded_by_name: "Dr Anita Patel",
+    recorded_at: "2026-12-20T14:05:00+00:00",
+  },
+  workshops: [
+    {
+      held_on: "2026-06-10",
+      next_due_by: "2026-12-10",
+      recorded_by_name: "Dr Anita Patel",
+      recorded_at: "2026-06-11T10:00:00+00:00",
+    },
+    {
+      held_on: "2026-12-14",
+      next_due_by: "2027-06-01",
+      recorded_by_name: "Dr Anita Patel",
+      recorded_at: "2026-12-15T09:30:00+00:00",
+    },
+    {
+      held_on: "2026-11-30",
+      next_due_by: null,
+      recorded_by_name: "Dr Anita Patel",
+      recorded_at: "2026-12-20T14:05:00+00:00",
+    },
+  ],
+  can_record: true,
+  head_sha: SAMPLE_HEAD,
+};

@@ -63,6 +63,7 @@ from .sources.originals import original_name, sha256_of
 from .sources.scanning import CheckedUpload
 from .team import FileTeam
 from .words import one_line_problem
+from .workshops import Workshop, Workshops
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
 TEAM_PATH = Path(".turva") / "team.yaml"
@@ -70,6 +71,8 @@ TEAM_PATH = Path(".turva") / "team.yaml"
 CONFIDENTIALITY_PATH = Path(".turva") / "confidentiality.yaml"
 DELEGATION_PATH = Path(".turva") / "delegation.yaml"
 EVIDENCE_PATH = Path(".turva") / "evidence.yaml"
+#: When workshops were held (ADR 0019).
+WORKSHOPS_PATH = Path(".turva") / "workshops.yaml"
 DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
@@ -362,6 +365,7 @@ class SafetyFileRepository:
                     str(CONFIDENTIALITY_PATH),
                     str(DELEGATION_PATH),
                     str(EVIDENCE_PATH),
+                    str(WORKSHOPS_PATH),
                     str(MANIFEST_PATH),
                 ],
                 cwd=self.root,
@@ -903,6 +907,56 @@ class SafetyFileRepository:
                 )
 
         return problems
+
+    def workshops(self) -> Workshops:
+        """Every workshop recorded in the file, oldest first (ADR 0019).
+
+        A file that has never recorded one has no `.turva/workshops.yaml`,
+        and so has none. Version-1 and version-2 files may both hold one.
+        """
+        path = self.root / WORKSHOPS_PATH
+        if not path.exists() and not path.is_symlink():
+            return Workshops()
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(".turva/workshops.yaml must be a file")
+        try:
+            return Workshops.from_dict(yaml.safe_load(path.read_text(encoding="utf-8")))
+        except yaml.YAMLError as exc:
+            raise ValidationError("The workshop YAML could not be read") from exc
+
+    def record_workshop(self, workshop: Workshop, author: Author) -> str | None:
+        """Add one workshop to the record, in one attributable commit (ADR 0019).
+
+        Entries only append: one already recorded is never changed or
+        removed, so a wrong one is put right by recording another. Who may
+        record is the application's decision.
+
+        Args:
+            workshop: The workshop to add.
+            author: Who recorded it.
+
+        Returns:
+            The new version.
+
+        Raises:
+            ValidationError: The file does not validate, or Git ignores the
+                record's path.
+        """
+        workshop = Workshop.from_dict(workshop.to_dict())
+        with self.edit():
+            self._refuse_invalid("recording a workshop")
+            recorded = Workshops((*self.workshops().workshops, workshop))
+            self._refuse_ignored(WORKSHOPS_PATH)
+            (self.root / WORKSHOPS_PATH).write_text(
+                yaml.safe_dump(recorded.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+
+            return git.commit_all(
+                self.root,
+                f"feat(workshops): record a workshop held on {workshop.held_on.isoformat()}",
+                author=author,
+            )
 
     def confidentiality(self) -> Confidentiality | None:
         """The file's NDA setting, or None when it has never been set (ADR 0011).
@@ -2077,7 +2131,36 @@ class SafetyFileRepository:
             problems.append(str(exc))
         problems.extend(self._validate_delegations())
         problems.extend(self._validate_evidence())
+        problems.extend(self._validate_workshops())
         return problems
+
+    def _validate_workshops(self) -> list[str]:
+        """The workshop record reads, and no committed entry was changed or removed."""
+        try:
+            self.workshops()
+        except ValidationError as exc:
+            return [str(exc)]
+
+        committed = self._committed_versions(WORKSHOPS_PATH)
+        current = self._current_text(WORKSHOPS_PATH)
+        if committed and current is None:
+            return [".turva/workshops.yaml was removed; workshops only append"]
+
+        previous: list[Any] = []
+        for text in [*committed, *([current] if current is not None else [])]:
+            try:
+                entries = (yaml.safe_load(text) or {}).get("workshops", [])
+            except yaml.YAMLError, AttributeError:
+                return [".turva/workshops.yaml could not be read as YAML"]
+            if not isinstance(entries, list) or entries[: len(previous)] != previous:
+                return [".turva/workshops.yaml changed an earlier workshop; workshops only append"]
+            previous = entries
+
+        return []
+
+    def _current_text(self, file_path: Path) -> str | None:
+        path = self.root / file_path
+        return path.read_text(encoding="utf-8") if path.is_file() else None
 
     def _validate_delegations(self) -> list[str]:
         """The delegation record reads, and agrees with the team and mitigations."""

@@ -471,6 +471,34 @@ export interface GiveMitigationInput {
   expected_head: string;
 }
 
+/** One workshop as a safety file records it (ADR 0018): the dates, and who recorded it. */
+export interface WorkshopEntry {
+  /** The day it was held, as YYYY-MM-DD. */
+  held_on: string;
+  /** The day the next workshop is due by, as YYYY-MM-DD, or null when none was given. */
+  next_due_by: string | null;
+  recorded_by_name: string;
+  recorded_at: string;
+}
+
+/** A safety file's workshops, and whether the reader may record one. */
+export interface WorkshopRecord {
+  /** The latest recorded entry, which is the one that counts, or null when none is. */
+  latest: WorkshopEntry | null;
+  /** Every workshop recorded, oldest first. */
+  workshops: WorkshopEntry[];
+  /** Only the file's accountable CSO, or a file's owner without a team, may record one. */
+  can_record: boolean;
+  head_sha: string;
+}
+
+/** What recording a workshop sends. */
+export interface RecordWorkshopInput {
+  held_on: string;
+  next_due_by: string | null;
+  expected_head: string;
+}
+
 /** What taking a mitigation back sends. */
 export interface TakeBackMitigationInput {
   reason: string;
