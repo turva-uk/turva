@@ -54,10 +54,10 @@ This plan sends the invitation, the email confirmation and the password reset th
 
 ## Phase 3: Password reset is sent styled
 
-- [ ] **Write `app/emails/templates/password_reset.html.j2`**, with the wording of today's `password_reset.txt`, and add it to `previews()`. Run `just email-preview`.
-- [ ] **Send it from a password reset form of Turva's own**, `TurvaPasswordResetForm` in `app/accounts/forms.py`, a `PasswordResetForm` whose `send_mail` builds the reset link from the `protocol`, `domain`, `uid` and `token` Django passes it, then calls `send_rendered`. Django still makes the token and finds the user, so nothing about how a reset works changes. Use it in `request_password_reset` in `app/accounts/services.py` (through the API's view) and as `form_class` on the `PasswordResetView` in `app/accounts/urls.py`, then drop the three template names from both and delete `password_reset.html`, `password_reset.txt` and `password_reset_subject.txt` from `app/templates/accounts/email/`.
-- [ ] **Test it**: update `app/api/tests/test_account_recovery.py` and the reset tests in `app/accounts/tests/test_views.py`, so each checks the styled subject, a reset link that works, the "Turva" sender, and that an unknown address still sends nothing.
-- [ ] **Run the targeted tests**: `./s/test app/accounts app/api app/emails -k "reset or email"`.
+- [x] **Write `app/emails/templates/password_reset.html.j2`**, with the wording of today's `password_reset.txt`, and add it to `previews()`. Run `just email-preview`. It also has its own story, `PasswordReset`.
+- [x] **Send it from a password reset form of Turva's own**, `TurvaPasswordResetForm` in `app/accounts/forms.py`, a `PasswordResetForm` whose `send_mail` builds the reset link from the `protocol`, `domain`, `uid` and `token` Django passes it, then calls `send_rendered`. Django still makes the token and finds the user, so nothing about how a reset works changes. Use it in `request_password_reset` in `app/accounts/services.py` (through the API's view) and as `form_class` on the `PasswordResetView` in `app/accounts/urls.py`, then drop the three template names from both and delete `password_reset.html`, `password_reset.txt` and `password_reset_subject.txt` from `app/templates/accounts/email/`.
+- [x] **Test it**: update `app/api/tests/test_account_recovery.py` and the reset tests in `app/accounts/tests/test_views.py`, so each checks the styled subject, a reset link that works, the "Turva" sender, and that an unknown address still sends nothing. Django's own `send_mail` logs a failed send rather than raising, so a failure never shows whether an address has an account; the new form does the same for `OSError`, and `test_a_reset_email_that_cannot_be_sent_gives_the_same_answer` in `app/accounts/tests/test_views.py` fails without it.
+- [x] **Run the targeted tests**: `./s/test app/accounts app/api app/emails -k "reset or email"`.
 
 ## Human walk through
 
@@ -79,36 +79,47 @@ On the plan's branch, with the stack up, `app/.env` set to your Mailgun sandbox,
 
 ## Debrief
 
-Built on `feature/email-sent-styled`, units 1 and 2.
+Built on `feature/email-sent-styled`, units 1 to 3.
 
 ### Your call
 
-- [ ] **`SAFETY.md` now says the invitation email no longer claims it grants membership only (TH-005, TH-006).** - Your decision as Clinical Safety Officer, recorded in the organisation access paragraph. It points to the invitation page, which still says joining grants membership only before anyone accepts. (Unit 1.)
-- [ ] **The web container now mounts `frontend/public/email` read-only.** - The plan was silent. The test that the name image is three times its display size needs to read the image, and the container saw only `frontend/src`. It follows the other read-only mounts a test needs. My reading. (Unit 1.)
-- [ ] **The confirmation email names the address it confirms.** - It reads "Please confirm `<address>` as the address for your Turva account", where the plain email said "Please confirm your email address for Turva". It also gains the footer every styled email has, "You are receiving this because somebody registered `<address>` for a Turva account". The rest of the wording is unchanged. My reading. (Unit 2.)
+- [x] **`SAFETY.md` now says the invitation email no longer claims it grants membership only (TH-005, TH-006).** - Your decision as Clinical Safety Officer, recorded in the organisation access paragraph. It points to the invitation page, which still says joining grants membership only before anyone accepts. (Unit 1.) Settled in discussion before the build: the invitation note was left out as the Clinical Safety Officer's decision, answered in `/g` on 23 December 2026.
+- [x] **The web container now mounts `frontend/public/email` read-only.** - The plan was silent. The test that the name image is three times its display size needs to read the image, and the container saw only `frontend/src`. It follows the other read-only mounts a test needs. My reading. (Unit 1.) My call, technical.
+- [x] **The confirmation email names the address it confirms.** - It reads "Please confirm `<address>` as the address for your Turva account", where the plain email said "Please confirm your email address for Turva". It also gains the footer every styled email has, "You are receiving this because somebody registered `<address>` for a Turva account". The rest of the wording is unchanged. My reading. (Unit 2.) Seen in walk through step 3 and kept. Settled in `/g`, 23 December 2026.
+- [x] **The reset email also gains a button, the link written out and the styled footer**, "You are receiving this because somebody asked to reset the password for the Turva account at `<address>`". Its wording is otherwise the plain email's. My reading. (Unit 3.) Seen in walk through step 4 and kept. Settled in `/g`, 23 December 2026.
+
+- [x] **The walk through changed the header and footer to match the app.** - The name image first came out in a serif, because the drawing page could not read Finlandica; it is now embedded and the script stops without it. The name is the app ribbon's size, 37px. The header band is the ribbon's purple, `#716c9e`, not the darker `#54507c`, and the footer is the same purple with white text. The author's choices in the walk through. (Unit 1, and the previews of units 2 and 3.) Settled in discussion, 23 December 2026.
 
 ### Open risks
 
-- [ ] **Not yet seen in a real inbox.** - The styled invitation and confirmation were rendered in Storybook at every width, light and dark, but not sent through the Mailgun sandbox. Walk through steps 2 and 3 check them. (Units 1 and 2.)
-- [ ] **A client that forces its own dark mode may lighten the header band**, and the white name, being an image, cannot be recoloured. The logo has the same limit today. (Unit 1.)
+- [x] **Not yet seen in a real inbox.** - All three styled emails were rendered in Storybook at every width, light and dark, but not sent through the Mailgun sandbox. Walk through steps 2 to 4 check them. (Units 1 to 3.) Closed by walk through steps 2 to 4, in Proton Mail. Settled in `/g`, 23 December 2026.
+- [x] **An address a mail client links in the footer should now be white, not the client's blue.** - Found in the walk through on 23 December 2026: Proton Mail linked the footer's email address in its own blue, as Gmail, Apple Mail and Outlook do, 1.4:1 on the new purple footer. Any link in the footer now takes the footer's text colour, underlined, through the rules Apple Mail, Gmail and Outlook.com respect. Only a real inbox adds these links, so a real email is the check. (Unit 1.) Checked in the walk through on 23 December 2026: a fresh invitation in Proton Mail showed the footer address white. Closed by the Proton Mail check above. Settled in `/g`, 23 December 2026.
+- [x] **A client that forces its own dark mode may lighten the header band**, and the white name, being an image, cannot be recoloured. The logo has the same limit today. (Unit 1.) Kept as built: forced dark modes usually darken a mid purple rather than lighten it. Answered in `/g`, 23 December 2026.
 
 ### Settled
 
-- [ ] **The Google Fonts link is gone, with no test to stop it coming back.** (Unit 1.)
-- [ ] **The header's "Turva" is an image, `turva-name.png`, drawn by `just email-name`.** (Unit 1.)
-- [ ] **Body text falls back to Arial for readers without Atkinson Hyperlegible Next installed.** (Unit 1.)
-- [ ] **`jinja2` is named in `app/requirements.in`.** The lock changed only its "via" comment. (Unit 1.)
-- [ ] **`test_only_admins_invite_and_failed_delivery_keeps_cooldown` changed on purpose**, to stand in for `send_rendered` rather than `send_mail`. (Unit 1.)
-- [ ] **`verify.html` and `verify.txt` are deleted from `app/templates/accounts/email/`.** (Unit 2.)
-- [ ] **The confirmation tests in `test_views.py` and `test_auth.py` now check the exact subject, the "Turva" sender and the link in both parts.** (Unit 2.)
-- [ ] **`renderedEmails.ts` no longer says nothing sends these emails**, a docstring unit 1 missed. (Unit 2.)
+- [x] **The Google Fonts link is gone, with no test to stop it coming back.** (Unit 1.) Settled in `/g`, 23 December 2026.
+- [x] **The header's "Turva" is an image, `turva-name.png`, drawn by `just email-name`.** (Unit 1.) Settled in `/g`, 23 December 2026.
+- [x] **Body text falls back to Arial for readers without Atkinson Hyperlegible Next installed.** (Unit 1.) Settled in `/g`, 23 December 2026.
+- [x] **`jinja2` is named in `app/requirements.in`.** The lock changed only its "via" comment. (Unit 1.) Settled in `/g`, 23 December 2026.
+- [x] **`test_only_admins_invite_and_failed_delivery_keeps_cooldown` changed on purpose**, to stand in for `send_rendered` rather than `send_mail`. (Unit 1.) Settled in `/g`, 23 December 2026.
+- [x] **`verify.html` and `verify.txt` are deleted from `app/templates/accounts/email/`.** (Unit 2.) Settled in `/g`, 23 December 2026.
+- [x] **The confirmation tests in `test_views.py` and `test_auth.py` now check the exact subject, the "Turva" sender and the link in both parts.** (Unit 2.) Settled in `/g`, 23 December 2026.
+- [x] **`renderedEmails.ts` no longer says nothing sends these emails**, a docstring unit 1 missed. (Unit 2.) Settled in `/g`, 23 December 2026.
+- [x] **`TurvaPasswordResetForm` keeps Django's reset mechanism**, and both the API and the Django reset page use it. A failed send is logged and the answer stays the same, as Django's own does; `test_a_reset_email_that_cannot_be_sent_gives_the_same_answer` fails without it. (Unit 3.) Settled in `/g`, 23 December 2026.
+- [x] **The three password reset templates are deleted**, leaving `app/templates/accounts/email/` empty. (Unit 3.) Settled in `/g`, 23 December 2026.
+- [x] **A new API test follows the reset email's own link** and sets a new password with it. (Unit 3.) Settled in `/g`, 23 December 2026.
 
 ### Screenshots
 
-1. The styled invitation in Storybook, light, with the name drawn as an image.
+1. The styled invitation in Storybook, light, with the name drawn as an image in Finlandica and the header and footer in the app ribbon's purple.
 
    ![The styled invitation](screenshots/2026-12-23-styled-emails-sent-plan-invitation.png)
 
 2. The styled email confirmation in Storybook, light.
 
    ![The styled email confirmation](screenshots/2026-12-23-styled-emails-sent-plan-email-confirmation.png)
+
+3. The styled password reset in Storybook, light.
+
+   ![The styled password reset](screenshots/2026-12-23-styled-emails-sent-plan-password-reset.png)

@@ -5,13 +5,14 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm
+from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
 from django.utils.http import urlsafe_base64_decode
 
 from app.accounts.emails import send_verification_email
+from app.accounts.forms import TurvaPasswordResetForm
 from app.accounts.models import User
 
 
@@ -64,7 +65,7 @@ def send_confirmation(user: User) -> None:
     send_verification_email(current, token)
 
 
-def request_password_reset(form: PasswordResetForm) -> None:
+def request_password_reset(form: TurvaPasswordResetForm) -> None:
     """Use Django's reset mechanism and a configured origin, never a Host header."""
     origin = urlsplit(settings.SITE_BASE_URL)
     if origin.scheme not in {"http", "https"} or not origin.netloc:
@@ -72,8 +73,4 @@ def request_password_reset(form: PasswordResetForm) -> None:
     form.save(
         domain_override=origin.netloc,
         use_https=origin.scheme == "https",
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        email_template_name="accounts/email/password_reset.txt",
-        html_email_template_name="accounts/email/password_reset.html",
-        subject_template_name="accounts/email/password_reset_subject.txt",
     )

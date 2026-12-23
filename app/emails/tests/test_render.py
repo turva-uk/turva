@@ -239,6 +239,36 @@ class TestEmailConfirmation:
         assert "Hello <b>Sam</b>," in rendered["text_body"]
 
 
+class TestPasswordReset:
+    @pytest.fixture
+    def rendered(self) -> RenderedEmail:
+        return render_email(
+            "password_reset.html.j2",
+            {
+                "first_name": "Rotimi",
+                "email": "r.adeyemi@riverbank.example.nhs.uk",
+                "reset_url": "https://turva.example/accounts/password-reset/MQ/abc/",
+            },
+            asset_base_url="https://turva.example",
+        )
+
+    def test_subject_says_what_it_is(self, rendered: RenderedEmail) -> None:
+        assert rendered["subject"] == "Reset your Turva password"
+
+    def test_has_a_button_and_the_link_written_out(self, rendered: RenderedEmail) -> None:
+        url = "https://turva.example/accounts/password-reset/MQ/abc/"
+        links = re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', rendered["html_body"])
+
+        assert links == [(url, "Choose a new password"), (url, url)]
+        assert url in rendered["text_body"]
+
+    def test_says_what_to_do_if_they_did_not_ask(self, rendered: RenderedEmail) -> None:
+        for part in (rendered["html_body"], rendered["text_body"]):
+            assert "Hello Rotimi," in part
+            assert "If you did not ask for this, you can ignore this email." in part
+            assert "Your password will not change." in part
+
+
 class TestOrganisationInvitation:
     @pytest.fixture
     def rendered(self) -> RenderedEmail:

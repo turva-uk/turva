@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -149,6 +150,32 @@ class TestPasswordReset:
         assert len(mailoutbox) == 1
         assert "https://turva.example.org/accounts/password-reset/" in mailoutbox[0].body
         assert "testserver" not in mailoutbox[0].body
+
+    def test_the_reset_email_is_styled_and_its_link_works(self, client, person, mailoutbox):
+        post(client, "password-reset", {"email": person.email})
+        message = mailoutbox[0]
+        link = re.search(r"/accounts/password-reset/([^/\s]+)/([^/\s]+)/", message.body)
+
+        assert message.subject == "Reset your Turva password"
+        assert message.from_email.startswith("Turva <")
+        assert link is not None
+        assert link[0] in str(message.alternatives[0].content)
+
+        uid, token = link[1], link[2]
+        confirmed = post(
+            client,
+            "password-reset-confirm",
+            {
+                "uid": uid,
+                "token": token,
+                "new_password1": NEW_PASSWORD,
+                "new_password2": NEW_PASSWORD,
+            },
+        )
+
+        assert confirmed.status_code == 200
+        person.refresh_from_db()
+        assert person.check_password(NEW_PASSWORD)
 
     def test_can_reset_once_and_old_sessions_stop_working(self, client, person):
         client.force_login(person)

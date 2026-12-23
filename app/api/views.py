@@ -14,7 +14,6 @@ import logging
 from django.conf import settings
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
-from django.contrib.auth.forms import PasswordResetForm
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError
 from django.http import FileResponse, Http404
@@ -27,7 +26,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from app.accounts.forms import ProfileForm
+from app.accounts.forms import ProfileForm, TurvaPasswordResetForm
 from app.accounts.models import AlreadyVerified, Regulator, TokenCooldownActive, User
 from app.accounts.services import (
     InvalidAccountLink,
@@ -324,7 +323,7 @@ class PasswordResetRequestView(APIView):
     def post(self, request: Request) -> Response:
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        form = PasswordResetForm(serializer.validated_data)
+        form = TurvaPasswordResetForm(serializer.validated_data)
         if not form.is_valid():
             return Response(dict(form.errors), status=400)
         try:

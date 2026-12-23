@@ -7,9 +7,8 @@
  * makes. Each story shows the inbox line (sender, subject and preheader)
  * above the email.
  *
- * The organisation invitation and email confirmation are sent as shown
- * here. Password resets still go out as plain emails until they move to
- * these templates too.
+ * The organisation invitation, email confirmation and password reset are
+ * sent as shown here.
  */
 
 import { Stack } from "@mantine/core";
@@ -91,6 +90,11 @@ export const OnAPhone: Story = {
 /** Somebody has registered, and confirms the address they used. */
 export const EmailConfirmation: Story = {
   args: { email: "email-confirmation" },
+};
+
+/** Somebody asked to reset their password. */
+export const PasswordReset: Story = {
+  args: { email: "password-reset" },
 };
 
 /** What a mail client in dark mode shows. */

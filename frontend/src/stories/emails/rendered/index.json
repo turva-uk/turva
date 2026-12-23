@@ -14,5 +14,13 @@
     "subject": "Confirm your email address for Turva",
     "preheader": "Confirm it to finish setting up your account. The link lasts eight hours.",
     "fromName": "Turva"
+  },
+  {
+    "id": "password-reset",
+    "label": "Password reset",
+    "file": "password-reset.html",
+    "subject": "Reset your Turva password",
+    "preheader": "Choose a new password. If you did not ask for this, your password will not change.",
+    "fromName": "Turva"
   }
 ]

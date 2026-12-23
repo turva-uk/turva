@@ -86,6 +86,16 @@ def previews() -> list[Preview]:
                 "verification_url": "https://turva.example/accounts/verify/sample/sample-token/",
             },
         ),
+        Preview(
+            id="password-reset",
+            label="Password reset",
+            template="password_reset.html.j2",
+            context={
+                "first_name": "Rotimi",
+                "email": "r.adeyemi@riverbank.example.nhs.uk",
+                "reset_url": "https://turva.example/accounts/password-reset/sample/sample-token/",
+            },
+        ),
     ]
 
 
