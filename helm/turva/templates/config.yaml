@@ -19,9 +19,11 @@ data:
   CLAMD_HOST: {{ printf "%s-clamav" .Release.Name | quote }}
   CLAMD_PORT: "3310"
   CLAMD_TIMEOUT: "60"
-  # Console mail is visible only to cluster administrators. Configure SMTP
-  # before inviting external testers; do not publish account links in CI logs.
-  EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+  # Email goes out by SMTP. SMTP_HOST, SMTP_USER, SMTP_PASSWORD and
+  # SMTP_FROM_ADDRESS come from the existingSecret, in turva.webPod.
+  EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+  SMTP_PORT: {{ .Values.smtpPort | quote }}
+  SMTP_USE_TLS: {{ .Values.smtpUseTls | quote }}
 ---
 apiVersion: v1
 kind: ConfigMap

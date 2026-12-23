@@ -1,8 +1,9 @@
 """Outgoing account email.
 
 Uses Django's mail backend, so the test suite captures messages in
-`django.core.mail.outbox` rather than needing an SMTP server, and development can
-print to the console by setting `EMAIL_BACKEND`.
+`django.core.mail.outbox` rather than needing an SMTP server. The console is the
+default backend, so development prints each email to the log unless
+`EMAIL_BACKEND` chooses SMTP.
 """
 
 from __future__ import annotations

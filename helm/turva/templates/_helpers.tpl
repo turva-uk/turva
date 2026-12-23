@@ -46,6 +46,29 @@ containers:
           secretKeyRef:
             name: {{ $root.Values.existingSecret }}
             key: SCANNER_ALERT_EMAILS
+      # Required: Django refuses to start the SMTP backend without a host and
+      # a sending address. A provider's own sending domain is account-specific,
+      # so it stays out of the repository.
+      - name: SMTP_HOST
+        valueFrom:
+          secretKeyRef:
+            name: {{ $root.Values.existingSecret }}
+            key: SMTP_HOST
+      - name: SMTP_USER
+        valueFrom:
+          secretKeyRef:
+            name: {{ $root.Values.existingSecret }}
+            key: SMTP_USER
+      - name: SMTP_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: {{ $root.Values.existingSecret }}
+            key: SMTP_PASSWORD
+      - name: SMTP_FROM_ADDRESS
+        valueFrom:
+          secretKeyRef:
+            name: {{ $root.Values.existingSecret }}
+            key: SMTP_FROM_ADDRESS
     {{- if .serves }}
     ports:
       - containerPort: 8000

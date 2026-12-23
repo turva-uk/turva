@@ -28,7 +28,7 @@ setup() {
 	echo 'old deploy script' >"${prefix}/opt/turva-test/deploy"
 
 	export ROOT="${root}" SHA="${sha}" STAGING="${staging}" PREFIX="${prefix}"
-	export SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SCANNER_ALERT_EMAILS SECRET_KEY'
+	export SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SCANNER_ALERT_EMAILS SECRET_KEY SMTP_FROM_ADDRESS SMTP_HOST SMTP_PASSWORD SMTP_USER'
 	export K3S_LOG="${BATS_TEST_TMPDIR}/k3s.log"
 
 	runner="${BATS_TEST_TMPDIR}/install"
@@ -132,7 +132,7 @@ EOF
 }
 
 @test "a Secret without a key the chart reads is named after installing" {
-	export SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SECRET_KEY'
+	export SECRET_KEYS='DB_PASSWORD POSTGRES_PASSWORD SECRET_KEY SMTP_FROM_ADDRESS SMTP_HOST SMTP_PASSWORD SMTP_USER'
 
 	run bash "${runner}" <<<y
 

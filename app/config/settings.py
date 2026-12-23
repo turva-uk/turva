@@ -317,31 +317,78 @@ STORAGES = {
 
 # --------------------------------------------------------------------- email
 
-# `MAILERS` rather than the `EMAIL_*` settings. Django 6.1 deprecated the latter
-# and removes them in 7.0, and the two cannot coexist: defining MAILERS makes
-# `settings.EMAIL_BACKEND` raise. Writing new configuration on a deprecation
-# path would mean doing this twice.
-_mailer_backend = env_str("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+CONSOLE_MAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+SMTP_MAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+MEMORY_MAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
-# OPTIONS are passed as keyword arguments to the backend, and the non-SMTP
-# backends reject options they do not recognise - locmem raises
-# "Unknown options 'host', 'port'". So the SMTP options are only supplied when
-# an SMTP backend is actually in use, which lets the console backend be selected
-# in development and locmem in tests without stripping the rest of the config.
-_mailer_options: dict[str, object] = {}
-if _mailer_backend.endswith("smtp.EmailBackend"):
-    _mailer_options = {
-        "host": env_str("SMTP_HOST", "localhost"),
-        "port": env_int("SMTP_PORT", 25),
-        "username": os.environ.get("SMTP_USER", ""),
-        "password": os.environ.get("SMTP_PASSWORD", ""),
-        "use_tls": env_bool("SMTP_USE_TLS", False),
-    }
+#: The mail backends Turva starts with. Django loads a backend only when it
+#: first sends, so without this check a typo would surface as a failed
+#: invitation rather than at start-up.
+MAIL_BACKENDS = (CONSOLE_MAIL_BACKEND, SMTP_MAIL_BACKEND, MEMORY_MAIL_BACKEND)
 
-MAILERS = {"default": {"BACKEND": _mailer_backend, "OPTIONS": _mailer_options}}
+#: The sender written on email when SMTP is not in use. SMTP needs its own,
+#: from `SMTP_FROM_ADDRESS`, since a provider sends only from its own domains.
+FALLBACK_FROM_ADDRESS = "noreply@turva.org"
+
+
+def _required_for_smtp(name: str) -> str:
+    """A setting SMTP cannot send without, trimmed.
+
+    Raises:
+        ConfigurationError: If it is missing or blank.
+    """
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise ConfigurationError(f"{name} is required when EMAIL_BACKEND is {SMTP_MAIL_BACKEND}")
+
+    return value
+
+
+def mailers_from_environment() -> dict[str, dict[str, object]]:
+    """The `MAILERS` setting, from `EMAIL_BACKEND` and the `SMTP_*` variables.
+
+    `MAILERS` rather than the `EMAIL_*` settings: Django 6.1 deprecated the
+    latter and removes them in 7.0, and the two cannot coexist, since defining
+    `MAILERS` makes `settings.EMAIL_BACKEND` raise.
+
+    The console is the default, so Turva sends real email only when the
+    environment chooses SMTP. SMTP then needs a host and a from address, with
+    no fallback to a mail server on `localhost`, which no installation has.
+    Port 587 with TLS is the default, the way providers such as Mailgun take
+    mail.
+
+    The options are passed to the backend as keyword arguments, and the other
+    backends reject ones they do not recognise: the in-memory backend raises
+    "Unknown options 'host', 'port'". So only SMTP is given any.
+
+    Raises:
+        ConfigurationError: If `EMAIL_BACKEND` is not one of `MAIL_BACKENDS`,
+            or SMTP is chosen without `SMTP_HOST` or `SMTP_FROM_ADDRESS`.
+    """
+    raw = os.environ.get("EMAIL_BACKEND", "")
+    backend = raw.strip() or CONSOLE_MAIL_BACKEND
+    if backend not in MAIL_BACKENDS:
+        accepted = ", ".join(MAIL_BACKENDS)
+        raise ConfigurationError(f"EMAIL_BACKEND must be one of {accepted}, got {raw!r}")
+
+    options: dict[str, object] = {}
+    if backend == SMTP_MAIL_BACKEND:
+        options = {
+            "host": _required_for_smtp("SMTP_HOST"),
+            "port": env_int("SMTP_PORT", 587),
+            "username": os.environ.get("SMTP_USER", ""),
+            "password": os.environ.get("SMTP_PASSWORD", ""),
+            "use_tls": env_bool("SMTP_USE_TLS", True),
+        }
+        _required_for_smtp("SMTP_FROM_ADDRESS")
+
+    return {"default": {"BACKEND": backend, "OPTIONS": options}}
+
+
+MAILERS = mailers_from_environment()
 
 # Not deprecated, and still read by the password reset views.
-DEFAULT_FROM_EMAIL = env_str("SMTP_FROM_ADDRESS", "noreply@turva.org")
+DEFAULT_FROM_EMAIL = os.environ.get("SMTP_FROM_ADDRESS", "").strip() or FALLBACK_FROM_ADDRESS
 
 #: Used to build absolute links in emails, where there is no request to derive
 #: them from.
