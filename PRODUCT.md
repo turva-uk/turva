@@ -20,7 +20,7 @@ The funded build and implementation status are defined in `specifications/phase-
 
 Self-hosting is a first-class option. Production self-hosting documentation is planned, not complete. Existing local development and fictional-data test deployment instructions are not a production self-hosting guide.
 
-Individual and team accounts on Turva's managed instance are planned paid options, coming Q2 2027, pricing TBA. Managed hosting means Turva managing a customer's private instance: coming soon Q1 2027, pricing TBA. These dates and descriptions were supplied by Marcus on 11 December 2026. Do not invent prices, purchase flows, service levels, data-residency promises or launch availability. Hosting enquiries go to `sales@turva.org`; Marcus is arranging forwarding separately.
+Individual and team accounts on Turva's managed instance are planned paid options, not yet available to purchase. Managed hosting means Turva managing a customer's private instance, also planned and not yet available to purchase. The homepage gives when each is expected. Do not invent prices, purchase flows, service levels, data-residency promises or launch availability. Hosting enquiries go to `sales@turva.org`; Marcus is arranging forwarding separately.
 
 ## Brand commitments
 
