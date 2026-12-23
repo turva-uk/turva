@@ -1,9 +1,10 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/api/client";
 import type { User } from "@/api/types";
 import { SessionContext } from "@/auth/sessionContext";
 import { testSession, testUser } from "@/test/session";
@@ -22,8 +23,11 @@ function Landed() {
  * catch-all page that shows where it navigated. The `/login` route's own
  * redirect in `App` is left out, so this proves the page's own decision.
  */
-function start(state: unknown, user: User = testUser()) {
-  const signIn = vi.fn(async () => user);
+function start(
+  state: unknown,
+  user: User = testUser(),
+  signIn: () => Promise<User> = vi.fn(async () => user),
+) {
   const router = createMemoryRouter(
     [
       { path: "/login", element: <LoginPage /> },
@@ -94,5 +98,26 @@ describe("LoginPage", () => {
     await signIn(actor);
 
     expect(await screen.findByTestId("landed")).toHaveTextContent(/^\/verify-email$/);
+  });
+
+  it("says a refused sign-in in a red bordered line, with the reason beneath", async () => {
+    const { actor } = start(
+      null,
+      testUser(),
+      vi.fn(async () => {
+        throw new ApiError(400, "Email address or password is incorrect.");
+      }),
+    );
+
+    await signIn(actor);
+
+    const alert = await screen.findByRole("alert");
+    const title = within(alert).getByTestId("mini-state-message-title");
+
+    expect(alert).toHaveAttribute("data-testid", "mini-state-message");
+    expect(alert).toHaveFocus();
+    expect(title).toHaveTextContent(/^Could not sign you in$/);
+    expect(title.style.border).toMatch(/solid var\(--error-color\)$/);
+    expect(alert).toHaveTextContent("Email address or password is incorrect.");
   });
 });

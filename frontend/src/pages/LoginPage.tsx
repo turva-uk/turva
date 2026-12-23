@@ -6,11 +6,12 @@ import type { User } from "../api/types";
 import { signedInDestination } from "../auth/signedInDestination";
 import { useSession } from "../auth/useSession";
 import { EMAIL_PATTERN, EmailField, PasswordField } from "../components/form";
-import { Form, FormStatusNarrow, SubmitButton, useFormContext } from "../components/form/Form";
+import { Form, SubmitButton, useFormContext } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, PageHeader, TextLink } from "../components/typography";
 import { WelcomeLayout } from "../components/layouts";
 import { apiFailure } from "../lib/forms";
+import MiniStateMessage from "../components/mini-state-message";
 
 type SignInValues = { email: string; password: string };
 
@@ -83,7 +84,7 @@ export function LoginPage() {
           blockNavigation={false}
         >
           <Stack>
-            <FormStatusNarrow />
+            <MiniStateMessage />
             <BodyText>
               Sign in with your account on this Turva installation. An account on another
               organisation's Turva service does not sign you in here.

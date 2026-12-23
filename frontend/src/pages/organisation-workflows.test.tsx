@@ -15,7 +15,7 @@ import type {
 } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 import { SAMPLE_FILE, SAMPLE_FILE_DETAIL } from "../test/safetyFile";
-import { expectDirectlyBelowTitle } from "../test/test-utils";
+import { expectDirectlyBelowTitle, expectNoMessageCard } from "../test/test-utils";
 
 const person: User = {
   id: "person",
@@ -1196,8 +1196,66 @@ describe("the invitation page names the organisation", () => {
     const alert = await screen.findByRole("alert");
 
     expect(within(alert).getByText("This invitation cannot be used")).toBeInTheDocument();
+    // Signed in, the page is full width and keeps its card.
+    expect(within(alert).getByTestId("state-message")).toBeInTheDocument();
+    expect(screen.queryByTestId("mini-state-message")).not.toBeInTheDocument();
     expect(screen.queryByText(/Fictional Riverbank Federation/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
+  });
+
+  it("says an unusable invitation in a line, not a card, when signed out", async () => {
+    start("/organisations/invitations/fictional-invitation#wrong-token", {
+      signedOut: true,
+      preview: () =>
+        json(
+          { non_field_errors: ["This invitation is invalid, expired or no longer available."] },
+          400,
+        ),
+    });
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveAttribute("data-testid", "mini-state-message");
+    expect(alert).toHaveTextContent("This invitation cannot be used");
+    expect(within(alert).getByTestId("mini-state-message-title").style.border).toMatch(
+      /solid var\(--error-color\)$/,
+    );
+    expect(alert).toHaveTextContent("Ask whoever invited you to send a new invitation.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expectNoMessageCard();
+    expect(
+      screen.queryByRole("link", { name: "Sign in to this Turva" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says a link with no token in a line, not a card, when signed out", async () => {
+    const { writes } = start("/organisations/invitations/fictional-invitation", {
+      signedOut: true,
+    });
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveAttribute("data-testid", "mini-state-message");
+    expect(alert).toHaveTextContent("The invitation token is missing");
+    expect(within(alert).getByTestId("mini-state-message-title").style.border).toMatch(
+      /solid var\(--error-color\)$/,
+    );
+    expect(alert).toHaveTextContent("Reopen the complete link from the email.");
+    expectNoMessageCard();
+    expect(writes).toHaveLength(0);
+  });
+
+  it("says a link with no token in a card when signed in, where the page is full width", async () => {
+    const { writes } = start("/organisations/invitations/fictional-invitation");
+
+    const alert = await screen.findByRole("alert");
+
+    expect(within(alert).getByTestId("state-message")).toHaveTextContent(
+      "The invitation token is missing",
+    );
+    expect(alert).toHaveTextContent("Reopen the complete link from the email.");
+    expect(screen.queryByTestId("mini-state-message")).not.toBeInTheDocument();
+    expect(writes).toHaveLength(0);
   });
 
   it("and will not accept one sent to another address", async () => {

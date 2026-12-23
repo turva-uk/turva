@@ -1,0 +1,13 @@
+/* A form's failed send takes focus, but it is text, not a control, so it
+   shows no focus outline. Tab never stops on it. */
+.line:focus {
+  outline: none;
+}
+
+/* The icon keeps its size when the title wraps, and is centred in a box one
+   line of the title tall, so it sits level with the title's first line. */
+.icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}

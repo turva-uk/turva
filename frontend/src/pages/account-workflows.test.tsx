@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { User } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
-import { expectDirectlyBelowTitle } from "../test/test-utils";
+import { expectDirectlyBelowTitle, expectNoMessageCard } from "../test/test-utils";
 
 const person: User = {
   id: "demo-user",
@@ -125,7 +125,46 @@ it("registers, preserves the new session and reports failed email delivery hones
   expect(
     await screen.findByText(/Wait ten minutes before requesting another email/),
   ).toBeInTheDocument();
-  expectDirectlyBelowTitle(screen.getByRole("alert"));
+  const alert = screen.getByRole("alert");
+  expectDirectlyBelowTitle(alert);
+  // One red line, focused, in place of a card, and the line about
+  // registration's own email gives way to it.
+  expect(alert).toHaveAttribute("data-testid", "mini-state-message");
+  expect(alert).toHaveFocus();
+  expect(
+    screen.queryByText("Account created, but email delivery failed"),
+  ).not.toBeInTheDocument();
+  expectNoMessageCard();
+});
+
+it("says a resent confirmation email was sent in a line, in place of registration's", async () => {
+  const { actor } = start("/register", null, (url) => {
+    if (url.endsWith("/auth/register/")) {
+      return json({ authenticated: true, user: person, confirmation_email_sent: true }, 201);
+    }
+    if (url.endsWith("/auth/verify/resend/")) {
+      return json({ detail: "A new confirmation email is on its way." });
+    }
+    throw new Error(`Unexpected write ${url}`);
+  });
+  await actor.type(await screen.findByRole("textbox", { name: "Email address" }), person.email);
+  await actor.type(screen.getByRole("textbox", { name: "First name" }), person.first_name);
+  await actor.type(screen.getByRole("textbox", { name: "Last name" }), person.last_name);
+  await actor.type(screen.getByLabelText(/^Password/, { selector: "input" }), password);
+  await actor.type(screen.getByLabelText(/^Confirm password/, { selector: "input" }), password);
+  await actor.click(screen.getByRole("button", { name: "Create account" }));
+  await screen.findByRole("heading", { name: "Confirm your email address" });
+  expect(screen.getByText("A confirmation email was sent")).toBeInTheDocument();
+
+  await actor.click(screen.getByRole("button", { name: "Resend confirmation email" }));
+
+  const sent = await screen.findByText("Email sent");
+  const line = sent.closest("[data-testid='mini-state-message']");
+  expect(line).toHaveAttribute("role", "status");
+  expect(line).toHaveTextContent("A new confirmation email is on its way.");
+  expect(screen.queryByText("A confirmation email was sent")).not.toBeInTheDocument();
+  expect(screen.getAllByTestId("mini-state-message")).toHaveLength(1);
+  expectNoMessageCard();
 });
 
 it("gates an unverified account before fetching safety evidence", async () => {
@@ -180,7 +219,14 @@ it("shows the non-enumerating reset request response", async () => {
     "unknown@example.org",
   );
   await actor.click(screen.getByRole("button", { name: "Request password reset" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("If an active account exists");
+  const status = await screen.findByRole("status");
+  expect(status).toHaveTextContent("Request sent");
+  expect(status).toHaveTextContent("If an active account exists");
+  expect(status).toHaveAttribute("data-testid", "mini-state-message");
+  expect(within(status).getByTestId("mini-state-message-title").style.border).toMatch(
+    /solid var\(--success-text-color\)$/,
+  );
+  expectNoMessageCard();
 });
 
 it("checks matching passwords and completes a password reset without automatic login", async () => {
@@ -197,11 +243,39 @@ it("checks matching passwords and completes a password reset without automatic l
   await actor.clear(confirm);
   await actor.type(confirm, password);
   await actor.click(screen.getByRole("button", { name: "Change password" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("Password changed");
+  const status = await screen.findByRole("status");
+  expect(status).toHaveTextContent("Password changed");
+  expect(status).toHaveAttribute("data-testid", "mini-state-message");
+  expect(within(status).getByTestId("mini-state-message-title").style.border).toMatch(
+    /solid var\(--success-text-color\)$/,
+  );
+  expectNoMessageCard();
   expect(screen.getByRole("link", { name: "Sign in with your new password" })).toHaveAttribute(
     "href",
     "/login",
   );
+});
+
+it("says a used reset link in a red bordered line, keeping the new password typed", async () => {
+  const { actor } = start("/accounts/password-reset/encoded-user/token/", null, () =>
+    json({ non_field_errors: ["This reset link is invalid or has expired."] }, 400),
+  );
+  const first = await screen.findByLabelText(/^New password/, { selector: "input" });
+  await actor.type(first, password);
+  await actor.type(
+    screen.getByLabelText(/^Confirm new password/, { selector: "input" }),
+    password,
+  );
+  await actor.click(screen.getByRole("button", { name: "Change password" }));
+
+  const alert = await screen.findByRole("alert");
+  const title = within(alert).getByTestId("mini-state-message-title");
+  expectDirectlyBelowTitle(alert);
+  expect(title).toHaveTextContent(/^Could not change your password$/);
+  expect(title.style.border).toMatch(/solid var\(--error-color\)$/);
+  expect(alert).toHaveTextContent("Your entries have not been cleared.");
+  expect(first).toHaveValue(password);
+  expectNoMessageCard();
 });
 
 it("does not pretend to sign out when the server logout fails", async () => {
