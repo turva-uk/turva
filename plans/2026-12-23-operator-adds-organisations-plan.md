@@ -79,10 +79,10 @@ This adds a new kind of grant: an invitation that makes someone an organisation'
 
 ## Phase 6: organisations not activated yet, in the table and on their page
 
-- [ ] In `frontend/src/pages/OrganisationsPage.tsx`, when `can_add_organisations` is true, add a "Status" column: a "Not activated" badge in the outstanding colour for an organisation not activated, made as `UnavailableBadge` is, with its own stories and test, and "Activated" as plain text for the operator's own memberships. A not-activated row says "Operator" under Your role and "No CSO appointment" under CSO appointment. Add "Status" as a filter group. Without the permission, the table is as it was.
-- [ ] In `frontend/src/pages/OrganisationPage.tsx`, the operator's view of a not-activated organisation: its name as the title with the badge, then "Waiting for its first administrator": the invitation's email, when it was sent and when it expires, or that it expired or was withdrawn. Below, "Send again", which sends to the same email; "Send to a different email", a `FormModal` with one email field; and "Withdraw invitation", a `FormModal` that confirms. Each failure is said beside its action or in its pop-up, never as a large message card in a modal. A 409 because the organisation was activated meanwhile reloads the page, which is then not found.
-- [ ] Tests, in `frontend/src/pages/organisation-workflows.test.tsx`: the status column and filter show only to the operator; the not-activated page shows the invitation's state in each of its three states; each action sends the right request and shows its result; a 409 reloads.
-- [ ] Run `npx vitest run src/pages/organisation-workflows.test.tsx src/components/safety`.
+- [x] In `frontend/src/pages/OrganisationsPage.tsx`, when `can_add_organisations` is true, add a "Status" column: a "Not activated" badge in the outstanding colour for an organisation not activated, made as `UnavailableBadge` is, with its own stories and test, and "Activated" as plain text for the operator's own memberships. A not-activated row says "Operator" under Your role and "No CSO appointment" under CSO appointment. Add "Status" as a filter group. Without the permission, the table is as it was.
+- [x] In `frontend/src/pages/OrganisationPage.tsx`, the operator's view of a not-activated organisation: its name as the title with the badge, then "Waiting for its first administrator": the invitation's email, when it was sent and when it expires, or that it expired or was withdrawn. Below, "Send again", which sends to the same email; "Send to a different email", a `FormModal` with one email field; and "Withdraw invitation", a `FormModal` that confirms. Each failure is said beside its action or in its pop-up, never as a large message card in a modal. A 409 because the organisation was activated meanwhile reloads the page, which is then not found.
+- [x] Tests, in `frontend/src/pages/organisation-workflows.test.tsx`: the status column and filter show only to the operator; the not-activated page shows the invitation's state in each of its three states; each action sends the right request and shows its result; a 409 reloads.
+- [x] Run `npx vitest run src/pages/organisation-workflows.test.tsx src/components/safety`. Ran 23 December 2026 with `src/components/badge` added: 759 passed, and the new badge's stories in light and dark with `npx vitest run --project storybook-light --project storybook-dark src/components/badge/NotActivatedBadge.stories.tsx`: 4 passed. Built 23 December 2026: the badge is `NotActivatedBadge` in `frontend/src/components/badge/`, beside the other badges, rather than in `components/safety/` where `UnavailableBadge` is, since an organisation is not safety content. Withdrawing is a `FormModal` with no fields, as the plan said, so a refusal shows in the pop-up. A 409 from any action reads the organisation again: one activated meanwhile is then not found, and one refused for the ten-minute wait stays, with the reason beside Send again. The two unit 3 tests that said the operator's view was not built yet were replaced.
 
 ## Phase 7: renaming in the interface, and the note on a safety file
 
@@ -127,7 +127,7 @@ On the plan's branch, with the stack up and the demo data seeded, signed in as t
 
 ## Debrief
 
-Built on `feature/organisations-added-by-the-operator`, units 1 to 5.
+Built on `feature/organisations-added-by-the-operator`, units 1 to 6.
 
 ### Your call
 
@@ -144,6 +144,8 @@ Built on `feature/organisations-added-by-the-operator`, units 1 to 5.
 - [ ] **The Add organisation page's words.** - The plan gave the introduction and the success message. The rest is mine: the warning when the email was not sent is titled "Organisation added, invitation not sent", as the member invitation's warning is, with an "Open Meadow Lane Fictional Surgery" link after it; an accepted administrator invitation is titled "Invitation accepted"; and signed out, it says to come back and accept being the administrator. (Unit 5.)
 
   ![The Add organisation page](screenshots/2026-12-23-operator-adds-organisations-plan-add-organisation-page.png)
+
+- [ ] **The operator's organisation page words.** - The plan gave the heading "Waiting for its first administrator". The sentence under it is mine: "An invitation was sent to … on 23 December 2026. It expires on 30 December 2026.", or "It expired on …" or "It was withdrawn.", then "The organisation is activated when they accept. Until then only you can see it." Withdraw shows only while the invitation is outstanding. (Unit 6.)
 
 ### Worth a second look
 
@@ -171,3 +173,6 @@ Built on `feature/organisations-added-by-the-operator`, units 1 to 5.
 - [ ] **The rename endpoint refuses before it reads the form**, with `can_rename()`, and the service checks again under its locks. (Unit 4.)
 - [ ] **The "Add organisation" button sits in the page header for the operator alone**, from the session's `can_add_organisations`, and `/organisations/new` shows the not-found page to anyone else, as `/safety-files/new` does. The server refuses anyone else either way. (Unit 5.)
 - [ ] **"Platform operator" on a safety file's broken-links warning now reads "the operator"**, and the empty organisations list says to ask the operator to add your organisation. (Unit 5.)
+- [ ] **A refusal of any of the operator's actions reads the organisation again**, so one activated meanwhile is then not found, and one refused for the ten-minute wait stays, with the reason beside Send again. A test for each. (Unit 6.)
+- [ ] **The Not activated badge is `NotActivatedBadge` in `frontend/src/components/badge/`**, made as `UnavailableBadge` is, with stories passing the accessibility check in light and dark. (Unit 6.)
+- [ ] **Two unit 3 tests changed on purpose.** They said the operator's view was not built yet, so a not-activated organisation was left out or not found; they now say anyone but the operator sees only their memberships, with no Status column. (Unit 6.)

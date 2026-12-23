@@ -1,14 +1,12 @@
 import { Box, Stack } from "@mantine/core";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 
 import { api } from "../api/client";
-import {
-  isMemberOrganisation,
-  type MemberOrganisation,
-  type OrganisationSummary,
-} from "../api/types";
+import { isMemberOrganisation, type OrganisationSummary } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { useSession } from "../auth/useSession";
+import { OrganisationStatusBadge } from "../components/badge";
 import { ExtraButton } from "../components/button";
 import { EMAIL_PATTERN, EmailField, TextField } from "../components/form";
 import { FormModal } from "../components/form-modal";
@@ -18,7 +16,7 @@ import type { FormSubmitResult } from "../components/form/Form";
 import { useReplaceableMessage } from "../components/page-message";
 import { DataTableControlled, filterGroups, type FilterGroup } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
-import { BodyText, PageHeader, TextLink } from "../components/typography";
+import { BodyText, PageHeader } from "../components/typography";
 import { apiFailure } from "../lib/forms";
 
 interface AddValues {
@@ -37,40 +35,51 @@ interface Added {
 /** The form's fields, so a refusal the server gives for one is shown beside it. */
 const ADD_FIELDS = ["name", "administrator_email"] as const;
 
-/** What somebody is in an organisation: an administrator or a member. */
-function roleOf(organisation: MemberOrganisation): string {
+/** What somebody is in an organisation: an administrator, a member, or the operator who added it. */
+function roleOf(organisation: OrganisationSummary): string {
+  if (!isMemberOrganisation(organisation)) return "Operator";
+
   return organisation.membership.is_administrator ? "Organisation administrator" : "Member";
 }
 
 /** Where somebody's CSO appointment stands in an organisation. */
-function appointmentOf(organisation: MemberOrganisation): string {
+function appointmentOf(organisation: OrganisationSummary): string {
+  if (!isMemberOrganisation(organisation)) return "No CSO appointment";
   if (organisation.membership.eligible_cso) return "Appointed CSO";
   if (organisation.membership.is_cso) return "CSO appointment needs review";
 
   return "No CSO appointment";
 }
 
-const FILTER_GROUPS: FilterGroup<MemberOrganisation>[] = [
+/** Whether its first administrator has joined, in words. */
+function statusOf(organisation: OrganisationSummary): string {
+  return organisation.activated ? "Active" : "Not activated";
+}
+
+const ROLE_FILTER: FilterGroup<OrganisationSummary> = {
+  key: "role",
+  label: "Your role",
+  valueOf: roleOf,
+  values: ["Organisation administrator", "Member"],
+};
+
+/** The operator's filters, which also tell apart organisations not activated yet. */
+const OPERATOR_FILTERS: FilterGroup<OrganisationSummary>[] = [
+  { ...ROLE_FILTER, values: ["Organisation administrator", "Member", "Operator"] },
   {
-    key: "role",
-    label: "Your role",
-    valueOf: roleOf,
-    values: ["Organisation administrator", "Member"],
+    key: "status",
+    label: "Status",
+    valueOf: statusOf,
+    values: ["Active", "Not activated"],
   },
 ];
 
-const COLUMNS: Column<MemberOrganisation>[] = [
+const COLUMNS: Column<OrganisationSummary>[] = [
   {
     header: "Organisation",
-    render: (organisation) => (
-      <TextLink to={`/organisations/${organisation.id}`}>{organisation.name}</TextLink>
-    ),
+    // The whole row opens the organisation, as every table's rows do.
+    render: (organisation) => organisation.name,
     accessor: (organisation) => organisation.name,
-  },
-  {
-    header: "Organisation reference",
-    render: (organisation) => organisation.id,
-    accessor: (organisation) => organisation.id,
   },
   {
     header: "Your role",
@@ -84,10 +93,21 @@ const COLUMNS: Column<MemberOrganisation>[] = [
   },
 ];
 
+/** The operator's column: a badge saying whether each organisation is activated. */
+const STATUS_COLUMN: Column<OrganisationSummary> = {
+  header: "Status",
+  render: (organisation) => <OrganisationStatusBadge activated={organisation.activated} />,
+  accessor: statusOf,
+};
+
 export function OrganisationsPage() {
   const { data, error, refresh } = useApiResource<OrganisationSummary[]>("/organisations/");
-  const organisations = (data ?? []).filter(isMemberOrganisation);
   const { user } = useSession();
+  const navigate = useNavigate();
+  // Only the operator is sent organisations not activated yet, and only the
+  // operator sees whether each is. Anyone else's table is as it always was.
+  const operator = Boolean(user?.can_add_organisations);
+  const organisations = operator ? (data ?? []) : (data ?? []).filter(isMemberOrganisation);
 
   return (
     <Box>
@@ -102,16 +122,17 @@ export function OrganisationsPage() {
           file. Federation and practice files are not shared automatically.
         </BodyText>
 
-        <DataTableControlled<MemberOrganisation>
+        <DataTableControlled<OrganisationSummary>
           data={organisations}
-          {...filterGroups(organisations, FILTER_GROUPS)}
+          {...filterGroups(organisations, operator ? OPERATOR_FILTERS : [ROLE_FILTER])}
           filterLabel="Filter organisations"
           filterAriaLabel="Filter organisations"
           // Only the operator adds organisations; the server refuses anyone else.
-          action={user?.can_add_organisations ? <AddOrganisation onAdded={refresh} /> : undefined}
+          action={operator ? <AddOrganisation onAdded={refresh} /> : undefined}
           searchFields={(organisation) => [organisation.name, organisation.id]}
-          columns={COLUMNS}
+          columns={operator ? [...COLUMNS, STATUS_COLUMN] : COLUMNS}
           getRowKey={(organisation) => organisation.id}
+          onRowClick={(organisation) => void navigate(`/organisations/${organisation.id}`)}
           loading={!data && !error}
           error={error ? `Could not load your organisations. ${error}` : null}
           emptyMessage="You have no active organisation memberships. Accept an invitation from an organisation administrator, or ask the operator to add your organisation."
