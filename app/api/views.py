@@ -431,7 +431,7 @@ class SafetyFileListView(PrivateAPIView):
     permission_classes = [IsVerified]
 
     def get(self, request: Request) -> Response:
-        safety_files = list(visible_to(request.user).select_related("owner"))
+        safety_files = list(visible_to(request.user).select_related("owner", "organisation_unit"))
         shown = {safety_file.pk for safety_file in safety_files}
         # A file whose team cannot be read is listed, marked unavailable, for
         # current CSOs in the organisation Git confirms, so it does not seem

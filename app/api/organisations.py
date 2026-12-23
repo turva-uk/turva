@@ -23,12 +23,15 @@ from app.organisations.services import (
     accept_waiting_invitation,
     add_organisation,
     administrator,
+    can_rename,
     checked_organisation_name,
     current_operator,
     invite_administrator,
     invite_member,
     is_operator,
     preview_invitation,
+    rename_organisation,
+    rename_refusal,
     revoke_invitation,
     update_membership,
     update_standards,
@@ -386,6 +389,37 @@ class InvitationView(OrganisationView):
         serializer.is_valid(raise_exception=True)
         invitation, sent = invite_member(organisation, request.user, **serializer.validated_data)
         return Response({"invitation": invitation_data(invitation), "email_sent": sent}, status=201)
+
+
+class OrganisationRenameSerializer(StrictWriteSerializer):
+    """A new name for an organisation, and the name the form showed."""
+
+    expected = serializers.CharField(max_length=500, trim_whitespace=False)
+    name = serializers.CharField(max_length=500, trim_whitespace=False)
+
+
+class OrganisationNameView(OrganisationView):
+    """Rename an organisation: the operator only, and only before it is activated."""
+
+    def put(self, request, organisation_id):
+        organisation = get_object_or_404(Organisation, pk=organisation_id)
+        # Refused before anything they sent is read; the service checks again
+        # under its locks.
+        if not can_rename(organisation, request.user):
+            raise Refused(rename_refusal(organisation))
+        serializer = OrganisationRenameSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            renamed = rename_organisation(
+                organisation,
+                request.user,
+                expected=serializer.validated_data["expected"],
+                name=serializer.validated_data["name"],
+            )
+        except DjangoValidationError as exc:
+            return Response({"name": exc.messages}, status=400)
+
+        return Response({"id": str(renamed.pk), "name": renamed.name})
 
 
 class AdministratorInvitationView(OrganisationView):

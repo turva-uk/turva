@@ -39,6 +39,7 @@ from app.organisations.services import (
     lock_organisation_names,
     preview_invitation,
     provision_organisation,
+    rename_organisation,
     waiting_invitations,
     withdraw_administrator_invitation,
 )
@@ -521,3 +522,98 @@ def test_the_migration_marks_every_existing_organisation_activated() -> None:
 
     older.refresh_from_db()
     assert older.activated_at == older.created_at
+
+
+NEW_NAME = "Meadow Lane Fictional Practice"
+
+
+def activated(added: dict) -> Organisation:
+    """The added organisation once its administrator has joined."""
+    accept_invitation(added["invitation"].pk, make_user(ADMIN_EMAIL), added["token"])
+    return Organisation.objects.get(pk=added["organisation"].pk)
+
+
+def renames(organisation: Organisation) -> list[dict]:
+    return list(
+        organisation.events.filter(action="organisation.renamed").values_list("detail", flat=True)
+    )
+
+
+class TestRenaming:
+    def test_the_operator_renames_one_not_activated(self, added: dict) -> None:
+        organisation = added["organisation"]
+
+        renamed = rename_organisation(organisation, added["operator"], expected=NAME, name=NEW_NAME)
+
+        assert renamed.name == NEW_NAME
+        assert renames(organisation) == [{"earlier": NAME, "name": NEW_NAME}]
+
+    @pytest.mark.parametrize("who", ["operator", "administrator"])
+    def test_nobody_renames_it_once_it_is_activated(self, added: dict, who: str) -> None:
+        organisation = activated(added)
+        person = added["operator"] if who == "operator" else User.objects.get(email=ADMIN_EMAIL)
+
+        with pytest.raises(PermissionDenied, match="cannot be renamed once it is activated"):
+            rename_organisation(organisation, person, expected=NAME, name=NEW_NAME)
+
+        assert Organisation.objects.get(pk=organisation.pk).name == NAME
+        assert renames(organisation) == []
+
+    def test_an_administrator_of_another_is_refused_before_activation(self, added: dict) -> None:
+        other = make_user("h.admin@hillside.example.nhs.uk")
+        provision_organisation("Hillside Fictional Practice", other)
+
+        with pytest.raises(PermissionDenied, match="Only the operator"):
+            rename_organisation(added["organisation"], other, expected=NAME, name=NEW_NAME)
+
+    @pytest.mark.parametrize("who", ["member", "cso"])
+    def test_a_member_or_cso_who_is_not_an_administrator_is_refused(
+        self, added: dict, who: str
+    ) -> None:
+        organisation = activated(added)
+        person = make_user(f"{who}@meadowlane.example.nhs.uk")
+        if who == "cso":
+            appointed_organisation(person, NAME)
+        else:
+            Membership.objects.create(organisation=organisation, user=person)
+
+        with pytest.raises(PermissionDenied):
+            rename_organisation(organisation, person, expected=NAME, name=NEW_NAME)
+
+        assert renames(organisation) == []
+
+    def test_a_name_changed_since_the_form_opened_is_never_overwritten(self, added: dict) -> None:
+        operator, organisation = added["operator"], added["organisation"]
+        rename_organisation(organisation, operator, expected=NAME, name=NEW_NAME)
+
+        with pytest.raises(OrganisationConflict, match="renamed after you opened it"):
+            rename_organisation(organisation, operator, expected=NAME, name="Somewhere Else")
+
+        assert Organisation.objects.get(pk=organisation.pk).name == NEW_NAME
+
+    @pytest.mark.parametrize(
+        "name",
+        ["Riverbank Health Federation", "RIVERBANK  health federation", "Two\nlines", ""],
+    )
+    def test_a_refused_name_changes_nothing(self, added: dict, name: str) -> None:
+        provision_organisation("Riverbank Health Federation", make_user("r@example.org"))
+
+        with pytest.raises(ValidationError):
+            rename_organisation(added["organisation"], added["operator"], expected=NAME, name=name)
+
+        assert Organisation.objects.get(pk=added["organisation"].pk).name == NAME
+        assert renames(added["organisation"]) == []
+
+    def test_its_own_name_in_another_case_is_no_clash(self, added: dict) -> None:
+        rename_organisation(
+            added["organisation"], added["operator"], expected=NAME, name=NAME.upper()
+        )
+
+        assert Organisation.objects.get(pk=added["organisation"].pk).name == NAME.upper()
+
+    def test_the_same_name_changes_and_records_nothing(self, added: dict) -> None:
+        rename_organisation(
+            added["organisation"], added["operator"], expected=NAME, name=f"  {NAME} "
+        )
+
+        assert renames(added["organisation"]) == []

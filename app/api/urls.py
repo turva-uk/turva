@@ -37,6 +37,11 @@ urlpatterns = [
         name="organisation-invite",
     ),
     path(
+        "organisations/<uuid:organisation_id>/name/",
+        organisations.OrganisationNameView.as_view(),
+        name="organisation-name",
+    ),
+    path(
         "organisations/<uuid:organisation_id>/administrator-invitation/",
         organisations.AdministratorInvitationView.as_view(),
         name="organisation-administrator-invitation",

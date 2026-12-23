@@ -216,6 +216,19 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 # -------------------------------------------------------------- safety files
 
 
+def organisation_name(safety_file: SafetyFile) -> str:
+    """The name of a file's organisation as it is now.
+
+    The organisation's own name, so a rename shows at once without writing
+    to the file. The indexed text only for an older file with no
+    organisation.
+    """
+    if safety_file.organisation_unit_id is not None:
+        return safety_file.organisation_unit.name
+
+    return safety_file.organisation
+
+
 class UnavailableSafetyFileSerializer(serializers.ModelSerializer):
     """A safety file listed as unavailable, because its team cannot be read.
 
@@ -224,12 +237,16 @@ class UnavailableSafetyFileSerializer(serializers.ModelSerializer):
     could not be read, and nothing that would let it be opened.
     """
 
+    organisation = serializers.SerializerMethodField()
     unavailable = serializers.SerializerMethodField()
 
     class Meta:
         model = SafetyFile
         fields = ("slug", "name", "organisation", "unavailable")
         read_only_fields = fields
+
+    def get_organisation(self, safety_file: SafetyFile) -> str:
+        return organisation_name(safety_file)
 
     def get_unavailable(self, _: SafetyFile) -> bool:
         return True
@@ -247,6 +264,7 @@ class SafetyFileSerializer(serializers.ModelSerializer):
     standard_display = serializers.CharField(source="get_standard_display", read_only=True)
     url = serializers.CharField(source="get_absolute_url", read_only=True)
     exists_on_disk = serializers.BooleanField(read_only=True)
+    organisation = serializers.SerializerMethodField()
     under_nda = serializers.SerializerMethodField()
 
     class Meta:
@@ -267,6 +285,9 @@ class SafetyFileSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = fields
+
+    def get_organisation(self, safety_file: SafetyFile) -> str:
+        return organisation_name(safety_file)
 
     def get_under_nda(self, safety_file: SafetyFile) -> bool | None:
         """Whether the file is under an NDA, read from Git as access is (ADR 0011).

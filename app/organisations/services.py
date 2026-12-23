@@ -666,6 +666,85 @@ def withdraw_administrator_invitation(organisation: Organisation, operator: User
             )
 
 
+#: Why a rename was refused when the name changed after the form opened.
+RENAMED_SINCE = "This organisation was renamed after you opened it. Reload before renaming it."
+
+
+#: Why nobody may rename an activated organisation.
+RENAME_ACTIVATED = "An organisation cannot be renamed once it is activated."
+
+#: Why someone other than the operator may not rename one not activated yet.
+RENAME_REFUSED = "Only the operator can rename an organisation, and only before it is activated."
+
+
+def can_rename(organisation: Organisation, user: User | None) -> bool:
+    """Whether *user* may rename *organisation* now.
+
+    Only the operator, and only before it is activated. Until then it has no
+    members and so no safety files, so its name is in no evidence yet.
+    Afterwards nobody may, administrators and the operator alike.
+    """
+    if user is None or not user.is_authenticated or not user.is_active or not user.is_verified:
+        return False
+
+    return not organisation.activated and is_operator(user)
+
+
+def rename_refusal(organisation: Organisation) -> str:
+    """Why a rename of *organisation* was refused, for whoever asked."""
+    return RENAME_ACTIVATED if organisation.activated else RENAME_REFUSED
+
+
+def rename_organisation(
+    organisation: Organisation, actor: User, *, expected: object, name: object
+) -> Organisation:
+    """Rename an organisation not activated yet, by the operator.
+
+    Once it is activated nobody may: by then it may hold safety files, whose
+    documents carry its name as plain text. Before then it has none, so a
+    rename touches no evidence.
+
+    Args:
+        organisation: The organisation to rename.
+        actor: The person renaming it.
+        expected: The name the form showed, so a rename made since is never
+            overwritten.
+        name: The new name.
+
+    Returns:
+        The organisation as it now stands.
+
+    Raises:
+        PermissionDenied: The person may not rename it, or it is activated.
+        OrganisationConflict: It was renamed after the form opened.
+        ValidationError: `checked_organisation_name()` refuses the name.
+    """
+    with transaction.atomic():
+        # The organisation's row before the acting user's (ADR 0006), and
+        # the names lock last.
+        organisation = Organisation.objects.select_for_update().get(pk=organisation.pk)
+        current = verified_actor(actor, lock=True)
+        if not can_rename(organisation, current):
+            raise PermissionDenied(rename_refusal(organisation))
+
+        if expected != organisation.name:
+            raise OrganisationConflict(RENAMED_SINCE)
+
+        lock_organisation_names()
+        name = checked_organisation_name(name, excluding=organisation)
+        if name == organisation.name:
+            return organisation
+
+        earlier = organisation.name
+        organisation.name = name
+        organisation.save(update_fields=["name"])
+        record_event(
+            organisation, current, "organisation.renamed", name, earlier=earlier, name=name
+        )
+
+    return organisation
+
+
 INVALID_INVITATION = "This invitation is invalid, expired or no longer available."
 
 
