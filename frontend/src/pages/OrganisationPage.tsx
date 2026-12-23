@@ -223,6 +223,10 @@ function Standards({
             DCB0129: data.standards.includes("DCB0129"),
           }}
           onSubmit={save}
+          unchanged={{
+            title: "Nothing saved",
+            description: "No standard was changed, so there was nothing to save.",
+          }}
           submitLabel="Save standards"
           submittingLabel="Saving…"
         >
@@ -568,6 +572,10 @@ function MemberRoles({
             is_cso: member.is_cso,
           }}
           onSubmit={save}
+          unchanged={{
+            title: "Nothing saved",
+            description: `No role was changed for ${member.name}, so there was nothing to save.`,
+          }}
           submitLabel={`Save roles for ${member.name}`}
           submittingLabel="Saving…"
           confirm={{

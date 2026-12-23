@@ -66,6 +66,18 @@ type TeamValues = {
 // messages in the form status rather than assigning an invisible field error.
 const FIELDS = ["organisation_id", "accountable_id", "reason"] as const;
 
+/**
+ * The collaborators in the order the server records them, by membership id.
+ *
+ * A box unticked and ticked again moves its person to the end of the list.
+ * Kept in one order, the same people compare as unchanged, so pressing save
+ * says "Nothing saved" rather than sending a team the server would not
+ * record.
+ */
+function inRecordedOrder(ids: readonly string[]): string[] {
+  return [...ids].sort();
+}
+
 export function FileTeamPage() {
   const { slug } = useParams();
   const { data, error, reload } = useApiResource<FileTeamDetail>(
@@ -205,9 +217,11 @@ function TeamFields({
                       checked={field.value.includes(member.id)}
                       onChange={(event) =>
                         field.onChange(
-                          event.currentTarget.checked
-                            ? [...field.value, member.id]
-                            : field.value.filter((id) => id !== member.id),
+                          inRecordedOrder(
+                            event.currentTarget.checked
+                              ? [...field.value, member.id]
+                              : field.value.filter((id) => id !== member.id),
+                          ),
                         )
                       }
                     />
@@ -407,12 +421,26 @@ function FileTeam({
                 recorded && current(recorded.accountable)
                   ? recorded.accountable.membership_id
                   : "",
-              collaborator_ids:
+              collaborator_ids: inRecordedOrder(
                 recorded?.collaborators.filter(current).map((person) => person.membership_id) ??
-                [],
+                  [],
+              ),
               reason: recorded?.reason ?? "",
             }}
             onSubmit={save}
+            // A recorded team the form shows whole: pressing save with
+            // nothing changed would record the same team again. Where an
+            // appointment is no longer current, the form left it out, so
+            // even an untouched form changes the team, and is sent. An
+            // adoption always is.
+            unchanged={
+              recorded && !expired
+                ? {
+                    title: "Nothing saved",
+                    description: "The team was not changed, so there was nothing to save.",
+                  }
+                : undefined
+            }
             onSuccess={(values) => void navigate(path, { state: saved(values) })}
             submitLabel={
               recorded ? "Save clinical safety team" : "Adopt file into this organisation"

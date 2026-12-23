@@ -364,6 +364,48 @@ export const DirtyStatePlayground: Story = {
   },
 };
 
+/**
+ * Sent with nothing changed - the form sends nothing and says so in an
+ * error, so a press that would save what is already recorded never reads
+ * as a save.
+ */
+export const NothingChanged: Story = {
+  render: function NothingChangedStory() {
+    const handleSubmit = async (): Promise<FormSubmitResult> => {
+      await delay(1000);
+      return {
+        state: "success",
+        message: { title: "Roles saved for Dr Smith", description: "Dr Smith is now staff." },
+      };
+    };
+
+    return (
+      <Form<DemoFormValues>
+        defaultValues={{ name: "Dr Smith", isStaff: false, role: "clinician" }}
+        onSubmit={handleSubmit}
+        unchanged={{
+          title: "Nothing saved",
+          description: "No role was changed for Dr Smith, so there was nothing to save.",
+        }}
+        submitLabel="Save roles for Dr Smith"
+        submittingLabel="Saving…"
+      >
+        <Stack gap="md">
+          <FormStatus />
+          <RegisteredName />
+          <RegisteredStaff />
+          <RegisteredRole />
+          <SubmitButton />
+          <StoryNote>
+            Press the button with nothing changed: nothing is sent. Change a value first, and it
+            saves.
+          </StoryNote>
+        </Stack>
+      </Form>
+    );
+  },
+};
+
 /* RHF-registered field wrappers for the stories */
 
 /**

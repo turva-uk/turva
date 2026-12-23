@@ -355,7 +355,7 @@ function FormStatusFromContext({
         title={ctx.statusMessage.title}
         description={ctx.statusMessage.description}
         onDismiss={ctx.dismissStatus}
-        retainsDraft={retainsDraft}
+        retainsDraft={retainsDraft && !ctx.statusMessage.nothingSent}
       />
       {recovery}
     </>

@@ -51,7 +51,6 @@ describe("whatChanged", () => {
       { active: false, is_administrator: false, is_cso: false },
       "Fictional Member is no longer a member of this organisation. Their private file access has been removed.",
     ],
-    ["nothing", member, kept, "No role changed."],
   ])("says %s in a sentence", (_, before, values, said) => {
     expect(whatChanged(before, values)).toBe(said);
   });

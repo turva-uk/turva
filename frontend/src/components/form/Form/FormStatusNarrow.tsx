@@ -90,7 +90,7 @@ function FormStatusNarrowFromContext({ retainsDraft = false }: { retainsDraft?: 
 
   if (!statusMessage) return null;
 
-  const { title, description } = statusMessage;
+  const { title, description, nothingSent } = statusMessage;
 
   // Keyed by the message, so a second, different failure mounts a new line
   // and takes focus again.
@@ -98,7 +98,7 @@ function FormStatusNarrowFromContext({ retainsDraft = false }: { retainsDraft?: 
     <NarrowLine key={`${formState}:${title}`} takesFocus>
       {asSentence(title)}
       {description ? <> {description}</> : null}
-      {retainsDraft ? ` ${DRAFT_KEPT}` : null}
+      {retainsDraft && !nothingSent ? ` ${DRAFT_KEPT}` : null}
     </NarrowLine>
   );
 }

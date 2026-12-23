@@ -285,6 +285,10 @@ function ProfileForm({ user, options }: { user: User; options: ProfileOptions })
             confirm_cso_criteria: user.is_cso,
           }}
           onSubmit={save}
+          unchanged={{
+            title: "Nothing saved",
+            description: "No detail was changed, so there was nothing to save.",
+          }}
           // Back to Settings, as Cancel goes, saying there what was saved.
           onSuccess={() => void navigate("/settings", { state: { flash: PROFILE_SAVED } })}
           submitLabel="Save profile"

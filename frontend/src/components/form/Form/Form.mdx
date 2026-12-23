@@ -128,6 +128,8 @@ Use `partial_success` only when all submitted form values were saved but an anci
 
 ## Confirmation and status
 
+`unchanged` is checked after validation, before `confirm`. A form that edits something already recorded, such as a member's roles, passes it an error, such as "Nothing saved". A press with nothing changed then sends nothing and shows that error under the page's title, with focus on it, so it never reads as a save. A change made and undone counts as nothing changed, and after a save, what was saved is the new starting point. The button stays available, so the press is how the person finds out. The error leaves out "Your entries have not been cleared.", which `retainsDraft` adds to every other failure: nothing was sent, so nothing could be lost.
+
 `confirm` gates the request after validation. Cancelling it submits nothing. Password/code confirmations use the same hardened modal but collect the extra credential separately. Only the backend can verify identity or grant authority.
 
 `FormStatus` announces success/partial success politely and errors/validation/timeouts assertively. It scrolls when shown, without smooth motion when reduced motion is requested. Given its own props, it can show one button through `action`, which always opens in a new tab so a draft stays open. `SubmitButton` retains its label width and uses an enforced `aria-disabled` state while unavailable. An optional `onCancel` renders the accompanying cancel button. Cancellation stays disabled until an accepted request settles, including after timeout, so a modal-close callback cannot discard an unresolved draft. Attempted navigation still passes through departure protection.

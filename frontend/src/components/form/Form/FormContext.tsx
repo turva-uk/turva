@@ -37,6 +37,12 @@ export interface FormStatusMessage {
   title: string;
   /** Optional description or detail */
   description?: ReactNode;
+  /**
+   * Nothing was sent, as for a press with nothing changed, so the line a
+   * failure adds to say the entries were kept is left out: there was
+   * nothing to lose.
+   */
+  nothingSent?: boolean;
 }
 
 export interface FormContextValue<T extends FieldValues = FieldValues> {
