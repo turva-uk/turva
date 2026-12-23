@@ -4,7 +4,7 @@
  * How something went, said as text rather than in a card: a small
  * coloured icon beside a bold title, then the explanation beneath. For a
  * modal, and for the narrow 60:40 pages such as sign-in and email
- * confirmation, where a full `StateMessage` or `FormStatus` card is too big.
+ * confirmation, where a full `PageStateMessage` or `FormStatus` card is too big.
  * It is a status, so a screen reader announces it when it appears. The
  * `info` variant says why nothing can be done yet, where nothing went
  * wrong, such as nobody being left to delegate a mitigation to.

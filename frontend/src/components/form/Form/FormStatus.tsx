@@ -1,8 +1,10 @@
 /**
  * FormStatus Component
  *
- * Displays submission status at the top of a form.
- * Subscribes to Form context in production, accepts props in Storybook.
+ * Displays a form's submission status always directly under the page's title,
+ * wherever it is written on the page. Subscribes to Form context, or
+ * takes its message as props. Inside a pop-up, it stays where it is
+ * written, and inside `PageOutcomes` it draws in that group.
  *
  * - Renders nothing in idle/validating/submitting states
  * - Scrolls into view when status changes, unless `stayPut` is set for
@@ -34,6 +36,7 @@
 
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   Box,
   Button,
@@ -55,6 +58,11 @@ import Icon from "@/components/icons";
 import BaseCard from "@/components/base-card/BaseCard";
 import { BodyTextInline, Heading } from "@/components/typography";
 import { statusColours } from "@/styles/semanticColours";
+import { useInPopUp } from "@/components/page-message/InPopUp";
+import { usePageOutcomeSlot } from "@/components/page-message/PageMessageContext";
+import { useInPageOutcomes } from "@/components/page-message/PageOutcomes";
+import { MESSAGE_CARD_FOCUS } from "@/components/page-message/messageCardFocus";
+import { scrollToTitle } from "@/components/page-message/scrollToTitle";
 import { useFormContext } from "./FormContext";
 import classes from "./FormStatus.module.css";
 
@@ -93,6 +101,12 @@ interface FormStatusPropsFromContext {
   takesFocus?: never;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
+  /**
+   * A link that helps someone recover, such as one to the latest version,
+   * shown straight after the card under the page's title. Give it only
+   * while it applies, such as after a refused save.
+   */
+  recovery?: ReactNode;
 }
 
 interface FormStatusPropsManual {
@@ -108,6 +122,7 @@ interface FormStatusPropsManual {
   action?: FormStatusAction;
   /** On a failure, add a line saying the entries have not been cleared */
   retainsDraft?: boolean;
+  recovery?: never;
   /**
    * A failure takes focus as it appears, so it is heard. False leaves the
    * focus alone, for a failure shown beneath a louder alert that has taken
@@ -170,8 +185,12 @@ function isManualProps(props: FormStatusProps): props is FormStatusPropsManual {
   return "variant" in props && props.variant !== undefined;
 }
 
-/** Inner render component - always called with resolved props, hooks safe */
-function FormStatusCard({
+/**
+ * The card itself, always called with resolved props, hooks safe.
+ * `PageMessageDisplay` draws it directly, since it is in the page's slot
+ * already.
+ */
+export function FormStatusCard({
   variant,
   title,
   description,
@@ -218,11 +237,10 @@ function FormStatusCard({
     if (failure && takesFocus) ref.current?.focus({ preventScroll: true });
     if (stayPut && !failure) return;
 
+    // Under the page's title, the page scrolls up to the title, so the
+    // title and the card both show; anywhere else, to the card.
     const id = requestAnimationFrame(() => {
-      ref.current?.scrollIntoView({
-        behavior: reducedMotion ? "instant" : "smooth",
-        block: "start",
-      });
+      if (ref.current) scrollToTitle(ref.current, reducedMotion ? "instant" : "smooth");
     });
     return () => cancelAnimationFrame(id);
   }, [reducedMotion, failure, stayPut, takesFocus]);
@@ -233,6 +251,7 @@ function FormStatusCard({
     <div
       ref={ref}
       tabIndex={failure ? -1 : undefined}
+      className={MESSAGE_CARD_FOCUS}
       role={config.role}
       aria-live={config.live}
       data-testid="form-status"
@@ -302,9 +321,23 @@ function FormStatusCard({
   );
 }
 
-/** Context-aware wrapper - reads from Form context */
-function FormStatusFromContext({ retainsDraft }: { retainsDraft?: boolean }) {
+/**
+ * Context-aware wrapper - reads from Form context. It draws under the
+ * page's title, in the slot `PageHeader` holds, wherever the form is on
+ * the page. Inside a pop-up, or with no slot, it draws where it is
+ * written.
+ */
+function FormStatusFromContext({
+  retainsDraft,
+  recovery,
+}: {
+  retainsDraft?: boolean;
+  recovery?: ReactNode;
+}) {
   const ctx = useFormContext();
+  const slot = usePageOutcomeSlot();
+  const inPopUp = useInPopUp();
+  const grouped = useInPageOutcomes();
 
   if (
     ctx.formState === "idle" ||
@@ -315,32 +348,51 @@ function FormStatusFromContext({ retainsDraft }: { retainsDraft?: boolean }) {
     return null;
   }
 
-  return (
+  const card = (
+    <>
+      <FormStatusCard
+        variant={ctx.formState}
+        title={ctx.statusMessage.title}
+        description={ctx.statusMessage.description}
+        onDismiss={ctx.dismissStatus}
+        retainsDraft={retainsDraft && !ctx.statusMessage.nothingSent}
+      />
+      {recovery}
+    </>
+  );
+
+  return slot && !inPopUp && !grouped ? createPortal(card, slot) : card;
+}
+
+/**
+ * A card given its message, drawn under the page's title wherever it is
+ * written, as a form's own status is. Inside a pop-up, or with no slot, it
+ * draws where it is written.
+ */
+function FormStatusFromProps(props: FormStatusPropsManual) {
+  const slot = usePageOutcomeSlot();
+  const inPopUp = useInPopUp();
+  const grouped = useInPageOutcomes();
+  const card = (
     <FormStatusCard
-      variant={ctx.formState}
-      title={ctx.statusMessage.title}
-      description={ctx.statusMessage.description}
-      onDismiss={ctx.dismissStatus}
-      retainsDraft={retainsDraft}
+      variant={props.variant}
+      title={props.title}
+      description={props.description}
+      onDismiss={props.onDismiss}
+      action={props.action}
+      retainsDraft={props.retainsDraft}
+      stayPut={props.stayPut}
+      takesFocus={props.takesFocus}
     />
   );
+
+  return slot && !inPopUp && !grouped ? createPortal(card, slot) : card;
 }
 
 export default function FormStatus(props: FormStatusProps) {
   if (isManualProps(props)) {
-    return (
-      <FormStatusCard
-        variant={props.variant}
-        title={props.title}
-        description={props.description}
-        onDismiss={props.onDismiss}
-        action={props.action}
-        retainsDraft={props.retainsDraft}
-        stayPut={props.stayPut}
-        takesFocus={props.takesFocus}
-      />
-    );
+    return <FormStatusFromProps {...props} />;
   }
 
-  return <FormStatusFromContext retainsDraft={props.retainsDraft} />;
+  return <FormStatusFromContext retainsDraft={props.retainsDraft} recovery={props.recovery} />;
 }

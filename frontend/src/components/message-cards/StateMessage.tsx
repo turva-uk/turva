@@ -5,6 +5,10 @@
  * Uses BaseCard with a background colour - border is automatically
  * removed, text set to white.
  *
+ * **It is drawn only through `PageStateMessage`**, from
+ * `@/components/page-message`, which shows it directly under the page's
+ * title wherever it is written. ESLint refuses this file anywhere else.
+ *
  * All content is passed via props - icon, title, description, and colour.
  * The colour prop is constrained to the design system's StatusColourName.
  *
@@ -12,9 +16,10 @@
  * coloured background. Name the thing in plain text, such as "HAZ-003",
  * and put any link on the page around the card.
  *
- * It has no live role unless given one. Pass `role="alert"` for a failure,
- * such as a list that could not be read, so a screen reader breaks in to
- * read it. With a role, the card is named by its title.
+ * It has no live role unless given one. `PageStateMessage` puts a role
+ * round the card and its recovery link instead, unnamed, so a screen
+ * reader reads the whole message. Given a role here, the card is named by
+ * its title.
  */
 
 import type { ReactElement, ReactNode } from "react";

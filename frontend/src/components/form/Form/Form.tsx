@@ -100,6 +100,13 @@ export interface FormProps<T extends FieldValues> {
   disableWhenClean?: boolean;
   /** When provided, a confirmation modal gates submission after validation passes */
   confirm?: FormConfirmConfig<T>;
+  /**
+   * The error shown when the form is sent with nothing changed. When given,
+   * such a press sends nothing and shows this under the page's title, so a
+   * press that would save what is already recorded never reads as a save.
+   * Without it, an unchanged form is sent like any other.
+   */
+  unchanged?: FormStatusMessage;
   /** Block navigation when form is dirty (defaults to true) */
   blockNavigation?: boolean;
   /** Form content (FormStatus, fields, SubmitButton) */
@@ -118,6 +125,7 @@ export default function Form<T extends FieldValues>({
   timeoutMs = 30_000,
   disableWhenClean = false,
   confirm,
+  unchanged,
   blockNavigation = true,
   children,
 }: FormProps<T>) {
@@ -275,6 +283,16 @@ export default function Form<T extends FieldValues>({
         busyRef.current = false;
         return;
       }
+
+      // Nothing differs from what the form opened with, or last saved, so
+      // there is nothing to send.
+      if (unchanged && !isDirty) {
+        busyRef.current = false;
+        setFormState("error");
+        setStatusMessage({ ...unchanged, nothingSent: true });
+        return;
+      }
+
       if (confirm && (confirm.when?.(data) ?? true)) {
         pendingDataRef.current = data;
         setConfirmMessage(
@@ -286,7 +304,7 @@ export default function Form<T extends FieldValues>({
         void handleSubmit(data);
       }
     },
-    [confirm, handleSubmit],
+    [confirm, handleSubmit, unchanged, isDirty],
   );
 
   const handleConfirmAccept = useCallback(async () => {

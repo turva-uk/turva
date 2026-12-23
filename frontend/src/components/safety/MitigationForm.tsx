@@ -43,7 +43,7 @@
  * ```
  */
 
-import { Box, Fieldset, Group, Stack } from "@mantine/core";
+import { Fieldset, Group, Stack } from "@mantine/core";
 import {
   useCallback,
   useEffect,
@@ -64,7 +64,8 @@ import {
   CHOOSE_WHICH_TO_KEEP,
   type DocumentConflict,
 } from "@/components/markdown-editor/conflictEditing";
-import { GuidanceNote, StateMessage } from "@/components/message-cards";
+import { GuidanceNote } from "@/components/message-cards";
+import { PageStateMessage } from "@/components/page-message";
 import { BodyText, BodyTextBold, VersionReference } from "@/components/typography";
 import {
   blankMitigation,
@@ -268,14 +269,13 @@ function ReadOnlyMitigation({
 }) {
   return (
     <Stack gap="md">
-      <Box role="alert">
-        <StateMessage
-          icon={<IconAlertTriangle />}
-          colour="warning"
-          title="Read-only mitigation"
-          description={`${reason} Recorded values are kept below. This version of Turva cannot edit this record, and has not chosen a replacement.`}
-        />
-      </Box>
+      <PageStateMessage
+        role="alert"
+        icon={<IconAlertTriangle />}
+        colour="warning"
+        title="Read-only mitigation"
+        description={`${reason} Recorded values are kept below. This version of Turva cannot edit this record, and has not chosen a replacement.`}
+      />
       <TextField label="Mitigation title" value={record.title} readOnly />
       <TextField label="Recorded status" value={record.status} readOnly />
       <TextField label="Responsible person" value={record.owner} readOnly />
@@ -471,7 +471,7 @@ function EditableMitigationForm({
     <form onSubmit={submit} onInvalid={() => setTried(true)} noValidate>
       <Stack gap="lg">
         {readOnly && !readOnlyExplained && (
-          <StateMessage
+          <PageStateMessage
             icon={<IconAlertTriangle />}
             colour="warning"
             title="Read-only draft"

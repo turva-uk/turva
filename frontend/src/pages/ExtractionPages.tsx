@@ -49,7 +49,8 @@ import {
 } from "../components/markdown-editor";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { GuidanceNote, StateMessage } from "../components/message-cards";
+import { GuidanceNote } from "../components/message-cards";
+import { PageOutcomes, PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import type { PageMessageInput } from "../components/page-message";
 import ExtractionItem from "../components/safety/ExtractionItem";
@@ -160,14 +161,13 @@ function LoadFailure({ title, error }: { title: string; error: string }) {
   return (
     <Stack>
       <PageHeader title={title} />
-      <Box role="alert">
-        <StateMessage
-          icon={<IconAlertCircle />}
-          colour="alert"
-          title="Could not load the extraction"
-          description={error}
-        />
-      </Box>
+      <PageStateMessage
+        role="alert"
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="Could not load the extraction"
+        description={error}
+      />
     </Stack>
   );
 }
@@ -327,7 +327,7 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
     return (
       <Stack>
         <PageHeader title={READ_TITLE} />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Not in use"
@@ -340,7 +340,7 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
     return (
       <Stack>
         <PageHeader title={READ_TITLE} />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Read-only safety file"
@@ -742,22 +742,24 @@ function OpenedItem({
           title={itemTitle(item)}
           subtitle={`${source.id}, extraction ${extraction.id}: ${locationText(item.location)}`}
         />
-        {failure && (
-          <FormStatus
-            variant="error"
-            title="Decision not recorded"
-            description={failure}
-            retainsDraft
-          />
-        )}
-        {recordedBehind && (
-          <FormStatus
-            variant="partial_success"
-            title={NEWER_EDITS_NOT_SAVED}
-            description={`Turva recorded the decision on ${item.id} as it was when you pressed the button. What you changed after that is still here, but it is not saved. To change the decision, open the row again.`}
-            action={{ label: "Open the row as it is now", href: itemPath }}
-          />
-        )}
+        <PageOutcomes>
+          {failure && (
+            <FormStatus
+              variant="error"
+              title="Decision not recorded"
+              description={failure}
+              retainsDraft
+            />
+          )}
+          {recordedBehind && (
+            <FormStatus
+              variant="partial_success"
+              title={NEWER_EDITS_NOT_SAVED}
+              description={`Turva recorded the decision on ${item.id} as it was when you pressed the button. What you changed after that is still here, but it is not saved. To change the decision, open the row again.`}
+              action={{ label: "Open the row as it is now", href: itemPath }}
+            />
+          )}
+        </PageOutcomes>
         <BodyText>
           {isCandidate(item)
             ? "Check each field against the supplier's row. It should be the supplier's words, unchanged."
@@ -909,7 +911,7 @@ function OpenedPromotion({
     return (
       <Stack>
         <PageHeader title={ADD_TITLE} />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Not open for a decision"
@@ -988,24 +990,26 @@ function OpenedPromotion({
     <Box>
       <Stack gap="lg">
         <PageHeader title={ADD_TITLE} subtitle={`${item.id}: ${itemName(item)}`} />
-        {addedBehind && (
-          <FormStatus
-            variant="partial_success"
-            title={NEWER_EDITS_NOT_SAVED}
-            description={`Turva added the hazard to the hazard log as it was when you pressed Save, and recorded the decision on ${item.id}. What you typed after that is still here, but it is not saved. To keep it, open the new hazard and add it there.`}
-            action={{ label: "Open the new hazard", href: addedBehind.hazard }}
-          />
-        )}
-        {refused && <EditorIntegrityAlert failure={refused} />}
-        {problems.status}
-        {failure && (
-          <FormStatus
-            variant="error"
-            title="Hazard not added"
-            description={failure}
-            retainsDraft
-          />
-        )}
+        <PageOutcomes>
+          {addedBehind && (
+            <FormStatus
+              variant="partial_success"
+              title={NEWER_EDITS_NOT_SAVED}
+              description={`Turva added the hazard to the hazard log as it was when you pressed Save, and recorded the decision on ${item.id}. What you typed after that is still here, but it is not saved. To keep it, open the new hazard and add it there.`}
+              action={{ label: "Open the new hazard", href: addedBehind.hazard }}
+            />
+          )}
+          {refused && <EditorIntegrityAlert failure={refused} />}
+          {problems.status}
+          {failure && (
+            <FormStatus
+              variant="error"
+              title="Hazard not added"
+              description={failure}
+              retainsDraft
+            />
+          )}
+        </PageOutcomes>
         <BodyText>
           {read
             ? "Please check each entry and then score the hazard for your local deployment. The supplier's scores are shown for comparison and are not carried over."

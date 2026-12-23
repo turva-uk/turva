@@ -24,7 +24,8 @@
  * ```
  */
 
-import { Box, Modal, Stack, VisuallyHidden } from "@mantine/core";
+import { Box, Stack, VisuallyHidden } from "@mantine/core";
+import { PopUpModal } from "@/components/page-message";
 import type { ReactElement, ReactNode } from "react";
 import { Children, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ButtonPair from "@/components/button/ButtonPair";
@@ -196,7 +197,7 @@ export default function ConfirmModal({
   const firstFocus = { tabIndex: -1, "data-autofocus": true } as const;
 
   return (
-    <Modal
+    <PopUpModal
       opened={opened}
       onClose={handleClose}
       closeOnClickOutside={false}
@@ -221,7 +222,7 @@ export default function ConfirmModal({
           still needs this association: aria-label on Modal names its root
           wrapper, not the section with role="dialog".
         */}
-        <Modal.Title
+        <PopUpModal.Title
           {...(opensOn === "title" ? firstFocus : {})}
           renderRoot={(props) =>
             hasTitle ? <div {...props} /> : <VisuallyHidden {...props} />
@@ -232,7 +233,7 @@ export default function ConfirmModal({
           ) : (
             shown.ariaLabel.trim() || "Confirm action"
           )}
-        </Modal.Title>
+        </PopUpModal.Title>
         <Box {...(opensOn === "message" ? firstFocus : {})}>
           {isPlainText(shown.children) ? (
             <BodyText justify="centre">{shown.children}</BodyText>
@@ -266,7 +267,7 @@ export default function ConfirmModal({
           />
         )}
       </Stack>
-    </Modal>
+    </PopUpModal>
   );
 }
 

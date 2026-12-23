@@ -1,9 +1,16 @@
 import { describe, it, expect, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithMantine } from "@/test/test-utils";
+import {
+  expectDirectlyBelowTitle,
+  renderWithMantine,
+  renderWithRouter,
+} from "@/test/test-utils";
+import { PopUpModal } from "@/components/page-message";
+import { BodyText, PageHeader } from "@/components/typography";
 import { Stack } from "@mantine/core";
 import { Form, FormStatus, SubmitButton, useFormContext } from "./index";
+import { DRAFT_KEPT } from "./FormStatus";
 import type { FormSubmitResult } from "./Form";
 import TextField from "../TextField";
 import EmailField from "../EmailField";
@@ -333,6 +340,111 @@ describe("Form", () => {
       await user.type(screen.getByLabelText("Name"), "New name");
 
       expect(screen.getByTestId("submit-button")).not.toHaveAttribute("aria-disabled", "true");
+    });
+  });
+
+  describe("Sent with nothing changed", () => {
+    function RegisteredField() {
+      const { methods } = useFormContext();
+      const { register } = methods;
+      return <TextField label="Name" {...register("name")} />;
+    }
+
+    function UnchangedForm({
+      onSubmit,
+      retainsDraft = false,
+    }: {
+      onSubmit: (data: TestFormValues) => Promise<FormSubmitResult>;
+      retainsDraft?: boolean;
+    }) {
+      return (
+        <Form<TestFormValues>
+          defaultValues={{ name: "Dr Smith" }}
+          onSubmit={onSubmit}
+          unchanged={{ title: "Nothing saved", description: "No detail was changed." }}
+        >
+          <Stack gap="md">
+            <FormStatus retainsDraft={retainsDraft} />
+            <RegisteredField />
+            <SubmitButton />
+          </Stack>
+        </Form>
+      );
+    }
+
+    const saved = async (): Promise<FormSubmitResult> => ({
+      state: "success",
+      message: { title: "Saved" },
+    });
+
+    it("sends nothing, and says so in an error that takes focus", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn(saved);
+
+      renderWithMantine(<UnchangedForm onSubmit={onSubmit} />);
+      // The button stays available: a press is how the person finds out.
+      expect(screen.getByTestId("submit-button")).not.toHaveAttribute("aria-disabled", "true");
+      await user.click(screen.getByTestId("submit-button"));
+
+      const nothing = await screen.findByRole("alert");
+      expect(nothing).toHaveTextContent("Nothing saved");
+      expect(nothing).toHaveTextContent("No detail was changed.");
+      await waitFor(() => expect(nothing).toHaveFocus());
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("leaves out the kept-entries line, which a refused save still has", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn(async (): Promise<FormSubmitResult> => ({
+        state: "error",
+        message: { title: "Could not save", description: "The server refused it." },
+      }));
+
+      renderWithMantine(<UnchangedForm onSubmit={onSubmit} retainsDraft />);
+      await user.click(screen.getByTestId("submit-button"));
+
+      // Nothing was sent, so there was nothing the entries could be lost to.
+      const nothing = await screen.findByRole("alert");
+      expect(nothing).toHaveTextContent("No detail was changed.");
+      expect(nothing).not.toHaveTextContent(DRAFT_KEPT);
+
+      await user.type(screen.getByLabelText("Name"), "e");
+      await user.click(screen.getByTestId("submit-button"));
+
+      const refused = await screen.findByText("Could not save");
+      expect(refused.closest("[role='alert']")).toHaveTextContent(DRAFT_KEPT);
+      expect(onSubmit).toHaveBeenCalledOnce();
+    });
+
+    it("counts a change made and undone as nothing changed", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn(saved);
+
+      renderWithMantine(<UnchangedForm onSubmit={onSubmit} />);
+      await user.type(screen.getByLabelText("Name"), "e");
+      await user.type(screen.getByLabelText("Name"), "{Backspace}");
+      await user.click(screen.getByTestId("submit-button"));
+
+      expect(await screen.findByText("Nothing saved")).toBeInTheDocument();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("sends a change, then counts what was saved as the new starting point", async () => {
+      const user = userEvent.setup();
+      // Typed as a form's save, so the values it was sent can be read.
+      const onSubmit = vi.fn<(values: TestFormValues) => Promise<FormSubmitResult>>(saved);
+
+      renderWithMantine(<UnchangedForm onSubmit={onSubmit} />);
+      await user.type(screen.getByLabelText("Name"), " Jones");
+      await user.click(screen.getByTestId("submit-button"));
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(onSubmit.mock.calls[0]![0]).toEqual({ name: "Dr Smith Jones" });
+      expect(await screen.findByText("Saved")).toBeInTheDocument();
+
+      await user.click(screen.getByTestId("submit-button"));
+      expect(await screen.findByText("Nothing saved")).toBeInTheDocument();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
     });
   });
 });
@@ -894,5 +1006,83 @@ describe("When a field is checked", () => {
 
     expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
     expect(field).toHaveFocus();
+  });
+
+  describe("Where the status shows", () => {
+    const refuse = async (): Promise<FormSubmitResult> => ({
+      state: "error",
+      message: { title: "Could not save", description: "Somebody saved first." },
+    });
+
+    it("shows under the page's title, wherever the form is, with focus on a failure", async () => {
+      const user = userEvent.setup();
+      renderWithRouter(
+        <>
+          <PageHeader title="Organisation" />
+          <BodyText>The organisation&apos;s members.</BodyText>
+          <TestForm onSubmit={refuse} />
+        </>,
+        { routePath: "/" },
+      );
+
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Fictional");
+      await user.click(screen.getByTestId("submit-button"));
+
+      const status = await screen.findByTestId("form-status");
+      expectDirectlyBelowTitle(status);
+      expect(status).toHaveFocus();
+    });
+
+    it("shows a recovery link straight after the status, under the title", async () => {
+      const user = userEvent.setup();
+      renderWithRouter(
+        <>
+          <PageHeader title="Clinical safety team" />
+          <BodyText>The team.</BodyText>
+          <Form<TestFormValues>
+            defaultValues={{ name: "Fictional" }}
+            onSubmit={refuse}
+            submitLabel="Save"
+            submittingLabel="Saving…"
+          >
+            <Stack gap="md">
+              <FormStatus recovery={<a href="/latest">Open the latest team</a>} />
+              <TextField label="Name" />
+              <SubmitButton />
+            </Stack>
+          </Form>
+        </>,
+        { routePath: "/" },
+      );
+
+      await user.click(screen.getByTestId("submit-button"));
+
+      const status = await screen.findByTestId("form-status");
+      expectDirectlyBelowTitle(status);
+      expect(status.nextElementSibling).toBe(
+        screen.getByRole("link", { name: "Open the latest team" }),
+      );
+    });
+
+    it("stays in a pop-up, where the page's title is behind it", async () => {
+      const user = userEvent.setup();
+      renderWithRouter(
+        <>
+          <PageHeader title="Organisation" />
+          <PopUpModal opened onClose={() => {}} title="Invite a member">
+            <TestForm onSubmit={refuse} />
+          </PopUpModal>
+        </>,
+        { routePath: "/" },
+      );
+
+      const dialog = await screen.findByRole("dialog", { name: "Invite a member" });
+      await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Fictional");
+      await user.click(within(dialog).getByTestId("submit-button"));
+
+      expect(await within(dialog).findByTestId("form-status")).toHaveTextContent(
+        "Could not save",
+      );
+    });
   });
 });

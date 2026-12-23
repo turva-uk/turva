@@ -6,11 +6,11 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { IconAlertCircle } from "@/components/icons/appIcons";
-import { StateMessage } from "@/components/message-cards";
+import { IconAlertCircle, IconAlertTriangle } from "@/components/icons/appIcons";
 import MiniStateMessage from "@/components/mini-state-message";
 import { WelcomeLayout } from "@/components/layouts";
 import { FormStatus } from "@/components/form/Form";
+import { PageMessageProvider, PageStateMessage } from "@/components/page-message";
 import { PageHeader } from "@/components/typography";
 import {
   expectDirectlyBelowTitle,
@@ -46,6 +46,46 @@ describe("expectDirectlyBelowTitle", () => {
     );
   });
 
+  it("passes the second of two messages under the title", async () => {
+    renderWithRouter(
+      <PageMessageProvider>
+        <PageHeader title="What Turva found" />
+        <p>An introduction.</p>
+        <PageStateMessage
+          icon={<IconAlertTriangle />}
+          title="This safety file does not validate"
+          description="Two files are missing."
+        />
+        <PageStateMessage
+          icon={<IconAlertTriangle />}
+          title="Linked hazard unavailable"
+          description="HAZ-003 could not be read."
+        />
+      </PageMessageProvider>,
+    );
+
+    const second = await screen.findByText("Linked hazard unavailable");
+    expectDirectlyBelowTitle(second);
+  });
+
+  it("still fails for a message written after a paragraph outside the slot", () => {
+    renderWithMantine(
+      <>
+        <PageHeader title="What Turva found" />
+        <p>An introduction.</p>
+        <PageStateMessage
+          icon={<IconAlertTriangle />}
+          title="Linked hazard unavailable"
+          description="HAZ-003 could not be read."
+        />
+      </>,
+    );
+
+    expect(() =>
+      expectDirectlyBelowTitle(screen.getByText("Linked hazard unavailable")),
+    ).toThrow(/text between the title and the element/);
+  });
+
   it("fails when the error comes before the title", () => {
     renderWithMantine(
       <>
@@ -76,7 +116,7 @@ describe("expectNoMessageCard", () => {
     renderWithRouter(
       <WelcomeLayout>
         <PageHeader title="Join an organisation" />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertCircle />}
           colour="alert"
           title="This invitation cannot be used"

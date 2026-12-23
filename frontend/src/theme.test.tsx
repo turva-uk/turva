@@ -6,12 +6,13 @@ import {
   Badge,
   DEFAULT_THEME,
   MantineProvider,
-  Modal,
   defaultCssVariablesResolver,
   mergeMantineTheme,
 } from "@mantine/core";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+
+import { PopUpModal } from "@/components/page-message";
 
 import breakpoints from "./breakpoints.json";
 import {
@@ -369,9 +370,9 @@ describe("shared component tokens", () => {
   it("names the modal close button", () => {
     render(
       <MantineProvider theme={theme}>
-        <Modal opened onClose={() => undefined} title="Example">
+        <PopUpModal opened onClose={() => undefined} title="Example">
           Body
-        </Modal>
+        </PopUpModal>
       </MantineProvider>,
     );
 

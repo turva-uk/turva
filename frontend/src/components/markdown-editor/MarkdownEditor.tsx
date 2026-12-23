@@ -59,7 +59,7 @@ import {
 } from "@/components/icons/appIcons";
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
 import AppTooltip from "@/components/tooltip/AppTooltip";
-import { BodyTextBold } from "@/components/typography";
+import { BodyText, BodyTextBold } from "@/components/typography";
 import type { SavedChange } from "@/api/types";
 import {
   buildSave,
@@ -317,7 +317,14 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
 
 /** A document opened block by block. */
 function DocumentEditor({ blocks, ...props }: DocumentEditorProps) {
-  if (blocks === null) return <EditorIntegrityAlert failure={{ kind: "cannot-open" }} />;
+  // The alert shows under the page's title; the line marks where the editor would be.
+  if (blocks === null)
+    return (
+      <>
+        <EditorIntegrityAlert failure={{ kind: "cannot-open" }} />
+        <BodyText>Not available.</BodyText>
+      </>
+    );
 
   return <OpenedDocument blocks={blocks} {...props} />;
 }
@@ -359,7 +366,10 @@ function OpenedDocument({
 
   if ("failure" in opened) {
     return (
-      <EditorIntegrityAlert failure={{ kind: "cannot-compare", detail: opened.failure }} />
+      <>
+        <EditorIntegrityAlert failure={{ kind: "cannot-compare", detail: opened.failure }} />
+        <BodyText>Not available.</BodyText>
+      </>
     );
   }
 

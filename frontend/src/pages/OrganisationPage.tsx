@@ -21,7 +21,8 @@ import { Form, FormStatus, SubmitButton, useFormContext } from "../components/fo
 import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertCircle, IconAlertTriangle, IconMailPlus } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { GuidanceNote, StateMessage } from "../components/message-cards";
+import { GuidanceNote } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import {
   DataTable,
   DataTableControlled,
@@ -29,7 +30,13 @@ import {
   type FilterGroup,
 } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
-import { BodyText, ExternalTextLink, Heading, PageHeader } from "../components/typography";
+import {
+  BodyText,
+  ErrorMessage,
+  ExternalTextLink,
+  Heading,
+  PageHeader,
+} from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import { GUIDE_STANDARDS, STANDARD_TITLES } from "../guides/registry";
 import { apiFailure } from "../lib/forms";
@@ -54,14 +61,13 @@ export function OrganisationPage() {
     return (
       <Stack>
         <PageHeader title="Organisation" />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not load that organisation"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not load that organisation"
+          description={error}
+        />
       </Stack>
     );
   }
@@ -91,18 +97,19 @@ function Organisation({ initial }: { initial: OrganisationDetail }) {
         <PageHeader title={data.name} subtitle={`Organisation reference: ${data.id}`} />
 
         {refreshFailed && (
-          <Stack gap="xs" role="alert">
-            <StateMessage
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Change recorded; view not refreshed"
-              description="The change was recorded, but Turva could not reload this organisation. These forms may now be stale. Do not repeat the save blindly."
-            />
-            <ExternalTextLink href={`/organisations/${data.id}`}>
-              Open the latest organisation in another tab without losing other unsaved role
-              changes
-            </ExternalTextLink>
-          </Stack>
+          <PageStateMessage
+            role="alert"
+            icon={<IconAlertTriangle />}
+            colour="warning"
+            title="Change recorded; view not refreshed"
+            description="The change was recorded, but Turva could not reload this organisation. These forms may now be stale. Do not repeat the save blindly."
+            recovery={
+              <ExternalTextLink href={`/organisations/${data.id}`}>
+                Open the latest organisation in another tab without losing other unsaved role
+                changes
+              </ExternalTextLink>
+            }
+          />
         )}
 
         <BodyText>
@@ -216,6 +223,10 @@ function Standards({
             DCB0129: data.standards.includes("DCB0129"),
           }}
           onSubmit={save}
+          unchanged={{
+            title: "Nothing saved",
+            description: "No standard was changed, so there was nothing to save.",
+          }}
           submitLabel="Save standards"
           submittingLabel="Saving…"
         >
@@ -542,7 +553,11 @@ function MemberRoles({
 
       return { state: "success", message: saved };
     } catch (error) {
-      return apiFailure<RoleValues>(error, "Could not save membership", ROLE_FIELDS);
+      return apiFailure<RoleValues>(
+        error,
+        `Could not save roles for ${member.name}`,
+        ROLE_FIELDS,
+      );
     }
   }
 
@@ -557,6 +572,10 @@ function MemberRoles({
             is_cso: member.is_cso,
           }}
           onSubmit={save}
+          unchanged={{
+            title: "Nothing saved",
+            description: `No role was changed for ${member.name}, so there was nothing to save.`,
+          }}
           submitLabel={`Save roles for ${member.name}`}
           submittingLabel="Saving…"
           confirm={{
@@ -739,6 +758,8 @@ function InvitationsTable({
           onDismiss={() => setFailure(null)}
         />
       )}
+      {/* The card shows under the page's title; the reason stays beside the table too. */}
+      {failure && <ErrorMessage>{failure}</ErrorMessage>}
       <DataTableControlled<OrganisationInvitation>
         data={invitations ?? []}
         // A list that never arrived is not an empty one, so it says so

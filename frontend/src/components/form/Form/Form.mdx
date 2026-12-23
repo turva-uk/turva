@@ -106,8 +106,9 @@ Every page says what an action did in the same way:
 - **A save that moves to another page** carries its message there as `state.flash`, sent from `onSuccess`, as above.
 - **An action that stays on the page** calls `showMessage` from `usePageMessage()`. The message shows under the page's title, with a close button, and survives the page reloading its data.
 - **An error from an action outside a form**, such as preparing a PDF, calls `showMessage` with `variant: "error"`. It takes focus, as every failure does.
-- **An error from a form** stays in that form's own `FormStatus`, which keeps the draft and takes focus.
-- **A state**, such as a record that could not be loaded, is a `StateMessage`. It is not something the person can dismiss.
+- **An error from a form** is in that form's own `FormStatus`, which keeps the draft and takes focus. It shows directly under the page's title, wherever the form is.
+- **A state**, such as a record that could not be loaded, is a `PageStateMessage`, which shows under the page's title too. It is not something the person can dismiss.
+- **Several cards written together**, such as a refused save and the count of fields to check, go in one `PageOutcomes`, so they keep their order under the title.
 
 A success message does not take focus. It is announced through `role="status"` and scrolled into view, so a keyboard user stays where they were working.
 
@@ -126,6 +127,8 @@ For evidence writes, capture `expected_head` when the form opens and keep it thr
 Use `partial_success` only when all submitted form values were saved but an ancillary operation failed, for example a notification. It establishes that submitted baseline while retaining newer edits. If some form values were not saved, return `error` and retain the whole draft instead. An unsigned safety case is not a partially saved form; saving and clinical approval are separate outcomes.
 
 ## Confirmation and status
+
+`unchanged` is checked after validation, before `confirm`. A form that edits something already recorded, such as a member's roles, passes it an error, such as "Nothing saved". A press with nothing changed then sends nothing and shows that error under the page's title, with focus on it, so it never reads as a save. A change made and undone counts as nothing changed, and after a save, what was saved is the new starting point. The button stays available, so the press is how the person finds out. The error leaves out "Your entries have not been cleared.", which `retainsDraft` adds to every other failure: nothing was sent, so nothing could be lost.
 
 `confirm` gates the request after validation. Cancelling it submits nothing. Password/code confirmations use the same hardened modal but collect the extra credential separately. Only the backend can verify identity or grant authority.
 

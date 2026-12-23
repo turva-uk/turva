@@ -28,6 +28,8 @@ Object.defineProperty(globalThis, "ResizeObserver", {
 // which brings a new message into view, call scrollIntoView; where the
 // element lands is checked in a real browser.
 window.HTMLElement.prototype.scrollIntoView = () => undefined;
+// A message under the page's title scrolls the window up to the title.
+window.scrollTo = () => undefined;
 
 Object.defineProperty(window, "matchMedia", {
   writable: true,

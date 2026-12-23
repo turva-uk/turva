@@ -40,7 +40,7 @@ import { createElement, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { IconAlertCircle, IconAlertTriangle } from "@/components/icons/appIcons";
-import { StateMessage } from "@/components/message-cards";
+import { PageStateMessage } from "@/components/page-message";
 import { BodyText, Heading } from "@/components/typography";
 import { documentPath, type DocumentNode, type DocumentReading } from "@/lib/safety";
 
@@ -285,16 +285,19 @@ export default function DocumentNodes({
 
     return (
       <Stack gap="md">
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title={
-              refusedFormatting ? "Formatted view unavailable" : `This ${what} cannot be shown`
-            }
-            description={document.message ?? `Turva could not show this ${what}.`}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title={
+            refusedFormatting ? "Formatted view unavailable" : `This ${what} cannot be shown`
+          }
+          description={document.message ?? `Turva could not show this ${what}.`}
+        />
+        {/* The message shows under the page's title; this marks where the content would be. */}
+        {!(refusedFormatting && typeof document.source === "string") && (
+          <BodyText>Not available.</BodyText>
+        )}
         {refusedFormatting && typeof document.source === "string" && (
           <Stack component="section" gap="xs">
             <Heading>Committed Markdown source</Heading>
@@ -317,7 +320,7 @@ export default function DocumentNodes({
   return (
     <Stack gap="md">
       {document.unsupported > 0 && (
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Some content is not shown"

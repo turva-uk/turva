@@ -8,7 +8,7 @@ import ActionCard from "../components/action-card";
 import { ExtraButton, IconTextButton } from "../components/button";
 import { IconAlertCircle, IconShieldPlus } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import HazardDetail from "../components/safety/HazardDetail";
 import { BodyText, Heading, PageHeader } from "../components/typography";
@@ -79,14 +79,13 @@ function OpenedHazard({ slug, hazardId }: { slug: string; hazardId: string }) {
     return (
       <Stack>
         <PageHeader title="Hazard" />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not load that hazard"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not load that hazard"
+          description={error}
+        />
       </Stack>
     );
   }
@@ -126,20 +125,19 @@ function Hazard({
         />
 
         {data.problems.length > 0 && (
-          <Box role="alert">
-            <StateMessage
-              icon={<IconAlertCircle />}
-              colour="alert"
-              title="This safety file does not validate"
-              description={
-                <ul>
-                  {data.problems.map((problem) => (
-                    <li key={problem}>{problem}</li>
-                  ))}
-                </ul>
-              }
-            />
-          </Box>
+          <PageStateMessage
+            role="alert"
+            icon={<IconAlertCircle />}
+            colour="alert"
+            title="This safety file does not validate"
+            description={
+              <ul>
+                {data.problems.map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+              </ul>
+            }
+          />
         )}
 
         <HazardDetail

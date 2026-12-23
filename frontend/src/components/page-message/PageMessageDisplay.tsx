@@ -2,17 +2,16 @@
  * PageMessageDisplay Component
  *
  * Renders the stack of page-level messages from PageMessageContext.
- * `PageHeader` places it beneath the page's title. MainLayout places a
- * `fallback` one above the page content, which stays quiet while a
- * header is showing the messages, so a page with no header still has
- * them. Renders nothing when empty.
+ * `PageMessageSlot` places it beneath the page's title, or above the
+ * content on a page with no header. A `fallback` one stays quiet while a
+ * header is showing the messages. Renders nothing when empty.
  *
  * Messages are displayed in FIFO order (newest at bottom).
  * Each message is individually dismissible.
  */
 
 import { Stack } from "@mantine/core";
-import { FormStatus } from "@/components/form/Form";
+import { FormStatusCard } from "@/components/form/Form/FormStatus";
 import { usePageMessage } from "./PageMessageContext";
 
 export interface PageMessageDisplayProps {
@@ -30,7 +29,7 @@ export default function PageMessageDisplay({ fallback = false }: PageMessageDisp
   return (
     <Stack gap="sm">
       {messages.map((msg) => (
-        <FormStatus
+        <FormStatusCard
           key={msg.id}
           variant={msg.variant}
           title={msg.title}

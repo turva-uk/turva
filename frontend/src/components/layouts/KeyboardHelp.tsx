@@ -1,4 +1,5 @@
-import { ActionIcon, Group, Modal, Stack } from "@mantine/core";
+import { ActionIcon, Group, Stack } from "@mantine/core";
+import { PopUpModal } from "@/components/page-message";
 
 import { SecondaryButton } from "@/components/button";
 import Icon from "@/components/icons/Icon";
@@ -36,7 +37,7 @@ export default function KeyboardHelp({ opened, onOpen, onClose }: KeyboardHelpPr
           />
         </ActionIcon>
       </AppTooltip>
-      <Modal
+      <PopUpModal
         opened={opened}
         onClose={onClose}
         title={<Heading>Keyboard shortcuts</Heading>}
@@ -65,7 +66,7 @@ export default function KeyboardHelp({ opened, onOpen, onClose }: KeyboardHelpPr
             <SecondaryButton onClick={onClose}>Close keyboard help</SecondaryButton>
           </Group>
         </Stack>
-      </Modal>
+      </PopUpModal>
     </>
   );
 }

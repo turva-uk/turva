@@ -7,7 +7,8 @@ export type RoleValues = { active: boolean; is_administrator: boolean; is_cso: b
 const ACCESS_REMOVED = "Their private file access has been removed.";
 
 /**
- * What a roles save changed, a sentence for each change. Membership is
+ * What a roles save changed, a sentence for each change. The form sends
+ * nothing when no role changed, so there is always at least one. Membership is
  * never given back here: Turva refuses that, and asks for a new invitation.
  *
  * Ending a membership or a CSO appointment also ends access to the
@@ -37,5 +38,5 @@ export function whatChanged(member: OrganisationMember, values: RoleValues): str
       : []),
   ];
 
-  return changes.length > 0 ? changes.join(" ") : "No role changed.";
+  return changes.join(" ");
 }

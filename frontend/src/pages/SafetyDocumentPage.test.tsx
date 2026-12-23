@@ -358,6 +358,9 @@ it("shows an unavailable document honestly rather than as empty", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The committed hazard log does not match",
   );
+  // The message shows under the page's title, and the document says so in place.
+  expectDirectlyBelowTitle(screen.getByText("This document cannot be shown"));
+  expect(screen.getByText("Not available.")).toBeInTheDocument();
   expect(screen.queryByText(/no content in the committed version/)).toBeNull();
   expect(screen.queryByText(/untrusted extra field/)).toBeNull();
 });
@@ -452,6 +455,7 @@ it("shows omitted heading content in both ordinary and collapsible admonitions",
   show();
   await screen.findByRole("heading", { name: "Overview" });
   expect(screen.getAllByText(/Not shown: An image \(Diagram\)/)).toHaveLength(2);
+  expectDirectlyBelowTitle(screen.getByText("Some content is not shown"));
   expect(document.querySelector(`.${documentClasses.document} summary`)).toHaveTextContent(
     "Not shown: An image (Diagram)",
   );

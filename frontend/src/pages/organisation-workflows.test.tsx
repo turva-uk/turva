@@ -117,6 +117,7 @@ function start(
     failRefresh = false,
     preview = () => json(invitationPreview),
     signedOut = false,
+    user = person,
   }: {
     detail?: OrganisationDetail;
     teamDetail?: Partial<FileTeamDetail>;
@@ -125,6 +126,7 @@ function start(
     failRefresh?: boolean;
     preview?: () => Response;
     signedOut?: boolean;
+    user?: User;
   } = {},
 ) {
   const writes: { path: string; method: string; payload: Record<string, unknown> }[] = [];
@@ -149,7 +151,7 @@ function start(
     if (path.endsWith("/auth/session/"))
       return signedOut
         ? json({ user: null, authenticated: false })
-        : json({ user: person, authenticated: true });
+        : json({ user, authenticated: true });
     if (path.endsWith("/organisations/")) return json(orgList);
     if (path.endsWith("/organisations/riverbank/")) {
       organisationReads += 1;
@@ -419,10 +421,12 @@ it("asks before taking a role away and keeps stale membership decisions", async 
       await screen.findByRole("dialog", { name: `Change roles for ${colleague.name}?` }),
     ).getByRole("button", { name: "Save role changes" }),
   );
-  // A refused save stays beside that member's form, and says nothing was saved.
-  expect(
-    await within(member).findByText(/This membership changed after you opened it/),
-  ).toBeVisible();
+  // A refused save shows under the page's title, naming the member, and
+  // says nothing was saved.
+  const refused = await screen.findByText(/This membership changed after you opened it/);
+  expect(refused).toBeVisible();
+  expectDirectlyBelowTitle(screen.getByText(`Could not save roles for ${colleague.name}`));
+  expect(screen.getByRole("alert")).toHaveFocus();
   expect(screen.queryByText(`Roles saved for ${colleague.name}`)).toBeNull();
   expect(
     within(member).getByRole("checkbox", { name: "Appointed Clinical Safety Officer" }),
@@ -441,6 +445,34 @@ it("asks before taking a role away and keeps stale membership decisions", async 
   );
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(writes[1]!.payload.expected_revision).toBe(colleague.revision);
+});
+
+it("sends nothing when no role changed, and says nothing was saved under the title", async () => {
+  const { actor, writes } = start("/organisations/riverbank", {
+    detail: { ...organisation, members: [self, colleague] },
+  });
+  const member = await screen.findByRole("group", { name: colleague.name });
+
+  // A box ticked and unticked again leaves the roles as they were.
+  const administrator = within(member).getByRole("checkbox", {
+    name: "Organisation administrator",
+  });
+  await actor.click(administrator);
+  await actor.click(administrator);
+  await actor.click(
+    within(member).getByRole("button", { name: `Save roles for ${colleague.name}` }),
+  );
+
+  const nothing = await screen.findByRole("alert");
+  expect(nothing).toHaveTextContent("Nothing saved");
+  expect(nothing).toHaveTextContent(
+    `No role was changed for ${colleague.name}, so there was nothing to save.`,
+  );
+  expectDirectlyBelowTitle(nothing);
+  expect(nothing).toHaveFocus();
+  expect(screen.queryByText(`Roles saved for ${colleague.name}`)).toBeNull();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(writes).toHaveLength(0);
 });
 
 it("saves a role being added straight away, without asking, and says so under the title", async () => {
@@ -513,6 +545,10 @@ it("says it could not load the invitations, not that none were sent, when they a
       "Error loading data: Turva could not load this organisation's invitations. Reload the page to try again.",
     ),
   ).toBeInTheDocument();
+  // The table's message shows under the page's title, and the table says so in place.
+  const message = screen.getByText("Error loading data", { selector: "h2, h3, h4, p, div" });
+  expectDirectlyBelowTitle(message);
+  expect(screen.getByText("Not available.")).toBeInTheDocument();
   // A list that never arrived is not an empty one.
   expect(
     screen.queryByRole("heading", { name: "No invitations sent yet" }),
@@ -800,10 +836,18 @@ it("requires explicit adoption and sends only opened CSO appointments on whole-t
   });
 });
 
+/** Gives the team decision a new reason, so a save has something to record. */
+async function giveANewReason(actor: ReturnType<typeof userEvent.setup>) {
+  const reason = await screen.findByRole("textbox", { name: "Reason for this team decision" });
+  await actor.clear(reason);
+  await actor.type(reason, "Fictional team decision, reviewed again.");
+}
+
 it("returns to the file after saving a team change, naming the accountable CSO", async () => {
   const { actor, writes } = start("/safety-files/demo/team");
 
-  await actor.click(await screen.findByRole("button", { name: "Save clinical safety team" }));
+  await giveANewReason(actor);
+  await actor.click(screen.getByRole("button", { name: "Save clinical safety team" }));
 
   // The form says "Clinical safety team saved" too, for a moment, so wait for the file
   // page's title, and then its words. Until the page loads, the layout shows
@@ -929,7 +973,10 @@ it("lets someone who may remove access do it here, one mitigation at a time", as
 it("asks for an appointment without saying nothing has changed", async () => {
   start("/safety-files/demo/team", { teamDetail: { team: null, choices: [] } });
 
-  expect(await screen.findByText("No eligible organisation appointment")).toBeVisible();
+  const noAppointment = await screen.findByText("No eligible organisation appointment");
+  expect(noAppointment).toBeVisible();
+  // Directly under the title, above the page's introduction.
+  expectDirectlyBelowTitle(noAppointment);
   for (const words of REMOVED_DISCLAIMERS) {
     expect(document.body).not.toHaveTextContent(words);
   }
@@ -971,12 +1018,123 @@ it("shows a refused collaborator choice and retains the selected team", async ()
   const { actor, writes } = start("/safety-files/demo/team", {
     write: () => json({ collaborator_ids: ["That appointment is no longer current."] }, 400),
   });
-  await actor.click(await screen.findByRole("button", { name: "Save clinical safety team" }));
+  await giveANewReason(actor);
+  await actor.click(screen.getByRole("button", { name: "Save clinical safety team" }));
 
   expect(await screen.findByText(/That appointment is no longer current\./)).toBeVisible();
   expect(screen.getByRole("checkbox", { name: colleague.name })).toBeChecked();
   expect(writes).toHaveLength(1);
   expect(writes[0]?.payload.expected_head).toBe(head);
+});
+
+it("sends nothing when the team was not changed, and says nothing was saved under the title", async () => {
+  const { actor, writes } = start("/safety-files/demo/team");
+
+  await actor.click(await screen.findByRole("button", { name: "Save clinical safety team" }));
+
+  const nothing = (await screen.findByText("Nothing saved")).closest<HTMLElement>(
+    '[role="alert"]',
+  );
+  if (!nothing) throw new Error("Nothing saved is not an alert");
+  expect(nothing).toHaveTextContent(
+    /^Nothing savedThe team was not changed, so there was nothing to save\.$/,
+  );
+  expectDirectlyBelowTitle(nothing);
+  await waitFor(() => expect(nothing).toHaveFocus());
+  expect(writes).toHaveLength(0);
+  // Still on the team page: nothing was saved to go back to the file with.
+  expect(
+    screen.getByRole("heading", {
+      level: 1,
+      name: "Clinical safety team: Fictional deployment",
+    }),
+  ).toBeVisible();
+});
+
+describe("a team with two collaborators", () => {
+  const deputy: OrganisationMember = {
+    ...colleague,
+    id: "deputy-member",
+    user_id: "deputy",
+    name: "Fictional Sarah Whitlock",
+    email: "sarah@riverbank.example.nhs.uk",
+    appointment_id: "deputy-appointment",
+  };
+  const twoCollaborators = {
+    team: {
+      ...team,
+      collaborators: [
+        ...team.collaborators,
+        {
+          user_id: deputy.user_id,
+          membership_id: deputy.id,
+          appointment_id: deputy.appointment_id!,
+          name: deputy.name,
+          email: deputy.email,
+        },
+      ],
+    },
+    choices: [{ ...choices[0]!, csos: [self, colleague, deputy] }],
+  };
+
+  it("counts a collaborator unticked and ticked again as unchanged, and sends nothing", async () => {
+    const { actor, writes } = start("/safety-files/demo/team", {
+      teamDetail: twoCollaborators,
+    });
+
+    // Ticked again, the colleague would come after the deputy in the list.
+    const again = await screen.findByRole("checkbox", { name: colleague.name });
+    await actor.click(again);
+    await actor.click(again);
+    await actor.click(screen.getByRole("button", { name: "Save clinical safety team" }));
+
+    const nothing = (await screen.findByText("Nothing saved")).closest<HTMLElement>(
+      '[role="alert"]',
+    );
+    if (!nothing) throw new Error("Nothing saved is not an alert");
+    expectDirectlyBelowTitle(nothing);
+    expect(writes).toHaveLength(0);
+  });
+
+  it("still sends a real change, with the collaborators in the order they are recorded", async () => {
+    // Only the colleague is recorded; the deputy is added.
+    const { actor, writes } = start("/safety-files/demo/team", {
+      teamDetail: { choices: twoCollaborators.choices },
+    });
+
+    const colleagueBox = await screen.findByRole("checkbox", { name: colleague.name });
+    await actor.click(colleagueBox);
+    await actor.click(screen.getByRole("checkbox", { name: deputy.name }));
+    await actor.click(colleagueBox);
+    await giveANewReason(actor);
+    await actor.click(screen.getByRole("button", { name: "Save clinical safety team" }));
+
+    // Ticked last, the colleague is still sent first.
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.payload.collaborator_ids).toEqual([colleague.id, deputy.id]);
+    expect(screen.queryByText("Nothing saved")).toBeNull();
+  });
+});
+
+it("sends an untouched team whose expired appointment the form left out", async () => {
+  const { actor, writes } = start("/safety-files/demo/team", {
+    teamDetail: {
+      choices: [
+        {
+          ...choices[0]!,
+          csos: [self, { ...colleague, appointment_id: "renewed-appointment" }],
+        },
+      ],
+    },
+  });
+
+  await screen.findByText("Some recorded appointments are no longer current");
+  await actor.click(screen.getByRole("button", { name: "Save clinical safety team" }));
+
+  // Leaving the expired appointment out changes the team, so it is sent.
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]?.payload.collaborator_ids).toEqual([]);
+  expect(screen.queryByText("Nothing saved")).toBeNull();
 });
 
 it("does not preselect a renewed appointment as though an old grant was still current", async () => {
@@ -990,7 +1148,10 @@ it("does not preselect a renewed appointment as though an old grant was still cu
       ],
     },
   });
-  await screen.findByText("Some recorded appointments are no longer current");
+  // Written beside the team's fields, shown directly under the title.
+  expectDirectlyBelowTitle(
+    await screen.findByText("Some recorded appointments are no longer current"),
+  );
   expect(screen.getByRole("checkbox", { name: colleague.name })).not.toBeChecked();
 });
 
@@ -1070,6 +1231,26 @@ describe("the standards an organisation works to", () => {
     ).not.toBeChecked();
   });
 
+  it("says a refused save under the title, far from the form, and moves focus to it", async () => {
+    const { actor } = start("/organisations/riverbank", {
+      write: () => json({ detail: "The standards changed after you opened them." }, 409),
+    });
+
+    const group = await screen.findByRole("group", {
+      name: "Standards this organisation works to",
+    });
+    await actor.click(
+      within(group).getByRole("checkbox", { name: "DCB0129 - manufacturing a system" }),
+    );
+    await actor.click(within(group).getByRole("button", { name: "Save standards" }));
+
+    const refused = await screen.findByRole("alert");
+    expect(refused).toHaveTextContent("Could not save the standards");
+    expectDirectlyBelowTitle(refused);
+    expect(group).not.toContainElement(refused);
+    expect(refused).toHaveFocus();
+  });
+
   it("refuses to save none, sending nothing", async () => {
     const { actor, writes } = start("/organisations/riverbank");
 
@@ -1082,6 +1263,23 @@ describe("the standards an organisation works to", () => {
     await actor.click(screen.getByRole("button", { name: "Save standards" }));
 
     expect(await screen.findByText("Choose at least one standard")).toBeVisible();
+    expect(writes).toHaveLength(0);
+  });
+
+  it("sends nothing when no standard changed, and says nothing was saved under the title", async () => {
+    const { actor, writes } = start("/organisations/riverbank");
+
+    const group = await screen.findByRole("group", {
+      name: "Standards this organisation works to",
+    });
+    await actor.click(within(group).getByRole("button", { name: "Save standards" }));
+
+    const nothing = await screen.findByRole("alert");
+    expect(nothing).toHaveTextContent("Nothing saved");
+    expect(nothing).toHaveTextContent("No standard was changed, so there was nothing to save.");
+    expectDirectlyBelowTitle(nothing);
+    expect(nothing).toHaveFocus();
+    expect(screen.queryByText("Standards saved")).toBeNull();
     expect(writes).toHaveLength(0);
   });
 
@@ -1254,8 +1452,21 @@ describe("the invitation page names the organisation", () => {
       "The invitation token is missing",
     );
     expect(alert).toHaveTextContent("Reopen the complete link from the email.");
+    expectDirectlyBelowTitle(alert);
     expect(screen.queryByTestId("mini-state-message")).not.toBeInTheDocument();
     expect(writes).toHaveLength(0);
+  });
+
+  it("and asks for the email address to be confirmed first, with the way to do it", async () => {
+    start("/organisations/invitations/fictional-invitation#fictional-secret-token", {
+      user: { ...person, is_verified: false },
+    });
+
+    const confirm = await screen.findByText("Confirm your email address first");
+    expectDirectlyBelowTitle(confirm);
+    const link = screen.getByRole("link", { name: "Confirm your email" });
+    expect(confirm.closest('[data-testid="page-state-message"]')).toContainElement(link);
+    expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
   });
 
   it("and will not accept one sent to another address", async () => {
@@ -1264,9 +1475,7 @@ describe("the invitation page names the organisation", () => {
       { preview: () => json({ ...invitationPreview, email: "someone.else@example.org" }) },
     );
 
-    expect(
-      await screen.findByText("This invitation is for another address"),
-    ).toBeInTheDocument();
+    expectDirectlyBelowTitle(await screen.findByText("This invitation is for another address"));
     expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
     expect(writes).toHaveLength(0);
   });
@@ -1319,14 +1528,18 @@ it("does not claim an already recorded change failed when its follow-up read is 
     "fictional-new-member@example.org",
   );
   await actor.click(screen.getByRole("button", { name: "Send membership invitation" }));
-  await screen.findByText("Change recorded; view not refreshed");
+  const stale = await screen.findByText("Change recorded; view not refreshed");
+  expectDirectlyBelowTitle(stale);
   expect(
     screen.getByText("The invitation email has been sent. It expires in seven days."),
   ).toBeInTheDocument();
   expect(screen.queryByText("Could not invite this member")).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("link", { name: /Open the latest organisation in another tab/ }),
-  ).toHaveAttribute("target", "_blank");
+  const latest = screen.getByRole("link", {
+    name: /Open the latest organisation in another tab/,
+  });
+  expect(latest).toHaveAttribute("target", "_blank");
+  // The way to recover comes straight after the message, outside its card.
+  expect(stale.closest('[data-testid="page-state-message"]')).toContainElement(latest);
   expect(writes).toHaveLength(1);
 });
 
@@ -1406,7 +1619,7 @@ it("says under the page's title that an invitation was revoked, without taking f
   expect(revoked).not.toContainElement(document.activeElement as HTMLElement | null);
 });
 
-it("keeps a refused revoke's error above the invitations table, with no revoked message", async () => {
+it("says a refused revoke under the title, with its reason beside the table too, and no revoked message", async () => {
   const invitation = {
     id: "fictional-invitation",
     email: "fictional-invitee@example.org",
@@ -1425,7 +1638,8 @@ it("keeps a refused revoke's error above the invitations table, with no revoked 
   );
   await actor.click(await screen.findByRole("button", { name: "Revoke invitation" }));
 
-  expect(await screen.findByText("Could not revoke invitation")).toBeInTheDocument();
-  expect(screen.getByText("This invitation has already been accepted.")).toBeInTheDocument();
+  expectDirectlyBelowTitle(await screen.findByText("Could not revoke invitation"));
+  // The reason is said twice: in the card, and in red beside the table.
+  expect(screen.getAllByText("This invitation has already been accepted.")).toHaveLength(2);
   expect(screen.queryByText("Invitation revoked")).not.toBeInTheDocument();
 });

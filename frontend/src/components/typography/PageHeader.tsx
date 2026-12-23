@@ -10,17 +10,18 @@
  * `justify="space-between"` did not: a wrapped item is alone on its line,
  * so there is nothing to space it against and it fell to the left.
  *
- * The page's status messages ("Hazard saved", "Hazard not saved") come
- * straight after it, as the next item in the page's stack, so the title
- * stays the first thing on the page. Only the first header on a page
- * shows them.
+ * The page's messages come straight after it, as the next items in the
+ * page's stack, so the title stays the first thing on the page: the
+ * outcome of what the person just did ("Hazard saved", "Hazard not
+ * saved"), then the state messages `PageStateMessage` draws wherever on
+ * the page it is written. Only the first header on a page shows them.
  */
 
 import type { ReactNode } from "react";
 import { Box, Text, Title, VisuallyHidden, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useDocumentTitle } from "@/lib/accessibility/useDocumentTitle";
-import { PageMessageDisplay, usePageMessageSlot } from "@/components/page-message";
+import { PageMessageSlot, usePageMessageSlot } from "@/components/page-message";
 
 import classes from "./PageHeader.module.css";
 
@@ -65,7 +66,7 @@ export default function PageHeader({
   // The page's h1 is also its document title (WCAG 2.4.2)
   useDocumentTitle(title);
   const showsMessages = usePageMessageSlot();
-  const pageMessages = showsMessages ? <PageMessageDisplay /> : null;
+  const pageMessages = showsMessages ? <PageMessageSlot /> : null;
 
   const shownTitle = (
     <Title

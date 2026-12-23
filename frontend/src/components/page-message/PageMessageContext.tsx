@@ -13,6 +13,10 @@
  * Messages are never auto-dismissed (clinical safety) and are cleared
  * on navigation to a new pathname.
  *
+ * It also holds the slot for state messages, the cards `PageStateMessage`
+ * draws under the title while a condition holds, such as "This safety
+ * file does not validate". They come after the messages above.
+ *
  * @example
  * ```tsx
  * // In an action handler
@@ -72,6 +76,20 @@ interface PageMessageContextValue {
   headerId: string | null;
   /** Put a page header forward to show the messages; returns the undo. */
   claimHeader: (id: string) => () => void;
+  /**
+   * The element under the title that `PageStateMessage` draws its cards
+   * into, or null while no slot is showing.
+   */
+  stateSlot: HTMLElement | null;
+  /** Make an element the slot for state messages; returns the undo. */
+  registerStateSlot: (element: HTMLElement) => () => void;
+  /**
+   * The element under the title that a form's `FormStatus` draws into,
+   * above the state messages, or null while no slot is showing.
+   */
+  outcomeSlot: HTMLElement | null;
+  /** Make an element the slot for a form's outcome; returns the undo. */
+  registerOutcomeSlot: (element: HTMLElement) => () => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -129,6 +147,46 @@ export function usePageMessageSlot(): boolean {
   }, [claimHeader, id]);
 
   return ctx?.headerId === id;
+}
+
+/**
+ * The element `PageStateMessage` draws its cards into: the slot under the
+ * page's title, or above the content on a page with no header. Null
+ * outside a provider, or while no slot is showing, and then a card is
+ * drawn where it is written.
+ */
+export function usePageStateSlot(): HTMLElement | null {
+  return useContext(PageMessageContext)?.stateSlot ?? null;
+}
+
+/** The ref that makes an element the slot for state messages. */
+export function useStateSlotRef(): (element: HTMLElement | null) => (() => void) | undefined {
+  const register = useContext(PageMessageContext)?.registerStateSlot;
+
+  return useCallback(
+    (element: HTMLElement | null) => (element && register ? register(element) : undefined),
+    [register],
+  );
+}
+
+/**
+ * The element a form's `FormStatus` draws into: under the page's title,
+ * after any outcome pushed from another page and before the state
+ * messages. Null outside a provider, or while no slot is showing, and
+ * then the card is drawn where it is written.
+ */
+export function usePageOutcomeSlot(): HTMLElement | null {
+  return useContext(PageMessageContext)?.outcomeSlot ?? null;
+}
+
+/** The ref that makes an element the slot for a form's outcome. */
+export function useOutcomeSlotRef(): (element: HTMLElement | null) => (() => void) | undefined {
+  const register = useContext(PageMessageContext)?.registerOutcomeSlot;
+
+  return useCallback(
+    (element: HTMLElement | null) => (element && register ? register(element) : undefined),
+    [register],
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -246,6 +304,21 @@ function OutermostPageMessageProvider({ children }: PageMessageProviderProps) {
     return () => setHeaderIds((prev) => prev.filter((h) => h !== id));
   }, []);
 
+  // The slot is set from a ref, during the commit, so a card waiting for
+  // it is drawn there before the page is painted.
+  const [stateSlot, setStateSlot] = useState<HTMLElement | null>(null);
+  const registerStateSlot = useCallback((element: HTMLElement) => {
+    setStateSlot(element);
+
+    return () => setStateSlot((prev) => (prev === element ? null : prev));
+  }, []);
+  const [outcomeSlot, setOutcomeSlot] = useState<HTMLElement | null>(null);
+  const registerOutcomeSlot = useCallback((element: HTMLElement) => {
+    setOutcomeSlot(element);
+
+    return () => setOutcomeSlot((prev) => (prev === element ? null : prev));
+  }, []);
+
   return (
     <PageMessageContext.Provider
       value={{
@@ -255,6 +328,10 @@ function OutermostPageMessageProvider({ children }: PageMessageProviderProps) {
         clearAll,
         headerId: headerIds[0] ?? null,
         claimHeader,
+        stateSlot,
+        registerStateSlot,
+        outcomeSlot,
+        registerOutcomeSlot,
       }}
     >
       {children}

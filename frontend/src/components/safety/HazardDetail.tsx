@@ -20,13 +20,14 @@
  * (see `SAFETY.md`).
  */
 
-import { Box, Group, Stack } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 import type { ReactElement, ReactNode } from "react";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import FormattedDate from "@/components/data/Date";
 import { IconAlertCircle } from "@/components/icons/appIcons";
-import { ResultMessage, StateMessage } from "@/components/message-cards";
+import { ResultMessage } from "@/components/message-cards";
+import { PageStateMessage } from "@/components/page-message";
 import { DataTable } from "@/components/tables";
 import type { Column } from "@/components/tables/DataTable";
 import {
@@ -139,7 +140,9 @@ export default function HazardDetail({
   const missing = hazard.mitigations.filter((id) => !mitigations.some((m) => m.id === id));
   // Only for a hazard with no mitigations recorded. One whose mitigations
   // were recorded but not supplied has incomplete evidence in this view,
-  // not none, so it keeps its alerts and the empty table.
+  // not none, so it keeps its alerts. Its table shows only when it has a
+  // row: an empty one would say "No linked mitigations recorded." beside
+  // the line naming one that is recorded.
   const firstMitigation = hazard.mitigations.length === 0 ? mitigationEmptyAction : undefined;
 
   return (
@@ -245,24 +248,28 @@ export default function HazardDetail({
         <Heading>Linked mitigations</Heading>
         {!firstMitigation && mitigationAction}
         {missing.map((id) => (
-          <Box key={id} role="alert">
-            <StateMessage
-              icon={<IconAlertCircle />}
-              colour="alert"
-              title="Linked mitigation unavailable"
-              description={`${id} is recorded against this hazard, but its details were not supplied. The mitigation evidence is incomplete in this view.`}
-            />
-          </Box>
+          <PageStateMessage
+            key={id}
+            role="alert"
+            icon={<IconAlertCircle />}
+            colour="alert"
+            title="Linked mitigation unavailable"
+            description={`${id} is recorded against this hazard, but its details were not supplied. The mitigation evidence is incomplete in this view.`}
+          />
         ))}
-        <DataTable<Mitigation>
-          data={linked}
-          columns={mitigationColumns}
-          getRowKey={(mitigation) => mitigation.id}
-          onRowClick={onSelectMitigation}
-          label="Mitigations this hazard relies on"
-          emptyMessage="No linked mitigations recorded."
-          emptyAction={firstMitigation}
-        />
+        {/* The messages show under the page's title; this says which are missing here. */}
+        {missing.length > 0 && <BodyText>Not available: {missing.join(", ")}.</BodyText>}
+        {(linked.length > 0 || missing.length === 0) && (
+          <DataTable<Mitigation>
+            data={linked}
+            columns={mitigationColumns}
+            getRowKey={(mitigation) => mitigation.id}
+            onRowClick={onSelectMitigation}
+            label="Mitigations this hazard relies on"
+            emptyMessage="No linked mitigations recorded."
+            emptyAction={firstMitigation}
+          />
+        )}
       </Stack>
 
       {hazard.source && hazard.source.length > 0 && (

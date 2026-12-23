@@ -30,7 +30,8 @@ import {
   IconUser,
 } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { GuidanceNote, StateMessage } from "../components/message-cards";
+import { GuidanceNote } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import { useReplaceableMessage } from "../components/page-message";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
@@ -197,14 +198,13 @@ function OpenedSafetyFile({
     return (
       <Stack>
         <PageHeader title={part ? PART_TITLES[part] : "Safety file"} />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not load that safety file"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not load that safety file"
+          description={error}
+        />
       </Stack>
     );
   }
@@ -216,22 +216,20 @@ function OpenedSafetyFile({
 /** The alert for a file whose repository has gone from disk. */
 function RepositoryMissing({ detail }: { detail: SafetyFileDetail }) {
   return (
-    <Box role="alert">
-      <StateMessage
-        icon={<IconAlertCircle />}
-        colour="alert"
-        title="The repository is not on disk"
-        description={
-          <>
-            Turva expected to find it at {detail.repository_path}. The repository is the record
-            and the database is only an index, so this is recoverable but needs a person:
-            restore the repository from backup, then run{" "}
-            <code>manage.py reindex_safety_files</code>. Do not delete this entry - it is the
-            evidence that the safety file existed.
-          </>
-        }
-      />
-    </Box>
+    <PageStateMessage
+      role="alert"
+      icon={<IconAlertCircle />}
+      colour="alert"
+      title="The repository is not on disk"
+      description={
+        <>
+          Turva expected to find it at {detail.repository_path}. The repository is the record
+          and the database is only an index, so this is recoverable but needs a person: restore
+          the repository from backup, then run <code>manage.py reindex_safety_files</code>. Do
+          not delete this entry - it is the evidence that the safety file existed.
+        </>
+      }
+    />
   );
 }
 
@@ -259,27 +257,26 @@ function ValidationProblems({ detail }: { detail: SafetyFileDetail }) {
   if (!detail.problems?.length) return null;
 
   return (
-    <Box role="alert">
-      <StateMessage
-        icon={<IconAlertCircle />}
-        colour="alert"
-        title="This safety file does not validate"
-        description={
-          <Stack gap="sm">
-            <ul>
-              {detail.problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-            <BodyText>
-              This warning does not repair or remove records. A missing linked record cannot be
-              opened or unlinked from its own page. Ask the file's CSO and an authorised
-              platform operator to review it; there is no repair action in this interface.
-            </BodyText>
-          </Stack>
-        }
-      />
-    </Box>
+    <PageStateMessage
+      role="alert"
+      icon={<IconAlertCircle />}
+      colour="alert"
+      title="This safety file does not validate"
+      description={
+        <Stack gap="sm">
+          <ul>
+            {detail.problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+          <BodyText>
+            This warning does not repair or remove records. A missing linked record cannot be
+            opened or unlinked from its own page. Ask the file's CSO and an authorised platform
+            operator to review it; there is no repair action in this interface.
+          </BodyText>
+        </Stack>
+      }
+    />
   );
 }
 

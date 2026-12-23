@@ -67,6 +67,7 @@ import {
   UNCERTAIN,
   type Outcome,
 } from "./documentSaveOutcome";
+import { PageOutcomes } from "@/components/page-message";
 
 /** Said first at the top when Save is pressed before anything is typed. */
 export const NOTHING_TO_SAVE = {
@@ -321,22 +322,29 @@ export default function SafetyDocumentEditor({
 
   return (
     <Stack gap="lg">
-      {problems.status}
-      {nothingToSave !== null && (
-        <FormStatus
-          key={nothingToSave}
-          variant="validation_error"
-          title={NOTHING_TO_SAVE.title}
-          description={NOTHING_TO_SAVE.description}
-          onDismiss={() => setNothingToSave(null)}
-        />
-      )}
-      {conflict && outcome.kind === "none" ? (
-        <FormStatus variant="error" title={REOPENED.title} description={REOPENED.description} />
-      ) : (
-        <OutcomeStatus outcome={outcome} title={title} latestHref={latestHref} />
-      )}
-      {notice}
+      {/* One group under the page's title, so the cards keep this order. */}
+      <PageOutcomes>
+        {problems.status}
+        {nothingToSave !== null && (
+          <FormStatus
+            key={nothingToSave}
+            variant="validation_error"
+            title={NOTHING_TO_SAVE.title}
+            description={NOTHING_TO_SAVE.description}
+            onDismiss={() => setNothingToSave(null)}
+          />
+        )}
+        {conflict && outcome.kind === "none" ? (
+          <FormStatus
+            variant="error"
+            title={REOPENED.title}
+            description={REOPENED.description}
+          />
+        ) : (
+          <OutcomeStatus outcome={outcome} title={title} latestHref={latestHref} />
+        )}
+        {notice}
+      </PageOutcomes>
       <MarkdownEditor
         label={title}
         // The page's title already names the document.

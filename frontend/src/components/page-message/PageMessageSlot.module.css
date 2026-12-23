@@ -1,0 +1,20 @@
+/*
+ * The place under the page's title that holds its messages.
+ *
+ * The wrapper draws no box of its own, so each message is spaced by the
+ * page's own stack, as it was when the page placed it.
+ */
+.slot {
+  display: contents;
+}
+
+/* A form's outcome, or the state messages, one under another. Empty, it takes no space. */
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+
+  &:empty {
+    display: none;
+  }
+}

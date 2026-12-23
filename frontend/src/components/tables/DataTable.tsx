@@ -36,7 +36,7 @@ import {
 } from "@mantine/core";
 import { useElementSize, useMediaQuery } from "@mantine/hooks";
 import { BodyText, BodyTextBold } from "@/components/typography";
-import { StateMessage } from "@/components/message-cards";
+import { PageStateMessage } from "@/components/page-message";
 import { IconAlertCircle } from "@/components/icons/appIcons";
 import SelectField from "@/components/form/SelectField";
 import SortHeader, { type SortDirection } from "./SortHeader";
@@ -380,12 +380,14 @@ function DataTableView<T>({
     return (
       <Stack gap="md" ref={measureRef}>
         {controlRow}
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertCircle />}
           title="Error loading data"
           description={error}
           colour="alert"
         />
+        {/* The message shows under the page's title; this stands in for the rows. */}
+        <BodyText>Not available.</BodyText>
       </Stack>
     );
   }

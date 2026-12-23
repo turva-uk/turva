@@ -12,7 +12,7 @@ import { Form, FormStatus, SubmitButton, useFormContext } from "../components/fo
 import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { MultiStepForm } from "../components/multi-step-form";
 import type { PageMessageInput } from "../components/page-message";
 import type { StepConfig } from "../components/multi-step-form";
@@ -64,14 +64,13 @@ export function ProfilePage() {
       <Box>
         <Stack>
           <PageHeader title="Your profile" />
-          <Box role="alert">
-            <StateMessage
-              icon={<IconAlertCircle />}
-              colour="alert"
-              title="Could not load your profile"
-              description={error}
-            />
-          </Box>
+          <PageStateMessage
+            role="alert"
+            icon={<IconAlertCircle />}
+            colour="alert"
+            title="Could not load your profile"
+            description={error}
+          />
         </Stack>
       </Box>
     );
@@ -286,6 +285,10 @@ function ProfileForm({ user, options }: { user: User; options: ProfileOptions })
             confirm_cso_criteria: user.is_cso,
           }}
           onSubmit={save}
+          unchanged={{
+            title: "Nothing saved",
+            description: "No detail was changed, so there was nothing to save.",
+          }}
           // Back to Settings, as Cancel goes, saying there what was saved.
           onSuccess={() => void navigate("/settings", { state: { flash: PROFILE_SAVED } })}
           submitLabel="Save profile"

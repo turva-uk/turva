@@ -31,7 +31,7 @@ import {
   IconUpload,
 } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
 import SupplierSourceDetailView from "../components/safety/SupplierSourceDetail";
@@ -142,14 +142,13 @@ function LoadFailure({ title, error }: { title: string; error: string }) {
   return (
     <Stack>
       <PageHeader title={title} />
-      <Box role="alert">
-        <StateMessage
-          icon={<IconAlertCircle />}
-          colour="alert"
-          title="Could not load the supplier documents"
-          description={error}
-        />
-      </Box>
+      <PageStateMessage
+        role="alert"
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="Could not load the supplier documents"
+        description={error}
+      />
     </Stack>
   );
 }
@@ -265,7 +264,7 @@ function OpenedUpload({ slug }: { slug: string }) {
     return (
       <Stack>
         <PageHeader title={title} />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Read-only safety file"
@@ -280,7 +279,7 @@ function OpenedUpload({ slug }: { slug: string }) {
     return (
       <Stack>
         <PageHeader title={title} />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="No clinical safety team yet"

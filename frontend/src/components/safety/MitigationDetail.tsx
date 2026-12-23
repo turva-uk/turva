@@ -23,12 +23,12 @@
  * ```
  */
 
-import { Box, Group, Stack } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 
 import BaseCard from "@/components/base-card/BaseCard";
 import FormattedDate from "@/components/data/Date";
 import { IconAlertCircle } from "@/components/icons/appIcons";
-import { StateMessage } from "@/components/message-cards";
+import { PageStateMessage } from "@/components/page-message";
 import { DataTable } from "@/components/tables";
 import type { Column } from "@/components/tables/DataTable";
 import { BodyText, BodyTextBold, Heading, VersionReference } from "@/components/typography";
@@ -169,7 +169,7 @@ export default function MitigationDetail({
 
       <Stack gap="xs">
         <Heading>Linked hazards</Heading>
-        {/* With every linked hazard unavailable, the alert below stands alone:
+        {/* With every linked hazard unavailable, the line below stands alone:
             an empty table would say that none are recorded. */}
         {hazardsWithheld && (
           <BodyText>
@@ -189,14 +189,17 @@ export default function MitigationDetail({
           />
         )}
         {!hazardsWithheld && missing.length > 0 && (
-          <Box role="alert">
-            <StateMessage
+          <>
+            <PageStateMessage
+              role="alert"
               icon={<IconAlertCircle />}
               colour="alert"
               title="Linked hazard unavailable"
               description={`${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} recorded against this mitigation, but ${missing.length === 1 ? "its" : "their"} details were not supplied. The hazard links are incomplete in this view.`}
             />
-          </Box>
+            {/* The message shows under the page's title; this says which are missing here. */}
+            <BodyText>Not available: {missing.join(", ")}.</BodyText>
+          </>
         )}
       </Stack>
 

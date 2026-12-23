@@ -23,7 +23,7 @@ import { ApiError, api } from "../api/client";
 import type { SafetyFileSettings } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import ActionCard from "../components/action-card";
 import ConfirmModal from "../components/confirm-modal/ConfirmModal";
@@ -44,14 +44,13 @@ export function SafetyFileSettingsPage() {
     return (
       <Stack>
         <PageHeader title={SETTINGS_TITLE} />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not load the settings"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not load the settings"
+          description={error}
+        />
       </Stack>
     );
   }

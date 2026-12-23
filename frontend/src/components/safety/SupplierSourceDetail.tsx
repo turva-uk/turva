@@ -23,12 +23,12 @@
  * ```
  */
 
-import { Box, Group, Stack } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 
 import IconTextButton from "@/components/button/IconTextButton";
 import FormattedDate from "@/components/data/Date";
 import { IconAlertCircle, IconAlertTriangle } from "@/components/icons/appIcons";
-import { StateMessage } from "@/components/message-cards";
+import { PageStateMessage } from "@/components/page-message";
 import { BodyText, BodyTextBold, ErrorMessage, Heading } from "@/components/typography";
 import type { Commit, SupplierSource } from "@/lib/safety";
 
@@ -74,17 +74,16 @@ export default function SupplierSourceDetail({
   return (
     <Stack gap="lg">
       {missing && (
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="The original is not available"
-            description="The safety file does not hold this document whole, so it cannot be downloaded or compared. Ask an administrator to inspect the file. The record below is unchanged."
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="The original is not available"
+          description="The safety file does not hold this document whole, so it cannot be downloaded or compared. Ask an administrator to inspect the file. The record below is unchanged."
+        />
       )}
       {source.status === "withdrawn" && (
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="This document was withdrawn"

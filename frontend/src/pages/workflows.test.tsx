@@ -163,6 +163,27 @@ describe("profile editing", () => {
     ]);
   });
 
+  it("sends nothing when no detail changed, and says nothing was saved under the title", async () => {
+    const writes: Record<string, unknown>[] = [];
+    const { actor } = start("/settings/profile", async (_, init) => {
+      writes.push(JSON.parse(String(init.body)));
+      return json(person);
+    });
+
+    await actor.click(await screen.findByRole("button", { name: "Next" }));
+    await actor.click(await screen.findByRole("button", { name: "Next" }));
+    await actor.click(await screen.findByRole("button", { name: "Save profile" }));
+
+    const nothing = await screen.findByRole("alert");
+    expect(nothing).toHaveTextContent("Nothing saved");
+    expect(nothing).toHaveTextContent("No detail was changed, so there was nothing to save.");
+    expectDirectlyBelowTitle(nothing);
+    expect(nothing).toHaveFocus();
+    expect(writes).toHaveLength(0);
+    // It stays on the profile: nothing was saved to go back and report.
+    expect(screen.getByRole("heading", { level: 1, name: "Your profile" })).toBeVisible();
+  });
+
   it("stays on Identity while a required name is missing", async () => {
     const { actor } = start("/settings/profile", async () => json(person));
 

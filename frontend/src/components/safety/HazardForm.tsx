@@ -60,7 +60,7 @@ import {
   CHOOSE_WHICH_TO_KEEP,
   type DocumentConflict,
 } from "@/components/markdown-editor/conflictEditing";
-import { GuidanceNote, StateMessage } from "@/components/message-cards";
+import { FieldNotice, GuidanceNote } from "@/components/message-cards";
 import {
   blankHazard,
   changedSinceText,
@@ -773,9 +773,7 @@ function EditableHazardForm({
               />,
             )}
             {value.status !== "open" && (
-              <StateMessage
-                icon={<IconAlertTriangle />}
-                colour="warning"
+              <FieldNotice
                 title="Closing or transferring does not reduce risk"
                 description="The assessment and history remain. Closing needs a reason; transferring does not record acceptance by another organisation."
               />

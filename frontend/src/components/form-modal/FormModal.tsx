@@ -18,7 +18,7 @@
  *   focus on that message, and the person reads down into the fields.
  *
  * The result is text, never a filled card such as `ResultMessage` or
- * `StateMessage`, which is too big for a modal.
+ * `PageStateMessage`, which is too big for a modal.
  *
  * Pressing Cancel leaves the focus where it was, as `SubmitButton` does
  * for both its buttons. The form checks a field when it is left, and the
@@ -50,7 +50,8 @@
  * ```
  */
 
-import { Modal, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
+import { PopUpModal } from "@/components/page-message";
 import { useState, type ReactNode } from "react";
 import type { DefaultValues, FieldValues } from "react-hook-form";
 
@@ -142,7 +143,7 @@ export default function FormModal<T extends FieldValues>({
   if (!opened) return null;
 
   return (
-    <Modal
+    <PopUpModal
       opened={opened}
       onClose={close}
       closeOnClickOutside={false}
@@ -156,9 +157,9 @@ export default function FormModal<T extends FieldValues>({
           Mantine's modal title, so the dialog is named by it, drawn as a
           plain wrapper round our own heading, which stays the h2.
         */}
-        <Modal.Title renderRoot={(props) => <div {...props} />}>
+        <PopUpModal.Title renderRoot={(props) => <div {...props} />}>
           <Heading>{title}</Heading>
-        </Modal.Title>
+        </PopUpModal.Title>
 
         {outcome ? (
           <>
@@ -184,6 +185,6 @@ export default function FormModal<T extends FieldValues>({
           </>
         )}
       </Stack>
-    </Modal>
+    </PopUpModal>
   );
 }

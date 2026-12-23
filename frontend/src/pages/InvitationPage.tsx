@@ -15,7 +15,7 @@ import {
 } from "../components/icons/appIcons";
 import { WelcomeLayout } from "../components/layouts";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, BodyTextBold, PageHeader, TextLink } from "../components/typography";
 import { apiFailure } from "../lib/forms";
@@ -130,22 +130,21 @@ interface LinkErrorProps {
 
 // Signed out, the page is a welcome page, so the error is a
 // `MiniStateMessage`: a card would be the loudest thing in the narrow
-// column. Signed in, the page is full width and keeps its card, as every
-// other page does.
+// column. Signed in, the page is full width and keeps its card, under the
+// page's title, as every other page does.
 function LinkError({ welcome, title, description }: LinkErrorProps) {
   if (welcome) {
     return <MiniStateMessage variant="error" title={title} description={description} />;
   }
 
   return (
-    <Box role="alert">
-      <StateMessage
-        icon={<IconAlertCircle />}
-        colour="alert"
-        title={title}
-        description={description}
-      />
-    </Box>
+    <PageStateMessage
+      role="alert"
+      icon={<IconAlertCircle />}
+      colour="alert"
+      title={title}
+      description={description}
+    />
   );
 }
 
@@ -230,17 +229,17 @@ export function InvitationPage() {
         {!canAccept && !accepted && about}
 
         {preview.status !== "ready" ? null : !user.is_verified ? (
-          <Stack>
-            <StateMessage
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Confirm your email address first"
-              description="Your account exists on this Turva installation, but its email address is not yet confirmed. Confirm it, then reopen this invitation to review and accept organisation membership."
-            />
-            <TextLink to="/verify-email" standalone>
-              Confirm your email
-            </TextLink>
-          </Stack>
+          <PageStateMessage
+            icon={<IconAlertTriangle />}
+            colour="warning"
+            title="Confirm your email address first"
+            description="Your account exists on this Turva installation, but its email address is not yet confirmed. Confirm it, then reopen this invitation to review and accept organisation membership."
+            recovery={
+              <TextLink to="/verify-email" standalone>
+                Confirm your email
+              </TextLink>
+            }
+          />
         ) : accepted ? (
           <Stack>
             <FormStatus
@@ -258,7 +257,7 @@ export function InvitationPage() {
             />
           </Stack>
         ) : invitedElsewhere ? (
-          <StateMessage
+          <PageStateMessage
             icon={<IconAlertTriangle />}
             colour="warning"
             title="This invitation is for another address"

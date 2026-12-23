@@ -22,9 +22,13 @@ import {
   TextAreaField,
   TextField,
 } from "@/components/form";
+import { FormStatus } from "@/components/form/Form";
+import { IconAlertTriangle } from "@/components/icons/appIcons";
 import MarkdownEditor from "@/components/markdown-editor";
 import { opened } from "@/components/markdown-editor/sampleDocument";
-import { renderWithMantine } from "@/test/test-utils";
+import { MESSAGE_CARD_FOCUS, PageStateMessage } from "@/components/page-message";
+import { PageHeader } from "@/components/typography";
+import { renderWithMantine, renderWithRouter } from "@/test/test-utils";
 
 const options = ["One", "Two"];
 
@@ -84,6 +88,44 @@ describe("focus-ring.css", () => {
       expect(mantine, file).toBeGreaterThanOrEqual(0);
       expect(ring, file).toBeGreaterThan(mantine);
     }
+  });
+
+  it("draws the same ring round a message card that takes focus, following its corners", () => {
+    const css = readFileSync(resolve(__dirname, "focus-ring.css"), "utf8");
+
+    expect(css).toMatch(
+      new RegExp(
+        `\\.${MESSAGE_CARD_FOCUS}:focus-visible \\{\\s*${RING.replace(/[()]/g, "\\$&")}\\s*` +
+          "outline-offset: calc\\(0\\.125rem \\* var\\(--mantine-scale\\)\\);\\s*" +
+          "border-radius: var\\(--mantine-radius-md\\);",
+      ),
+    );
+  });
+
+  it("reaches a failed form's status card, which takes focus", () => {
+    renderWithMantine(<FormStatus variant="error" title="Nothing saved" />);
+
+    const card = screen.getByRole("alert");
+    expect(card).toHaveFocus();
+    expect(card).toHaveClass(MESSAGE_CARD_FOCUS);
+  });
+
+  it("reaches a state message under the page's title, which can take focus", async () => {
+    renderWithRouter(
+      <>
+        <PageHeader title="Hazard" />
+        <PageStateMessage
+          icon={<IconAlertTriangle />}
+          colour="warning"
+          title="Linked mitigation unavailable"
+          description="MIT-099 could not be read."
+        />
+      </>,
+    );
+
+    const card = await screen.findByTestId("page-state-message");
+    expect(card).toHaveAttribute("tabindex", "-1");
+    expect(card).toHaveClass(MESSAGE_CARD_FOCUS);
   });
 
   const boxes: [string, ReactElement][] = [

@@ -1,4 +1,4 @@
-import { Box, SimpleGrid, Stack, useMantineTheme } from "@mantine/core";
+import { SimpleGrid, Stack, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 
 import type { OrganisationSummary } from "../api/types";
@@ -6,7 +6,7 @@ import { useApiResource } from "../api/useApiResource";
 import ActionCard from "../components/action-card";
 import { IconAlertCircle, IconBook } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { BodyText, Heading, PageHeader } from "../components/typography";
 import { guidePath, guidesFor, standardsInUse, STANDARD_TITLES } from "../guides/registry";
 
@@ -29,14 +29,13 @@ export function GuidesPage() {
     return (
       <Stack gap="lg">
         <PageHeader title="Guides" />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not load your guides"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not load your guides"
+          description={error}
+        />
       </Stack>
     );
   }

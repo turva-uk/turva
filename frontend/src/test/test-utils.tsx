@@ -262,7 +262,9 @@ function toKebabCase(property: string): string {
 /**
  * Assert that nothing is written between the page's title and an element,
  * such as the error from a failed save. A subtitle is part of the title:
- * `PageHeader` groups the two in an `hgroup`.
+ * `PageHeader` groups the two in an `hgroup`. The page's other messages,
+ * in the slot under the title, are not counted: with two there, the
+ * second has the first above it, and both are where they should be.
  *
  * @example
  * expectDirectlyBelowTitle(await screen.findByRole("alert"));
@@ -284,8 +286,11 @@ export function expectDirectlyBelowTitle(element: HTMLElement): void {
 
     // Mantine puts some of its styles in the body, which nobody reads. The
     // title's own action, such as an Edit button, sits beside it in the
-    // same row, so it is part of the title, not something below it.
-    const ignored = text.parentElement?.closest("style, [data-page-header-action]");
+    // same row, so it is part of the title, not something below it. The
+    // other messages in the slot under the title are the slot's own.
+    const ignored = text.parentElement?.closest(
+      "style, [data-page-header-action], [data-page-messages]",
+    );
 
     if (isBetween && !ignored && text.textContent?.trim()) {
       between.push(text.textContent);

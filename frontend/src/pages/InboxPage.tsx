@@ -7,7 +7,7 @@ import { useApiResource } from "../api/useApiResource";
 import { NewBadge } from "../components/badge";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { DataTable } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
 import { EmptyState, Heading, PageHeader } from "../components/typography";
@@ -62,14 +62,13 @@ export function InboxPage() {
       <Stack>
         <PageHeader title="Inbox" />
         {error && (
-          <Box role="alert">
-            <StateMessage
-              icon={<IconAlertCircle />}
-              colour="alert"
-              title="Could not load your inbox"
-              description={error}
-            />
-          </Box>
+          <PageStateMessage
+            role="alert"
+            icon={<IconAlertCircle />}
+            colour="alert"
+            title="Could not load your inbox"
+            description={error}
+          />
         )}
         {!data && !error && <PageSpinner label="Loading your inbox" />}
         {data && data.mitigations.length === 0 && (

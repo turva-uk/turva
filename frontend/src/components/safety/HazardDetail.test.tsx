@@ -391,7 +391,12 @@ describe("HazardDetail", () => {
       );
 
       expect(screen.getByRole("alert")).toHaveTextContent("Linked mitigation unavailable");
-      expect(screen.getByText("No linked mitigations recorded.")).toBeInTheDocument();
+      // The one recorded is named, and no empty table says there are none.
+      expect(screen.getByText("Not available: MIT-001.")).toBeInTheDocument();
+      expect(screen.queryByText("No linked mitigations recorded.")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("table", { name: "Mitigations this hazard relies on" }),
+      ).not.toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: "Record the first mitigation" }),
       ).not.toBeInTheDocument();

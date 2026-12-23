@@ -41,7 +41,7 @@ import NavigationDrawer from "@/components/drawers/NavigationDrawer";
 import Footer from "@/components/footer/Footer";
 import InboxButton from "@/components/inbox/InboxButton";
 import NavSublinkProvider from "@/components/navigation/NavSublinkProvider";
-import { PageMessageDisplay, PageMessageProvider } from "@/components/page-message";
+import { PageMessageProvider, PageMessageSlot } from "@/components/page-message";
 import { useInbox } from "@/lib/inbox";
 import SideNav from "@/components/navigation/SideNav";
 import TopRibbon from "@/components/ribbon/TopRibbon";
@@ -182,7 +182,7 @@ export default function MainLayout({
           <AppShell.Main id="main-content" tabIndex={-1}>
             <Container fluid maw={LAYOUT_CONTENT_MAX_WIDTH} px={0}>
               <PageMessageProvider>
-                <PageMessageDisplay fallback />
+                <PageMessageSlot fallback />
                 {children}
               </PageMessageProvider>
             </Container>
