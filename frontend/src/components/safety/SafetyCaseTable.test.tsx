@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithRouter } from "@/test/test-utils";
+import { expectHoverHint, renderWithRouter } from "@/test/test-utils";
 import SafetyCaseTable from "./SafetyCaseTable";
 import { SAMPLE_FILE, SAMPLE_FILES, SAMPLE_UNAVAILABLE_FILE } from "@/test/safetyFile";
 
@@ -18,7 +18,7 @@ describe("SafetyCaseTable", () => {
     expect(rows[1]).toHaveTextContent("Digital growth charts");
   });
 
-  it("shows the organisation, standard, visibility and date made", () => {
+  it("shows the organisation, standard, visibility and date made", async () => {
     const [, growthCharts] = SAMPLE_FILES;
     if (!growthCharts) throw new Error("No second sample file");
     renderWithRouter(<SafetyCaseTable cases={[growthCharts]} />);
@@ -28,8 +28,8 @@ describe("SafetyCaseTable", () => {
     expect(screen.getByRole("columnheader", { name: /Created/ })).toBeInTheDocument();
     const created = screen.getByText("1 Mar 2026");
     expect(created).toHaveAttribute("datetime", growthCharts.created_at);
-    expect(created).toHaveAttribute("title", growthCharts.created_at);
     expect(screen.queryByText(/Invalid date/i)).not.toBeInTheDocument();
+    await expectHoverHint(created, growthCharts.created_at);
   });
 
   it("marks a file under an NDA beside its name, and no other", () => {

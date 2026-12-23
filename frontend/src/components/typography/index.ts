@@ -8,6 +8,7 @@ export { default as ExternalTextLink } from "./ExternalTextLink";
 export { default as FieldDescription } from "./FieldDescription";
 export { default as Heading } from "./Heading";
 export { default as Subheading } from "./Subheading";
+export { default as VersionReference } from "./VersionReference";
 export { default as TextLink } from "./TextLink";
 export { default as MarkdownView } from "./MarkdownView";
 export { default as PageHeader } from "./PageHeader";

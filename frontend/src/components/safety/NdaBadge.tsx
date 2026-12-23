@@ -13,17 +13,19 @@
 
 import { Badge } from "@mantine/core";
 import { badgeColours, BADGE_VARIANT } from "@/components/badge/badgeColours";
+import AppTooltip from "@/components/tooltip/AppTooltip";
 
 export default function NdaBadge() {
   return (
-    <Badge
-      color={badgeColours.warning.bg}
-      c={badgeColours.warning.text}
-      variant={BADGE_VARIANT}
-      tt="none"
-      title="This safety file is under a non-disclosure agreement, so Turva never makes it public."
-    >
-      Under NDA: not shareable
-    </Badge>
+    <AppTooltip label="This safety file is under a non-disclosure agreement, so Turva never makes it public.">
+      <Badge
+        color={badgeColours.warning.bg}
+        c={badgeColours.warning.text}
+        variant={BADGE_VARIANT}
+        tt="none"
+      >
+        Under NDA: not shareable
+      </Badge>
+    </AppTooltip>
   );
 }

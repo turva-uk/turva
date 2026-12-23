@@ -1,8 +1,10 @@
 /**
  * AppTooltip Component
  *
- * Design-system tooltip wrapper around Mantine's Tooltip.
- * Uses a theme surface and normal text colour with BodyTextInline typography.
+ * Design-system tooltip wrapper around Mantine's Tooltip, and the only
+ * tooltip: ESLint refuses Mantine's directly and the browser's `title` one.
+ * Drawn on the page's own colour with a line and a shadow, as a drop-down
+ * is, in the normal text colour with BodyTextInline typography.
  * Keyboard focus opens the hint at every screen width.
  *
  * On mobile, enables touch events and stops event propagation
@@ -10,14 +12,10 @@
  */
 
 import type { ReactElement, ReactNode } from "react";
-import {
-  Tooltip,
-  useComputedColorScheme,
-  useMantineTheme,
-  type FloatingPosition,
-} from "@mantine/core";
+import { Tooltip, useMantineTheme, type FloatingPosition } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import BodyTextInline from "@/components/typography/BodyTextInline";
+import classes from "./AppTooltip.module.css";
 
 export interface AppTooltipProps {
   /** Content to wrap - the tooltip target */
@@ -35,7 +33,7 @@ export interface AppTooltipProps {
 }
 
 /**
- * Renders a tooltip with a light or dark surface and the theme's normal text.
+ * Renders a tooltip on the page's own colour, with the theme's normal text.
  * Automatically adapts for mobile (touch-friendly).
  */
 export default function AppTooltip({
@@ -45,16 +43,14 @@ export default function AppTooltip({
   position = "top",
 }: AppTooltipProps) {
   const theme = useMantineTheme();
-  const colorScheme = useComputedColorScheme("light");
   const isMobile = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
 
-  const tooltipColour = colorScheme === "dark" ? "dark.6" : "gray.1";
   const tooltipLabel = <BodyTextInline c="var(--mantine-color-text)">{label}</BodyTextInline>;
   const tooltip = (
     <Tooltip
       label={tooltipLabel}
       openDelay={openDelay}
-      color={tooltipColour}
+      classNames={{ tooltip: classes.tooltip }}
       position={position}
       events={{ hover: true, focus: true, touch: isMobile }}
     >

@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
 import { HazardDetailPage } from "./HazardDetailPage";
+import { expectHoverHint } from "../test/test-utils";
 
 /** A hazard as the API sends it, with `overrides` on top. */
 function detail(overrides: Record<string, unknown> = {}) {
@@ -275,8 +276,8 @@ it("shows the hazard's version and short reference under the responsible person"
     expect(screen.queryByText(/Repository version|last changed/)).not.toBeInTheDocument();
     // The reference is in the body font, not a code font, with the full form on hover.
     expect(line?.querySelector("code")).toBeNull();
-    expect(within(line as HTMLElement).getByText("aaaaaaaa")).toHaveAttribute(
-      "title",
+    await expectHoverHint(
+      within(line as HTMLElement).getByText("aaaaaaaa"),
       `Saved version ${"a".repeat(40)}`,
     );
   } finally {

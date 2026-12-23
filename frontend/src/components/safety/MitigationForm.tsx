@@ -65,7 +65,7 @@ import {
   type DocumentConflict,
 } from "@/components/markdown-editor/conflictEditing";
 import { GuidanceNote, StateMessage } from "@/components/message-cards";
-import { BodyText, BodyTextBold, BodyTextInline } from "@/components/typography";
+import { BodyText, BodyTextBold, VersionReference } from "@/components/typography";
 import {
   blankMitigation,
   changedSinceText,
@@ -212,11 +212,7 @@ function OpenedVersion({ version, reference }: { version?: string; reference?: s
       <BodyText>
         {version}
         {version && reference && ", reference "}
-        {reference && (
-          <BodyTextInline title={`Saved version ${reference}`}>
-            {reference.slice(0, 8)}
-          </BodyTextInline>
-        )}
+        {reference && <VersionReference reference={reference} />}
       </BodyText>
     </Group>
   );

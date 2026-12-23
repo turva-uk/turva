@@ -1,7 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DEFAULT_THEME } from "@mantine/core";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
+import { DARK_SURFACES, primaryScale } from "@/theme";
 import AppTooltip from "./AppTooltip";
 
 const media = vi.hoisted(() => ({ isMobile: false }));
@@ -95,5 +99,33 @@ describe("AppTooltip", () => {
     );
     await user.hover(screen.getByRole("button", { name: "Bottom" }));
     expect(await screen.findByText("Below")).toBeInTheDocument();
+  });
+});
+
+describe("AppTooltip's surface", () => {
+  const css = fs.readFileSync(path.join(__dirname, "AppTooltip.module.css"), "utf8");
+
+  it("is the page's own colour with a line and a shadow, as a drop-down is", () => {
+    expect(css).toMatch(/--tooltip-bg:\s*var\(--mantine-color-body\)/);
+    expect(css).toMatch(/border:\s*0\.0625rem solid var\(--app-tooltip-border\)/);
+    expect(css).toMatch(/box-shadow:\s*var\(--mantine-shadow-md\)/);
+  });
+
+  it("never matches a striped or hovered table row, in either scheme", () => {
+    // DataTable's rows: Mantine's light stripe and hover, and its own
+    // purples in dark mode. A hint the colour of its row vanished into it.
+    const lightBody = DEFAULT_THEME.white;
+    const darkBody = DARK_SURFACES.body;
+    const lightRows = [DEFAULT_THEME.colors.gray[0], DEFAULT_THEME.colors.gray[1]];
+    const darkRows = [primaryScale[9], primaryScale[8]];
+
+    for (const row of lightRows) expect(row.toLowerCase()).not.toBe(lightBody.toLowerCase());
+    for (const row of darkRows) expect(row.toLowerCase()).not.toBe(darkBody.toLowerCase());
+  });
+
+  it("draws its line in a mid purple in dark mode, where the input border is near black", () => {
+    expect(css).toMatch(
+      /\[data-mantine-color-scheme="dark"\] \.tooltip \{\s*--app-tooltip-border: var\(--mantine-color-primary-6\);/,
+    );
   });
 });

@@ -15,6 +15,40 @@ const NO_MANTINE_ALERT = {
     "Use GuidanceNote, StateMessage, FieldNotice or StatusLine from @/components/message-cards, FormStatus, or ErrorMessage.",
 };
 
+// Every hint shown on hover is AppTooltip, which takes the theme's surface,
+// text colour and 19px text, and opens on keyboard focus too. Mantine's own
+// Tooltip is only the part AppTooltip wraps.
+const NO_MANTINE_TOOLTIP = {
+  name: "@mantine/core",
+  importNames: ["Tooltip"],
+  message: "Use AppTooltip from @/components/tooltip, the one tooltip.",
+};
+
+// The browser's own tooltip, from a `title` attribute, has neither the
+// theme's look nor keyboard focus. It is caught on a plain HTML element,
+// except an iframe, which needs its title as its name for a screen reader,
+// and on the Mantine and Turva parts that hand `title` to the browser.
+const HOVER_HINT_MESSAGE =
+  "A hint on hover uses AppTooltip from @/components/tooltip, not the browser's title tooltip.";
+
+const NO_BROWSER_TOOLTIP = [
+  {
+    selector:
+      "JSXOpeningElement[name.name=/^[a-z]/]:not([name.name='iframe']) > JSXAttribute[name.name='title']",
+    message: HOVER_HINT_MESSAGE,
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.name=/^(ActionIcon|Anchor|Badge|BodyText|BodyTextBold|BodyTextInline|Box|Button|Text|UnstyledButton)$/] > JSXAttribute[name.name='title']",
+    message: HOVER_HINT_MESSAGE,
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.object.name='RichTextEditor'] > JSXAttribute[name.name='title']",
+    message: HOVER_HINT_MESSAGE,
+  },
+];
+
 // Every page warns before unsaved work is lost through one process (TH-013),
 // so a fix or a change of wording happens once. A second guard is how two
 // copies came to disagree before.
@@ -68,10 +102,14 @@ export default tseslint.config(
       // concern, that is worth an error rather than a warning.
       "@typescript-eslint/no-floating-promises": "error",
       // Only Turva's own message components, and only the one leave guard.
-      "no-restricted-imports": ["error", { paths: [NO_MANTINE_ALERT, NO_SECOND_LEAVE_GUARD] }],
+      // Only Turva's own tooltip too.
+      "no-restricted-imports": [
+        "error",
+        { paths: [NO_MANTINE_ALERT, NO_SECOND_LEAVE_GUARD, NO_MANTINE_TOOLTIP] },
+      ],
       // The same for the browser's own warning on a reload, a typed address
-      // or closing the tab.
-      "no-restricted-syntax": ["error", ...NO_SECOND_UNLOAD_WARNING],
+      // or closing the tab, and for the browser's own tooltip.
+      "no-restricted-syntax": ["error", ...NO_SECOND_UNLOAD_WARNING, ...NO_BROWSER_TOOLTIP],
     },
     languageOptions: {
       ecmaVersion: 2022,
@@ -86,8 +124,15 @@ export default tseslint.config(
     // The one leave-page process lives here, and may use what it guards with.
     files: ["src/components/warnings/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [NO_MANTINE_ALERT] }],
-      "no-restricted-syntax": "off",
+      "no-restricted-imports": ["error", { paths: [NO_MANTINE_ALERT, NO_MANTINE_TOOLTIP] }],
+      "no-restricted-syntax": ["error", ...NO_BROWSER_TOOLTIP],
+    },
+  },
+  {
+    // The one tooltip, which wraps Mantine's.
+    files: ["src/components/tooltip/AppTooltip.tsx"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [NO_MANTINE_ALERT, NO_SECOND_LEAVE_GUARD] }],
     },
   },
   ...storybook.configs["flat/recommended"],

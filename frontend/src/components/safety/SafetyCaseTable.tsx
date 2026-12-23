@@ -22,6 +22,7 @@ import type { ReactElement, ReactNode } from "react";
 import { type Column } from "@/components/tables/DataTable";
 import DataTableControlled from "@/components/tables/DataTableControlled";
 import { filterGroups, type FilterGroup } from "@/components/tables/filterGroups";
+import AppTooltip from "@/components/tooltip/AppTooltip";
 import { isUnavailable, type ListedSafetyFile, type SafetyFile } from "@/lib/safety";
 import NdaBadge from "./NdaBadge";
 import UnavailableBadge from "./UnavailableBadge";
@@ -95,14 +96,16 @@ const columns: Column<ListedSafetyFile>[] = [
       isUnavailable(file) ? (
         NOT_KNOWN
       ) : (
-        <time dateTime={file.created_at} title={file.created_at}>
-          {new Date(file.created_at).toLocaleDateString("en-GB", {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-            timeZone: "UTC",
-          })}
-        </time>
+        <AppTooltip label={file.created_at}>
+          <time dateTime={file.created_at}>
+            {new Date(file.created_at).toLocaleDateString("en-GB", {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+              timeZone: "UTC",
+            })}
+          </time>
+        </AppTooltip>
       ),
     accessor: (file) => (isUnavailable(file) ? "" : file.created_at),
   },

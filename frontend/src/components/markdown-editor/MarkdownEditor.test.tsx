@@ -12,7 +12,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithMantine } from "@/test/test-utils";
+import { expectHoverHint, renderWithMantine } from "@/test/test-utils";
 import { LAYOUT_STICKY_TOP } from "@/components/layouts/layoutConstants";
 import type { OpenedBlock } from "./blocks";
 import MarkdownEditor, { type DocumentDraft } from "./MarkdownEditor";
@@ -50,6 +50,14 @@ describe("MarkdownEditor", () => {
     renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
 
     expect(await screen.findByRole("textbox", { name: "Notes" })).toBeInTheDocument();
+  });
+
+  it("names each toolbar button in the app's tooltip, never the browser's", async () => {
+    renderWithMantine(<MarkdownEditor label="Notes" blocks={TEXT} onDraftChange={vi.fn()} />);
+
+    for (const name of ["Bold", "Link", "Insert a table"]) {
+      await expectHoverHint(await screen.findByLabelText(name), name);
+    }
   });
 
   it("offers formatting, unless it is read-only", async () => {

@@ -52,7 +52,7 @@ import BaseCard from "@/components/base-card/BaseCard";
 import ButtonPair from "@/components/button/ButtonPair";
 import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { BrandSpinner } from "@/components/loading-spinner";
-import { BodyText, BodyTextInline, ErrorMessage, Heading } from "@/components/typography";
+import { BodyText, ErrorMessage, Heading, VersionReference } from "@/components/typography";
 import { IconAlertTriangle } from "@/components/icons/appIcons";
 import type { SavedChange } from "@/api/types";
 import type { DocumentDraft, EditorIntegrityFailure } from "@/components/markdown-editor";
@@ -921,9 +921,7 @@ function EditableHazardForm({
                     : linkedMitigations
                       ? "Reference: "
                       : "Safety file reference: "}
-                  <BodyTextInline title={`Saved version ${reference}`}>
-                    {reference.slice(0, 8)}
-                  </BodyTextInline>
+                  <VersionReference reference={reference} />
                 </>
               )}
             </BodyText>

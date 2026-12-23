@@ -1,0 +1,19 @@
+/*
+ * Drawn as Turva's drop-downs are: the page's own colour, a thin line round
+ * it and a shadow, so it floats clear of whatever it sits over. A grey fill
+ * was the colour of a hovered or striped table row, and the hint vanished
+ * into the row beneath it.
+ */
+.tooltip {
+  --tooltip-bg: var(--mantine-color-body);
+  --tooltip-color: var(--mantine-color-text);
+  --app-tooltip-border: var(--mantine-color-gray-4);
+
+  border: 0.0625rem solid var(--app-tooltip-border);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+/* The dark input border is near black on the dark page, so a mid purple. */
+[data-mantine-color-scheme="dark"] .tooltip {
+  --app-tooltip-border: var(--mantine-color-primary-6);
+}

@@ -13,17 +13,19 @@
 
 import { Badge } from "@mantine/core";
 import { badgeColours, BADGE_VARIANT } from "@/components/badge/badgeColours";
+import AppTooltip from "@/components/tooltip/AppTooltip";
 
 export default function UnavailableBadge() {
   return (
-    <Badge
-      color={badgeColours.outstanding.bg}
-      c={badgeColours.outstanding.text}
-      variant={BADGE_VARIANT}
-      tt="none"
-      title="This safety file cannot be read, so it cannot be opened. Ask an administrator to inspect its repository."
-    >
-      Unavailable
-    </Badge>
+    <AppTooltip label="This safety file cannot be read, so it cannot be opened. Ask an administrator to inspect its repository.">
+      <Badge
+        color={badgeColours.outstanding.bg}
+        c={badgeColours.outstanding.text}
+        variant={BADGE_VARIANT}
+        tt="none"
+      >
+        Unavailable
+      </Badge>
+    </AppTooltip>
   );
 }
