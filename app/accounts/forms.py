@@ -1,12 +1,23 @@
-"""Forms for registration and login."""
+"""Forms for registration, login and asking for a password reset."""
 
 from __future__ import annotations
 
+import logging
+from typing import Any
+
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, BaseUserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    BaseUserCreationForm,
+    PasswordResetForm,
+)
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from app.accounts.models import User
+from app.emails.send import send_rendered
+
+logger = logging.getLogger(__name__)
 
 #: Autofill tokens from the HTML specification, so browsers and password
 #: managers can fill and store these fields correctly. Also WCAG 2.2 SC 1.3.5,
@@ -237,3 +248,54 @@ class ProfileForm(forms.ModelForm):
                 "registration_number",
             )
         )
+
+
+class TurvaPasswordResetForm(PasswordResetForm):
+    """Django's password reset, sending Turva's styled email.
+
+    Django still finds the account, makes the token and decides whether
+    anything is sent at all, so nothing about how a reset works changes.
+    Only the email does: it goes out through
+    `app.emails.send.send_rendered`, from `password_reset.html.j2`. The
+    template names Django passes in are not used.
+    """
+
+    def send_mail(
+        self,
+        subject_template_name: str,
+        email_template_name: str,
+        context: dict[str, Any],
+        from_email: str | None,
+        to_email: str,
+        html_email_template_name: str | None = None,
+    ) -> None:
+        """Send the styled reset email for one account.
+
+        As Django's own does, a failed send is logged and not raised, so
+        the person asking sees the same answer whether or not an account
+        has that address.
+
+        Args:
+            subject_template_name: Not used.
+            email_template_name: Not used.
+            context: Django's values: `protocol`, `domain`, `uid`, `token`
+                and `user`.
+            from_email: Not used: `send_rendered` names the sender.
+            to_email: The account's address.
+            html_email_template_name: Not used.
+        """
+        path = reverse(
+            "accounts:password_reset_confirm",
+            kwargs={"uidb64": context["uid"], "token": context["token"]},
+        )
+        user: User = context["user"]
+        values = {
+            "first_name": user.first_name,
+            "email": to_email,
+            "reset_url": f"{context['protocol']}://{context['domain']}{path}",
+        }
+
+        try:
+            send_rendered("password_reset.html.j2", values, to_email)
+        except OSError:
+            logger.exception("Failed to send the password reset email to user %s", user.pk)

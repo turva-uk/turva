@@ -9,7 +9,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from app.accounts import views
-from app.accounts.forms import LoginForm
+from app.accounts.forms import LoginForm, TurvaPasswordResetForm
 
 app_name = "accounts"
 
@@ -35,9 +35,7 @@ urlpatterns = [
         "password-reset/",
         auth_views.PasswordResetView.as_view(
             template_name="accounts/password_reset.html",
-            email_template_name="accounts/email/password_reset.txt",
-            html_email_template_name="accounts/email/password_reset.html",
-            subject_template_name="accounts/email/password_reset_subject.txt",
+            form_class=TurvaPasswordResetForm,
             success_url="/accounts/password-reset/sent/",
         ),
         name="password_reset",

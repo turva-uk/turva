@@ -14,12 +14,12 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import transaction
 from django.utils import timezone
 
 from app.accounts.models import User
+from app.emails.send import send_rendered
 from app.organisations.models import (
     STANDARDS,
     Invitation,
@@ -320,15 +320,21 @@ def invite_member(organisation, actor, email: str):
         raise ValidationError("FRONTEND_BASE_URL must be an absolute HTTP(S) URL.")
     # Fragment tokens stay out of request paths, proxy logs and Referer headers.
     link = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/organisations/invitations/{invitation.pk}#{token}"
+    inviter = issuer.user
+    expires = timezone.localtime(invitation.expires_at)
+    context = {
+        "inviter": inviter.get_full_name() or inviter.email,
+        "organisation": organisation.name,
+        "email": email,
+        "invitation_url": link,
+        "expires": f"{expires.day} {expires:%B %Y}",
+    }
+
     try:
-        send_mail(
-            "Invitation to join an organisation in Turva",
-            f"You have been invited to join {organisation.name}.\n\nSign in with the verified email address {email}, then accept this invitation:\n{link}\n\nThis invitation expires in seven days and grants membership only, not access to safety files or a CSO appointment.",
-            settings.DEFAULT_FROM_EMAIL,
-            [email],
-        )
+        send_rendered("organisation_invitation.html.j2", context, email)
     except OSError:
         return invitation, False
+
     return invitation, True
 
 

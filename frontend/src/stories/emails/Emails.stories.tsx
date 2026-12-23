@@ -7,8 +7,8 @@
  * makes. Each story shows the inbox line (sender, subject and preheader)
  * above the email.
  *
- * The real sending does not use these emails yet: invitations, account
- * confirmation and password resets still go out as before.
+ * The organisation invitation, email confirmation and password reset are
+ * sent as shown here.
  */
 
 import { Stack } from "@mantine/core";
@@ -85,6 +85,16 @@ export const OrganisationInvitation: Story = {
 
 export const OnAPhone: Story = {
   args: { email: "organisation-invitation", device: "phone" },
+};
+
+/** Somebody has registered, and confirms the address they used. */
+export const EmailConfirmation: Story = {
+  args: { email: "email-confirmation" },
+};
+
+/** Somebody asked to reset their password. */
+export const PasswordReset: Story = {
+  args: { email: "password-reset" },
 };
 
 /** What a mail client in dark mode shows. */

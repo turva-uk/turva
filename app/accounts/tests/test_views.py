@@ -74,9 +74,12 @@ class TestRegistration:
         assert len(mail.outbox) == 1
         message = mail.outbox[0]
         assert message.to == [REGISTRATION["email"]]
-        assert "confirm" in message.subject.lower()
+        assert message.subject == "Confirm your email address for Turva"
+        assert message.from_email.startswith("Turva <")
         user = User.objects.get(email=REGISTRATION["email"])
-        assert user.verification_token in message.body
+        link = verification_url(user, user.verification_token)
+        assert link in message.body
+        assert link in str(message.alternatives[0].content)
 
     @pytest.mark.parametrize(
         ("field", "token"),
@@ -386,13 +389,33 @@ class TestPasswordReset:
         response = client.post(reverse("accounts:password_reset"), {"email": verified_user.email})
         assert response.status_code == 302
         assert len(mail.outbox) == 1
-        assert verified_user.email in mail.outbox[0].to
+        message = mail.outbox[0]
+        assert message.to == [verified_user.email]
+        assert message.subject == "Reset your Turva password"
+        assert message.from_email.startswith("Turva <")
+        assert message.alternatives[0].mimetype == "text/html"
 
     def test_reset_for_an_unknown_address_reveals_nothing(self, client):
         """Same response as a known address, and no email sent."""
         response = client.post(
             reverse("accounts:password_reset"), {"email": "nobody@riverbank.example.nhs.uk"}
         )
+        assert response.status_code == 302
+        assert response["Location"] == reverse("accounts:password_reset_done")
+        assert mail.outbox == []
+
+    def test_a_reset_email_that_cannot_be_sent_gives_the_same_answer(
+        self, client, verified_user, monkeypatch
+    ):
+        """A failed send must not show whether the address has an account."""
+
+        def refuse(*args, **kwargs):
+            raise OSError("The mail server cannot be reached.")
+
+        monkeypatch.setattr("app.accounts.forms.send_rendered", refuse)
+
+        response = client.post(reverse("accounts:password_reset"), {"email": verified_user.email})
+
         assert response.status_code == 302
         assert response["Location"] == reverse("accounts:password_reset_done")
         assert mail.outbox == []

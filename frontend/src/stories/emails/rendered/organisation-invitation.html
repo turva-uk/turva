@@ -7,7 +7,6 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
     <title>Dr Anita Patel invited you to join Riverbank Health Federation on Turva</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&amp;family=Finlandica:wght@700&amp;display=swap" />
     <style>
       body {
         margin: 0;
@@ -26,6 +25,19 @@
       }
       a {
         color: #5f5a8a;
+      }
+      /* The footer holds no link of its own, but a mail client turns an
+         email address in it into one, in its own blue: 1.4:1 on the
+         footer's purple. Any link there takes the footer's text colour,
+         underlined so it still reads as a link: Apple Mail's data
+         detectors, Gmail (which puts a <u> before the body) and
+         Outlook.com, as well as a client that keeps this stylesheet. */
+      .em-footer a,
+      .em-footer a[x-apple-data-detectors],
+      u + .body .em-footer a,
+      #MessageViewBody .em-footer a {
+        color: inherit !important;
+        text-decoration: underline !important;
       }
       @media (max-width: 920px) {
         .em-container {
@@ -74,8 +86,7 @@
         .em-footer p {
           color: #c9c9c9 !important;
         }
-        .em-text a,
-        .em-footer a {
+        .em-text a {
           color: #e3e2f0 !important;
         }
         /* Buttons keep their own colours: the fill does not change. */
@@ -86,7 +97,7 @@
     </style>
   </head>
   <body
-    class="em-bg"
+    class="body em-bg"
     style="margin: 0; padding: 0; background-color: #f3f2ff"
   >
     <!-- Preheader: the line an inbox shows after the subject. Hidden in the body. -->
@@ -127,7 +138,7 @@ Open the invitation to join its safety team. It expires on 11 December 2026.&#84
             <tr>
               <td
                 class="em-header em-pad"
-                style="background-color: #54507c; padding: 20px 40px; border-bottom: 4px solid #dec55e"
+                style="background-color: #716c9e; padding: 20px 40px; border-bottom: 4px solid #dec55e"
               >                <table role="presentation" cellpadding="0" cellspacing="0">
                   <tr>
                     <td style="padding-right: 16px">
@@ -138,11 +149,14 @@ Open the invitation to join its safety team. It expires on 11 December 2026.&#84
                         alt=""
                         style="width: 48px; height: 48px; border-radius: 8px"
                       />
-                    </td>
-                    <td
-                      style="font-family: Finlandica, &#39;Atkinson Hyperlegible Next&#39;, Arial, sans-serif; font-size: 28px; font-weight: 700; line-height: 1; color: #ffffff"
-                    >
-                      Turva
+                    </td>                    <td>
+                      <img
+                        src="/email/turva-name.png"
+                        width="90"
+                        height="37"
+                        alt="Turva"
+                        style="width: 90px; height: 37px; font-family: &#39;Atkinson Hyperlegible Next&#39;, Arial, sans-serif; font-size: 37px; font-weight: 700; color: #ffffff"
+                      />
                     </td>
                   </tr>
                 </table>
@@ -173,7 +187,7 @@ Open the invitation to join its safety team. It expires on 11 December 2026.&#84
             <tr>
               <td
                 class="em-footer em-pad"
-                style="padding: 28px 40px 32px; background-color: #f3f2ff; border-top: 1px solid #dee2e6; font-family: &#39;Atkinson Hyperlegible Next&#39;, Arial, sans-serif; font-size: 19px; line-height: 1.5; color: #474470; overflow-wrap: anywhere; word-break: break-word"
+                style="padding: 28px 40px 32px; background-color: #716c9e; border-top: 1px solid #716c9e; font-family: &#39;Atkinson Hyperlegible Next&#39;, Arial, sans-serif; font-size: 19px; line-height: 1.5; color: #ffffff; overflow-wrap: anywhere; word-break: break-word"
               >
                 <p style="margin: 0">You are receiving this because Dr Anita Patel invited r.adeyemi@riverbank.example.nhs.uk to join Riverbank Health Federation on Turva.</p>
               </td>

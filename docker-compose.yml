@@ -23,6 +23,9 @@ services:
       # different colours - so the comparison needs to run somewhere, and this
       # is where the suite already runs.
       - ./frontend/src:/srv/frontend/src:ro
+      # Read-only, and only so the email tests can check the header's name
+      # image is drawn at three times the size the emails show it.
+      - ./frontend/public/email:/srv/frontend/public/email:ro
       # Read-only, and only so a test can check that two worktrees can each
       # run this stack: no fixed container names, and every published port
       # read from the environment.

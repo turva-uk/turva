@@ -27,8 +27,11 @@ def dark_surface(name: str) -> str:
 
 
 class TestShadesOfTheReactTheme:
-    def test_the_header_is_purple_shade_eight(self) -> None:
-        assert TURVA.header == theme_scale("primaryScale")[8]
+    def test_the_header_is_the_app_ribbon_colour(self) -> None:
+        # The ribbon is --brand-primary in light mode and the page colour
+        # in dark mode, as frontend/src/theme.ts sets --ribbon-bg.
+        assert TURVA.header == theme_scale("primaryScale")[6]
+        assert TURVA.dark.header == dark_surface("body")
 
     def test_the_header_rule_is_the_logo_yellow(self) -> None:
         assert TURVA.header_rule == theme_scale("secondaryScale")[6]
@@ -38,7 +41,6 @@ class TestShadesOfTheReactTheme:
 
         assert TURVA.heading == text
         assert TURVA.text == text
-        assert TURVA.footer_text == text
 
     def test_links_are_the_app_link_colours(self) -> None:
         assert TURVA.link == theme_scale("primaryScale")[7]
@@ -49,7 +51,12 @@ class TestShadesOfTheReactTheme:
 
     def test_the_wash_is_purple_shade_zero(self) -> None:
         assert TURVA.background == theme_scale("primaryScale")[0]
-        assert TURVA.footer_background == theme_scale("primaryScale")[0]
+
+    def test_the_footer_is_the_header_band(self) -> None:
+        assert TURVA.footer_background == TURVA.header
+        assert TURVA.footer_rule == TURVA.header
+        assert TURVA.footer_text == TURVA.header_text
+        assert TURVA.dark.footer == TURVA.dark.header
 
     def test_dark_mode_uses_the_app_dark_surfaces(self) -> None:
         assert TURVA.dark.background == dark_surface("body")
@@ -67,7 +74,8 @@ PAIRINGS: list[tuple[str, str, str]] = [
     ("dark mode text on the card", TURVA.dark.text, TURVA.dark.card),
     ("dark mode text on the footer", TURVA.dark.text, TURVA.dark.footer),
     ("a dark mode link on the card", TURVA.dark.link, TURVA.dark.card),
-    ("a dark mode link on the footer", TURVA.dark.link, TURVA.dark.footer),
+    ("a link a mail client adds to the footer", TURVA.footer_text, TURVA.footer_background),
+    ("a dark mode link on the footer", TURVA.dark.text, TURVA.dark.footer),
 ]
 
 

@@ -12,7 +12,8 @@ and an ``index.json`` holding the inbox line each preview shows above
 its email. Image paths in a preview start at the site root, so Storybook
 serves them from ``frontend/public/``.
 
-**The real sending does not use this yet.** See the package docstring.
+Sent emails are rendered by the same templates, with real values. See
+the package docstring for which emails go out styled.
 
 Every name and address here is made up.
 """
@@ -73,6 +74,26 @@ def previews() -> list[Preview]:
                 "email": "r.adeyemi@riverbank.example.nhs.uk",
                 "invitation_url": "https://turva.example/organisations/invitations/sample",
                 "expires": "11 December 2026",
+            },
+        ),
+        Preview(
+            id="email-confirmation",
+            label="Email confirmation",
+            template="verify.html.j2",
+            context={
+                "first_name": "Rotimi",
+                "email": "r.adeyemi@riverbank.example.nhs.uk",
+                "verification_url": "https://turva.example/accounts/verify/sample/sample-token/",
+            },
+        ),
+        Preview(
+            id="password-reset",
+            label="Password reset",
+            template="password_reset.html.j2",
+            context={
+                "first_name": "Rotimi",
+                "email": "r.adeyemi@riverbank.example.nhs.uk",
+                "reset_url": "https://turva.example/accounts/password-reset/sample/sample-token/",
             },
         ),
     ]

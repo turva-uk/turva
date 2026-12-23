@@ -207,3 +207,7 @@ alias ep := email-preview
 # Render the styled emails with sample values, for Storybook's email previews
 email-preview:
     @./s/emails/render-previews
+
+# Draw the name in the styled emails' header, in Finlandica, as an image
+email-name:
+    @./s/emails/render-name

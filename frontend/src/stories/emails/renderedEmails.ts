@@ -8,8 +8,8 @@
  * fails when the templates change and the renders are not updated, so what
  * Storybook shows is what the renderer makes.
  *
- * The real sending does not use these emails yet: they sit beside the ones
- * Turva sends today.
+ * Sent emails are rendered from the same templates, with real values. The
+ * package docstring in `app/emails/__init__.py` says which go out styled.
  */
 
 import index from "./rendered/index.json";

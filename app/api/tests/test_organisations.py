@@ -538,7 +538,9 @@ def test_only_admins_invite_and_failed_delivery_keeps_cooldown(client, team_cont
         == 403
     )
     monkeypatch.setattr(
-        services, "send_mail", lambda *a, **k: (_ for _ in ()).throw(OSError("fictional failure"))
+        services,
+        "send_rendered",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("fictional failure")),
     )
     client.force_login(team_context["admin"])
     first = client.post(
@@ -1216,6 +1218,37 @@ def test_invalid_mail_origin_is_visible_and_does_not_send_an_invitation(team_con
     with pytest.raises(DjangoValidationError, match="absolute HTTP"):
         invite_member(team_context["organisation"], team_context["admin"], "new-person@example.org")
     assert not mail.outbox
+
+
+def test_invitation_email_is_styled_and_names_who_invited_them_to_what(client, team_context):
+    invitation, token = invite(client, team_context)
+    message = mail.outbox[-1]
+    html = str(message.alternatives[0].content)
+    expires = timezone.localtime(invitation.expires_at)
+    link = f"/organisations/invitations/{invitation.pk}#{token}"
+
+    assert (
+        message.subject == "Anita Patel invited you to join Fictional Riverbank Federation on Turva"
+    )
+    assert message.from_email.startswith("Turva <")
+    assert message.to == [invitation.email]
+    assert link in message.body
+    assert link in html
+    assert f"The invitation expires on {expires.day} {expires:%B %Y}." in message.body
+    assert message.alternatives[0].mimetype == "text/html"
+
+
+def test_invitation_email_escapes_the_organisation_name(client, team_context):
+    team_context["organisation"].name = "<b>Riverbank</b>"
+    team_context["organisation"].save(update_fields=["name"])
+
+    invite(client, team_context)
+    message = mail.outbox[-1]
+    html = str(message.alternatives[0].content)
+
+    assert "<b>Riverbank</b>" not in html
+    assert "&lt;b&gt;Riverbank&lt;/b&gt;" in html
+    assert "join <b>Riverbank</b> on Turva" in message.subject
 
 
 def test_legacy_files_stay_owner_controlled_and_unversioned_service_saves_are_refused(team_context):

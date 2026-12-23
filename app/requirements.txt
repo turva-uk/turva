@@ -47,6 +47,7 @@ gunicorn==27.0.1
 jinja2==3.1.6
     # via
     #   -r ../safety_file/requirements.in
+    #   -r requirements.in
     #   zensical
 lxml==6.2.1
     # via python-docx

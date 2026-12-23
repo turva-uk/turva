@@ -1,7 +1,8 @@
 {#-
   The layout every Turva email shares: a purple header band with the logo
-  and name, the email on a white card, and a footer saying why it was
-  sent. A long address breaks where it must rather than pushing the card
+  and the name, both images, the email on a white card, and a footer
+  saying why it was sent. No font or stylesheet is fetched from the web.
+  A long address breaks where it must rather than pushing the card
   wider than a phone. The theme `t` (app/emails/theme.py) supplies every colour, font
   and name; nothing here is written as a hex value.
 
@@ -27,7 +28,6 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
     <title>{% block subject %}{% endblock subject %}</title>
-    <link rel="stylesheet" href="{{ font_link }}" />
     <style>
       body {
         margin: 0;
@@ -46,6 +46,19 @@
       }
       a {
         color: {{ t.link }};
+      }
+      /* The footer holds no link of its own, but a mail client turns an
+         email address in it into one, in its own blue: 1.4:1 on the
+         footer's purple. Any link there takes the footer's text colour,
+         underlined so it still reads as a link: Apple Mail's data
+         detectors, Gmail (which puts a <u> before the body) and
+         Outlook.com, as well as a client that keeps this stylesheet. */
+      .em-footer a,
+      .em-footer a[x-apple-data-detectors],
+      u + .body .em-footer a,
+      #MessageViewBody .em-footer a {
+        color: inherit !important;
+        text-decoration: underline !important;
       }
       @media (max-width: 920px) {
         .em-container {
@@ -94,8 +107,7 @@
         .em-footer p {
           color: {{ t.dark.text }} !important;
         }
-        .em-text a,
-        .em-footer a {
+        .em-text a {
           color: {{ t.dark.link }} !important;
         }
         /* Buttons keep their own colours: the fill does not change. */
@@ -106,7 +118,7 @@
     </style>
   </head>
   <body
-    class="em-bg"
+    class="body em-bg"
     style="margin: 0; padding: 0; background-color: {{ t.background }}"
   >
     <!-- Preheader: the line an inbox shows after the subject. Hidden in the body. -->
@@ -161,10 +173,15 @@
                         style="width: {{ logo.width }}px; height: {{ logo.height }}px; border-radius: 8px"
                       />
                     </td>
-                    <td
-                      style="font-family: {{ t.wordmark_font_family }}; font-size: 28px; font-weight: {{ t.heading_weight }}; line-height: 1; color: {{ t.header_text }}"
-                    >
-                      {{ t.header_name }}
+                    {%- set name = t.header_name %}
+                    <td>
+                      <img
+                        src="{{ asset(name.src) }}"
+                        width="{{ name.width }}"
+                        height="{{ name.height }}"
+                        alt="{{ name.alt }}"
+                        style="width: {{ name.width }}px; height: {{ name.height }}px; font-family: {{ t.font_family }}; font-size: {{ name.height }}px; font-weight: {{ t.heading_weight }}; color: {{ t.header_text }}"
+                      />
                     </td>
                   </tr>
                 </table>

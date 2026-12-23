@@ -66,7 +66,8 @@ On the plan's branch, with the stack up, your own Mailgun sandbox login to hand 
 3. [x] Add the sandbox's host, login, password and from address, run `./s/up -d`, then register another fictional account with your authorised address. Its confirmation email arrives in that mailbox, perhaps in spam.
 4. [x] Set `EMAIL_BACKEND` to `console.EmailBackend` with a typo and run `./s/up -d`. The container does not start, and the log names the three accepted backends.
 5. [x] Run `docker compose exec -T -e DEBUG=false -e EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend web python manage.py check`. It reports `accounts.E001`: with `DEBUG` off, email would only be written to the log. It may report the scanner's checks too, since your `app/.env` is set up for development.
-6. [ ] Put `app/.env` back as you want it and run `./s/up -d`.
+6. [x] Put `app/.env` back as you want it and run `./s/up -d`.
+7. [x] Once the merged work is deployed to test.turva.org, ask for a password reset there at an address authorised on the sandbox. The reset email arrives. Done on 23 December 2026, after `just test-host-install` installed the new chart and `main` was deployed by hand.
 
 ## Decisions
 

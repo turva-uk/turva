@@ -5,7 +5,8 @@ share, and fills its blocks. One function, :func:`render_email`, turns a
 template name and its values into the subject, the inbox preheader, the
 HTML and the plain text, with Turva's theme applied.
 
-**The real sending does not use this yet.** See the package docstring.
+:func:`app.emails.send.send_rendered` sends what this renders. See the
+package docstring for which emails go out styled.
 
 **Autoescaping is on.** Every value put into a template is escaped unless
 it is marked safe, so a name holding a bracket cannot become markup in
@@ -104,20 +105,6 @@ def make_environment(extra: BaseLoader | None = None) -> Environment:
 _ENV: Environment = make_environment()
 
 
-def font_link(theme: EmailTheme) -> str:
-    """The Google Fonts stylesheet URL for a theme's fonts.
-
-    Args:
-        theme: The theme whose fonts to load.
-
-    Returns:
-        One stylesheet URL naming every family.
-    """
-    params = "&".join(f"family={font.family.replace(' ', '+')}:{font.axes}" for font in theme.fonts)
-
-    return f"https://fonts.googleapis.com/css2?{params}&display=swap"
-
-
 def _plain(rendered: str) -> str:
     """Undo HTML escaping and tidy blank lines, for a plain-text part.
 
@@ -164,7 +151,6 @@ def render_email(
     values: dict[str, Any] = {
         **context,
         "t": theme,
-        "font_link": font_link(theme),
         "asset_base_url": asset_base_url,
     }
     compiled = environment.get_template(template)
