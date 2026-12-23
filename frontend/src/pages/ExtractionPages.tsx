@@ -49,7 +49,8 @@ import {
 } from "../components/markdown-editor";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { GuidanceNote, StateMessage } from "../components/message-cards";
+import { GuidanceNote } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import type { PageMessageInput } from "../components/page-message";
 import ExtractionItem from "../components/safety/ExtractionItem";
@@ -160,14 +161,13 @@ function LoadFailure({ title, error }: { title: string; error: string }) {
   return (
     <Stack>
       <PageHeader title={title} />
-      <Box role="alert">
-        <StateMessage
-          icon={<IconAlertCircle />}
-          colour="alert"
-          title="Could not load the extraction"
-          description={error}
-        />
-      </Box>
+      <PageStateMessage
+        role="alert"
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="Could not load the extraction"
+        description={error}
+      />
     </Stack>
   );
 }
@@ -327,7 +327,7 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
     return (
       <Stack>
         <PageHeader title={READ_TITLE} />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Not in use"
@@ -340,7 +340,7 @@ function OpenedReading({ slug, sourceId }: { slug: string; sourceId: string }) {
     return (
       <Stack>
         <PageHeader title={READ_TITLE} />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Read-only safety file"
@@ -909,7 +909,7 @@ function OpenedPromotion({
     return (
       <Stack>
         <PageHeader title={ADD_TITLE} />
-        <StateMessage
+        <PageStateMessage
           icon={<IconAlertTriangle />}
           colour="warning"
           title="Not open for a decision"

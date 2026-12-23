@@ -14,7 +14,7 @@ import { IconTextButton } from "../components/button";
 import { FormStatus } from "../components/form/Form";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import DocumentNodes from "../components/safety/DocumentNodes";
 import SafetyDocumentEditor from "../components/safety/SafetyDocumentEditor";
@@ -118,14 +118,13 @@ function Failure({ description }: { description: string }) {
   return (
     <Stack gap="lg">
       <PageHeader title="Document" />
-      <Box role="alert">
-        <StateMessage
-          icon={<IconAlertCircle />}
-          colour="alert"
-          title="Could not load that document"
-          description={description}
-        />
-      </Box>
+      <PageStateMessage
+        role="alert"
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="Could not load that document"
+        description={description}
+      />
     </Stack>
   );
 }
@@ -491,14 +490,13 @@ function DocumentContent({ slug, documentKey }: { slug: string; documentKey: str
         />
 
         {!sourceAvailable && (
-          <Box role="alert">
-            <StateMessage
-              icon={<IconAlertCircle />}
-              colour="alert"
-              title="Source version unavailable"
-              description="A matching full source reference was not supplied. This view cannot establish which saved safety-file version the document belongs to."
-            />
-          </Box>
+          <PageStateMessage
+            role="alert"
+            icon={<IconAlertCircle />}
+            colour="alert"
+            title="Source version unavailable"
+            description="A matching full source reference was not supplied. This view cannot establish which saved safety-file version the document belongs to."
+          />
         )}
 
         {/* Laid out as the hazard and mitigation pages' own lists are. */}

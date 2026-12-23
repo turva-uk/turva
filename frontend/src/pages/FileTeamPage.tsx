@@ -15,7 +15,7 @@ import { Form, FormStatus, SubmitButton, useFormContext } from "../components/fo
 import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { BodyText, ExternalTextLink, PageHeader } from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import TeamMembersTable from "../components/safety/TeamMembersTable";
@@ -80,14 +80,13 @@ export function FileTeamPage() {
     return (
       <Stack>
         <PageHeader title="Clinical safety team" />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not load the clinical safety team"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not load the clinical safety team"
+          description={error}
+        />
       </Stack>
     );
   }
@@ -387,14 +386,14 @@ function FileTeam({
         {(!detail.can_manage || detail.choices.length === 0) && about}
 
         {!detail.can_manage ? (
-          <StateMessage
+          <PageStateMessage
             icon={<IconAlertTriangle />}
             colour="warning"
             title="You cannot manage this team"
             description="Only the legacy owner, current accountable CSO or organisation administrator may manage the team."
           />
         ) : detail.choices.length === 0 ? (
-          <StateMessage
+          <PageStateMessage
             icon={<IconAlertTriangle />}
             colour="warning"
             title="No eligible organisation appointment"
@@ -429,7 +428,7 @@ function FileTeam({
               )}
               {about}
               {expired && (
-                <StateMessage
+                <PageStateMessage
                   icon={<IconAlertTriangle />}
                   colour="warning"
                   title="Some recorded appointments are no longer current"

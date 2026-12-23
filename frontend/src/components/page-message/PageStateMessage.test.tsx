@@ -135,6 +135,54 @@ describe("PageStateMessage", () => {
     ).toBeTruthy();
   });
 
+  it("shows a recovery link straight after the card, outside it", async () => {
+    renderWithRouter(
+      <>
+        <PageHeader title="Organisation" />
+        <p>The organisation&apos;s members.</p>
+        <PageStateMessage
+          icon={<IconAlertTriangle />}
+          colour="warning"
+          title="Change recorded; view not refreshed"
+          description="These forms may now be stale."
+          recovery={<a href="/organisations/1">Open the latest organisation</a>}
+        />
+      </>,
+    );
+
+    const card = await screen.findByTestId("page-state-message");
+    const link = screen.getByRole("link", { name: "Open the latest organisation" });
+
+    expectDirectlyBelowTitle(card);
+    expect(card).toContainElement(link);
+    expect(screen.getByTestId("state-message")).not.toContainElement(link);
+  });
+
+  it("puts an alert's role round the card and its link, unnamed, so all of it is read", async () => {
+    renderWithRouter(
+      <>
+        <PageHeader title="Hazard" />
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertTriangle />}
+          colour="alert"
+          title="Could not load that hazard"
+          description="That hazard does not exist."
+          recovery={<a href="/safety-files">Back to the safety files</a>}
+        />
+      </>,
+    );
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toBe(screen.getByTestId("page-state-message"));
+    expect(alert).not.toHaveAttribute("aria-label");
+    expect(alert).toHaveTextContent("That hazard does not exist.");
+    expect(alert).toContainElement(
+      screen.getByRole("link", { name: "Back to the safety files" }),
+    );
+  });
+
   it("shows above the content on a page with no title", async () => {
     renderWithRouter(
       <>

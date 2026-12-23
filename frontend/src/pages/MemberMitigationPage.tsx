@@ -8,7 +8,7 @@ import type { DocumentReading, MemberMitigation } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import MitigationDetail from "../components/safety/MitigationDetail";
 import { BodyText, Heading, PageHeader } from "../components/typography";
@@ -67,14 +67,13 @@ export function MemberMitigationPage() {
     return (
       <Stack>
         <PageHeader title="Mitigation" />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not open that mitigation"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not open that mitigation"
+          description={error}
+        />
       </Stack>
     );
   }

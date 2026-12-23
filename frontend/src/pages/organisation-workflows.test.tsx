@@ -117,6 +117,7 @@ function start(
     failRefresh = false,
     preview = () => json(invitationPreview),
     signedOut = false,
+    user = person,
   }: {
     detail?: OrganisationDetail;
     teamDetail?: Partial<FileTeamDetail>;
@@ -125,6 +126,7 @@ function start(
     failRefresh?: boolean;
     preview?: () => Response;
     signedOut?: boolean;
+    user?: User;
   } = {},
 ) {
   const writes: { path: string; method: string; payload: Record<string, unknown> }[] = [];
@@ -149,7 +151,7 @@ function start(
     if (path.endsWith("/auth/session/"))
       return signedOut
         ? json({ user: null, authenticated: false })
-        : json({ user: person, authenticated: true });
+        : json({ user, authenticated: true });
     if (path.endsWith("/organisations/")) return json(orgList);
     if (path.endsWith("/organisations/riverbank/")) {
       organisationReads += 1;
@@ -929,7 +931,10 @@ it("lets someone who may remove access do it here, one mitigation at a time", as
 it("asks for an appointment without saying nothing has changed", async () => {
   start("/safety-files/demo/team", { teamDetail: { team: null, choices: [] } });
 
-  expect(await screen.findByText("No eligible organisation appointment")).toBeVisible();
+  const noAppointment = await screen.findByText("No eligible organisation appointment");
+  expect(noAppointment).toBeVisible();
+  // Directly under the title, above the page's introduction.
+  expectDirectlyBelowTitle(noAppointment);
   for (const words of REMOVED_DISCLAIMERS) {
     expect(document.body).not.toHaveTextContent(words);
   }
@@ -990,7 +995,10 @@ it("does not preselect a renewed appointment as though an old grant was still cu
       ],
     },
   });
-  await screen.findByText("Some recorded appointments are no longer current");
+  // Written beside the team's fields, shown directly under the title.
+  expectDirectlyBelowTitle(
+    await screen.findByText("Some recorded appointments are no longer current"),
+  );
   expect(screen.getByRole("checkbox", { name: colleague.name })).not.toBeChecked();
 });
 
@@ -1254,8 +1262,21 @@ describe("the invitation page names the organisation", () => {
       "The invitation token is missing",
     );
     expect(alert).toHaveTextContent("Reopen the complete link from the email.");
+    expectDirectlyBelowTitle(alert);
     expect(screen.queryByTestId("mini-state-message")).not.toBeInTheDocument();
     expect(writes).toHaveLength(0);
+  });
+
+  it("and asks for the email address to be confirmed first, with the way to do it", async () => {
+    start("/organisations/invitations/fictional-invitation#fictional-secret-token", {
+      user: { ...person, is_verified: false },
+    });
+
+    const confirm = await screen.findByText("Confirm your email address first");
+    expectDirectlyBelowTitle(confirm);
+    const link = screen.getByRole("link", { name: "Confirm your email" });
+    expect(confirm.closest('[data-testid="page-state-message"]')).toContainElement(link);
+    expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
   });
 
   it("and will not accept one sent to another address", async () => {
@@ -1264,9 +1285,7 @@ describe("the invitation page names the organisation", () => {
       { preview: () => json({ ...invitationPreview, email: "someone.else@example.org" }) },
     );
 
-    expect(
-      await screen.findByText("This invitation is for another address"),
-    ).toBeInTheDocument();
+    expectDirectlyBelowTitle(await screen.findByText("This invitation is for another address"));
     expect(screen.queryByRole("button", { name: "Accept invitation" })).not.toBeInTheDocument();
     expect(writes).toHaveLength(0);
   });
@@ -1319,14 +1338,18 @@ it("does not claim an already recorded change failed when its follow-up read is 
     "fictional-new-member@example.org",
   );
   await actor.click(screen.getByRole("button", { name: "Send membership invitation" }));
-  await screen.findByText("Change recorded; view not refreshed");
+  const stale = await screen.findByText("Change recorded; view not refreshed");
+  expectDirectlyBelowTitle(stale);
   expect(
     screen.getByText("The invitation email has been sent. It expires in seven days."),
   ).toBeInTheDocument();
   expect(screen.queryByText("Could not invite this member")).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("link", { name: /Open the latest organisation in another tab/ }),
-  ).toHaveAttribute("target", "_blank");
+  const latest = screen.getByRole("link", {
+    name: /Open the latest organisation in another tab/,
+  });
+  expect(latest).toHaveAttribute("target", "_blank");
+  // The way to recover comes straight after the message, outside its card.
+  expect(stale.closest('[data-testid="page-state-message"]')).toContainElement(latest);
   expect(writes).toHaveLength(1);
 });
 

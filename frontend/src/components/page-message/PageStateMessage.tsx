@@ -8,7 +8,8 @@
  * the card shows in the slot `PageHeader` provides, after the outcome of
  * anything the person just did. Several show in the order they appeared.
  *
- * It takes the same props as `StateMessage`, and draws one. It is the
+ * It takes the same props as `StateMessage`, and draws one, with any
+ * `recovery` link straight after it, outside the card. It is the
  * only way to: ESLint refuses `StateMessage` anywhere else, so no card
  * can sit lower on a page, out of sight below the fold.
  *
@@ -24,6 +25,7 @@
  */
 
 import { useLayoutEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "@mantine/hooks";
 import StateMessage from "@/components/message-cards/StateMessage";
@@ -32,7 +34,20 @@ import { usePageStateSlot } from "./PageMessageContext";
 import { useInPopUp } from "./InPopUp";
 import classes from "./PageStateMessage.module.css";
 
-export type PageStateMessageProps = StateMessageProps;
+export interface PageStateMessageProps extends StateMessageProps {
+  /**
+   * A link that helps someone recover, such as one to the latest version,
+   * shown straight after the card. It sits outside the card, because a
+   * link's colour cannot be read on the card's coloured background.
+   */
+  recovery?: ReactNode;
+  /**
+   * A live role, for a failure. It goes round the card and any recovery
+   * link together, as a `Box role="alert"` round them used to, so a screen
+   * reader reads the whole message out, not only its title.
+   */
+  role?: StateMessageProps["role"];
+}
 
 /**
  * Whether the top of the element is out of sight: above the screen, below
@@ -46,7 +61,7 @@ function outOfView(element: HTMLElement): boolean {
   return top < covered || top > window.innerHeight;
 }
 
-export default function PageStateMessage(props: PageStateMessageProps) {
+export default function PageStateMessage({ recovery, role, ...props }: PageStateMessageProps) {
   const slot = usePageStateSlot();
   const inPopUp = useInPopUp();
   const ref = useRef<HTMLDivElement>(null);
@@ -74,12 +89,24 @@ export default function PageStateMessage(props: PageStateMessageProps) {
   }
 
   if (!slot) {
-    return <StateMessage {...props} />;
+    return (
+      <div role={role} className={classes.card}>
+        <StateMessage {...props} />
+        {recovery}
+      </div>
+    );
   }
 
   return createPortal(
-    <div ref={ref} tabIndex={-1} className={classes.card} data-testid="page-state-message">
+    <div
+      ref={ref}
+      role={role}
+      tabIndex={-1}
+      className={classes.card}
+      data-testid="page-state-message"
+    >
       <StateMessage {...props} />
+      {recovery}
     </div>,
     slot,
   );

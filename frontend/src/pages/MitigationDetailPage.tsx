@@ -10,7 +10,7 @@ import type {
 import IconTextButton from "../components/button/IconTextButton";
 import { IconAlertCircle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import type { FormSubmitResult } from "../components/form/Form";
 import AssignMitigationForm, {
   type DelegationValues,
@@ -84,14 +84,13 @@ function OpenedMitigation({ slug, mitigationId }: { slug: string; mitigationId: 
     return (
       <Stack>
         <PageHeader title="Mitigation" />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not load that mitigation"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not load that mitigation"
+          description={error}
+        />
       </Stack>
     );
   }
@@ -211,20 +210,19 @@ function Mitigation({
         />
 
         {data.problems.length > 0 && (
-          <Box role="alert">
-            <StateMessage
-              icon={<IconAlertCircle />}
-              colour="alert"
-              title="This safety file does not validate"
-              description={
-                <ul>
-                  {data.problems.map((problem) => (
-                    <li key={problem}>{problem}</li>
-                  ))}
-                </ul>
-              }
-            />
-          </Box>
+          <PageStateMessage
+            role="alert"
+            icon={<IconAlertCircle />}
+            colour="alert"
+            title="This safety file does not validate"
+            description={
+              <ul>
+                {data.problems.map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+              </ul>
+            }
+          />
         )}
 
         <MitigationDetail

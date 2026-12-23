@@ -21,7 +21,8 @@ import { Form, FormStatus, SubmitButton, useFormContext } from "../components/fo
 import type { FormSubmitResult } from "../components/form/Form";
 import { IconAlertCircle, IconAlertTriangle, IconMailPlus } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { GuidanceNote, StateMessage } from "../components/message-cards";
+import { GuidanceNote } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import {
   DataTable,
   DataTableControlled,
@@ -54,14 +55,13 @@ export function OrganisationPage() {
     return (
       <Stack>
         <PageHeader title="Organisation" />
-        <Box role="alert">
-          <StateMessage
-            icon={<IconAlertCircle />}
-            colour="alert"
-            title="Could not load that organisation"
-            description={error}
-          />
-        </Box>
+        <PageStateMessage
+          role="alert"
+          icon={<IconAlertCircle />}
+          colour="alert"
+          title="Could not load that organisation"
+          description={error}
+        />
       </Stack>
     );
   }
@@ -91,18 +91,19 @@ function Organisation({ initial }: { initial: OrganisationDetail }) {
         <PageHeader title={data.name} subtitle={`Organisation reference: ${data.id}`} />
 
         {refreshFailed && (
-          <Stack gap="xs" role="alert">
-            <StateMessage
-              icon={<IconAlertTriangle />}
-              colour="warning"
-              title="Change recorded; view not refreshed"
-              description="The change was recorded, but Turva could not reload this organisation. These forms may now be stale. Do not repeat the save blindly."
-            />
-            <ExternalTextLink href={`/organisations/${data.id}`}>
-              Open the latest organisation in another tab without losing other unsaved role
-              changes
-            </ExternalTextLink>
-          </Stack>
+          <PageStateMessage
+            role="alert"
+            icon={<IconAlertTriangle />}
+            colour="warning"
+            title="Change recorded; view not refreshed"
+            description="The change was recorded, but Turva could not reload this organisation. These forms may now be stale. Do not repeat the save blindly."
+            recovery={
+              <ExternalTextLink href={`/organisations/${data.id}`}>
+                Open the latest organisation in another tab without losing other unsaved role
+                changes
+              </ExternalTextLink>
+            }
+          />
         )}
 
         <BodyText>

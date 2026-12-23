@@ -21,7 +21,7 @@ import {
 } from "../components/markdown-editor";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import type { DocumentConflict } from "../components/markdown-editor/conflictEditing";
 import MitigationForm from "../components/safety/MitigationForm";
@@ -199,7 +199,8 @@ function Notice({
   colour: "alert" | "warning";
 }) {
   const card = (
-    <StateMessage
+    <PageStateMessage
+      role={colour === "alert" ? "alert" : undefined}
       icon={colour === "alert" ? <IconAlertCircle /> : <IconAlertTriangle />}
       colour={colour}
       title={title}
@@ -210,7 +211,7 @@ function Notice({
   return (
     <Stack>
       <PageHeader title="Mitigation" />
-      {colour === "alert" ? <Box role="alert">{card}</Box> : card}
+      {card}
     </Stack>
   );
 }

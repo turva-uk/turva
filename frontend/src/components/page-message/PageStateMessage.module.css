@@ -1,8 +1,12 @@
 /*
- * A state message in the slot under the title. Scrolled to, it stays
+ * A state message, with any recovery link straight after it. In the slot
+ * under the title. Scrolled to, it stays
  * clear of a fixed header, such as the app's ribbon, whose height
  * Mantine's AppShell sets here.
  */
 .card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
   scroll-margin-top: calc(var(--app-shell-header-offset, 0rem) + 1.25rem);
 }

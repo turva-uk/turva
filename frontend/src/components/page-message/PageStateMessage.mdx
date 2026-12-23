@@ -11,6 +11,8 @@ A page state message is the large coloured card that says something about the pa
 - **Write it where its condition is worked out**, as a page or a component would have placed the card itself. A reader of the code still sees why it shows.
 - **Leave a short line in its place** when the part it is about would otherwise show a heading with nothing under it, such as "Not available.".
 - **It takes the same props as `StateMessage`**, the card it draws. Nothing else may draw that card: ESLint refuses it outside this folder.
+- **A link that helps someone recover goes in `recovery`**, such as "Open the latest organisation in another tab". It shows straight after the card, outside it, because a link cannot be read on the card's colour.
+- **`role="alert"` goes round the card and the link together**, as a `Box role="alert"` round them used to, so a screen reader reads the whole message out.
 
 ## How it behaves
 

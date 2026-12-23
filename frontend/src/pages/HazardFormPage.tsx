@@ -20,7 +20,7 @@ import {
 } from "../components/markdown-editor";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { StateMessage } from "../components/message-cards";
+import { PageStateMessage } from "../components/page-message";
 import type { DocumentConflict } from "../components/markdown-editor/conflictEditing";
 import HazardForm from "../components/safety/HazardForm";
 import { reopenNarrative } from "../components/safety/reopenNarrative";
@@ -203,7 +203,8 @@ function Notice({
   colour: "alert" | "warning";
 }) {
   const card = (
-    <StateMessage
+    <PageStateMessage
+      role={colour === "alert" ? "alert" : undefined}
       icon={colour === "alert" ? <IconAlertCircle /> : <IconAlertTriangle />}
       colour={colour}
       title={title}
@@ -214,7 +215,7 @@ function Notice({
   return (
     <Stack>
       <PageHeader title="Hazard" />
-      {colour === "alert" ? <Box role="alert">{card}</Box> : card}
+      {card}
     </Stack>
   );
 }

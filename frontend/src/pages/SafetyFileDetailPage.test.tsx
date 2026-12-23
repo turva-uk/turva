@@ -322,7 +322,7 @@ describe("the safety file overview", () => {
   it("lists a file's validation problems", async () => {
     show({ ...SAMPLE_FILE_DETAIL, problems: ["HAZ-009 has no owner."] });
 
-    expect(await screen.findByText("This safety file does not validate")).toBeInTheDocument();
+    expectDirectlyBelowTitle(await screen.findByText("This safety file does not validate"));
     expect(screen.getByText("HAZ-009 has no owner.")).toBeInTheDocument();
   });
 

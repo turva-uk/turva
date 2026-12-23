@@ -26,12 +26,12 @@ The outcome is one rule, decided by Mark on 23 December 2026: every state messag
 
 ## Phase 2: the pages' state messages move under the title
 
-- [ ] Change every `StateMessage` in `frontend/src/pages/` to `PageStateMessage`: 32 uses in 16 files, `ExtractionPages.tsx`, `FileTeamPage.tsx`, `GuidesPage.tsx`, `HazardDetailPage.tsx`, `HazardFormPage.tsx`, `InboxPage.tsx`, `InvitationPage.tsx`, `MemberMitigationPage.tsx`, `MitigationDetailPage.tsx`, `MitigationFormPage.tsx`, `OrganisationPage.tsx`, `ProfilePage.tsx`, `SafetyDocumentPage.tsx`, `SafetyFileDetailPage.tsx`, `SafetyFileSettingsPage.tsx` and `SupplierSourcePages.tsx`. Most already sit straight after `<PageHeader />` and look the same afterwards. The ones that move are the lower ones: "Some recorded appointments are no longer current" on `FileTeamPage.tsx`, "Change recorded; view not refreshed" on `OrganisationPage.tsx`, the "This safety file does not validate" cards on the safety file, hazard and mitigation pages, and any other the build finds below other content. Leave each written where its condition is worked out, so a reader of the page still sees why it shows.
-- [ ] Where a message used to sit inside a part of the page, and moving it leaves that part with a heading and nothing under it, add a short plain line there, such as "Not available.", as the open question settled.
-- [ ] Where a page returns early with only a header and a message, such as "Could not load that hazard", keep the `PageHeader` so the message has a title to sit under.
-- [ ] Tests: for every message that used to sit low, add or change a page test to find it and check it with `expectDirectlyBelowTitle`. Keep the existing position checks passing. Search the page tests for any that found a message by its order on the page or by the content before it, and update them on purpose, naming each in the commit body.
-- [ ] Render the file team page and the safety file page with their low message, at 320 and 1440 pixels wide, in light, for the pull request.
-- [ ] Run `npx vitest run --project unit src/pages` and the stories under `src/pages`.
+- [x] Change every `StateMessage` in `frontend/src/pages/` to `PageStateMessage`: 32 uses in 16 files, `ExtractionPages.tsx`, `FileTeamPage.tsx`, `GuidesPage.tsx`, `HazardDetailPage.tsx`, `HazardFormPage.tsx`, `InboxPage.tsx`, `InvitationPage.tsx`, `MemberMitigationPage.tsx`, `MitigationDetailPage.tsx`, `MitigationFormPage.tsx`, `OrganisationPage.tsx`, `ProfilePage.tsx`, `SafetyDocumentPage.tsx`, `SafetyFileDetailPage.tsx`, `SafetyFileSettingsPage.tsx` and `SupplierSourcePages.tsx`. Most already sit straight after `<PageHeader />` and look the same afterwards. The ones that move are the lower ones: "Some recorded appointments are no longer current" on `FileTeamPage.tsx`, "Change recorded; view not refreshed" on `OrganisationPage.tsx`, the "This safety file does not validate" cards on the safety file, hazard and mitigation pages, and any other the build finds below other content. Leave each written where its condition is worked out, so a reader of the page still sees why it shows. Built: 33 uses. Two messages had a recovery link straight after them, "Open the latest organisation in another tab" and "Confirm your email", so `PageStateMessage` gained a `recovery` prop that shows the link straight after the card, outside it. A `Box role="alert"` round a message became the message's `role="alert"`, which `PageStateMessage` puts round the card and the link, not on the card itself, so a screen reader still reads the whole message and not only its title.
+- [x] Where a message used to sit inside a part of the page, and moving it leaves that part with a heading and nothing under it, add a short plain line there, such as "Not available.", as the open question settled. Built: no page part was left empty, so none was needed.
+- [x] Where a page returns early with only a header and a message, such as "Could not load that hazard", keep the `PageHeader` so the message has a title to sit under.
+- [x] Tests: for every message that used to sit low, add or change a page test to find it and check it with `expectDirectlyBelowTitle`. Keep the existing position checks passing. Search the page tests for any that found a message by its order on the page or by the content before it, and update them on purpose, naming each in the commit body.
+- [x] Render the file team page and the safety file page with their low message, at 320 and 1440 pixels wide, in light, for the pull request. Built: rendered, with the missing hazard page too, but the demo data shows none of the low messages, so the pictures show nothing that moved. The page tests check each moved message's place instead.
+- [x] Run `npx vitest run --project unit src/pages` and the stories under `src/pages`.
 
 ## Phase 3: the components' state messages move under the title
 
@@ -71,7 +71,7 @@ The outcome is one rule, decided by Mark on 23 December 2026: every state messag
 
 On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (`./s/seed-demo`), signed in as the demo account, with Storybook running for step 7. About 15 minutes.
 
-1. [ ] Open the demo safety file's **Clinical safety team** page. The demo account holds no CSO appointment, so "No eligible organisation appointment" shows directly under the page's title, with nothing between them.
+1. [ ] Open `/safety-files/demo-bp-at-home/hazards/HAZ-999`, a hazard that does not exist. "Could not load that hazard" shows directly under the page's title, "Hazard", with nothing between them.
 2. [ ] Open the demo file's **Supplier documents** and the upload page. "No clinical safety team yet" shows directly under the title.
 3. [ ] Provision a fictional organisation with `./s/manage provision_organisation --name "Riverbank Health Federation" --administrator a.patel@riverbank.example.nhs.uk`, open its page, scroll down to the roles form and press **Save roles**. "Roles saved for" the member shows directly under the page's title, and the page is scrolled up to it.
 4. [ ] On the same page, change the standards form so a save fails, for example by clearing a required field, and press its save button. "Please check the highlighted fields" shows under the title with focus on it, and the field shows its error beside it.
@@ -89,18 +89,26 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 
 ## Debrief
 
-Built on `feature/messages-under-the-title`, unit 1.
+Built on `feature/messages-under-the-title`, units 1 and 2.
 
 ### Your call
 
 - [ ] **Every pop-up is now `PopUpModal`, and ESLint refuses Mantine's own `Modal`.** - Departed from the plan: added. The plan marked only `FormModal` and `ConfirmModal`. `KeyboardHelp` and the delegation pop-up in `AssignMitigationForm` draw Mantine's `Modal` too, so a `PageStateMessage` in either would have gone to the page behind it unnoticed. `PopUpModal` in `frontend/src/components/page-message/InPopUp.tsx` is Mantine's `Modal` with its content marked, and all four use it. The other choice was to mark each pop-up by hand and hope the next one remembers. (Unit 1.)
 - [ ] **With no slot showing, a `PageStateMessage` draws its card where it is written.** - Departed from the plan: the plan said it draws nothing inside a provider until the slot is there. The header sets the slot during the commit, and React draws the card again in the slot before the page is painted, so it is never seen low. Drawing nothing would have hidden the message in a component's test, where there is a provider but no header. (Unit 1.)
+- [ ] **`PageStateMessage` gained a `recovery` prop**, for a link that helps someone recover. - The plan was silent. Two page messages had a link straight after them, "Open the latest organisation in another tab" and "Confirm your email". Left on the page, each link would have stayed low while its message moved to the top. The prop shows the link straight after the card, outside it, as AGENTS.md asks. My reading. (Unit 2.)
 - [ ] **In production, a `PageStateMessage` inside a pop-up is drawn where it is written.** - It throws only in development and tests. A live page that broke would hide more than a card that is too big. My reading. (Unit 1.)
+
+### Open risks
+
+- [ ] **The messages that moved were not seen in a browser.** - The demo data shows none of them: its team page offers the adoption form, and its files validate. The page tests check each one's place under the title. The missing hazard page was rendered at 320 and 1440 pixels wide and shows its message under the title as before. (Unit 2.)
+- [ ] **Until Phase 4, a form's own outcome on the team page shows below a state message.** - "Some recorded appointments are no longer current" now shows under the title, above the form's own `FormStatus`, which moves under the title in Phase 4. (Unit 2.)
 
 ### Settled
 
 - [ ] **A title hidden under the app's ribbon counts as out of view.** - Found in the review: a card that appeared with its slot under the fixed ribbon would not have taken focus. The test "takes focus when the title is hidden under the app's ribbon" in `PageStateMessage.test.tsx` failed before the fix. (Unit 1.)
 - [ ] **Two tests draw `PopUpModal` instead of Mantine's `Modal`**, on purpose: "names the modal close button" in `theme.test.tsx` and "reaches the modal close button" in `touch-targets.test.tsx`. Both check the same close button. (Unit 1.)
+- [ ] **A `Box role="alert"` round a message became the message's own `role="alert"`**, which goes round the card and any recovery link, unnamed, as the box did. The test "puts an alert's role round the card and its link, unnamed, so all of it is read" checks it. (Unit 2.)
+- [ ] **Six page tests changed on purpose**, to check each moved message's place under the title, as the commit body names. One test was added, for "Confirm your email address first". (Unit 2.)
 - [ ] **Nothing on a page changes yet.** - No page uses `PageStateMessage` until Phase 2. The header's slot draws the same outcome messages it did, and the page and component tests pass unchanged. (Unit 1.)
 
 ### New Storybook components
