@@ -30,7 +30,13 @@ import {
   type FilterGroup,
 } from "../components/tables";
 import type { Column } from "../components/tables/DataTable";
-import { BodyText, ExternalTextLink, Heading, PageHeader } from "../components/typography";
+import {
+  BodyText,
+  ErrorMessage,
+  ExternalTextLink,
+  Heading,
+  PageHeader,
+} from "../components/typography";
 import { usePageSublink } from "../components/navigation";
 import { GUIDE_STANDARDS, STANDARD_TITLES } from "../guides/registry";
 import { apiFailure } from "../lib/forms";
@@ -744,6 +750,8 @@ function InvitationsTable({
           onDismiss={() => setFailure(null)}
         />
       )}
+      {/* The card shows under the page's title; the reason stays beside the table too. */}
+      {failure && <ErrorMessage>{failure}</ErrorMessage>}
       <DataTableControlled<OrganisationInvitation>
         data={invitations ?? []}
         // A list that never arrived is not an empty one, so it says so

@@ -20,7 +20,7 @@ import {
 } from "../components/markdown-editor";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { PageStateMessage } from "../components/page-message";
+import { PageOutcomes, PageStateMessage } from "../components/page-message";
 import type { DocumentConflict } from "../components/markdown-editor/conflictEditing";
 import HazardForm from "../components/safety/HazardForm";
 import { reopenNarrative } from "../components/safety/reopenNarrative";
@@ -474,49 +474,51 @@ function HazardEditor({
             current.source ? `${current.source.id}: ${current.source.title}` : "Record a hazard"
           }
         />
-        {savedBehind && (
-          <FormStatus
-            variant="partial_success"
-            title={NEWER_EDITS_NOT_SAVED}
-            description="Turva saved the hazard as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved hazard and add it there."
-            action={{ label: "Open the saved hazard", href: savedBehind }}
-          />
-        )}
-        {reopened && (
-          <FormStatus
-            // A second reopening is said again.
-            key={current.head}
-            variant="error"
-            {...reopenedMessage(
-              reopened.narrativeConflict !== undefined ||
-                reopened.settlements.some((settlement) => settlement.kind === "clash"),
-            )}
-          />
-        )}
-        {newer && saveKey(newer) !== dismissedNewer && (
-          <NewerSaveNotice
-            save={newer}
-            what="the hazard"
-            onSave="record"
-            latestHref={latest}
-            onDismiss={() => setDismissedNewer(saveKey(newer))}
-          />
-        )}
-        {refused && <EditorIntegrityAlert failure={refused} />}
-        {problems.status}
-        {failure && (
-          <Stack gap="xs">
+        <PageOutcomes>
+          {savedBehind && (
             <FormStatus
-              variant="error"
-              title="Could not save the hazard"
-              description={failure}
-              retainsDraft
+              variant="partial_success"
+              title={NEWER_EDITS_NOT_SAVED}
+              description="Turva saved the hazard as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved hazard and add it there."
+              action={{ label: "Open the saved hazard", href: savedBehind }}
             />
-            <ExternalTextLink href={latest}>
-              Open the latest recorded version in another tab without losing this draft
-            </ExternalTextLink>
-          </Stack>
-        )}
+          )}
+          {reopened && (
+            <FormStatus
+              // A second reopening is said again.
+              key={current.head}
+              variant="error"
+              {...reopenedMessage(
+                reopened.narrativeConflict !== undefined ||
+                  reopened.settlements.some((settlement) => settlement.kind === "clash"),
+              )}
+            />
+          )}
+          {newer && saveKey(newer) !== dismissedNewer && (
+            <NewerSaveNotice
+              save={newer}
+              what="the hazard"
+              onSave="record"
+              latestHref={latest}
+              onDismiss={() => setDismissedNewer(saveKey(newer))}
+            />
+          )}
+          {refused && <EditorIntegrityAlert failure={refused} />}
+          {problems.status}
+          {failure && (
+            <Stack gap="xs">
+              <FormStatus
+                variant="error"
+                title="Could not save the hazard"
+                description={failure}
+                retainsDraft
+              />
+              <ExternalTextLink href={latest}>
+                Open the latest recorded version in another tab without losing this draft
+              </ExternalTextLink>
+            </Stack>
+          )}
+        </PageOutcomes>
 
         <HazardForm
           // A newer version is a new form: never the old one over new values.

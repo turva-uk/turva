@@ -21,7 +21,7 @@ import {
 } from "../components/markdown-editor";
 import { IconAlertCircle, IconAlertTriangle } from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
-import { PageStateMessage } from "../components/page-message";
+import { PageOutcomes, PageStateMessage } from "../components/page-message";
 import { usePageSublink } from "../components/navigation";
 import type { DocumentConflict } from "../components/markdown-editor/conflictEditing";
 import MitigationForm from "../components/safety/MitigationForm";
@@ -483,45 +483,47 @@ function MitigationEditor({
         <PageHeader
           title={current.source ? `Edit ${current.source.id}` : "Record a mitigation"}
         />
-        {savedBehind && (
-          <FormStatus
-            variant="partial_success"
-            title={NEWER_EDITS_NOT_SAVED}
-            description="Turva saved the mitigation as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved mitigation and add it there."
-            action={{ label: "Open the saved mitigation", href: savedBehind }}
-          />
-        )}
-        {reopened && (
-          <FormStatus
-            // A second reopening is said again.
-            key={current.head}
-            variant="error"
-            {...reopenedMessage(
-              reopened.narrativeConflict !== undefined ||
-                reopened.settlements.some((settlement) => settlement.kind === "clash"),
-            )}
-          />
-        )}
-        {newer && saveKey(newer) !== dismissedNewer && (
-          <NewerSaveNotice
-            save={newer}
-            what="the mitigation"
-            onSave="record"
-            latestHref={latest}
-            onDismiss={() => setDismissedNewer(saveKey(newer))}
-          />
-        )}
-        {refused && <EditorIntegrityAlert failure={refused} />}
-        {problems.status}
-        {failure && (
-          <FormStatus
-            variant="error"
-            title="Could not save the mitigation"
-            description={failure}
-            retainsDraft
-            action={{ label: "Open latest version", href: latest }}
-          />
-        )}
+        <PageOutcomes>
+          {savedBehind && (
+            <FormStatus
+              variant="partial_success"
+              title={NEWER_EDITS_NOT_SAVED}
+              description="Turva saved the mitigation as it was when you pressed Save. What you typed after that is still here, but it is not saved. To keep it, open the saved mitigation and add it there."
+              action={{ label: "Open the saved mitigation", href: savedBehind }}
+            />
+          )}
+          {reopened && (
+            <FormStatus
+              // A second reopening is said again.
+              key={current.head}
+              variant="error"
+              {...reopenedMessage(
+                reopened.narrativeConflict !== undefined ||
+                  reopened.settlements.some((settlement) => settlement.kind === "clash"),
+              )}
+            />
+          )}
+          {newer && saveKey(newer) !== dismissedNewer && (
+            <NewerSaveNotice
+              save={newer}
+              what="the mitigation"
+              onSave="record"
+              latestHref={latest}
+              onDismiss={() => setDismissedNewer(saveKey(newer))}
+            />
+          )}
+          {refused && <EditorIntegrityAlert failure={refused} />}
+          {problems.status}
+          {failure && (
+            <FormStatus
+              variant="error"
+              title="Could not save the mitigation"
+              description={failure}
+              retainsDraft
+              action={{ label: "Open latest version", href: latest }}
+            />
+          )}
+        </PageOutcomes>
         <BodyText>
           {file.name}. Save the whole form to record the evidence and both sides of its hazard
           links in one attributable version. Do not enter patient data.

@@ -1455,7 +1455,7 @@ it("says under the page's title that an invitation was revoked, without taking f
   expect(revoked).not.toContainElement(document.activeElement as HTMLElement | null);
 });
 
-it("keeps a refused revoke's error above the invitations table, with no revoked message", async () => {
+it("says a refused revoke under the title, with its reason beside the table too, and no revoked message", async () => {
   const invitation = {
     id: "fictional-invitation",
     email: "fictional-invitee@example.org",
@@ -1474,7 +1474,8 @@ it("keeps a refused revoke's error above the invitations table, with no revoked 
   );
   await actor.click(await screen.findByRole("button", { name: "Revoke invitation" }));
 
-  expect(await screen.findByText("Could not revoke invitation")).toBeInTheDocument();
-  expect(screen.getByText("This invitation has already been accepted.")).toBeInTheDocument();
+  expectDirectlyBelowTitle(await screen.findByText("Could not revoke invitation"));
+  // The reason is said twice: in the card, and in red beside the table.
+  expect(screen.getAllByText("This invitation has already been accepted.")).toHaveLength(2);
   expect(screen.queryByText("Invitation revoked")).not.toBeInTheDocument();
 });

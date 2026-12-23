@@ -2,8 +2,9 @@
  * FormStatus Component
  *
  * Displays a form's submission status directly under the page's title,
- * wherever the form is on the page. Subscribes to Form context in
- * production, accepts props in Storybook.
+ * wherever it is written on the page. Subscribes to Form context, or
+ * takes its message as props. Inside a pop-up, it stays where it is
+ * written, and inside `PageOutcomes` it draws in that group.
  *
  * - Renders nothing in idle/validating/submitting states
  * - Scrolls into view when status changes, unless `stayPut` is set for
@@ -59,6 +60,7 @@ import { BodyTextInline, Heading } from "@/components/typography";
 import { statusColours } from "@/styles/semanticColours";
 import { useInPopUp } from "@/components/page-message/InPopUp";
 import { usePageOutcomeSlot } from "@/components/page-message/PageMessageContext";
+import { useInPageOutcomes } from "@/components/page-message/PageOutcomes";
 import { MESSAGE_CARD_FOCUS } from "@/components/page-message/messageCardFocus";
 import { scrollToTitle } from "@/components/page-message/scrollToTitle";
 import { useFormContext } from "./FormContext";
@@ -335,6 +337,7 @@ function FormStatusFromContext({
   const ctx = useFormContext();
   const slot = usePageOutcomeSlot();
   const inPopUp = useInPopUp();
+  const grouped = useInPageOutcomes();
 
   if (
     ctx.formState === "idle" ||
@@ -358,23 +361,37 @@ function FormStatusFromContext({
     </>
   );
 
-  return slot && !inPopUp ? createPortal(card, slot) : card;
+  return slot && !inPopUp && !grouped ? createPortal(card, slot) : card;
+}
+
+/**
+ * A card given its message, drawn under the page's title wherever it is
+ * written, as a form's own status is. Inside a pop-up, or with no slot, it
+ * draws where it is written.
+ */
+function FormStatusFromProps(props: FormStatusPropsManual) {
+  const slot = usePageOutcomeSlot();
+  const inPopUp = useInPopUp();
+  const grouped = useInPageOutcomes();
+  const card = (
+    <FormStatusCard
+      variant={props.variant}
+      title={props.title}
+      description={props.description}
+      onDismiss={props.onDismiss}
+      action={props.action}
+      retainsDraft={props.retainsDraft}
+      stayPut={props.stayPut}
+      takesFocus={props.takesFocus}
+    />
+  );
+
+  return slot && !inPopUp && !grouped ? createPortal(card, slot) : card;
 }
 
 export default function FormStatus(props: FormStatusProps) {
   if (isManualProps(props)) {
-    return (
-      <FormStatusCard
-        variant={props.variant}
-        title={props.title}
-        description={props.description}
-        onDismiss={props.onDismiss}
-        action={props.action}
-        retainsDraft={props.retainsDraft}
-        stayPut={props.stayPut}
-        takesFocus={props.takesFocus}
-      />
-    );
+    return <FormStatusFromProps {...props} />;
   }
 
   return <FormStatusFromContext retainsDraft={props.retainsDraft} recovery={props.recovery} />;

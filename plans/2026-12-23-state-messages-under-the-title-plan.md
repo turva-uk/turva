@@ -53,11 +53,11 @@ The outcome is one rule, decided by Mark on 23 December 2026: every state messag
 
 ## Phase 5: the `FormStatus` cards placed by hand show under the title
 
-- [ ] Make `FormStatus` draw through the slot in its manual-props mode too, the card a page or component passes `variant`, `title` and `description` to, as the open question settled. Then every `FormStatus` goes under the title by construction, and none can be placed anywhere else. The cards it moves are in `HazardFormPage.tsx` (3), `MitigationFormPage.tsx` (3), `SafetyDocumentEditor.tsx` (8), `InvitationPage.tsx`, `PasswordResetPage.tsx` (2), `SupplierSourcePages.tsx`, `SafetyDocumentPage.tsx` and `OrganisationPage.tsx`'s "Could not revoke invitation", beside the invitations table. Most already sit straight under the title and look the same.
-- [ ] Where a card moves away from the thing it is about, such as "Could not revoke invitation" beside the invitations table, add the short line in place, in red with `ErrorMessage`, as a failed download does today. The full message is at the top.
-- [ ] `SafetyDocumentEditor` shows several cards for one save, such as a conflict and a part that needs a decision. Check they still come in the order the editor writes them, now that they mount into one slot, and that the document editor's count, "1 part needs attention.", is still directly below the document's title.
-- [ ] Tests: for each card that moved, add or change a test that finds it and checks it with `expectDirectlyBelowTitle`, starting with "Could not revoke invitation" in `organisation-workflows.test.tsx` and the document editor's messages in `SafetyDocumentPage.test.tsx`. Update on purpose any test that found a card by the content before it, naming each in the commit body.
-- [ ] Run `npx vitest run --project unit src/components/form src/components/safety src/pages`.
+- [x] Make `FormStatus` draw through the slot in its manual-props mode too, the card a page or component passes `variant`, `title` and `description` to, as the open question settled. Then every `FormStatus` goes under the title by construction, and none can be placed anywhere else. The cards it moves are in `HazardFormPage.tsx` (3), `MitigationFormPage.tsx` (3), `SafetyDocumentEditor.tsx` (8), `InvitationPage.tsx`, `PasswordResetPage.tsx` (2), `SupplierSourcePages.tsx`, `SafetyDocumentPage.tsx` and `OrganisationPage.tsx`'s "Could not revoke invitation", beside the invitations table. Most already sit straight under the title and look the same. Built: the cards in `ExtractionPages.tsx` (4), `EditorIntegrityAlert`, `NewerSaveNotice` and `useProblemsStatus` move too, by construction. Where `MarkdownEditor` cannot open a document, its alert goes to the top and the editor says "Not available." in place.
+- [x] Where a card moves away from the thing it is about, such as "Could not revoke invitation" beside the invitations table, add the short line in place, in red with `ErrorMessage`, as a failed download does today. The full message is at the top.
+- [x] `SafetyDocumentEditor` shows several cards for one save, such as a conflict and a part that needs a decision. Check they still come in the order the editor writes them, now that they mount into one slot, and that the document editor's count, "1 part needs attention.", is still directly below the document's title. Built: they did not keep their order. Each card went in as it appeared, so a count that appeared after a conflict landed below it, and the hazard page's "Open the latest recorded version" link was left behind on the page. A new `PageOutcomes` component draws a group of cards under the title whole, in the order written, with any link beside its card. The document editor, the hazard and mitigation form pages and both extraction pages use it. `PageOutcomes.test.tsx` fails without it.
+- [x] Tests: for each card that moved, add or change a test that finds it and checks it with `expectDirectlyBelowTitle`, starting with "Could not revoke invitation" in `organisation-workflows.test.tsx` and the document editor's messages in `SafetyDocumentPage.test.tsx`. Update on purpose any test that found a card by the content before it, naming each in the commit body. Built: "Could not revoke invitation" is checked under the title with its reason in red beside the table. The editor's count was checked under the title already.
+- [x] Run `npx vitest run --project unit src/components/form src/components/safety src/pages`.
 
 ## Phase 6: nothing else can draw a message card, and the rule is written down
 
@@ -89,7 +89,7 @@ On the plan's branch, with the stack up (`./s/up -d`) and the demo data seeded (
 
 ## Debrief
 
-Built on `feature/messages-under-the-title`, units 1 to 4.
+Built on `feature/messages-under-the-title`, units 1 to 5.
 
 ### Your call
 
@@ -101,6 +101,7 @@ Built on `feature/messages-under-the-title`, units 1 to 4.
 - [ ] **A component's alert is no longer named by its title.** - `OfficerList` and `NextStepCard` passed `role="alert"` to the card, which names it by its title. The role now goes round the whole message, unnamed, as everywhere else, so a screen reader reads all of it. My reading. (Unit 3.)
 - [ ] **A refused roles save says "Could not save roles for" and the member's name**, in place of "Could not save membership". - The plan was silent. Under the title, it no longer sits beside the member's form, and the organisation page lists several members. It matches "Roles saved for" and the name, which was already said under the title. My reading. (Unit 4.)
 - [ ] **`FormStatus` gained a `recovery` prop**, as `PageStateMessage` did, for the team page's "Open the latest team in another tab". - The plan was silent. Left in the form, the link would have stayed low while its error moved to the top. My reading. (Unit 4.)
+- [ ] **A new component, `PageOutcomes`, keeps a group of cards in the order written.** - Departed from the plan: added. Each `FormStatus` went under the title as it appeared, so a count that appeared after a conflict landed below it, and the hazard page's "Open the latest recorded version" link was left behind. The other choice was to give each card a place number, which every page would have to keep right by hand. The components rule asks a person before a new component; this one composes `FormStatus` and adds no new look. (Unit 5.)
 - [ ] **In production, a `PageStateMessage` inside a pop-up is drawn where it is written.** - It throws only in development and tests. A live page that broke would hide more than a card that is too big. My reading. (Unit 1.)
 
 ### Open risks
@@ -116,6 +117,8 @@ Built on `feature/messages-under-the-title`, units 1 to 4.
 ### Settled
 
 - [ ] **"Closing or transferring does not reduce risk" is a small notice beside the status choice**, as the open question settled, with the same words. (Unit 3.)
+- [ ] **A refused revoke says its reason in red beside the invitations table too**, with `ErrorMessage`, as a failed download does. (Unit 5.)
+- [ ] **One page test changed on purpose** in unit 5, the refused revoke test, as its commit body names. (Unit 5.)
 - [ ] **One page test changed on purpose**, "asks before taking a role away and keeps stale membership decisions", which now finds the refusal under the title, as unit 4's commit body names. (Unit 4.)
 - [ ] **Six component and page tests, and one story, changed on purpose**, as unit 3's commit body names. (Unit 3.)
 
@@ -142,3 +145,13 @@ Built on `feature/messages-under-the-title`, units 1 to 4.
 2. The same in dark mode:
 
    ![PageStateMessage in dark mode](screenshots/2026-12-23-state-messages-under-the-title-plan-page-state-message-dark.png)
+
+#### PageOutcomes
+
+1. A count of parts to check and a refused save, written after the page's introduction, showing under its title in the order written, with the link straight after its card, at 768 pixels wide in light mode:
+
+   ![PageOutcomes in light mode](screenshots/2026-12-23-state-messages-under-the-title-plan-page-outcomes-light.png)
+
+2. The same at 320 pixels wide in dark mode:
+
+   ![PageOutcomes in dark mode](screenshots/2026-12-23-state-messages-under-the-title-plan-page-outcomes-dark.png)
