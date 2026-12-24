@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Stack } from "@mantine/core";
 import BaseCard from "@/components/base-card/BaseCard";
 import MultiSelectField from "./MultiSelectField";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 const meta: Meta<typeof MultiSelectField> = {
   title: "Form/Multi select field",
@@ -107,12 +107,28 @@ const mixedLengthData = [
   { value: "15", label: "Nurse Williams" },
 ];
 
+/** Each pill is as wide as its name and its remove button, with no empty band after them. */
 export const ManySelected: Story = {
   args: {
     label: "Participants",
     placeholder: "Add staff to this conversation",
     data: mixedLengthData,
     defaultValue: mixedLengthData.map((s) => s.value),
+  },
+  play: async ({ canvasElement }) => {
+    const pills = canvasElement.querySelectorAll<HTMLElement>(".mantine-Pill-root");
+    await expect(pills.length).toBe(mixedLengthData.length);
+
+    for (const pill of pills) {
+      const label = pill.querySelector(".mantine-Pill-label");
+      const remove = pill.querySelector(".mantine-Pill-remove");
+      if (!label || !remove) throw new Error("Each pill has a name and a remove button");
+      const content =
+        label.getBoundingClientRect().width + remove.getBoundingClientRect().width;
+
+      // The pill's padding is under 24 pixels; the empty band was about 290.
+      await expect(pill.getBoundingClientRect().width).toBeLessThan(content + 40);
+    }
   },
 };
 
@@ -190,6 +206,30 @@ export const WithError: Story = {
     placeholder: "Add staff to this conversation",
     data: staffData,
     error: "At least one participant is required",
+  },
+};
+
+/**
+ * An Other that shows a field for typed names closes the list when it is
+ * chosen, through `closesOn`, so the new field is in view at once.
+ */
+export const ClosesOnOther: Story = {
+  args: {
+    label: "Attendees",
+    description: "Choose Other to name anyone who is not a member.",
+    data: [...staffData.slice(0, 4), { value: "other", label: "Other" }],
+    closesOn: ["other"],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // The list opens in a portal, outside the story's own element.
+    const page = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(canvas.getByText("Attendees", { selector: "label" }));
+    await userEvent.click(await page.findByRole("option", { name: "Other" }));
+
+    await waitFor(() => expect(page.queryByRole("listbox")).toBeNull());
+    await expect(canvas.getByRole("button", { name: "Remove Other" })).toBeVisible();
   },
 };
 

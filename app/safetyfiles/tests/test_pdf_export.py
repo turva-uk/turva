@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 from dataclasses import replace
+from datetime import date
 from io import BytesIO
 from uuid import uuid4
 
@@ -24,6 +25,7 @@ from app.safetyfiles.pdf_export import _site_shows_marks, run_pdf_worker, safety
 from app.safetyfiles.pdf_worker import (
     FAVICON,
     MADE_WITH,
+    MINUTES_AS_WRITTEN,
     NARRATIVE_AS_WRITTEN,
     article_html,
     build,
@@ -34,8 +36,10 @@ from app.safetyfiles.pdf_worker import (
 from demo.build import build as build_demo
 from safety_file import Author, git
 from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations, Removal
+from safety_file.errors import StaleVersionError
 from safety_file.evidence import Decision, EvidenceRecord, Submission
 from safety_file.team import FileTeam, TeamMember, TeamPerson
+from safety_file.workshops import Workshop
 
 
 def assert_every_page_has_a_draft_footer(reader):
@@ -77,6 +81,8 @@ def test_real_demo_build_preserves_all_hazards_mitigation_evidence_and_source_ve
         assert mitigation.id in text
     assert "Mitigation evidence and narratives" in text
     assert text.count("Implementation evidence") == 7
+    assert "Clinical safety workshops" in text
+    assert "No workshop has been recorded." in text
     assert head in str(reader.metadata.title)
     assert reader.trailer["/Root"]["/MarkInfo"]["/Marked"]
     assert repository.head_sha == head
@@ -817,3 +823,149 @@ def test_a_new_files_download_shows_a_callout_as_the_words_typed(settings, monke
     assert job["callouts"] is False
     assert f"\n{callout}\n" in job["pages"]["clinical-risk-management-plan.md"]
     assert "```" not in job["pages"]["clinical-risk-management-plan.md"]
+
+
+RECORDER = Actor(
+    user_id=str(uuid4()), name="Fictional Anita Patel", email="anita@riverbank.example.nhs.uk"
+)
+
+
+def recorded_workshop(held_on: date, **details) -> Workshop:
+    return Workshop(
+        held_on=held_on,
+        next_due_by=details.pop("next_due_by", None),
+        recorded_by=RECORDER,
+        recorded_at="2026-12-23T10:00:00+00:00",
+        **details,
+    )
+
+
+def workshops_job(*workshops: dict) -> dict:
+    return {**narrative_job("", formatted=True), "workshops": list(workshops)}
+
+
+def workshop_entry(number: int, held_on: str, minutes: str = "", **details) -> dict:
+    return {
+        "id": f"workshop-{number}",
+        "number": number,
+        "held_on": held_on,
+        "next_due_by": details.get("next_due_by"),
+        "title": details.get("title"),
+        "attendees": details.get("attendees", []),
+        "recorded_by": "Fictional Anita Patel",
+        "recorded_at": "2026-12-23T10:00:00+00:00",
+        "body": minutes,
+        "narrative": {"source": minutes, "formatted": details.get("formatted", True)},
+    }
+
+
+def test_the_pdf_lists_each_workshop_with_its_details_and_minutes(site):
+    """ADR 0019: the PDF carries every workshop, with "-" for a detail not given."""
+    job = workshops_job(
+        workshop_entry(
+            2,
+            "2026-12-14",
+            "## Found\n\nTwo hazards found.\n",
+            next_due_by="2027-06-01",
+            title="Go-live hazard workshop",
+            attendees=["Fictional Sam Okafor", "Fictional ward manager"],
+        ),
+        workshop_entry(1, "2026-06-10"),
+    )
+
+    output = document_html(job, site)
+
+    assert "<li>Clinical safety workshops and their minutes</li>" in output
+    workshops = output[output.index("<h1>Clinical safety workshops</h1>") :]
+    assert workshops.index("Held on 2026-12-14: Go-live hazard workshop") < workshops.index(
+        "Held on 2026-06-10"
+    )
+    assert "<p><strong>Next due by:</strong> 2027-06-01</p>" in workshops
+    assert (
+        "<p><strong>Attendees:</strong> Fictional Sam Okafor, Fictional ward manager</p>"
+        in workshops
+    )
+    assert "<p><strong>Recorded by:</strong> Fictional Anita Patel</p>" in workshops
+    assert ">Found</h4>" in workshops
+    assert "<p>Two hazards found.</p>" in workshops
+    assert "<p><strong>Next due by:</strong> -</p>" in workshops
+    assert "<p><strong>Attendees:</strong> -</p>" in workshops
+    assert "<h3>Minutes</h3><p>Not recorded.</p>" in workshops
+
+
+def test_minutes_outside_the_allowlist_are_printed_as_written_under_a_warning(site):
+    minutes = 'Fictional minutes\n\n<div onclick="run()">Not run</div>\n'
+
+    output = document_html(workshops_job(workshop_entry(1, "2026-12-14", minutes)), site)
+
+    assert f'<p class="warning">{MINUTES_AS_WRITTEN}</p>' in output
+    assert "&lt;div onclick=&quot;run()&quot;&gt;Not run&lt;/div&gt;" in output
+    assert '<div onclick="run()">' not in output
+
+
+def test_a_file_with_no_workshops_says_none_has_been_recorded(site):
+    output = document_html(workshops_job(), site)
+
+    assert "<h1>Clinical safety workshops</h1>" in output
+    assert "<p>No workshop has been recorded.</p>" in output
+
+
+def test_the_export_sends_the_workshops_newest_held_first_with_their_minutes(settings, monkeypatch):
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "workshops-demo")
+    author = Author(RECORDER.name, RECORDER.email)
+    repository.record_workshop(recorded_workshop(date(2026, 6, 10)), author)
+    repository.record_workshop(
+        recorded_workshop(
+            date(2026, 12, 14),
+            next_due_by=date(2027, 6, 1),
+            title="Go-live hazard workshop",
+            attendees=("Fictional Sam Okafor",),
+        ),
+        author,
+        minutes="Two hazards found.\n",
+    )
+    repository.record_workshop(recorded_workshop(date(2026, 11, 30)), author)
+
+    sent = _captured_job(repository, monkeypatch)["workshops"]
+
+    assert [workshop["held_on"] for workshop in sent] == ["2026-12-14", "2026-11-30", "2026-06-10"]
+    assert sent[0]["title"] == "Go-live hazard workshop"
+    assert sent[0]["attendees"] == ["Fictional Sam Okafor"]
+    assert sent[0]["next_due_by"] == "2027-06-01"
+    assert sent[0]["recorded_by"] == "Fictional Anita Patel"
+    assert sent[0]["body"] == "Two hazards found.\n"
+    assert sent[0]["narrative"] == {"source": "Two hazards found.\n", "formatted": True}
+    assert sent[1]["body"] == ""
+
+
+def test_minutes_saved_after_the_opened_version_are_never_exported_with_it(settings):
+    """ADR 0005: a download is of the opened version, so later minutes are refused, not mixed in."""
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "minutes-demo")
+    author = Author(RECORDER.name, RECORDER.email)
+    repository.record_workshop(recorded_workshop(date(2026, 12, 14)), author)
+    opened = repository.head_sha
+    repository.save_workshop_minutes(1, "Written after the page opened.\n", author=author)
+
+    with pytest.raises(StaleVersionError):
+        safety_file_pdf(repository, expected_head=opened)
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [
+        ("2026-12-24T08:26:03.709831+00:00", "24 December 2026, 08:26 UTC"),
+        ("2026-06-10T10:00:00+01:00", "10 June 2026, 09:00 UTC"),
+        ("2026-12-31T23:30:00-01:00", "1 January 2027, 00:30 UTC"),
+        ("not a time", "not a time"),
+        ("2026-12-24T08:26:03", "2026-12-24T08:26:03"),
+    ],
+)
+def test_when_a_workshop_was_recorded_reads_as_a_day_and_a_time_in_utc(stored, shown):
+    assert pdf_worker.recorded_time(stored) == shown
+
+
+def test_the_pdf_prints_when_a_workshop_was_recorded_in_short(site):
+    output = document_html(workshops_job(workshop_entry(1, "2026-12-14")), site)
+
+    assert "<p><strong>Recorded at:</strong> 23 December 2026, 10:00 UTC</p>" in output
+    assert "2026-12-23T10:00:00+00:00" not in output

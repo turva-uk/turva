@@ -72,6 +72,16 @@ The chart sends email by SMTP: invitations, email confirmation, password resets 
 2. **While a Mailgun sandbox domain is in use, authorise every recipient in Mailgun.** A sandbox delivers only to its authorised recipients, so add each tester's address and every `SCANNER_ALERT_EMAILS` address. Its mail tends to land in spam.
 3. **Check a password reset arrives**, once the deployment has finished, by asking for one at an authorised address.
 
+### Workshop reminders
+
+The chart has a `reminders` CronJob that emails each safety file's accountable CSO when a workshop is due ([ADR 0019](https://github.com/turva-uk/turva/blob/main/specifications/adr/0019-workshop-dates-are-recorded.md)). It is off: `reminders.enabled` is false in `helm/turva/values.yaml`, so the job stays suspended and `REMINDERS_ENABLED` is false. Turning it on is a change to that file through a reviewed pull request. It mounts the evidence to read the safety files and writes nothing to them. See [Workshop reminders](reminders.md).
+
+Before it changes anything, and again just before it migrates, the deploy script asks any `reminders` or `scanner-watch` run still going to stop, and waits for it. A run counts from the moment its Job exists, before its pod does. It sends the run's first process a stop signal through `k3s kubectl exec`, again each time it looks, and never deletes the pod, which would kill it part-way through an email. A reminder run stops before its next safety file, and the next hourly run sends the rest. The scanner check finishes its one check. If a run is still going after 13 minutes, the deployment stops there, before migrating, and says to inspect it. When that happens at the first ask, the site is still serving. At the second ask the site has already stopped, and it stays stopped until a deployment finishes.
+
+This came with a change to `apply-test`, so the first deployment after it merges needs the new copy on the server:
+
+1. **Install the new `apply-test` from reviewed `main`** with `just test-host-install`, as above. Until then, every deployment is refused with "an administrator must run just test-host-install", before anything stops.
+
 ### Malware scanner
 
 The chart runs ClamAV's `clamd` beside the application, and a `scanner-watch` CronJob that emails an alert before the scanner stops uploads ([ADR 0013](https://github.com/turva-uk/turva/blob/main/specifications/adr/0013-scan-supplier-uploads-with-clamav.md)). The application refuses to start without either, so an administrator does these jobs before the first deployment of a commit that has them. Until then, such a deployment stops at the migration Job's system check, with serving left off.

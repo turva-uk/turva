@@ -69,9 +69,55 @@ source "$DEPLOY_ROOT/s/deployment/apply-test"
 TEST_CHART="$CHART_DIR"
 TEST_DEPLOY="$SCRIPT_COPY"
 TEST_STATE="$STATE_DIR"
+TEST_STOP_WAIT=10
+sleep() {
+	echo "sleep $*" >>"$DEPLOY_LOG"
+}
+# A scheduled reminders run, for the MODE that asks for one: running from the
+# start until asked twice, never stopping, or starting after the first upgrade.
+reminders_run() {
+	local seen="$BATS_TEST_TMPDIR/reminders-seen"
+	local count
+
+	count=$(cat "$seen" 2>/dev/null || echo 0)
+	echo $((count + 1)) >"$seen"
+	case "${MODE:-}" in
+	scheduled-run) [ "$count" -lt 2 ] && echo pod/turva-reminders-1 ;;
+	stuck-run) echo pod/turva-reminders-1 ;;
+	late-run) [ -e "$BATS_TEST_TMPDIR/upgraded" ] && [ "$count" -lt 3 ] && echo pod/turva-reminders-2 ;;
+	esac
+	return 0
+}
+# A reminders Job whose pod has not been made yet, for MODE=job-before-pod:
+# unfinished for two looks, then complete.
+reminders_job() {
+	local seen="$BATS_TEST_TMPDIR/jobs-seen"
+	local count
+
+	count=$(cat "$seen" 2>/dev/null || echo 0)
+	echo $((count + 1)) >"$seen"
+	if [ "${MODE:-}" = job-before-pod ]; then
+		if [ "$count" -lt 2 ]; then
+			echo "turva-reminders-3 "
+		else
+			echo "turva-reminders-3 SuccessCriteriaMet Complete"
+		fi
+	fi
+	echo "turva-reminders-0 FailureTarget Failed"
+	return 0
+}
 k3s() {
 	echo "k3s $*" >>"$DEPLOY_LOG"
-	if [[ "$*" == *"get secret"* ]]; then
+	if [[ "$*" == *"get jobs -l app=turva-reminders "* ]]; then
+		reminders_job
+		return 0
+	elif [[ "$*" == *"get pods -l app=turva-reminders "* ]]; then
+		reminders_run
+		return 0
+	elif [[ "$*" == *"get pods -l app=turva-scanner-watch "* ]]; then
+		if [ "${MODE:-}" = runs-read-error ]; then return 1; fi
+		return 0
+	elif [[ "$*" == *"get secret"* ]]; then
 		# shellcheck disable=SC2086
 		printf '%s\n' ${SECRET_KEYS}
 	elif [[ "$*" == *"get deployment"* ]]; then
@@ -89,6 +135,7 @@ k3s() {
 }
 helm() {
 	echo "helm $*" >>"$DEPLOY_LOG"
+	touch "$BATS_TEST_TMPDIR/upgraded"
 	if [[ "$*" == *"migrate=true"* ]] && [ "${MODE:-}" = migration-error ]; then return 1; fi
 }
 expected="${EXPECTED:-$(controls_hash "$TEST_CHART" "$TEST_DEPLOY")}"
@@ -208,6 +255,79 @@ waits = [i for i, line in enumerate(lines) if 'rollout status deployment/turva-c
 assert len(waits) == 1
 assert helm[0] < waits[0] < helm[1]
 PY
+}
+
+@test "a scheduled run is asked to stop and waited for, never deleted, before anything stops" {
+	run env MODE=scheduled-run bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 0 ]
+	python3 - "$DEPLOY_LOG" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+asked = [i for i, line in enumerate(lines) if 'exec pod/turva-reminders-1 -c web --' in line]
+assert asked, lines
+assert 'os.kill(1, signal.SIGTERM)' in lines[asked[0]]
+scaled = next(i for i, line in enumerate(lines) if 'scale deployment' in line)
+waited = [i for i, line in enumerate(lines) if line.startswith('sleep ')]
+assert asked[0] < waited[0] < scaled
+assert not any(' delete ' in line for line in lines)
+PY
+}
+
+@test "a run that starts before the CronJobs are suspended is stopped before the migration" {
+	run env MODE=late-run bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 0 ]
+	python3 - "$DEPLOY_LOG" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+helm = [i for i, line in enumerate(lines) if line.startswith('helm ')]
+asked = [i for i, line in enumerate(lines) if 'exec pod/turva-reminders-2' in line]
+assert asked
+assert helm[0] < asked[0] and asked[-1] < helm[1]
+assert 'migrate=true' in lines[helm[1]]
+PY
+}
+
+@test "a Job whose pod is not made yet is waited for, and a finished one is not" {
+	run env MODE=job-before-pod bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 0 ]
+	python3 - "$DEPLOY_LOG" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+asked = [i for i, line in enumerate(lines) if 'exec job/turva-reminders-3 -c web' in line]
+scaled = next(i for i, line in enumerate(lines) if 'scale deployment' in line)
+waited = [i for i, line in enumerate(lines) if line.startswith('sleep ')]
+assert asked and waited
+assert asked[0] < waited[0] < scaled
+assert not any('turva-reminders-0' in line and ' exec ' in line for line in lines)
+PY
+}
+
+@test "a scheduled run that never stops fails the deployment with the site still up" {
+	run env MODE=stuck-run bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"A scheduled run did not stop: pod/turva-reminders-1"* ]]
+	run grep -qE '^helm |scale deployment| delete ' "$DEPLOY_LOG"
+	[ "$status" -eq 1 ]
+}
+
+@test "with no scheduled run, nothing is asked or waited for" {
+	run bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -eq 0 ]
+	run grep -qE ' exec |^sleep ' "$DEPLOY_LOG"
+	[ "$status" -eq 1 ]
+}
+
+@test "a failed read of the scheduled runs stops the deployment before anything stops" {
+	run env MODE=runs-read-error bash "${BATS_TEST_TMPDIR}/orchestrate"
+
+	[ "$status" -ne 0 ]
+	run grep -qE '^helm |scale deployment' "$DEPLOY_LOG"
+	[ "$status" -eq 1 ]
 }
 
 @test "a failed migration never starts serving or rolls back automatically" {

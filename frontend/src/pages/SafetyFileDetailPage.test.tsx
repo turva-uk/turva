@@ -1,17 +1,27 @@
 import { MantineProvider } from "@mantine/core";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Editor } from "@tiptap/core";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "../api/client";
-import type { SafetyFileDetail } from "../api/types";
+import type { SafetyFileDetail, WorkshopRecord } from "../api/types";
 import NavSublinkProvider from "../components/navigation/NavSublinkProvider";
 import SideNav from "../components/navigation/SideNav";
 import { PageMessageProvider } from "../components/page-message";
 import { documentPath } from "../lib/safety";
-import { SAMPLE_FILE_DETAIL, SAMPLE_MITIGATIONS, SAMPLE_TEAM } from "../test/safetyFile";
+import {
+  DETAILED_WORKSHOPS,
+  LATE_RECORDED_WORKSHOPS,
+  NO_WORKSHOPS,
+  RECORDED_WORKSHOPS,
+  SAMPLE_FILE_DETAIL,
+  SAMPLE_MITIGATIONS,
+  SAMPLE_TEAM,
+} from "../test/safetyFile";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
+import { WorkshopRecordPage } from "./WorkshopRecordPage";
 import { cssVariablesResolver, theme } from "../theme";
 import {
   SafetyFileAuditTrailPage,
@@ -19,6 +29,7 @@ import {
   SafetyFileDocumentsPage,
   SafetyFileHazardsPage,
   SafetyFileMitigationsPage,
+  SafetyFileWorkshopsPage,
   goLiveWarning,
 } from "./SafetyFileDetailPage";
 
@@ -56,19 +67,30 @@ const WITH_DOCUMENTS: SafetyFileDetail = {
   ],
 };
 
+/** The workshops as someone who may not record one reads them. */
+const READ_ONLY_WORKSHOPS: WorkshopRecord = { ...NO_WORKSHOPS, can_record: false };
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 /**
- * Open `path`, with the server answering `detail`, and the side bar shown
- * so the trail beneath the file can be checked.
+ * Open `path`, with the server answering `detail`, and `workshops` for the
+ * file's workshops, and the side bar shown so the trail beneath the file
+ * can be checked.
  */
-function show(detail: SafetyFileDetail, path = `/safety-files/${slug}`) {
+function show(
+  detail: SafetyFileDetail,
+  path = `/safety-files/${slug}`,
+  workshops: WorkshopRecord = READ_ONLY_WORKSHOPS,
+) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify(detail), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
+    vi.fn(async (input: RequestInfo | URL) =>
+      json(String(input).includes("/workshops/") ? workshops : detail),
     ),
   );
 
@@ -85,6 +107,8 @@ function show(detail: SafetyFileDetail, path = `/safety-files/${slug}`) {
       { path: "/safety-files/:slug/documents", element: page(<SafetyFileDocumentsPage />) },
       { path: "/safety-files/:slug/hazards", element: page(<SafetyFileHazardsPage />) },
       { path: "/safety-files/:slug/mitigations", element: page(<SafetyFileMitigationsPage />) },
+      { path: "/safety-files/:slug/workshops", element: page(<SafetyFileWorkshopsPage />) },
+      { path: "/safety-files/:slug/workshops/new", element: page(<WorkshopRecordPage />) },
       { path: "/safety-files/:slug/audit-trail", element: page(<SafetyFileAuditTrailPage />) },
       { path: "*", element: <p>Elsewhere: another page</p> },
     ],
@@ -133,6 +157,8 @@ describe("the safety file overview", () => {
     show(WITH_DOCUMENTS);
 
     await screen.findByRole("heading", { level: 1, name });
+    // The workshops are read apart from the file, so their card comes a moment later.
+    await screen.findByRole("heading", { name: "Workshops" });
     const cards = screen
       .getAllByRole("heading")
       .map((heading) => heading.textContent)
@@ -142,6 +168,7 @@ describe("the safety file overview", () => {
           "Clinical safety team",
           "Hazards",
           "Mitigations",
+          "Workshops",
           "Audit trail",
           "Draft safety file",
         ].includes(text ?? ""),
@@ -152,6 +179,7 @@ describe("the safety file overview", () => {
       "Clinical safety team",
       "Hazards",
       "Mitigations",
+      "Workshops",
       "Audit trail",
       "Draft safety file",
     ]);
@@ -401,6 +429,7 @@ describe("the safety file overview", () => {
     ["Open documents", "documents"],
     ["Open hazards", "hazards"],
     ["Open mitigations", "mitigations"],
+    ["Open workshops", "workshops"],
     ["Open audit trail", "audit-trail"],
   ])("opens a part's own view from %s", async (button, part) => {
     const { actor, router } = show(WITH_DOCUMENTS);
@@ -658,7 +687,7 @@ describe("a safety file's part views", () => {
 });
 
 describe("evidence identity and validation (TH-001)", () => {
-  it.each(["", "/documents", "/hazards", "/mitigations", "/audit-trail"])(
+  it.each(["", "/documents", "/hazards", "/mitigations", "/workshops", "/audit-trail"])(
     "removes the previous file immediately while %s loads, and recovers after failure",
     async (part) => {
       const { router } = show(WITH_DOCUMENTS, `/safety-files/${slug}${part}`);
@@ -692,7 +721,7 @@ describe("evidence identity and validation (TH-001)", () => {
     },
   );
 
-  it.each(["/documents", "/hazards", "/mitigations", "/audit-trail"])(
+  it.each(["/documents", "/hazards", "/mitigations", "/workshops", "/audit-trail"])(
     "keeps validation problems visible on a direct %s visit",
     async (part) => {
       show(
@@ -704,4 +733,255 @@ describe("evidence identity and validation (TH-001)", () => {
       );
     },
   );
+});
+
+describe("the workshops (ADR 0019)", () => {
+  const workshopsPath = `/safety-files/${slug}/workshops`;
+
+  /** Types a day into a date field and leaves it, as a person does. */
+  /** Types a paragraph at the start of the minutes' editor. */
+  function typeMinutes(words: string) {
+    act(() => {
+      const dom = document.querySelector(".ProseMirror");
+
+      if (dom === null || !("editor" in dom) || !(dom.editor instanceof Editor)) {
+        throw new Error("No editor on the page");
+      }
+      dom.editor.commands.insertContentAt(0, {
+        type: "paragraph",
+        content: [{ type: "text", text: words }],
+      });
+    });
+  }
+
+  async function typeDay(
+    actor: ReturnType<typeof userEvent.setup>,
+    label: RegExp,
+    day: string,
+  ) {
+    await actor.type(await screen.findByLabelText(label), day);
+    await actor.tab();
+  }
+
+  it("says on the overview when the last was held, and opens the Workshops page for any reader", async () => {
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `/safety-files/${slug}`, {
+      ...RECORDED_WORKSHOPS,
+      can_record: false,
+    });
+
+    expect(
+      await screen.findByText(
+        "Last workshop held on 14 December 2026. Next due by 1 June 2027.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Record a workshop" })).toBeNull();
+
+    await actor.click(screen.getByRole("button", { name: "Open workshops" }));
+
+    expect(router.state.location.pathname).toBe(workshopsPath);
+  });
+
+  it("lists every workshop on its own page, newest held first", async () => {
+    show(SAMPLE_FILE_DETAIL, workshopsPath, LATE_RECORDED_WORKSHOPS);
+
+    const table = await screen.findByRole("table", {
+      name: "Workshops recorded in this safety file",
+    });
+    const [, top, second] = within(table).getAllByRole("row");
+    if (!top || !second) throw new Error("The sample has three workshops");
+
+    expect(top).toHaveTextContent("14 December 2026");
+    expect(second).toHaveTextContent("30 November 2026");
+  });
+
+  it("names the Workshops page beneath the file in the side bar", async () => {
+    show(SAMPLE_FILE_DETAIL, workshopsPath, RECORDED_WORKSHOPS);
+
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    const part = await within(navigation).findByRole("link", { name: "Workshops" });
+
+    expect(part).toHaveAttribute("href", workshopsPath);
+    expect(part).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("heading", { level: 1, name: "Workshops" })).toBeVisible();
+  });
+
+  it("offers Record a workshop to the accountable CSO, and opens its page", async () => {
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, workshopsPath, RECORDED_WORKSHOPS);
+
+    await actor.click(await screen.findByRole("button", { name: "Record a workshop" }));
+
+    expect(router.state.location.pathname).toBe(`${workshopsPath}/new`);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Record a workshop" }),
+    ).toBeVisible();
+  });
+
+  it("offers nothing to record to anyone else who can read the file", async () => {
+    show(SAMPLE_FILE_DETAIL, workshopsPath, { ...RECORDED_WORKSHOPS, can_record: false });
+
+    await screen.findByRole("table", { name: "Workshops recorded in this safety file" });
+
+    expect(screen.queryByRole("button", { name: "Record a workshop" })).toBeNull();
+  });
+
+  it("says when the workshops could not be read, directly below the title, with no list", async () => {
+    vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.includes("/workshops/")) throw new ApiError(503, "The safety file is busy.");
+      return SAMPLE_FILE_DETAIL;
+    });
+    show(SAMPLE_FILE_DETAIL, workshopsPath);
+
+    const failure = await screen.findByRole("alert");
+
+    expect(failure).toHaveTextContent("The safety file is busy.");
+    expectDirectlyBelowTitle(failure);
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("records one on its own page, at the version read, then goes back to the list and says so", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue(RECORDED_WORKSHOPS);
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, NO_WORKSHOPS);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Record a workshop" }),
+    ).toBeVisible();
+    await typeDay(actor, /Held on/, "14/12/2026");
+    await actor.click(screen.getByRole("button", { name: "Record workshop" }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`/safety-files/${slug}/workshops/`, {
+        held_on: "2026-12-14",
+        next_due_by: null,
+        title: null,
+        reason: null,
+        reason_other: null,
+        attendees: [],
+        expected_head: NO_WORKSHOPS.head_sha,
+      }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe(workshopsPath));
+    expect(await screen.findByText("Workshop recorded")).toBeVisible();
+    expect(screen.getByText("Workshop held on 14 December 2026.")).toBeVisible();
+  });
+
+  it("sends the details trimmed, with Other's names split at commas, each once, and names the workshop by its title", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue(DETAILED_WORKSHOPS);
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, NO_WORKSHOPS);
+
+    await screen.findByRole("heading", { level: 1, name: "Record a workshop" });
+    await typeDay(actor, /Held on/, "14/12/2026");
+    await actor.type(screen.getByRole("textbox", { name: "Title" }), "  Go-live review  ");
+    await actor.click(screen.getByRole("combobox", { name: "Attendees" }));
+    await actor.click(await screen.findByRole("option", { name: "Fictional Sam Okafor" }));
+    await actor.click(await screen.findByRole("option", { name: "Other" }));
+    await actor.type(
+      screen.getByRole("textbox", { name: /Other attendees/ }),
+      " Fictional Visitor ,, Fictional Sam Okafor ",
+    );
+    await actor.click(screen.getByRole("button", { name: "Record workshop" }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`/safety-files/${slug}/workshops/`, {
+        held_on: "2026-12-14",
+        next_due_by: null,
+        title: "Go-live review",
+        reason: null,
+        reason_other: null,
+        attendees: ["Fictional Sam Okafor", "Fictional Visitor"],
+        expected_head: NO_WORKSHOPS.head_sha,
+      }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe(workshopsPath));
+    expect(await screen.findByText("Go-live review.")).toBeVisible();
+  });
+
+  it("opens a workshop's own page from its row", async () => {
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, workshopsPath, LATE_RECORDED_WORKSHOPS);
+
+    await actor.click(await screen.findByText("14 December 2026"));
+
+    expect(router.state.location.pathname).toBe(`${workshopsPath}/2`);
+  });
+
+  it("keeps the side bar on Workshops while one is recorded", async () => {
+    show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, NO_WORKSHOPS);
+
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    const part = await within(navigation).findByRole("link", { name: "Workshops" });
+
+    expect(part).toHaveAttribute("aria-current", "page");
+  });
+
+  it("keeps the dates and says somebody saved first, directly below the title", async () => {
+    vi.spyOn(api, "post").mockRejectedValue(new ApiError(409, "This safety file changed."));
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, NO_WORKSHOPS);
+
+    await typeDay(actor, /Held on/, "14/12/2026");
+    await actor.click(screen.getByRole("button", { name: "Record workshop" }));
+
+    const status = await screen.findByTestId("form-status");
+    expect(status).toHaveTextContent("Not recorded");
+    expect(status).toHaveTextContent(/Somebody changed this safety file/);
+    expectDirectlyBelowTitle(status);
+    expect(screen.getByDisplayValue("14 December 2026")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`${workshopsPath}/new`);
+  });
+
+  it("records the minutes with the workshop, in the same save", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue(DETAILED_WORKSHOPS);
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, NO_WORKSHOPS);
+    await screen.findByRole("textbox", { name: "Minutes" });
+
+    await typeDay(actor, /Held on/, "14/12/2026");
+    typeMinutes("Two hazards found.");
+    await actor.click(screen.getByRole("button", { name: "Record workshop" }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0]?.[1]).toMatchObject({
+      held_on: "2026-12-14",
+      minutes: [expect.objectContaining({ text: "Two hazards found." })],
+      expected_head: NO_WORKSHOPS.head_sha,
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe(workshopsPath));
+  });
+
+  it("asks before leaving with only minutes written", async () => {
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, NO_WORKSHOPS);
+    await screen.findByRole("textbox", { name: "Minutes" });
+
+    typeMinutes("Two hazards found.");
+    await actor.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByRole("dialog", { name: "Leave this page?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe(`${workshopsPath}/new`);
+  });
+
+  it("asks before leaving with a date typed", async () => {
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, NO_WORKSHOPS);
+
+    await typeDay(actor, /Held on/, "14/12/2026");
+    await actor.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByRole("dialog", { name: "Leave this page?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe(`${workshopsPath}/new`);
+  });
+
+  it("goes back to the list on Cancel, and records nothing, when nothing was typed", async () => {
+    const post = vi.spyOn(api, "post");
+    const { actor, router } = show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, NO_WORKSHOPS);
+
+    await screen.findByLabelText(/Held on/);
+    await actor.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(workshopsPath));
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("shows no form to someone who may not record one", async () => {
+    show(SAMPLE_FILE_DETAIL, `${workshopsPath}/new`, READ_ONLY_WORKSHOPS);
+
+    expect(await screen.findByText("You cannot record a workshop in this file")).toBeVisible();
+    expect(screen.queryByLabelText(/Held on/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Record workshop" })).toBeNull();
+  });
 });

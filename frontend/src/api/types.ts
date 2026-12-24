@@ -471,6 +471,75 @@ export interface GiveMitigationInput {
   expected_head: string;
 }
 
+/** Why a workshop was held: what brings hazard identification round again. */
+export type WorkshopReason =
+  "first_deployment" | "change_or_upgrade" | "after_an_incident" | "regular_review" | "other";
+
+/** One workshop as a safety file records it (ADR 0019): the dates, its details, and who recorded it. */
+export interface WorkshopEntry {
+  /** Its place in the order recorded, from 1, which never changes. Its page's address uses it. */
+  number: number;
+  /** The day it was held, as YYYY-MM-DD. */
+  held_on: string;
+  /** The day the next workshop is due by, as YYYY-MM-DD, or null when none was given. */
+  next_due_by: string | null;
+  title: string | null;
+  reason: WorkshopReason | null;
+  /** The reason in words, given only when `reason` is "other". */
+  reason_other: string | null;
+  /** Who attended, by name. */
+  attendees: string[];
+  /** Whether minutes have been written for it. */
+  has_minutes: boolean;
+  recorded_by_name: string;
+  recorded_at: string;
+}
+
+/** A safety file's workshops, and whether the reader may record one. */
+export interface WorkshopRecord {
+  /** The latest recorded entry, which is the one that counts, or null when none is. */
+  latest: WorkshopEntry | null;
+  /** Every workshop recorded, oldest first. */
+  workshops: WorkshopEntry[];
+  /** Only the file's accountable CSO, or a file's owner without a team, may record one. */
+  can_record: boolean;
+  /** The organisation members' names the attendee field offers. Empty unless `can_record`. */
+  attendee_names: string[];
+  /** The parts a new workshop's minutes open on, for the record page. Null unless `can_record`. */
+  new_minutes: NarrativeParts | null;
+  head_sha: string;
+}
+
+/** What recording a workshop sends. The details are optional, so null or empty leaves them out. */
+export interface RecordWorkshopInput {
+  held_on: string;
+  next_due_by: string | null;
+  title: string | null;
+  reason: WorkshopReason | null;
+  reason_other: string | null;
+  attendees: string[];
+  /** The minutes, part by part, as a document's save sends them. Left out, none are written. */
+  minutes?: SaveEntry[];
+  expected_head: string;
+}
+
+/** One workshop and its minutes, and whether the reader may write them. */
+export interface WorkshopMinutes {
+  /** The file the workshop belongs to, for the page's trail. */
+  safety_file: { name: string; slug: string };
+  workshop: WorkshopEntry;
+  /** The minutes as the page draws them, or null when none have been written. */
+  reading: DocumentReading | null;
+  /** The minutes' parts for the editor, sent only to someone who may write them. */
+  editing: NarrativeParts | null;
+  /** Anyone who may edit the file's documents may write the minutes. */
+  can_edit: boolean;
+  head_sha: string;
+}
+
+/** What saving a workshop's minutes sends: its parts, as a document's save does. */
+export type SaveWorkshopMinutesInput = SafetyDocumentSave;
+
 /** What taking a mitigation back sends. */
 export interface TakeBackMitigationInput {
   reason: string;

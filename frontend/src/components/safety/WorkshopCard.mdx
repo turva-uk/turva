@@ -1,0 +1,18 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Safety/Workshop card/Guide" />
+
+# Workshop card
+
+A safety file's workshops, on its overview. Turva does not host workshops: people hold them in a room or on a call, and the hazards they find go in the hazard log. The file records each workshop held, and optionally the day the next one is due by, so Turva knows when to remind the accountable CSO to arrange one (ADR 0019).
+
+## How it behaves
+
+- **The card says when the last workshop was held**, or that none is recorded yet, and when the next is due by if that was given.
+- **Open workshops** opens the file's Workshops page, as every other card on the overview opens its own page. Everyone who can read the file sees it.
+- **Recording happens on the Workshops page**, never on the card. That page lists every workshop recorded, and offers **Record a workshop** to the accountable CSO, or to the owner of a file without a team, which opens the Record a workshop page.
+- **When the workshops could not be read**, the card says so in red and offers nothing, so it never reads as none recorded.
+
+## Use it
+
+A page reads the record with `useWorkshops(slug)` from `@/lib/safety`, passes it as `record`, and opens the Workshops page from `onOpen`. Stories and tests pass a stub.

@@ -1,0 +1,27 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Form/Multi select field/Guide" />
+
+# Multi select field
+
+A list of choices, each shown as a pill once chosen, wrapping Mantine's `MultiSelect` with Turva's label, description, error and 19px text. Each pill's remove button can be reached with Tab, and is named for what it removes, "Remove Dr Fenwick" by default, or as `removeLabel` says.
+
+## How it behaves
+
+- **The list stays open while choices are made**, so several can be chosen in a row.
+- **An option that shows another field closes the list when it is chosen.** Name its value in `closesOn`, such as an **Other** that shows a field for typed names. The list closes, so the new field is in view, and the focus stays on this field, so Tab moves on to the new one. Taking the option off again leaves the list as it is. A form that adds such an option always passes `closesOn`.
+- **Read only** shows the choices as pills, with no list and no remove buttons.
+
+## Use it
+
+```tsx
+<MultiSelectField
+  label="Attendees"
+  data={[...members, { value: OTHER, label: "Other" }]}
+  closesOn={[OTHER]}
+  value={chosen}
+  onChange={setChosen}
+/>
+```
+
+`closesOn` is ignored when the caller gives `dropdownOpened` itself.

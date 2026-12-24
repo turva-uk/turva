@@ -92,6 +92,13 @@
 .pill :global(.mantine-Pill-remove) {
   flex-shrink: 0;
   min-height: 1.5rem;
+
+  /* Mantine sizes the cross at 70% of its button. A pill sizes itself to
+     its content, and while it does a percentage cannot be worked out, so
+     the browser takes the drawing's default 300px and every pill grew by
+     that much. A fixed size, the 70% it drew at, keeps each pill to its
+     name and its button. */
+  --cb-icon-size: 1.12em;
 }
 
 /* Shade 9: the dark-mode text is 5.5:1 on it, and 3.8:1 on Turva's shade 7. */

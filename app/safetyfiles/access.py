@@ -225,6 +225,37 @@ def can_edit(safety_file, actor, repository):
     return named_membership(team, actor) is not None
 
 
+def accountable_person(safety_file: SafetyFile, repository: SafetyFileRepository) -> User | None:
+    """The one person accountable for a file now: who workshop reminders go to (ADR 0019).
+
+    For a file with a team, the person named `accountable` in its team
+    record, while their CSO appointment on that record is still live. For a
+    version-1 file, its owner, while they may still edit it. None when
+    nobody passes, so nothing is sent: never an administrator, a
+    collaborator or a past owner in their place.
+    """
+    team = repository.team()
+    if team is None:
+        owner = safety_file.owner
+        if owner is not None and can_edit(safety_file, owner, repository):
+            return owner
+        return None
+
+    accountable = User.objects.filter(pk=team.accountable.user_id).first()
+    if accountable is None or named_membership(team, accountable) is None:
+        return None
+
+    return accountable
+
+
+def can_record_workshop(safety_file: SafetyFile, actor, repository: SafetyFileRepository) -> bool:
+    """Only the person workshop reminders go to records a workshop (ADR 0019)."""
+    current = current_actor(actor)
+    person = accountable_person(safety_file, repository)
+
+    return current is not None and person is not None and person.pk == current.pk
+
+
 def responsible_name(safety_file, email: str, repository) -> str | None:
     """The name of the account a hazard or mitigation records as responsible.
 

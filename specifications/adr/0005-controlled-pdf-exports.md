@@ -4,14 +4,14 @@
 
 - **Status**: Implemented as a phase-one draft text export
 - **Date**: 2026-11-11
-- **Revised by**: [ADR 0017](0017-narratives-formatted-in-the-pdf.md), for the narratives in the appendices
+- **Revised by**: [ADR 0017](0017-narratives-formatted-in-the-pdf.md), for the narratives in the appendices; [ADR 0019](0019-workshop-dates-are-recorded.md), for the workshops appendix
 - **Related**: [ADR 0004](0004-serialised-safety-file-saves.md), [funded scope](../phase-one-scope.md#6-single-document-download)
 
 ## Decision
 
 Build the four explicitly named DCB0160 source documents through Zensical, extract their rendered articles and print them with WeasyPrint and one standalone stylesheet. Reuse the proven RCPCH approach, with [provenance and dependency review](../../app/safetyfiles/pdf-export-notice.md). Do not infer the download's contents from arbitrary repository navigation.
 
-The generated hazard log does not contain every narrative or all mitigation evidence. Therefore the controlled scope also explicitly includes additional narratives for **all recorded hazards**, and fields/evidence/narratives for **all recorded mitigations**. These appendices showed the exact recorded Markdown as text; since [ADR 0017](0017-narratives-formatted-in-the-pdf.md) they draw each narrative as its page does. A future source page is outside this scope until the policy is deliberately changed. Attachments are references, not embedded files.
+The generated hazard log does not contain every narrative or all mitigation evidence. Therefore the controlled scope also explicitly includes additional narratives for **all recorded hazards**, and fields/evidence/narratives for **all recorded mitigations**. Since [ADR 0019](0019-workshop-dates-are-recorded.md) it also includes **every recorded clinical safety workshop**, with its details and minutes, read from the same captured version. These appendices showed the exact recorded Markdown as text; since [ADR 0017](0017-narratives-formatted-in-the-pdf.md) they draw each narrative as its page does. A future source page is outside this scope until the policy is deliberately changed. Attachments are references, not embedded files.
 
 The request carries the full opened HEAD. Under a clean shared snapshot, check that version, validate the file and capture the committed source pages plus typed artefacts. Refuse a committed hazard log that disagrees with the current canonical generator. Release the repository lock before rendering: the build reads only its immutable capture, so later saves cannot change the document it produces. Its cover and response headers cite the captured full SHA; every page is marked as a draft.
 

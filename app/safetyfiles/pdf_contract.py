@@ -3,8 +3,9 @@
 from safety_file.errors import SafetyFileError
 
 # Adding a page to mkdocs.yml must not silently alter a reviewed download.
-# Individual hazard narratives and mitigation evidence are explicit appendices;
-# the generated log alone does not contain all of those fields.
+# Individual hazard narratives, mitigation evidence and the recorded workshops,
+# with their minutes, are explicit appendices; the generated log alone does not
+# contain all of those fields.
 PDF_PAGES = (
     ("index.md", "Overview"),
     ("clinical-risk-management-plan.md", "Clinical risk management plan"),

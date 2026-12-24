@@ -18,6 +18,9 @@ spec:
         - podSelector:
             matchLabels:
               app: {{ .Release.Name }}-scanner-watch
+        - podSelector:
+            matchLabels:
+              app: {{ .Release.Name }}-reminders
       ports:
         - port: 5432
 ---

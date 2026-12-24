@@ -45,6 +45,10 @@ export {
   takeBackMitigation,
   updateMitigation,
   verifyEvidence,
+  getWorkshops,
+  getWorkshopMinutes,
+  recordWorkshop,
+  saveWorkshopMinutes,
 } from "./api";
 export {
   blankHazard,
@@ -58,6 +62,7 @@ export {
   raisedText,
 } from "./hazardInput";
 export { hazardVersion } from "./hazardVersion";
+export { useWorkshops, type Workshops } from "./useWorkshops";
 export {
   changedSinceText,
   HAZARD_FORM_FIELDS,
@@ -172,6 +177,12 @@ export type {
   SupplierSourceList,
   SupplierSourceWrite,
   TakeBackMitigationInput,
+  RecordWorkshopInput,
+  SaveWorkshopMinutesInput,
+  WorkshopEntry,
+  WorkshopMinutes,
+  WorkshopReason,
+  WorkshopRecord,
   SupplierBlock,
   SupplierBreak,
   SupplierCell,

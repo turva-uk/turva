@@ -23,6 +23,12 @@ USAGE='Usage: apply-test <40-character commit SHA> <controls SHA-256> <automatic
 TEST_CHART=/opt/turva-test/chart
 TEST_DEPLOY=/opt/turva-test/deploy
 TEST_STATE=/var/lib/turva-test
+# How long, in seconds, a deployment waits for a scheduled run to stop: longer
+# than either CronJob's activeDeadlineSeconds, 600, and the pod's 120-second
+# termination grace after it, so the run has ended first. And how often it
+# looks.
+TEST_STOP_WAIT=780
+TEST_STOP_POLL=5
 
 # Print one SHA-256 hash of a chart folder and a deploy script. It covers
 # every file's path inside the chart and its contents, then the script's
@@ -121,6 +127,70 @@ record_pause() {
 	esac
 }
 
+# Print the runs of one scheduled job that have not finished: its pods, and
+# its Jobs with no Complete or Failed condition, since a Job can exist a
+# moment before its pod does.
+unfinished_runs() {
+	local namespace="$1"
+	local job="$2"
+	local pods
+	local jobs
+
+	pods=$(k3s kubectl -n "$namespace" get pods -l "app=turva-${job}" \
+		--field-selector=status.phase!=Succeeded,status.phase!=Failed -o name) || return 1
+	jobs=$(k3s kubectl -n "$namespace" get jobs -l "app=turva-${job}" \
+		-o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[*].type}{"\n"}{end}') || return 1
+
+	printf '%s\n' "$pods"
+	printf '%s\n' "$jobs" | awk 'NF && !/ (Complete|Failed)( |$)/ { print "job/" $1 }'
+}
+
+# Ask every scheduled run still going to stop, then wait until none is, so
+# none is reading the database or the safety files while a migration runs.
+# A run is asked with SIGTERM to its first process and never deleted: a
+# deleted pod is killed when its grace period ends, which could cut off an
+# email half sent. A reminder run stops before its next safety file, and the
+# next hourly run sends the rest. The scanner check has no handler, so it
+# ignores the signal and finishes its one check. Fails, before anything is
+# migrated, if a run is still going after TEST_STOP_WAIT seconds.
+stop_scheduled_runs() {
+	local namespace="$1"
+	local jobs=(reminders scanner-watch)
+	local job
+	local run
+	local runs
+	local running
+	local waited=0
+
+	# Called as `stop_scheduled_runs || exit 1`, where set -e is off, so
+	# every failed read is returned by hand: an unread list is never empty.
+	while true; do
+		running=""
+		for job in "${jobs[@]}"; do
+			runs=$(unfinished_runs "$namespace" "$job") || return 1
+			running="${running}${running:+ }${runs//$'\n'/ }"
+		done
+
+		if [ -z "${running// /}" ]; then
+			return 0
+		fi
+		if [ "$waited" -ge "$TEST_STOP_WAIT" ]; then
+			echo "A scheduled run did not stop: ${running}. Nothing was migrated; inspect it before retrying." >&2
+			return 1
+		fi
+
+		# Asked again on every look: a run whose pod had not started, or that
+		# was still starting Django, may have missed the last ask.
+		for run in $running; do
+			k3s kubectl -n "$namespace" exec "$run" -c web -- \
+				python -c 'import os, signal; os.kill(1, signal.SIGTERM)' >/dev/null 2>&1 || true
+		done
+
+		sleep "$TEST_STOP_POLL"
+		waited=$((waited + TEST_STOP_POLL))
+	done
+}
+
 # Refuse, before anything stops, a deployment that is paused, or whose
 # server copies of the chart and this script differ from main's, or whose
 # Secret lacks a key the chart reads.
@@ -158,6 +228,9 @@ deploy_test() {
 	check_before_stopping "${expected}" "${kind}" || exit "$?"
 	record_pause "${kind}" "${sha}"
 
+	# Scheduled runs read the database and the safety files too. Asked first,
+	# while the site still serves, so a run that will not stop leaves it up.
+	stop_scheduled_runs "$namespace" || exit 1
 	# Quiesce BEFORE changing database configuration or starting a migration.
 	# Wait for actual pod deletion, not just a scaled Deployment specification.
 	for component in frontend web; do
@@ -198,6 +271,9 @@ deploy_test() {
 	# which can outlast the later phases' 6-minute wait. Later deployments
 	# find it already running.
 	k3s kubectl -n "$namespace" rollout status deployment/turva-clamav --timeout=15m
+	# The first upgrade suspended the CronJobs. Stop any run that started
+	# before it did, then migrate.
+	stop_scheduled_runs "$namespace" || exit 1
 	upgrade false true
 	upgrade true false
 	printf 'Turva test deployment ready: %s\n' "$sha"

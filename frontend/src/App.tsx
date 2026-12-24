@@ -12,6 +12,7 @@ import { PageHeader } from "./components/typography";
 import { LoginPage } from "./pages/LoginPage";
 import {
   SafetyFileAuditTrailPage,
+  SafetyFileWorkshopsPage,
   SafetyFileDetailPage,
   SafetyFileDocumentsPage,
   SafetyFileHazardsPage,
@@ -39,6 +40,8 @@ import { SafetyFileSettingsPage } from "./pages/SafetyFileSettingsPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { VerificationConfirmPage, VerificationNoticePage } from "./pages/VerificationPage";
 import { PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/PasswordResetPage";
+import { WorkshopPage } from "./pages/WorkshopPage";
+import { WorkshopRecordPage } from "./pages/WorkshopRecordPage";
 import {
   ExtractionItemPage,
   ExtractionPage,
@@ -427,6 +430,30 @@ export function App() {
             element={
               <RequireSession verified>
                 <SafetyFileMitigationsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/workshops"
+            element={
+              <RequireSession verified>
+                <SafetyFileWorkshopsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/workshops/new"
+            element={
+              <RequireSession verified>
+                <WorkshopRecordPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/safety-files/:slug/workshops/:number"
+            element={
+              <RequireSession verified>
+                <WorkshopPage />
               </RequireSession>
             }
           />

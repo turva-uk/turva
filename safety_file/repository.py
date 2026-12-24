@@ -63,6 +63,7 @@ from .sources.originals import original_name, sha256_of
 from .sources.scanning import CheckedUpload
 from .team import FileTeam
 from .words import one_line_problem
+from .workshops import Workshop, Workshops, check_minutes
 
 MANIFEST_PATH = Path(".turva") / "manifest.yaml"
 TEAM_PATH = Path(".turva") / "team.yaml"
@@ -70,6 +71,9 @@ TEAM_PATH = Path(".turva") / "team.yaml"
 CONFIDENTIALITY_PATH = Path(".turva") / "confidentiality.yaml"
 DELEGATION_PATH = Path(".turva") / "delegation.yaml"
 EVIDENCE_PATH = Path(".turva") / "evidence.yaml"
+#: When workshops were held (ADR 0019).
+WORKSHOPS_PATH = Path(".turva") / "workshops.yaml"
+WORKSHOP_MINUTES_DIR = Path(".turva") / "workshop-minutes"
 DOCS_DIR = Path("docs")
 HAZARDS_DIR = DOCS_DIR / "hazards"
 MITIGATIONS_DIR = DOCS_DIR / "mitigations"
@@ -362,6 +366,7 @@ class SafetyFileRepository:
                     str(CONFIDENTIALITY_PATH),
                     str(DELEGATION_PATH),
                     str(EVIDENCE_PATH),
+                    str(WORKSHOPS_PATH),
                     str(MANIFEST_PATH),
                 ],
                 cwd=self.root,
@@ -903,6 +908,126 @@ class SafetyFileRepository:
                 )
 
         return problems
+
+    def workshops(self) -> Workshops:
+        """Every workshop recorded in the file, oldest first (ADR 0019).
+
+        A file that has never recorded one has no `.turva/workshops.yaml`,
+        and so has none. Version-1 and version-2 files may both hold one.
+        """
+        path = self.root / WORKSHOPS_PATH
+        if not path.exists() and not path.is_symlink():
+            return Workshops()
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(".turva/workshops.yaml must be a file")
+        try:
+            return Workshops.from_dict(yaml.safe_load(path.read_text(encoding="utf-8")))
+        except yaml.YAMLError as exc:
+            raise ValidationError("The workshop YAML could not be read") from exc
+
+    def record_workshop(
+        self, workshop: Workshop, author: Author, minutes: str | None = None
+    ) -> str | None:
+        """Add one workshop to the record, in one attributable commit (ADR 0019).
+
+        Entries only append: one already recorded is never changed or
+        removed, so a wrong one is put right by recording another. Who may
+        record is the application's decision. Minutes given here are
+        written in the same commit, as `save_workshop_minutes` writes them.
+
+        Args:
+            workshop: The workshop to add.
+            author: Who recorded it.
+            minutes: Its minutes, as Markdown, or None to write none yet.
+
+        Returns:
+            The new version.
+
+        Raises:
+            ValidationError: The file does not validate, the minutes are
+                empty or too long, or Git ignores the record's or the
+                minutes' path.
+        """
+        workshop = Workshop.from_dict(workshop.to_dict())
+        if minutes is not None:
+            minutes = check_minutes(minutes)
+
+        with self.edit():
+            self._refuse_invalid("recording a workshop")
+            recorded = Workshops((*self.workshops().workshops, workshop))
+            self._refuse_ignored(WORKSHOPS_PATH)
+            minutes_path = WORKSHOP_MINUTES_DIR / f"{len(recorded.workshops)}.md"
+            if minutes is not None:
+                self._refuse_ignored(minutes_path)
+
+            (self.root / WORKSHOPS_PATH).write_text(
+                yaml.safe_dump(recorded.to_dict(), sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+            if minutes is not None:
+                (self.root / WORKSHOP_MINUTES_DIR).mkdir(parents=True, exist_ok=True)
+                (self.root / minutes_path).write_text(minutes, encoding="utf-8")
+
+            return git.commit_all(
+                self.root,
+                f"feat(workshops): record a workshop held on {workshop.held_on.isoformat()}",
+                author=author,
+            )
+
+    def workshop_minutes(self, number: int) -> str | None:
+        """The minutes of the workshop recorded `number`th, or None when none are written.
+
+        Workshops are numbered from 1 in the order recorded, which never
+        changes, because entries only append.
+        """
+        path = self.root / WORKSHOP_MINUTES_DIR / f"{number}.md"
+        if not path.exists() and not path.is_symlink():
+            return None
+        if not path.is_file() or path.is_symlink():
+            raise ValidationError(f"{WORKSHOP_MINUTES_DIR}/{number}.md must be a file")
+
+        return path.read_text(encoding="utf-8")
+
+    def save_workshop_minutes(self, number: int, minutes: str, author: Author) -> str | None:
+        """Write the minutes of one workshop, in one attributable commit.
+
+        Unlike the workshop record, minutes are a document: each save may
+        change them, and their history is the file's Git history. Who may
+        write them is the application's decision.
+
+        Args:
+            number: The workshop's place in the order recorded, from 1.
+            minutes: The minutes, as Markdown.
+            author: Who wrote them.
+
+        Returns:
+            The new version, or None when nothing changed.
+
+        Raises:
+            ValidationError: No workshop has that number, the minutes are
+                empty or too long, the file does not validate, or Git
+                ignores the minutes' path.
+        """
+        minutes = check_minutes(minutes)
+        with self.edit():
+            self._refuse_invalid("writing a workshop's minutes")
+            count = len(self.workshops().workshops)
+            if not 1 <= number <= count:
+                raise ValidationError(f"No workshop {number} is recorded in this file")
+            path = WORKSHOP_MINUTES_DIR / f"{number}.md"
+            self._refuse_ignored(path)
+            (self.root / WORKSHOP_MINUTES_DIR).mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(minutes, encoding="utf-8")
+
+            return git.commit_all(
+                self.root,
+                f"docs(workshops): write the minutes of workshop {number}",
+                author=author,
+            )
+
+    def first_commit(self) -> Commit:
+        """The commit that created this safety file."""
+        return git.first_commit(self.root)
 
     def confidentiality(self) -> Confidentiality | None:
         """The file's NDA setting, or None when it has never been set (ADR 0011).
@@ -2077,7 +2202,70 @@ class SafetyFileRepository:
             problems.append(str(exc))
         problems.extend(self._validate_delegations())
         problems.extend(self._validate_evidence())
+        problems.extend(self._validate_workshops())
+        problems.extend(self._validate_workshop_minutes())
         return problems
+
+    def _validate_workshops(self) -> list[str]:
+        """The workshop record reads, and no committed entry was changed or removed."""
+        try:
+            self.workshops()
+        except ValidationError as exc:
+            return [str(exc)]
+
+        committed = self._committed_versions(WORKSHOPS_PATH)
+        current = self._current_text(WORKSHOPS_PATH)
+        if committed and current is None:
+            return [".turva/workshops.yaml was removed; workshops only append"]
+
+        previous: list[Any] = []
+        for text in [*committed, *([current] if current is not None else [])]:
+            try:
+                entries = (yaml.safe_load(text) or {}).get("workshops", [])
+            except yaml.YAMLError, AttributeError:
+                return [".turva/workshops.yaml could not be read as YAML"]
+            if not isinstance(entries, list) or entries[: len(previous)] != previous:
+                return [".turva/workshops.yaml changed an earlier workshop; workshops only append"]
+            previous = entries
+
+        return []
+
+    def _validate_workshop_minutes(self) -> list[str]:
+        """Each minutes file is a regular file for a workshop that is recorded."""
+        directory = self.root / WORKSHOP_MINUTES_DIR
+        if not directory.exists() and not directory.is_symlink():
+            return []
+        if not directory.is_dir() or directory.is_symlink():
+            return [f"{WORKSHOP_MINUTES_DIR} must be a directory"]
+        try:
+            count = len(self.workshops().workshops)
+        except ValidationError:
+            return []
+
+        problems: list[str] = []
+        for path in sorted(directory.iterdir()):
+            stem = path.name.removesuffix(".md")
+            if not path.name.endswith(".md") or not stem.isdecimal() or str(int(stem)) != stem:
+                problems.append(f"{WORKSHOP_MINUTES_DIR}/{path.name} is not named for a workshop")
+                continue
+            if not 1 <= int(stem) <= count:
+                problems.append(f"{WORKSHOP_MINUTES_DIR}/{path.name} has no workshop recorded")
+                continue
+            if not path.is_file() or path.is_symlink():
+                problems.append(f"{WORKSHOP_MINUTES_DIR}/{path.name} must be a file")
+                continue
+            try:
+                check_minutes(path.read_text(encoding="utf-8"))
+            except UnicodeDecodeError:
+                problems.append(f"{WORKSHOP_MINUTES_DIR}/{path.name} must be UTF-8 text")
+            except ValidationError as exc:
+                problems.append(f"{WORKSHOP_MINUTES_DIR}/{path.name}: {exc}")
+
+        return problems
+
+    def _current_text(self, file_path: Path) -> str | None:
+        path = self.root / file_path
+        return path.read_text(encoding="utf-8") if path.is_file() else None
 
     def _validate_delegations(self) -> list[str]:
         """The delegation record reads, and agrees with the team and mitigations."""

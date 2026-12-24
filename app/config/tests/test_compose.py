@@ -189,3 +189,25 @@ class TestScannerWatch:
         mounts = [str(volume).split(":")[1] for volume in self.watch()["volumes"]]
 
         assert SAFETY_FILES_IN_CONTAINER not in mounts
+
+
+class TestReminders:
+    """TH-005: the workshop reminder job runs only when asked, every hour (ADR 0019)."""
+
+    def reminders(self) -> dict[str, Any]:
+        return load_services()["reminders"]
+
+    def test_it_is_off_unless_the_reminders_profile_is_chosen(self) -> None:
+        assert self.reminders()["profiles"] == ["reminders"]
+
+    def test_it_sends_due_reminders_every_hour(self) -> None:
+        command = " ".join(self.reminders()["command"])
+
+        assert "python manage.py send_reminders" in command
+        assert "sleep 3600" in command
+
+    def test_it_reads_the_same_safety_files_as_web(self) -> None:
+        """Mounted as `web` mounts them, and writable, since a read takes the shared lock."""
+        mounts = [str(volume) for volume in self.reminders()["volumes"]]
+
+        assert f"{safety_files_mount()}:{SAFETY_FILES_IN_CONTAINER}" in mounts

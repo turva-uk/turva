@@ -14,5 +14,9 @@ riskColours: colour-blind
 # existingSecret, so a change of provider or domain needs no chart change.
 smtpPort: 587
 smtpUseTls: true
+# Workshop reminders (ADR 0019): an hourly job that emails each safety file's
+# accountable CSO when a workshop is due. Off until a deployment turns it on.
+reminders:
+  enabled: false
 serving: false
 migrate: false

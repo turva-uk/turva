@@ -3,7 +3,7 @@
  *
  * The overview shows the file's name and anything that needs attention,
  * then a card for each part: documents, team, hazards, mitigations, supplier
- * documents and the audit trail, and last the PDF download. Each card opens that part's own view,
+ * documents, workshops and the audit trail, and last the PDF download. Each card opens that part's own view,
  * at its own address, which the side bar names beneath the file. All of
  * them read the same `getFile` response, so a view shows exactly what the
  * overview counted.
@@ -48,17 +48,20 @@ import {
 import type { Column } from "../components/tables/DataTable";
 import { BodyText, PageHeader } from "../components/typography";
 import NdaBadge from "../components/safety/NdaBadge";
-import { documentPath, getFile, isNotFound } from "../lib/safety";
+import WorkshopCard from "../components/safety/WorkshopCard";
+import WorkshopTable from "../components/safety/WorkshopTable";
+import { documentPath, getFile, isNotFound, useWorkshops } from "../lib/safety";
 
 const NOT_FOUND = "That safety file does not exist, or you do not have access to it.";
 
 /** The parts of a file that have a view of their own. */
-type Part = "documents" | "hazards" | "mitigations" | "audit-trail";
+export type Part = "documents" | "hazards" | "mitigations" | "workshops" | "audit-trail";
 
 const PART_TITLES: Record<Part, string> = {
   documents: "Documents",
   hazards: "Hazards",
   mitigations: "Mitigations",
+  workshops: "Workshops",
   "audit-trail": "Audit trail",
 };
 
@@ -134,7 +137,7 @@ const documentColumns: Column<SafetyDocumentListing>[] = [
  * until it arrives. A part's view names itself beneath the file, as the
  * file team page does.
  */
-function SafetyFileLoader({
+export function SafetyFileLoader({
   part,
   children,
 }: {
@@ -233,19 +236,26 @@ function RepositoryMissing({ detail }: { detail: SafetyFileDetail }) {
   );
 }
 
-/** A part's view: its title, the file it belongs to, then its content. */
-function PartView({
+/**
+ * A part's view: its title, the file it belongs to, then its content. A
+ * form that adds to the part, such as recording a workshop, gives its own
+ * title. It adds no level to the side bar, which marks the part, as a new
+ * mitigation's form marks "Mitigations".
+ */
+export function PartView({
   part,
   detail,
+  title,
   children,
 }: {
   part: Part;
   detail: SafetyFileDetail;
+  title?: string;
   children: ReactNode;
 }) {
   return (
     <Stack gap="lg">
-      <PageHeader title={PART_TITLES[part]} subtitle={detail.safety_file.name} />
+      <PageHeader title={title ?? PART_TITLES[part]} subtitle={detail.safety_file.name} />
       <ValidationProblems detail={detail} />
       {detail.repository_missing ? <RepositoryMissing detail={detail} /> : children}
     </Stack>
@@ -341,6 +351,7 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
   const blocking = detail.blocking ?? [];
   const open = hazards.filter((hazard) => hazard.status === "open").length;
   const team = detail.team;
+  const workshops = useWorkshops(file.slug, Boolean(detail.repository_missing));
 
   const teamSummary = team
     ? `Accountable CSO: ${team.accountable.name} (${team.accountable.email}). ${team.organisation_name}, ${count(team.collaborators.length, "named CSO collaborator")}.`
@@ -429,6 +440,13 @@ function Overview({ detail }: { detail: SafetyFileDetail }) {
                 void navigate(uploadFirst ? `${path}/sources/new` : `${path}/sources`)
               }
             />
+            {(workshops.record || workshops.error) && (
+              <WorkshopCard
+                record={workshops.record ?? { latest: null }}
+                error={workshops.error}
+                onOpen={() => void navigate(`${path}/workshops`)}
+              />
+            )}
             <ActionCard
               icon={<IconClock />}
               title="Audit trail"
@@ -609,6 +627,61 @@ export function SafetyFileMitigationsPage() {
         );
       }}
     </SafetyFileLoader>
+  );
+}
+
+export function SafetyFileWorkshopsPage() {
+  return (
+    <SafetyFileLoader part="workshops">
+      {(detail) => (
+        <PartView part="workshops" detail={detail}>
+          <Workshops detail={detail} />
+        </PartView>
+      )}
+    </SafetyFileLoader>
+  );
+}
+
+/**
+ * Every workshop the file records, newest held first (ADR 0019). The
+ * person who may record one is offered **Record a workshop**, which opens
+ * the file's Record a workshop page. A failed read says so in place of the
+ * list, so it never reads as none recorded.
+ */
+function Workshops({ detail }: { detail: SafetyFileDetail }) {
+  const slug = detail.safety_file.slug;
+  const { record, error } = useWorkshops(slug);
+  const navigate = useNavigate();
+
+  if (error) {
+    return (
+      <PageStateMessage
+        role="alert"
+        icon={<IconAlertCircle />}
+        colour="alert"
+        title="Could not read the workshops"
+        description={error}
+      />
+    );
+  }
+  if (record === null) return <PageSpinner label="Loading the workshops" />;
+
+  return (
+    <>
+      <BodyText>
+        This file's clinical safety workshops. Open one to see who attended and its minutes.
+        Turva reminds the accountable CSO when the next is due, until it is recorded.
+      </BodyText>
+      <WorkshopTable
+        workshops={record.workshops}
+        onOpen={(number) => void navigate(`/safety-files/${slug}/workshops/${number}`)}
+        onRecord={
+          record.can_record
+            ? () => void navigate(`/safety-files/${slug}/workshops/new`)
+            : undefined
+        }
+      />
+    </>
   );
 }
 

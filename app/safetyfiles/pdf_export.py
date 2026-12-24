@@ -28,6 +28,7 @@ from app.safetyfiles.narratives import (
 )
 from app.safetyfiles.pdf_contract import PDF_PAGES, PDFExportError
 from app.safetyfiles.plain_fields import first_unfaithful, pdf_readings
+from app.safetyfiles.workshops import MINUTES_SOURCE_PATH
 from safety_file import SafetyFileRepository
 from safety_file.errors import StaleVersionError
 from safety_file.git import Commit
@@ -85,6 +86,47 @@ def _narrative(
     }
 
 
+def _workshops(repository: SafetyFileRepository, site: SiteReading | None) -> list[dict]:
+    """Every workshop recorded, newest held first, with its minutes, as the download draws them.
+
+    The order is the Workshops page's: newest held first, and of two held
+    the same day, the one recorded later first. Each workshop's minutes are
+    sent as a narrative is, formatted only where its page draws all of them
+    with nothing unsupported, and otherwise printed as written under a
+    warning (ADR 0017). They are read inside the export's snapshot, so they
+    are the minutes at the exported version (ADR 0005).
+    """
+    sent: list[dict] = []
+
+    for number, workshop in enumerate(repository.workshops().workshops, start=1):
+        minutes = repository.workshop_minutes(number) or ""
+        reading = shown_reading(minutes, MINUTES_SOURCE_PATH, site=site) if minutes else None
+        sent.append(
+            {
+                "id": f"workshop-{number}",
+                "number": number,
+                "held_on": workshop.held_on.isoformat(),
+                "next_due_by": workshop.next_due_by.isoformat() if workshop.next_due_by else None,
+                "title": workshop.title,
+                "attendees": list(workshop.attendees),
+                "recorded_by": workshop.recorded_by.name,
+                "recorded_at": workshop.recorded_at,
+                "body": minutes,
+                "narrative": {
+                    "source": shown_source(minutes, site),
+                    "formatted": reading is not None
+                    and reading["available"] is True
+                    and reading["unsupported"] == 0,
+                },
+            }
+        )
+
+    sent.sort(key=lambda workshop: workshop["number"], reverse=True)
+    sent.sort(key=lambda workshop: workshop["held_on"], reverse=True)
+
+    return sent
+
+
 def exporter_fingerprint() -> str:
     """Changes to code, CSS, scope or renderer versions invalidate old output."""
     source = Path(__file__).parent
@@ -101,6 +143,8 @@ def exporter_fingerprint() -> str:
         "pdf-print.css",
         "plain_fields.py",
         "narratives.py",
+        # Where the minutes are read as if they sat, so how their links read.
+        "workshops.py",
     ):
         digest.update((source / name).read_bytes())
     digest.update((source.parent / "requirements.txt").read_bytes())
@@ -270,6 +314,10 @@ def safety_file_pdf(repository: SafetyFileRepository, *, expected_head: str) -> 
             # replaced ones included, so a reviewer sees what each member sent
             # and who verified or returned it (ADR 0018).
             "evidence": [value.to_dict() for value in repository.evidence().submissions],
+            # Every workshop recorded at this version, with its minutes
+            # (ADR 0019), so a reviewer sees when the hazards were reviewed,
+            # by whom, and what was found.
+            "workshops": _workshops(repository, site),
             # Everyone who has made a commit to the file up to this version,
             # so the export names everyone who touched the safety case
             # (ADR 0015), not only those on the team now.
