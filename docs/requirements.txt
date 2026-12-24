@@ -62,7 +62,7 @@ pymdown-extensions==12.3
     #   zensical
 python-dateutil==2.9.0.post0
     # via ghp-import
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via
     #   mkdocs
     #   mkdocs-get-deps
