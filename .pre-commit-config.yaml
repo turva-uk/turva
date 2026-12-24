@@ -58,7 +58,7 @@ repos:
   # CLI import only; the normal hook does not load a Django settings plugin.
   # pre-commit's pinned typed API covers the hook classifier integration.
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+    rev: v2.5.0
     hooks:
       - id: mypy
         files: ^(safety_file|demo|s)/|^manage\.py$
