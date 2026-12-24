@@ -50,7 +50,7 @@ fonttools[woff]==4.68.0
     # via weasyprint
 gunicorn==27.0.1
     # via -r requirements.in
-hypothesis==6.173.3
+hypothesis==6.177.1
     # via -r requirements.dev.in
 iniconfig==2.3.1
     # via pytest
@@ -120,7 +120,7 @@ pymdown-extensions==13.1.2
     # via
     #   -r requirements.in
     #   zensical
-pypdf==7.3.1
+pypdf==7.4.0
     # via -r requirements.dev.in
 pypdfium2==5.15.2
     # via
@@ -140,7 +140,7 @@ pytest-django==4.14.0
     # via -r requirements.dev.in
 python-docx==1.2.0
     # via -r ../safety_file/requirements.in
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via
     #   -r ../safety_file/requirements.in
     #   libcst
