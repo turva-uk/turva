@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import type {
+  EvidenceSubmission,
   MitigationDelegation,
   MitigationDetail as MitigationDetailData,
 } from "../api/types";
@@ -16,6 +17,9 @@ import AssignMitigationForm, {
   type DelegationValues,
 } from "../components/safety/AssignMitigationForm";
 import AuditTrailTable from "../components/safety/AuditTrailTable";
+import EvidenceSubmissionsTable, {
+  type ReturnValues,
+} from "../components/safety/EvidenceSubmissionsTable";
 import { usePageSublink } from "../components/navigation";
 import { useReplaceableMessage } from "../components/page-message";
 import MitigationDetail from "../components/safety/MitigationDetail";
@@ -27,15 +31,18 @@ import {
   isConflict,
   isNotFound,
   narrativeReadingOf,
+  returnEvidence,
   takeBackMitigation,
+  verifyEvidence,
 } from "../lib/safety";
 import { apiFailure } from "../lib/forms";
+import { inboxChanged } from "../lib/inbox";
 
 const NOT_FOUND = "That mitigation does not exist, or you do not have access to it.";
 const CONFLICT =
   "Somebody changed this safety file after you opened it. Nothing was saved. Reload the page and try again.";
 
-/** Why a give or take back failed, in words the CSO can act on. */
+/** Why a give, take back, verify or return failed, in words the CSO can act on. */
 function failureOf(reason: unknown): string {
   if (isConflict(reason)) return CONFLICT;
 
@@ -177,6 +184,66 @@ function Mitigation({
       description: `${delegation.name} can no longer read ${mitigation.id}. Their delegation stays in this table, marked as removed.`,
     });
   }
+
+  /**
+   * Verifies a waiting submission, once confirmed, then reads the page
+   * again, so the mitigation shows its new status and evidence before the
+   * page says so. A failure is handed back for the pop-up to show.
+   */
+  async function verify(submission: EvidenceSubmission): Promise<string | null> {
+    showOutcome(null);
+
+    try {
+      await verifyEvidence(slug, mitigation.id, submission.id, {
+        expected_head: data.head_sha,
+      });
+    } catch (failed: unknown) {
+      return failureOf(failed);
+    }
+
+    await reload();
+    // A decided submission leaves the inbox, so the envelope asks again.
+    inboxChanged();
+    showOutcome({
+      variant: "success",
+      title: "Verified",
+      description: `${mitigation.id} now reads verified, with ${submission.name}'s evidence, recorded as your judgement.`,
+    });
+
+    return null;
+  }
+
+  /** Returns a waiting submission with a reason, then reads the page again and says so. */
+  async function giveBack(
+    submission: EvidenceSubmission,
+    reason: string,
+  ): Promise<FormSubmitResult<ReturnValues>> {
+    showOutcome(null);
+
+    try {
+      await returnEvidence(slug, mitigation.id, submission.id, {
+        reason,
+        expected_head: data.head_sha,
+      });
+    } catch (failed: unknown) {
+      return failed instanceof ApiError && !isConflict(failed)
+        ? apiFailure<ReturnValues>(failed, "Not returned", ["reason"])
+        : {
+            state: "error",
+            message: { title: "Not returned", description: failureOf(failed) },
+          };
+    }
+
+    await reload();
+    inboxChanged();
+    const message = {
+      title: "Returned",
+      description: `${submission.name} can see your reason on their page. ${mitigation.id} has not changed.`,
+    };
+    showOutcome({ variant: "success", ...message });
+
+    return { state: "success", message };
+  }
   const filePath = `/safety-files/${slug}`;
 
   // The side bar shows where the mitigation sits: its file, the file's
@@ -249,6 +316,18 @@ function Mitigation({
             onRemoveAccess={removeAccess}
             error={failure}
           />
+        )}
+
+        {data.submissions.length > 0 && (
+          <Stack gap="md">
+            <Heading>Evidence submissions</Heading>
+            <EvidenceSubmissionsTable
+              mitigationId={mitigation.id}
+              submissions={data.submissions}
+              onVerify={verify}
+              onReturn={giveBack}
+            />
+          </Stack>
         )}
 
         <Stack gap="xs">

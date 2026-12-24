@@ -247,7 +247,7 @@ describe("MainLayout's envelope and footer", () => {
         new Response(
           JSON.stringify({
             total: 3,
-            sources: [{ source: "delegation_notice", kind: "notice", count: 3 }],
+            sources: [{ source: "evidence_to_give", kind: "task", count: 3 }],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),

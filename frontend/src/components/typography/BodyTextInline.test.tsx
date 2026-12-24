@@ -41,4 +41,14 @@ describe("BodyTextInline", () => {
     expect(element).toHaveStyle({ fontWeight: "700" });
     expect(element.tagName).toBe("SPAN");
   });
+
+  it("is heavier than bold for a line not yet opened, whatever bold says", () => {
+    renderWithMantine(
+      <BodyTextInline heavy bold>
+        Verify evidence
+      </BodyTextInline>,
+    );
+
+    expect(screen.getByText("Verify evidence")).toHaveStyle({ fontWeight: "800" });
+  });
 });

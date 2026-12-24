@@ -68,6 +68,13 @@ export interface MitigationDetailProps {
    * no hazards were sent. Their IDs are named, and nothing is called missing.
    */
   hazardsWithheld?: boolean;
+  /**
+   * The evidence section's heading. A member's page calls it "Evidence on
+   * record", since the text may be anybody's, their own once a CSO verifies it.
+   */
+  evidenceHeading?: string;
+  /** A line under the evidence heading, saying what the section is. Left out when not given. */
+  evidenceNote?: string;
 }
 
 const hazardColumns: Column<Hazard>[] = [
@@ -94,6 +101,8 @@ export default function MitigationDetail({
   showTitle = true,
   onSelectHazard,
   hazardsWithheld = false,
+  evidenceHeading = "Implementation and verification evidence",
+  evidenceNote,
 }: MitigationDetailProps) {
   const linked = mitigation.hazards.flatMap((id) => {
     const hazard = hazards.find((h) => h.id === id);
@@ -159,7 +168,8 @@ export default function MitigationDetail({
       </Stack>
 
       <Stack gap="xs">
-        <Heading>Implementation and verification evidence</Heading>
+        <Heading>{evidenceHeading}</Heading>
+        {evidenceNote && <BodyText>{evidenceNote}</BodyText>}
         <BodyText preserveLines>
           {mitigation.evidence.trim()
             ? mitigation.evidence
@@ -174,7 +184,7 @@ export default function MitigationDetail({
         {hazardsWithheld && (
           <BodyText>
             {mitigation.hazards.length > 0
-              ? `Recorded against ${mitigation.hazards.join(", ")}. You were given this mitigation alone, so the hazards are not shown.`
+              ? `Recorded against ${mitigation.hazards.join(", ")}.`
               : "No linked hazards recorded."}
           </BodyText>
         )}

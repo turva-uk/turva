@@ -13,6 +13,11 @@
  * Text here means a string or number, a fragment, which is how cells
  * mix words with a date, or `FormattedDate`, a component that renders
  * bare text and would otherwise lose the body style.
+ *
+ * Text in a row still waiting on its person is drawn heavy, as an
+ * email client draws unread mail, and text in a row its person can no
+ * longer act on is drawn in the muted text colour. A control is left as
+ * it is.
  */
 
 import type { ReactNode } from "react";
@@ -22,11 +27,21 @@ import { isTextContent } from "./cellText";
 export interface CellContentProps {
   /** What the column's render function returned */
   children: ReactNode;
+  /** Whether the row still waits on its person */
+  toDo?: boolean;
+  /** Whether its person can no longer act on the row: its text is the muted colour */
+  muted?: boolean;
 }
 
-export default function CellContent({ children }: CellContentProps) {
+export default function CellContent({
+  children,
+  toDo = false,
+  muted = false,
+}: CellContentProps) {
   return isTextContent(children) ? (
-    <BodyTextInline>{children}</BodyTextInline>
+    <BodyTextInline heavy={toDo} c={muted ? "var(--muted-text-color)" : undefined}>
+      {children}
+    </BodyTextInline>
   ) : (
     <>{children}</>
   );

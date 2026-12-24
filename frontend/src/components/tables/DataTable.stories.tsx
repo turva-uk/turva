@@ -403,6 +403,53 @@ export const EmptyWithAnAction: Story = {
 };
 
 /**
+ * Rows to do
+ *
+ * As an inbox draws them: a row still waiting on its person is heavy, as
+ * an email client draws unread mail, and a screen reader hears "To do"
+ * before its first cell.
+ */
+export const ToDoRows: Story = {
+  args: {
+    data: sampleUsers,
+    columns: userColumns,
+    onRowClick: fn(),
+    getRowKey: (user) => user.id,
+    isToDo: (user) => user.id === 1 || user.id === 3,
+  },
+};
+
+/**
+ * Rows to do, as cards
+ *
+ * A narrow space draws cards, and a card to do is heavy too.
+ */
+export const ToDoRowsAsCards: Story = {
+  args: {
+    ...ToDoRows.args,
+    cardsBelow: 1000,
+  },
+};
+
+/**
+ * Rows their person can no longer act on
+ *
+ * As an inbox draws a row whose access has ended: in the muted text
+ * colour, beside a row to do. The row still opens, so the page can say
+ * what happened, and in dark mode it hovers to the stripe's colour.
+ */
+export const MutedRows: Story = {
+  args: {
+    data: sampleUsers,
+    columns: userColumns,
+    onRowClick: fn(),
+    getRowKey: (user) => user.id,
+    isToDo: (user) => user.id === 1,
+    isMuted: (user) => user.id === 2 || user.id === 3,
+  },
+};
+
+/**
  * Error State
  *
  * Shows an error alert when data fails to load.
@@ -439,5 +486,15 @@ export const DarkMode: Story = {
 
 export const DarkModeLoading: Story = {
   ...Loading,
+  globals: { colorScheme: "dark" },
+};
+
+export const DarkModeToDoRows: Story = {
+  ...ToDoRows,
+  globals: { colorScheme: "dark" },
+};
+
+export const DarkModeMutedRows: Story = {
+  ...MutedRows,
   globals: { colorScheme: "dark" },
 };

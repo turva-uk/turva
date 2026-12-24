@@ -7,8 +7,7 @@
  * severity and likelihood; no type a request sends carries one (TH-008).
  *
  * Below the re-exports are the types for features Turva's API does not
- * have yet: documents, the process, sign-off,
- * assignments and workshops. The components ported from Quill show
+ * have yet: documents, the process, sign-off and workshops. The components ported from Quill show
  * these, and their stories say so. Each is written in Turva's naming
  * (`slug`, `head_sha`, `organisation`) and may change when its route is
  * written.
@@ -38,7 +37,6 @@ export type {
   MemberMitigation,
   Mitigation,
   MitigationDetail,
-  MitigationGivenToMe,
   MitigationDelegation,
   TeamMemberStatus,
   DelegationAccess,
@@ -59,6 +57,11 @@ export type {
   SupplierSourceList,
   SupplierSourceWrite,
   TakeBackMitigationInput,
+  EvidenceStanding,
+  EvidenceSubmission,
+  SubmitEvidenceInput,
+  VerifyEvidenceInput,
+  ReturnEvidenceInput,
   SupplierBlock,
   SupplierBreak,
   SupplierCell,
@@ -358,37 +361,11 @@ export interface SignOffs {
   unassessed_residual: string[];
 }
 
-/** One mitigation out with somebody, for the officer's view. Not yet in Turva's API. */
-export interface Assignment {
-  id: string;
-  mitigation_id: string;
-  mitigation_title: string;
-  assignee_id: string;
-  assignee_name: string;
-  assigned_by_name: string;
-  assigned_at: string;
-}
-
 /** A member of the file's organisation a mitigation can go to. Not yet in Turva's API. */
 export interface Member {
   id: string;
   name: string;
 }
-
-/** One mitigation the signed-in person has been asked to evidence. Not yet in Turva's API. */
-export interface MyAssignment {
-  id: string;
-  slug: string;
-  file_name: string;
-  organisation: string;
-  assigned_by_name: string;
-  assigned_at: string;
-  mitigation: Mitigation;
-  head_sha: string | null;
-}
-
-/** A member supplies implementation evidence; verification remains a CSO decision. Not yet in Turva's API. */
-export type AssigneeStatus = "proposed" | "implemented";
 
 /** A hazard workshop, as a form would send it. Not yet in Turva's API. */
 export interface WorkshopInput {
@@ -409,7 +386,6 @@ export interface SafetyFileExtras {
   posts: Post[];
   process: SafetyProcess | null;
   sign_offs: SignOffs | null;
-  assignments: Assignment[];
   members: Member[];
 }
 

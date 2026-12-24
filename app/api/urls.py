@@ -10,7 +10,7 @@ a second `include()` rather than a branch inside every view.
 
 from django.urls import path
 
-from app.api import confidentiality, inbox, members, organisations, sources, views
+from app.api import confidentiality, evidence, inbox, members, organisations, sources, views
 
 app_name = "v1"
 
@@ -142,10 +142,21 @@ urlpatterns = [
         name="member-mitigation-seen",
     ),
     path("inbox/", inbox.InboxView.as_view(), name="inbox"),
+    path("inbox/items/", inbox.InboxItemsView.as_view(), name="inbox-items"),
     path(
-        "mitigations/given-to-me/",
-        members.MitigationsGivenToMeView.as_view(),
-        name="mitigations-given-to-me",
+        "safety-files/<slug:slug>/mitigations/<str:mitigation_id>/evidence/",
+        evidence.MitigationEvidenceView.as_view(),
+        name="mitigation-evidence",
+    ),
+    path(
+        "safety-files/<slug:slug>/mitigations/<str:mitigation_id>/evidence/<uuid:submission_id>/verify/",
+        evidence.EvidenceDecisionView.as_view(outcome="verify"),
+        name="mitigation-evidence-verify",
+    ),
+    path(
+        "safety-files/<slug:slug>/mitigations/<str:mitigation_id>/evidence/<uuid:submission_id>/return/",
+        evidence.EvidenceDecisionView.as_view(outcome="return"),
+        name="mitigation-evidence-return",
     ),
     path(
         "safety-files/<slug:slug>/sources/",

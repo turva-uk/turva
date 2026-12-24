@@ -1,13 +1,15 @@
-"""The sources of the inbox: what each feature says is waiting on somebody.
+"""The sources of the inbox: what each kind of row still waiting on somebody counts.
 
-**Nothing is copied into an inbox table.** Each source answers from its own
-feature's records, so the count cannot drift from the thing it counts, and
-no feature has to remember to keep a copy in step.
+**Nothing is copied into an inbox table.** Each source counts the rows of
+the inbox's one list, `inbox_items`, still to do, so the envelope's number
+is always the number of rows the inbox draws heavy, and cannot drift from
+the records the list is read from.
 
-**Each source says which kind of thing it holds.** A notice, such as "a
-mitigation has been delegated to you", waits until its person opens it. A
-task, such as returning evidence for a mitigation, waits until it is done,
-since a task opened and then forgotten is still work nobody is doing.
+**Each source says which kind of thing it holds.** A notice, such as "your
+evidence was verified", waits until its person opens it. A task, such as
+giving evidence for a mitigation, waits until it is done, since a task
+opened and then forgotten is still work nobody is doing. The list decides
+which rows are to do; the kind tells the envelope why.
 
 **A source never returns anything a person wrote.** It counts; the words
 stay on the feature's own page, behind that page's access checks.
@@ -22,7 +24,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from app.safetyfiles.inbox import Actor, mitigations_given_to
+from app.safetyfiles.inbox import Actor, Ask, InboxItem, inbox_items
 
 
 class Kind(StrEnum):
@@ -41,12 +43,13 @@ class InboxSource:
     Attributes:
         key: The source's name, which the frontend knows it by.
         kind: Whether its things clear on opening or on being done.
-        count: How many things are waiting on the person given.
+        count: How many of the person's rows it has waiting, given
+            their whole list.
     """
 
     key: str
     kind: Kind
-    count: Callable[[Actor], int]
+    count: Callable[[Sequence[InboxItem]], int]
 
 
 @dataclass(frozen=True)
@@ -64,14 +67,22 @@ class SourceCount:
     count: int
 
 
-def _delegation_notices(actor: Actor) -> int:
-    """Delegations made to the person that they have not yet opened."""
-    return sum(1 for item in mitigations_given_to(actor) if item.new)
+def _rows_to_do(ask: Ask) -> Callable[[Sequence[InboxItem]], int]:
+    """Count the rows still to do that ask one thing."""
+
+    def count(items: Sequence[InboxItem]) -> int:
+        return sum(1 for item in items if item.to_do and item.ask == ask)
+
+    return count
 
 
-#: Every source, in the order the inbox shows them.
+#: Every source, in the order the inbox shows them. Together they count
+#: every ask that can be to do, so the total is every heavy row.
 SOURCES: tuple[InboxSource, ...] = (
-    InboxSource(key="delegation_notice", kind=Kind.NOTICE, count=_delegation_notices),
+    InboxSource(key="evidence_to_give", kind=Kind.TASK, count=_rows_to_do("give_evidence")),
+    InboxSource(key="evidence_to_decide", kind=Kind.TASK, count=_rows_to_do("verify_evidence")),
+    InboxSource(key="evidence_returned", kind=Kind.TASK, count=_rows_to_do("give_evidence_again")),
+    InboxSource(key="evidence_verified", kind=Kind.NOTICE, count=_rows_to_do("evidence_verified")),
 )
 
 
@@ -86,10 +97,12 @@ def waiting_for(actor: Actor, sources: Sequence[InboxSource] = SOURCES) -> list[
     Returns:
         One count for each source with anything waiting.
     """
+    # One read of the list, which every source counts from.
+    items = inbox_items(actor)
     found: list[SourceCount] = []
 
     for source in sources:
-        count = source.count(actor)
+        count = source.count(items)
         if count > 0:
             found.append(SourceCount(source=source.key, kind=source.kind, count=count))
 

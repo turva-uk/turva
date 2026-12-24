@@ -22,7 +22,8 @@ from app.safetyfiles.access import (
     locked_file,
 )
 from app.safetyfiles.delegation_index import index_delegations
-from app.safetyfiles.models import SafetyFile
+from app.safetyfiles.inbox import record_rows
+from app.safetyfiles.models import InboxRowKind, SafetyFile
 from app.safetyfiles.services import author_for
 from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations, Removal
 from safety_file.errors import (
@@ -327,6 +328,14 @@ def give_mitigation(
         # inbox misses the delegation until the index is rebuilt.
         delegations = repository.delegations()
         index_delegations(current, delegations)
+        # The member's inbox row, kept even if it is taken back unread.
+        record_rows(
+            current,
+            InboxRowKind.DELEGATION,
+            mitigation_id,
+            membership.user_id,
+            [membership.user_id],
+        )
 
         return changed or team, delegations, repository.head_sha
 

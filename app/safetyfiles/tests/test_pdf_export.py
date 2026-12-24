@@ -34,6 +34,7 @@ from app.safetyfiles.pdf_worker import (
 from demo.build import build as build_demo
 from safety_file import Author, git
 from safety_file.delegation import Actor, DelegatedPerson, Delegation, Delegations, Removal
+from safety_file.evidence import Decision, EvidenceRecord, Submission
 from safety_file.team import FileTeam, TeamMember, TeamPerson
 
 
@@ -215,9 +216,119 @@ def test_the_pdf_names_mitigation_members_and_everyone_who_saved_to_the_file(set
     assert "Ask: Fictional: check the alert thresholds. Access recorded as active." in flat
     assert "Ask: Fictional: check the first threshold. Access removed" in flat
     assert "by Fictional accountable CSO: Fictional: done." in flat
+    assert "Evidence from members" in flat
     assert "Everyone who has saved to this file" in text
     assert "Fictional former administrator" in text
     assert "not who may change it now" in text
+
+
+def test_the_pdf_records_every_member_submission_and_what_became_of_it(settings):
+    """TH-006, ADR 0018: a reviewer sees every piece of member evidence, waiting,
+    verified, returned or replaced, with who decided, when and why."""
+    repository = build_demo(settings.SAFETY_FILE_ROOT / "evidence-demo")
+    cso = TeamPerson(
+        user_id=str(uuid4()),
+        membership_id=str(uuid4()),
+        appointment_id=str(uuid4()),
+        name="Fictional accountable CSO",
+        email="accountable@riverbank.example.nhs.uk",
+    )
+    identity = {
+        "user_id": str(uuid4()),
+        "membership_id": str(uuid4()),
+        "tenure_id": str(uuid4()),
+        "name": "Fictional supplier engineer",
+        "email": "engineer@supplier.example.com",
+    }
+    by = Actor(user_id=cso.user_id, name=cso.name, email=cso.email)
+    mitigation_id = repository.mitigations()[0].id
+    delegation = Delegation(
+        id=str(uuid4()),
+        mitigation_id=mitigation_id,
+        person=DelegatedPerson(**identity),
+        ask="Fictional: evidence the alert thresholds.",
+        delegated_by=by,
+        delegated_at="2026-12-20T09:00:00+00:00",
+    )
+    team = FileTeam(
+        organisation_id=str(uuid4()),
+        organisation_name="Fictional organisation",
+        accountable=cso,
+        collaborators=(),
+        members=(TeamMember(**identity),),
+        reason="Fictional: the engineer evidences the alert thresholds.",
+    )
+    author = Author("Fictional accountable CSO", "accountable@riverbank.example.nhs.uk")
+    repository.save_team(replace(team, members=()), author)
+    repository.save_delegations(
+        Delegations((delegation,)), author, message="feat(delegation): delegate", team=team
+    )
+    based_on = repository.head_sha
+    ids = [str(uuid4()) for _ in range(4)]
+
+    def sent(index: int, statement: str, **changes) -> Submission:
+        return Submission(
+            id=ids[index],
+            delegation_id=delegation.id,
+            mitigation_id=mitigation_id,
+            person=delegation.person,
+            statement=statement,
+            references=("Fictional test log TL-42",) if index == 0 else (),
+            based_on=based_on,
+            submitted_at=f"2026-12-2{index}T10:00:00+00:00",
+            **changes,
+        )
+
+    record = EvidenceRecord(
+        (
+            sent(
+                0,
+                "Fictional: thresholds set.",
+                decision=Decision(by=by, at="2026-12-20T12:00:00+00:00", outcome="verified"),
+            ),
+            sent(
+                1,
+                "Fictional: thresholds changed.",
+                decision=Decision(
+                    by=by,
+                    at="2026-12-21T12:00:00+00:00",
+                    outcome="returned",
+                    reason="Fictional: name the test dates.",
+                ),
+            ),
+            sent(2, "Fictional: first draft of the dates.", replaced_by=ids[3]),
+            sent(3, "Fictional: tested on 1 December."),
+        )
+    )
+    repository.save_evidence(record, author, message="feat(evidence): fictional history")
+
+    result = safety_file_pdf(repository, expected_head=repository.head_sha)
+    text = "\n".join(
+        page.extract_text() for page in PdfReader(BytesIO(result.path.read_bytes())).pages
+    )
+    flat = " ".join(text.split())
+
+    assert "Evidence from members" in flat
+    assert "A verification is a CSO's recorded judgement" in flat
+    assert f"{mitigation_id} from Fictional supplier engineer" in flat
+    assert f"on source version {based_on}" in flat
+    assert "References: Fictional test log TL-42" in flat
+    assert "References: None given." in flat
+    assert (
+        "Verified 2026-12-20T12:00:00+00:00 by Fictional accountable CSO "
+        "<accountable@riverbank.example.nhs.uk>." in flat
+    )
+    assert "Returned 2026-12-21T12:00:00+00:00 by Fictional accountable CSO" in flat
+    assert ": Fictional: name the test dates." in flat
+    assert "Replaced by a later submission before it was decided." in flat
+    assert "Waiting for a CSO to verify or return it." in flat
+    for statement in (
+        "Fictional: thresholds set.",
+        "Fictional: thresholds changed.",
+        "Fictional: first draft of the dates.",
+        "Fictional: tested on 1 December.",
+    ):
+        assert statement in flat
 
 
 def test_an_unassessed_residual_reads_the_same_in_the_pdf(settings):

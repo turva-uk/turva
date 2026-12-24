@@ -43,6 +43,11 @@ export interface FormStatusMessage {
    * nothing to lose.
    */
   nothingSent?: boolean;
+  /**
+   * A button beneath the message, opening in a new tab so the draft stays
+   * open, such as "Open latest version" after a save somebody overtook.
+   */
+  action?: { label: string; href: string };
 }
 
 export interface FormContextValue<T extends FieldValues = FieldValues> {

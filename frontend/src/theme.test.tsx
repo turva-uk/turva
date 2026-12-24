@@ -24,6 +24,7 @@ import {
   linkColourVariables,
   navIconColourValues,
   navIconCurrentColourValues,
+  mutedTextColourValues,
   noticeColourValues,
   primaryScale,
   DEFAULT_RISK_COLOUR_SET,
@@ -274,6 +275,40 @@ describe("shared component tokens", () => {
     }
     // Last, so on <html> it wins over :root, which matches as strongly.
     expect(css.indexOf('[data-risk-colours="nhs"]')).toBeGreaterThan(css.indexOf(":root"));
+  });
+
+  it("registers the muted text colour for a row without access, in each scheme", () => {
+    const resolved = cssVariablesResolver(mergeMantineTheme(DEFAULT_THEME, theme));
+
+    expect(resolved.light["--muted-text-color"]).toBe(mutedTextColourValues.light);
+    expect(resolved.dark["--muted-text-color"]).toBe(mutedTextColourValues.dark);
+  });
+
+  it.each([
+    // The page, a card, the table's stripe and its hover.
+    ["light", mutedTextColourValues.light, ["#ffffff", greyScale[0], greyScale[1]]],
+    // The page, a card, and the stripe, which a muted row also hovers to.
+    [
+      "dark",
+      mutedTextColourValues.dark,
+      [DARK_SURFACES.body, DARK_SURFACES.card, primaryScale[9]],
+    ],
+  ] as const)(
+    "keeps muted text at least 4.5:1 on every surface a row sits on, in %s mode",
+    (_scheme, colour, surfaces) => {
+      for (const surface of surfaces) {
+        expect(contrast(colour, surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it("draws muted text paler than the foundation text, in each scheme", () => {
+    expect(contrast(mutedTextColourValues.light, "#ffffff")).toBeLessThan(
+      contrast(primaryScale[9], "#ffffff"),
+    );
+    expect(contrast(mutedTextColourValues.dark, DARK_SURFACES.body)).toBeLessThan(
+      contrast(DEFAULT_THEME.colors.dark[0], DARK_SURFACES.body),
+    );
   });
 
   it("gives the foundation text at least 4.5:1 on the notice wash, in each colour scheme", () => {

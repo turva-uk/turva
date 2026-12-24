@@ -14,7 +14,7 @@ and file teams are recorded in version-2 Git repositories, not this owner
 column. The organisation binding and team-managed marker are rebuildable
 candidate-list indexes, never an access grant. Current memberships and CSO
 appointments belong to the deployment and must not be recreated from Git.
-`ScannerAlertState` and `DelegationSeen` are operational state of the same
+`ScannerAlertState` and `SubmissionSeen` are operational state of the same
 kind, about this deployment's scanner and what each person has opened, and
 each says so.
 """
@@ -165,42 +165,6 @@ class IndexedDelegation(models.Model):
         return f"{self.mitigation_id} in {self.safety_file_id}"
 
 
-class DelegationSeen(models.Model):
-    """When a person first opened a delegation made to them, for their inbox (ADR 0016).
-
-    Operational state about one person's reading, not safety evidence: it
-    says nothing about the safety case, so it lives only here, and
-    `reindex_safety_files` leaves it alone. Losing it only makes each
-    delegation show as new again.
-
-    It has no link to `IndexedDelegation`, which is deleted and rebuilt
-    whenever a file's delegations are saved and would take every mark with
-    it. It is keyed on the delegation's own ID instead, so a delegation made
-    again after access was removed is a new delegation, and new again.
-    """
-
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="seen_delegations"
-    )
-    safety_file = models.ForeignKey(
-        SafetyFile, on_delete=models.CASCADE, related_name="seen_delegations"
-    )
-    #: The delegation's own ID in the file's `.turva/delegation.yaml`.
-    delegation_id = models.UUIDField()
-    seen_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["user", "safety_file", "delegation_id"],
-                name="one_seen_mark_per_person_and_delegation",
-            )
-        ]
-
-    def __str__(self) -> str:
-        return f"{self.delegation_id} seen by {self.user_id}"
-
-
 class ScannerCondition(models.TextChoices):
     FINE = "fine", _("Fine")
     STALE = "stale", _("Signatures getting old")
@@ -227,3 +191,91 @@ class ScannerAlertState(models.Model):
 
     class Meta:
         verbose_name = _("scanner alert state")
+
+
+class SubmissionSeen(models.Model):
+    """When a member first opened a CSO's decision on their evidence, for their inbox (ADR 0018).
+
+    A member opens it on their own page, and its "Evidence verified" row is
+    done from then. Operational state about one person's reading, not
+    safety evidence: it lives only here, `reindex_safety_files` leaves it
+    alone, and losing it only shows each such row as to do again. Opening
+    a task marks nothing, since a task is done only when the file says so.
+
+    Keyed on the submission's own ID, so each decision is marked on its
+    own.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="seen_submissions"
+    )
+    safety_file = models.ForeignKey(
+        SafetyFile, on_delete=models.CASCADE, related_name="seen_submissions"
+    )
+    #: The submission's own ID in the file's `.turva/evidence.yaml`.
+    submission_id = models.UUIDField()
+    seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "safety_file", "submission_id"],
+                name="one_seen_mark_per_person_and_submission",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.submission_id} seen by {self.user_id}"
+
+
+class InboxRowKind(models.TextChoices):
+    """What an inbox row is about, which decides how it is read from the file."""
+
+    #: A mitigation delegated to its member: the member's row.
+    DELEGATION = "delegation", _("A mitigation delegated to its member")
+    #: A member's evidence on a mitigation: a row for each CSO on the team.
+    SUBMISSION = "submission", _("A member's evidence, for a CSO on the team")
+
+
+class InboxRow(models.Model):
+    """That a row was once in a person's inbox, so it stays after their access ends (ADR 0018).
+
+    Nothing leaves the inbox. While the person's access is live, a row is
+    worked out from the file, as ever; once it ends, this entry keeps the
+    row in their list, drawn "Access removed", and opening it reaches
+    nothing. An entry is written when its delegation or evidence is saved,
+    or the first time the row appears, and never deleted.
+
+    A row is one mitigation and member: a member's own row for a
+    mitigation, however often it is given to them, or a CSO's row for one
+    member's evidence on it, however often they send it. Each step shows
+    against the same row.
+
+    Operational state about one person's list, not safety evidence: it
+    grants nothing, holds only IDs, and `reindex_safety_files` leaves it
+    alone. Losing it only drops rows whose access has already ended.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inbox_rows"
+    )
+    safety_file = models.ForeignKey(SafetyFile, on_delete=models.CASCADE, related_name="inbox_rows")
+    kind = models.CharField(max_length=10, choices=InboxRowKind.choices)
+    #: The mitigation the row is about, such as `MIT-001`.
+    mitigation_id = models.CharField(max_length=20)
+    #: The account of the member the row is about: the person themselves,
+    #: for a member's own row. Not a foreign key: the file is the record,
+    #: and may name an account this installation no longer has.
+    member_id = models.UUIDField()
+    first_shown_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "safety_file", "kind", "mitigation_id", "member_id"],
+                name="one_inbox_row_per_person_mitigation_and_member",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.mitigation_id} for {self.member_id} in {self.user_id}'s inbox"

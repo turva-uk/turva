@@ -11,6 +11,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
+import { mutedTextColourValues } from "@/theme";
 import userEvent from "@testing-library/user-event";
 import { renderWithMantine } from "@/test/test-utils";
 import { Badge } from "@mantine/core";
@@ -706,6 +707,78 @@ describe("DataTable", () => {
       expect(cells[0]).toHaveTextContent("1");
       expect(cells[2]).toHaveTextContent("2");
       expect(cells[4]).toHaveTextContent("3");
+    });
+  });
+
+  describe("rows to do", () => {
+    const people = [
+      { id: "1", name: "Priya Shah", file: "Fictional demo file" },
+      { id: "2", name: "Tom Ellis", file: "Fictional second file" },
+    ];
+    const columns: Column<(typeof people)[number]>[] = [
+      { header: "Name", render: (row) => row.name },
+      { header: "File", render: (row) => row.file },
+    ];
+
+    it("draws every cell of a row to do heavy, and names it in the row's button", () => {
+      renderWithMantine(
+        <DataTable
+          data={people}
+          columns={columns}
+          getRowKey={(row) => row.id}
+          onRowClick={vi.fn()}
+          isToDo={(row) => row.id === "1"}
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: "To do: Priya Shah" })).toBeInTheDocument();
+      expect(screen.getByText("Priya Shah")).toHaveStyle({ fontWeight: "800" });
+      expect(screen.getByText("Fictional demo file")).toHaveStyle({ fontWeight: "800" });
+      // Said once, in the first cell, not before every cell.
+      expect(screen.getAllByText(/To do/)).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Tom Ellis" })).toBeInTheDocument();
+      expect(screen.getByText("Tom Ellis")).toHaveStyle({ fontWeight: "500" });
+      expect(screen.getByText("Fictional second file")).toHaveStyle({ fontWeight: "500" });
+    });
+
+    it("draws every row as usual when it is left out", () => {
+      renderWithMantine(
+        <DataTable data={people} columns={columns} getRowKey={(row) => row.id} />,
+      );
+
+      expect(screen.getByText("Priya Shah")).toHaveStyle({ fontWeight: "500" });
+      expect(screen.queryByText(/To do/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("rows their person can no longer act on", () => {
+    const people = [
+      { id: "1", name: "Priya Shah", file: "Fictional demo file" },
+      { id: "2", name: "Tom Ellis", file: "Fictional second file" },
+    ];
+    const columns: Column<(typeof people)[number]>[] = [
+      { header: "Name", render: (row) => row.name },
+      { header: "File", render: (row) => row.file },
+    ];
+
+    it("draws every cell of such a row in the muted colour, and still opens it", async () => {
+      const onRowClick = vi.fn();
+      renderWithMantine(
+        <DataTable
+          data={people}
+          columns={columns}
+          getRowKey={(row) => row.id}
+          onRowClick={onRowClick}
+          isMuted={(row) => row.id === "1"}
+        />,
+      );
+
+      for (const text of ["Priya Shah", "Fictional demo file"])
+        expect(screen.getByText(text)).toHaveStyle({ color: mutedTextColourValues.light });
+      for (const text of ["Tom Ellis", "Fictional second file"])
+        expect(screen.getByText(text)).not.toHaveStyle({ color: mutedTextColourValues.light });
+      await userEvent.click(screen.getByRole("button", { name: "Priya Shah" }));
+      expect(onRowClick).toHaveBeenCalledWith(people[0]);
     });
   });
 });

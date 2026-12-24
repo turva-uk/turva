@@ -8,6 +8,7 @@ and that it will not do any of that on a machine where DEBUG is off.
 from __future__ import annotations
 
 import shutil
+from datetime import date
 from io import StringIO
 from pathlib import Path
 
@@ -17,9 +18,11 @@ from django.conf import settings as django_settings
 from django.core.management import CommandError, call_command
 
 from app.accounts.models import Regulator, User
+from app.organisations.models import Membership
 from app.safetyfiles.management.commands.seed_demo import _split_registration
 from app.safetyfiles.models import SafetyFile
 from safety_file import Author, SafetyFileRepository
+from safety_file.models import Mitigation
 
 pytestmark = pytest.mark.django_db
 
@@ -183,9 +186,72 @@ class TestTheIndex:
         assert b"BP@Home remote blood pressure monitoring" in response.content
 
 
+MEMBER_EMAIL = "j.okafor@riverbank.example.nhs.uk"
+
+
+class TestTheTeamAndTheMember:
+    """The demo gets an organisation, a clinical safety team and one fictional member.
+
+    So the member's pages can be seen without making accounts by hand.
+    """
+
+    def _with_mitigation(self, demo_repository: Path) -> None:
+        repository = SafetyFileRepository(demo_repository)
+        repository.save_mitigation(
+            Mitigation(
+                id="MIT-001",
+                title="Fictional same-day flagging",
+                status="proposed",
+                owner=CSO_EMAIL,
+                created=date(2026, 2, 18),
+                updated=date(2026, 2, 18),
+                control_type="technical",
+            ),
+            Author(name="Dr Anita Patel", email=CSO_EMAIL),
+        )
+
+    def test_the_cso_administers_the_organisation_and_is_accountable_for_the_file(
+        self, debug, demo_repository
+    ):
+        seed()
+
+        cso = Membership.objects.get(user__email__iexact=CSO_EMAIL)
+        assert cso.is_administrator
+        assert cso.eligible_cso
+        team = SafetyFile.objects.get(slug="demo-bp-at-home").repository().team()
+        assert team is not None
+        assert team.accountable.email == CSO_EMAIL
+        assert team.organisation_id == str(cso.organisation_id)
+
+    def test_the_member_is_an_ordinary_verified_member_who_can_sign_in(
+        self, debug, demo_repository, client
+    ):
+        output = seed()
+
+        member = Membership.objects.get(user__email__iexact=MEMBER_EMAIL)
+        assert not member.is_administrator
+        assert member.cso_appointment is None
+        assert member.user.is_verified
+        assert MEMBER_EMAIL in output
+        assert client.login(username=MEMBER_EMAIL, password="turva-demo-local")  # nosec B106 - documented fictional demo credential.
+
+    def test_the_member_is_delegated_mit_001_once(self, debug, demo_repository):
+        self._with_mitigation(demo_repository)
+
+        seed()
+        seed()
+
+        repository = SafetyFile.objects.get(slug="demo-bp-at-home").repository()
+        (delegation,) = repository.delegations().active
+        assert delegation.mitigation_id == "MIT-001"
+        assert delegation.person.email == MEMBER_EMAIL
+        assert delegation.delegated_by.email == CSO_EMAIL
+        assert repository.validate() == []
+
+
 class TestTheRecords:
     def test_every_hazard_and_mitigation_names_the_demo_account(self):
-        """The demo file has no team, so its owner is the one person a save may name (#330).
+        """The demo's accountable CSO is the one person a save may name (#330).
 
         An owner the responsible person list cannot offer would show as somebody
         who has left the team on every demo record, and could not be chosen

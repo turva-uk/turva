@@ -7,7 +7,10 @@ nobody owns it, no row points at it, and there is no account to sign in as.
 
 This command closes that gap. It creates the demo's Clinical Safety Officer as a
 real account, with the identity the demo's commits are already attributed to, and
-then adopts the repository into the index under that account.
+then adopts the repository into the index under that account. It then provisions
+the demo's organisation, with the CSO as its administrator and an appointed CSO,
+names them accountable on the file's clinical safety team, and delegates one
+mitigation to a fictional ordinary member, so the member's pages can be seen.
 
 It refuses to run outside DEBUG. The account it creates has a password that is
 written down in the repository's own documentation, and it owns a safety file.
@@ -27,7 +30,10 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from app.accounts.models import Regulator, User
+from app.organisations.models import Membership, Organisation
+from app.organisations.services import provision_organisation, update_membership
 from app.safetyfiles.models import SafetyFile
+from app.safetyfiles.teams import give_mitigation, save_file_team
 from safety_file import SafetyFileRepository
 
 DEFINITION = Path("demo") / "riverbank-bp-at-home.yaml"
@@ -37,6 +43,11 @@ DEMO_SLUG = "demo-bp-at-home"
 # Local-only and guarded by DEBUG, but there is no reason to make someone keep
 # the published one.
 DEFAULT_PASSWORD = "turva-demo-local"  # nosec B105
+
+#: The demo author who signs in as an ordinary member, and what they are delegated.
+MEMBER_AUTHOR = "digital_lead"
+MEMBER_MITIGATION = "MIT-001"
+MEMBER_ASK = "Fictional: confirm the same-day flag reaches the duty clinician, with the test dates."
 
 
 class Command(BaseCommand):
@@ -120,10 +131,98 @@ class Command(BaseCommand):
         # on a development machine is what you want.
         call_command("reindex_safety_files", owner=user.email, verbosity=options["verbosity"])
 
+        member = self._team_and_member(user, definition, options["password"])
+
         self.stdout.write("")
         self.stdout.write(self.style.SUCCESS("Sign in at /accounts/login/ with:"))
         self.stdout.write(f"  {user.email}")
         self.stdout.write(f"  {options['password']}")
+        self.stdout.write("")
+        self.stdout.write(
+            self.style.SUCCESS(f"Or, as the fictional member delegated {MEMBER_MITIGATION}, with:")
+        )
+        self.stdout.write(f"  {member.email}")
+        self.stdout.write(f"  {options['password']}")
+
+    def _team_and_member(self, cso: User, definition: dict[str, Any], password: str) -> User:
+        """The demo organisation, its clinical safety team and one fictional member.
+
+        Each step goes through the same services as the interface, so the demo
+        file holds a real team record and a real delegation, attributed to the
+        demo CSO. Running it again leaves what is already there.
+        """
+        name = definition["values"].get("organisation") or "Fictional demo organisation"
+        organisation = Organisation.objects.filter(name=name).first()
+        if organisation is None:
+            organisation = provision_organisation(name, cso)
+
+        own = Membership.objects.get(organisation=organisation, user=cso)
+        if not own.eligible_cso:
+            own = update_membership(
+                organisation,
+                cso,
+                own.pk,
+                expected_revision=own.revision,
+                active=True,
+                is_administrator=True,
+                is_cso=True,
+            )
+
+        file = SafetyFile.objects.get(slug=DEMO_SLUG)
+        repository = file.repository()
+        if repository.team() is None:
+            save_file_team(
+                file,
+                cso,
+                organisation_id=str(organisation.pk),
+                accountable_id=str(own.pk),
+                collaborator_ids=[],
+                expected_appointments={str(own.pk): str(own.cso_appointment)},
+                reason="Fictional demo: the CSO who wrote the demo is accountable for it.",
+                expected_head=repository.head_sha,
+            )
+            file.refresh_from_db()
+
+        author = definition["authors"][MEMBER_AUTHOR]
+        member, _ = self._member(email=author["email"], full_name=author["name"], password=password)
+        membership, _ = Membership.objects.get_or_create(organisation=organisation, user=member)
+        delegations = repository.delegations()
+        # A bare scaffold, as the seed's own tests build, has no mitigations
+        # to delegate; the member can still sign in to an empty inbox.
+        known = {value.id for value in repository.mitigations()}
+        if MEMBER_MITIGATION in known and not any(
+            value.mitigation_id == MEMBER_MITIGATION
+            and value.person.membership_id == str(membership.pk)
+            for value in delegations.active
+        ):
+            give_mitigation(
+                file,
+                cso,
+                membership_id=str(membership.pk),
+                mitigation_id=MEMBER_MITIGATION,
+                ask=MEMBER_ASK,
+                expected_head=repository.head_sha,
+            )
+
+        return member
+
+    @transaction.atomic
+    def _member(self, *, email: str, full_name: str, password: str) -> tuple[User, bool]:
+        """A fictional ordinary member: a verified account with no CSO declaration."""
+        user = User.objects.filter(email__iexact=email).first()
+        created = user is None
+        if user is None:
+            user = User(email=email)
+
+        first, _, last = full_name.rpartition(" ")
+        user.first_name = first or full_name
+        user.last_name = last if first else ""
+        user.job_role = "Digital lead"
+        # As for the CSO: there is no mailbox to confirm, and nobody to see it.
+        user.is_verified = True
+        user.set_password(password)
+        user.save()
+        return user, created
 
     def _definition(self) -> dict[str, Any]:
         path = Path(settings.BASE_DIR) / DEFINITION

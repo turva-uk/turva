@@ -94,10 +94,9 @@ describe("MitigationDetail", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(
-      screen.getByText(
-        `Recorded against ${FLAGGING_MITIGATION.hazards.join(", ")}. You were given this mitigation alone, so the hazards are not shown.`,
-      ),
+      screen.getByText(`Recorded against ${FLAGGING_MITIGATION.hazards.join(", ")}.`),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/the hazards are not shown/)).not.toBeInTheDocument();
   });
 
   it("shows the recorded evidence", () => {
@@ -110,6 +109,28 @@ describe("MitigationDetail", () => {
       />,
     );
 
+    expect(screen.getByText(FLAGGING_MITIGATION.evidence)).toBeInTheDocument();
+  });
+
+  it("can name the evidence section for a member, with a line saying what it is", () => {
+    const note = "What the safety file holds for MIT-001 now.";
+    renderWithMantine(
+      <MitigationDetail
+        narrative={NO_NARRATIVE_READING}
+        slug="bp-at-home"
+        mitigation={FLAGGING_MITIGATION}
+        hazards={[]}
+        hazardsWithheld
+        evidenceHeading="Evidence on record"
+        evidenceNote={note}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Evidence on record" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Implementation and verification evidence" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(note)).toBeInTheDocument();
     expect(screen.getByText(FLAGGING_MITIGATION.evidence)).toBeInTheDocument();
   });
 

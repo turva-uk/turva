@@ -13,7 +13,8 @@
  * - Uses role="status" for success, role="alert" for errors
  * - Can show one button, such as "Open latest version" after a refused
  *   save. It is white, with its words in the card's colour, and opens in a
- *   new tab, so a draft on this page stays open
+ *   new tab, so a draft on this page stays open. Inside a <Form>, the
+ *   result's `message.action` gives it
  *
  * @example
  * ```tsx
@@ -355,6 +356,7 @@ function FormStatusFromContext({
         title={ctx.statusMessage.title}
         description={ctx.statusMessage.description}
         onDismiss={ctx.dismissStatus}
+        action={ctx.statusMessage.action}
         retainsDraft={retainsDraft && !ctx.statusMessage.nothingSent}
       />
       {recovery}

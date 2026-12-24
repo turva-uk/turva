@@ -2,9 +2,10 @@
  * The inbox: what is waiting on the person signed in
  *
  * A count from each source that has something waiting, which the envelope
- * in the top ribbon totals. A source is a notice, which waits until its
- * person opens it, or a task, which waits until it is done. The server
- * decides both; see `app/inbox/sources.py`.
+ * in the top ribbon totals: together, exactly the inbox's rows still to
+ * do. A source is a notice, which waits until its person opens it, or a
+ * task, which waits until it is done. The server decides both; see
+ * `app/inbox/sources.py`.
  */
 
 import { api } from "@/api/client";
@@ -16,7 +17,12 @@ export const INBOX_REFRESH_MS = 60_000;
 export type InboxKind = "notice" | "task";
 
 /** The sources this client knows. A new source on the server needs adding here. */
-export const KNOWN_SOURCES = ["delegation_notice"] as const;
+export const KNOWN_SOURCES = [
+  "evidence_to_give",
+  "evidence_to_decide",
+  "evidence_returned",
+  "evidence_verified",
+] as const;
 
 /** One of the sources this client knows. */
 export type InboxSourceKey = (typeof KNOWN_SOURCES)[number];

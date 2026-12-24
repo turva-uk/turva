@@ -47,6 +47,10 @@ export interface DataTableControlledProps<T> {
   onRowClick?: (row: T) => void;
   /** Whether a row may be opened, when only some may. See `DataTable`. */
   canOpenRow?: (row: T) => boolean;
+  /** Whether a row still waits on its person. See `DataTable`. */
+  isToDo?: (row: T) => boolean;
+  /** Whether its person can no longer act on a row. See `DataTable`. */
+  isMuted?: (row: T) => boolean;
   /** Loading state */
   loading?: boolean;
   /** Error message */
@@ -106,6 +110,8 @@ function DataTableControlledInner<T>({
   columns,
   onRowClick,
   canOpenRow,
+  isToDo,
+  isMuted,
   loading,
   error,
   emptyMessage,
@@ -181,6 +187,8 @@ function DataTableControlledInner<T>({
       columns={columns}
       onRowClick={onRowClick}
       canOpenRow={canOpenRow}
+      isToDo={isToDo}
+      isMuted={isMuted}
       loading={loading}
       error={error}
       // Once searched or filtered, an empty table answers the search,

@@ -99,6 +99,29 @@ describe("Form", () => {
       });
     });
 
+    it("shows the result's action in its status, opening in a new tab", async () => {
+      const user = userEvent.setup();
+
+      renderWithMantine(
+        <TestForm
+          onSubmit={async () => ({
+            state: "error",
+            message: {
+              title: "Not sent",
+              description: "It changed.",
+              action: { label: "Open latest version", href: "/latest" },
+            },
+          })}
+        />,
+      );
+      await user.click(screen.getByTestId("submit-button"));
+
+      const status = await screen.findByRole("alert");
+      const link = within(status).getByRole("link", { name: /Open latest version/ });
+      expect(link).toHaveAttribute("href", "/latest");
+      expect(link).toHaveAttribute("target", "_blank");
+    });
+
     it("shows success status after successful submission", async () => {
       const user = userEvent.setup();
       const handleSubmit = async (): Promise<FormSubmitResult> => ({

@@ -40,4 +40,23 @@ describe("OpenableCell", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Options" })).toBeInTheDocument();
   });
+
+  it("draws a row to do heavy, and names it so only where asked", () => {
+    renderWithMantine(
+      <>
+        <OpenableCell content="Jane Smith" onOpen={vi.fn()} toDo announce />
+        <OpenableCell content="Ward 3" toDo />
+      </>,
+    );
+
+    expect(screen.getByRole("button", { name: "To do: Jane Smith" })).toBeInTheDocument();
+    expect(screen.getByText("Ward 3")).toHaveStyle({ fontWeight: "800" });
+    expect(screen.getAllByText(/To do/)).toHaveLength(1);
+  });
+
+  it("leaves a control in a row to do as it is", () => {
+    renderWithMantine(<OpenableCell content={<button type="button">Options</button>} toDo />);
+
+    expect(screen.getByRole("button", { name: "Options" })).toBeInTheDocument();
+  });
 });

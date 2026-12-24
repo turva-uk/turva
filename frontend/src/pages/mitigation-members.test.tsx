@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { App } from "../App";
 import type {
+  EvidenceSubmission,
   Hazard,
   MemberChoice,
   Mitigation,
@@ -15,7 +16,12 @@ import type {
 } from "../api/types";
 import { SessionProvider } from "../auth/SessionProvider";
 import { expectDirectlyBelowTitle } from "../test/test-utils";
-import { SAMPLE_DELEGATION, SAMPLE_MEMBER_CHOICES } from "../test/safetyFile";
+import {
+  SAMPLE_DELEGATION,
+  SAMPLE_MEMBER_CHOICES,
+  SAMPLE_RETURNED_SUBMISSION,
+  SAMPLE_WAITING_SUBMISSION,
+} from "../test/safetyFile";
 
 const person: User = {
   id: "demo-user",
@@ -98,20 +104,42 @@ function start({
   canGive = true,
   delegations = [],
   choices = SAMPLE_MEMBER_CHOICES,
+  submissions = [],
   write,
 }: {
   canGive?: boolean;
   delegations?: MitigationDelegation[];
   choices?: MemberChoice[];
+  submissions?: EvidenceSubmission[];
   write?: (url: string, body: Record<string, unknown>) => Response;
 } = {}) {
   let recorded = delegations;
+  let sent = submissions;
+  let current = mitigation;
   const writes: { url: string; body: Record<string, unknown> }[] = [];
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
     if (init.method === "POST") {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       writes.push({ url, body });
       if (write) return write(url, body);
+      if (url.endsWith("/verify/") || url.endsWith("/return/")) {
+        const verified = url.endsWith("/verify/");
+        sent = sent.map((value) =>
+          url.includes(value.id)
+            ? {
+                ...value,
+                standing: verified ? "verified" : "returned",
+                decided_by: person.full_name,
+                decided_at: "2026-12-22T11:00:00+00:00",
+                reason: verified ? "" : String(body.reason),
+                can_decide: false,
+              }
+            : value,
+        );
+        if (verified)
+          current = { ...current, status: "verified", evidence: "Verified evidence." };
+        return json({ submissions: sent, head_sha: "b".repeat(40) });
+      }
       recorded = url.endsWith("/take-back/")
         ? recorded.map((value) => ({ ...value, access: "removed" as const }))
         : [SAMPLE_DELEGATION];
@@ -125,7 +153,8 @@ function start({
         can_give: canGive,
         delegations: recorded,
         member_choices: canGive ? choices : [],
-        mitigation,
+        submissions: sent,
+        mitigation: current,
         owner_name: null,
         hazards: [hazard],
         history: [],
@@ -258,4 +287,109 @@ it("shows the delegations but offers no changes to a reader who cannot give it",
     screen.queryByRole("button", { name: "Delegate to a member" }),
   ).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
+});
+
+const WAITING: EvidenceSubmission = { ...SAMPLE_WAITING_SUBMISSION, can_decide: true };
+
+it("verifies a member's evidence once confirmed, and the mitigation reads verified", async () => {
+  const { actor, writes } = start({
+    delegations: [SAMPLE_DELEGATION],
+    submissions: [WAITING, SAMPLE_RETURNED_SUBMISSION],
+  });
+
+  const table = await screen.findByRole("table", { name: "Evidence submissions for MIT-001" });
+  expect(within(table).getByText("Waiting")).toBeInTheDocument();
+  await actor.click(
+    within(table).getByRole("button", { name: "Actions for Sam Rivers's evidence" }),
+  );
+  await actor.click(await screen.findByRole("menuitem", { name: "Verify" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Verify the evidence for MIT-001?" }),
+  );
+  expect(dialog.getByText(/Turva has not checked that the control works/)).toBeInTheDocument();
+  await actor.click(dialog.getByRole("button", { name: "Verify" }));
+
+  const verified = (
+    await screen.findByText(/MIT-001 now reads verified, with Sam Rivers's evidence/)
+  ).closest<HTMLElement>('[role="status"]');
+  if (!verified) throw new Error("The verification message is not a status message");
+  expect(verified).toHaveTextContent("Verified");
+  expectDirectlyBelowTitle(verified);
+  expect(
+    screen.queryByRole("dialog", { name: "Verify the evidence for MIT-001?" }),
+  ).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Verified evidence.")).toBeInTheDocument());
+  expect(writes).toEqual([
+    {
+      url: expect.stringContaining(
+        `/safety-files/demo/mitigations/MIT-001/evidence/${WAITING.id}/verify/`,
+      ),
+      body: { expected_head: head },
+    },
+  ]);
+});
+
+it("keeps the verify pop-up open and says so when somebody saved first", async () => {
+  const { actor } = start({
+    submissions: [WAITING],
+    write: () => json({ detail: "Changed." }, 409),
+  });
+
+  await actor.click(
+    await screen.findByRole("button", { name: "Actions for Sam Rivers's evidence" }),
+  );
+  await actor.click(await screen.findByRole("menuitem", { name: "Verify" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Verify the evidence for MIT-001?",
+  });
+  await actor.click(within(dialog).getByRole("button", { name: "Verify" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Somebody changed this safety file after you opened it.",
+  );
+  expect(dialog).toBeInTheDocument();
+});
+
+it("returns a member's evidence with a reason, which is required", async () => {
+  const { actor, writes } = start({ submissions: [WAITING] });
+
+  await actor.click(
+    await screen.findByRole("button", { name: "Actions for Sam Rivers's evidence" }),
+  );
+  await actor.click(await screen.findByRole("menuitem", { name: "Return" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Return the evidence for MIT-001" }),
+  );
+  const reason = dialog.getByRole("textbox", { name: /^Reason/ });
+  expect(reason).toBeRequired();
+  await actor.type(reason, "Say which test showed the flag.");
+  await actor.click(dialog.getByRole("button", { name: "Return" }));
+
+  const returned = (
+    await screen.findByText(/Sam Rivers can see your reason on their page/)
+  ).closest<HTMLElement>('[role="status"]');
+  expect(returned).toHaveTextContent("Returned");
+  expect(writes).toEqual([
+    {
+      url: expect.stringContaining(`/evidence/${WAITING.id}/return/`),
+      body: { reason: "Say which test showed the flag.", expected_head: head },
+    },
+  ]);
+});
+
+it("shows the submissions but offers no decision to a reader who cannot decide", async () => {
+  start({ canGive: false, submissions: [SAMPLE_WAITING_SUBMISSION] });
+
+  const table = await screen.findByRole("table", { name: "Evidence submissions for MIT-001" });
+  expect(within(table).getByText("Waiting")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /evidence$/ })).not.toBeInTheDocument();
+});
+
+it("shows no evidence section when nothing has been sent", async () => {
+  start();
+
+  await screen.findByRole("heading", { name: "Delegation" });
+  expect(
+    screen.queryByRole("heading", { name: "Evidence submissions" }),
+  ).not.toBeInTheDocument();
 });

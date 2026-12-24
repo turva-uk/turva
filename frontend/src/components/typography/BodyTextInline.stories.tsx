@@ -37,6 +37,20 @@ export const Bold: Story = {
   ),
 };
 
+/**
+ * Heavier than bold, for a line someone has not opened yet, beside one
+ * they have, as an inbox draws them.
+ */
+export const Heavy: Story = {
+  render: () => (
+    <BodyText>
+      <BodyTextInline heavy>Verify evidence: to do</BodyTextInline>
+      <br />
+      <BodyTextInline>Verify evidence: opened</BodyTextInline>
+    </BodyText>
+  ),
+};
+
 export const DarkMode: Story = {
   ...Default,
   globals: { colorScheme: "dark" },

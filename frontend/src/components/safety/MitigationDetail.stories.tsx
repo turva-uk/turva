@@ -97,13 +97,23 @@ export const LinkedHazardMissing: Story = {
   },
 };
 
-/** A member given this mitigation alone sees the hazards named, never called missing. */
+/**
+ * A member given this mitigation alone sees the hazards named, never called
+ * missing, and the evidence as the evidence on record.
+ */
 export const AsAMember: Story = {
-  args: { hazards: [], hazardsWithheld: true },
+  args: {
+    hazards: [],
+    hazardsWithheld: true,
+    evidenceHeading: "Evidence on record",
+    evidenceNote:
+      "What the safety file holds for MIT-001 now. Evidence you send replaces it once a CSO verifies it.",
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("alert")).toBeNull();
-    await expect(canvas.getByText(/the hazards are not shown/)).toBeVisible();
+    await expect(canvas.getByText(/^Recorded against HAZ-/)).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Evidence on record" })).toBeVisible();
   },
 };
 

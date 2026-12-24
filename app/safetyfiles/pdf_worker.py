@@ -383,6 +383,37 @@ def document_html(job: dict, site: Path) -> str:
             )
 
         delegations = "".join(delegation_text(value) for value in job.get("delegations", []))
+
+        # Every submission, replaced ones included (ADR 0018), so anyone
+        # reviewing the export sees what each member sent and what became of
+        # it. A verification is a CSO's recorded judgement, not a check.
+        def outcome_text(value):
+            decision = value.get("decision")
+            if decision is None:
+                return (
+                    "Replaced by a later submission before it was decided."
+                    if value.get("replaced_by")
+                    else "Waiting for a CSO to verify or return it."
+                )
+            verb = "Verified" if decision["outcome"] == "verified" else "Returned"
+            reason = decision["reason"]
+            because = f": {html.escape(reason)}" if reason else "."
+
+            return f"{verb} {html.escape(decision['at'])} by {person_text(decision['by'])}{because}"
+
+        def submission_text(value):
+            references = "; ".join(html.escape(item) for item in value["references"])
+
+            return (
+                f"<li>{html.escape(value['mitigation_id'])} from {person_text(value['person'])}, "
+                f"sent {html.escape(value['submitted_at'])}, on source version "
+                f"{html.escape(value['based_on'])}."
+                f"{recorded(value['statement'])}"
+                f"<p>References: {references or 'None given.'}</p>"
+                f"<p>{outcome_text(value)}</p></li>"
+            )
+
+        submissions = "".join(submission_text(value) for value in job.get("evidence", []))
         contributors = "".join(
             f"<li>{person_text(person)}</li>" for person in job.get("contributors", [])
         )
@@ -397,6 +428,11 @@ def document_html(job: dict, site: Path) -> str:
             "<h2>Delegations</h2>"
             "<p>Each mitigation delegated to a member, at this source version, with removed access kept.</p>"
             f"<ul>{delegations or '<li>None recorded.</li>'}</ul>"
+            "<h2>Evidence from members</h2>"
+            "<p>Each piece of evidence a member sent, and what became of it, at this source version. "
+            "This is recorded history. A verification is a CSO's recorded judgement: Turva does not "
+            "check that a control works.</p>"
+            f"<ul>{submissions or '<li>None recorded.</li>'}</ul>"
             "<h2>Everyone who has saved to this file</h2>"
             "<p>Taken from the file's history up to this version: who made each change, not who may change it now.</p>"
             f"<ul>{contributors or '<li>None recorded.</li>'}</ul>"

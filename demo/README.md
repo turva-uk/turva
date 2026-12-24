@@ -29,7 +29,12 @@ Sign in at <http://localhost:5173/login>:
 - Email: `a.patel@riverbank.example.nhs.uk`
 - Password: `turva-demo-local`
 
-The seed command refuses to run with `DEBUG=false`. It creates a verified, non-staff demo account, a self-declared CSO profile, and a safety file with six hazards, seven mitigations and an attributable history. Nothing is sent to a real mailbox.
+The seed command refuses to run with `DEBUG=false`. It creates a verified, non-staff demo account, a self-declared CSO profile, and a safety file with six hazards, seven mitigations and an attributable history. It also provisions the demo's organisation, Riverbank Health Federation, with that account as its administrator and an appointed CSO, and names it accountable on the safety file's clinical safety team. Nothing is sent to a real mailbox.
+
+To see a member's pages, sign in as the fictional digital lead, an ordinary member who has been delegated MIT-001 and nothing else:
+
+- Email: `j.okafor@riverbank.example.nhs.uk`
+- Password: `turva-demo-local`
 
 ### Already have the demo?
 
