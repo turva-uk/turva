@@ -24,9 +24,19 @@ class Organisation(models.Model):
     #: chooses which guides its members see, and changes no safety file's
     #: own standard. Changed only through `update_standards()`.
     standards = models.JSONField(default=every_standard)
+    #: When its first administrator joined. An organisation the operator adds
+    #: is not activated until then, and only the operator sees it. Set once
+    #: and never unset, so an organisation whose administrators all leave
+    #: never goes back to the operator.
+    activated_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["name", "id"]
+
+    @property
+    def activated(self) -> bool:
+        """Whether its first administrator has joined."""
+        return self.activated_at is not None
 
     def __str__(self):
         return self.name
@@ -83,7 +93,20 @@ class Invitation(models.Model):
         Organisation, on_delete=models.PROTECT, related_name="invitations"
     )
     email = models.EmailField()
-    issuer = models.ForeignKey(Membership, on_delete=models.PROTECT)
+    #: The administrator who sent a member invitation.
+    issuer = models.ForeignKey(Membership, on_delete=models.PROTECT, null=True, blank=True)
+    #: The operator who sent an administrator invitation.
+    operator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="operator_invitations",
+    )
+    #: Whether accepting makes the person the organisation's administrator,
+    #: and activates it. Only the operator sends one, to an organisation that
+    #: is not activated.
+    as_administrator = models.BooleanField(default=False)
     token_hash = models.CharField(max_length=64, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
@@ -92,6 +115,17 @@ class Invitation(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            # A member invitation comes from an administrator, an
+            # administrator invitation from the operator, and never both.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(issuer__isnull=False, operator__isnull=True, as_administrator=False)
+                    | models.Q(issuer__isnull=True, operator__isnull=False, as_administrator=True)
+                ),
+                name="invitation_from_an_administrator_or_the_operator",
+            )
+        ]
 
 
 class OrganisationEvent(models.Model):

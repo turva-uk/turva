@@ -35,6 +35,10 @@ export interface User {
    *  which creating a safety file needs. Read when the session loads, so it
    *  can be out of date: the server checks again when a file is created. */
   can_create_safety_file: boolean;
+  /** Whether the person is the operator, who adds organisations. Read when
+   *  the session loads, so it can be out of date: the server checks again
+   *  on every action. */
+  can_add_organisations: boolean;
 }
 
 export interface Session {
@@ -197,12 +201,47 @@ export interface OrganisationMember {
 /** A standard a safety file is kept under, as Turva's API names it. */
 export type Standard = "DCB0160" | "DCB0129";
 
-export interface OrganisationSummary {
+/** An organisation the signed-in person is an active member of. */
+export interface MemberOrganisation {
   id: string;
   name: string;
   /** The standards it works to, in Turva's order. Its members see their guides. */
   standards: Standard[];
+  /** Whether its first administrator has joined. */
+  activated: boolean;
   membership: OrganisationMember;
+}
+
+/** The operator's view of an organisation's latest administrator invitation. */
+export interface AdministratorInvitation {
+  id: string;
+  email: string;
+  created_at: string;
+  expires_at: string;
+  /** "withdrawn" once the operator withdrew it or sent a new one. */
+  state: "outstanding" | "expired" | "withdrawn";
+}
+
+/** An organisation not activated yet, which only the operator sees. */
+export interface NotActivatedOrganisation {
+  id: string;
+  name: string;
+  activated: false;
+  /** The operator is never a member of an organisation they added. */
+  membership: null;
+  administrator_invitation: AdministratorInvitation | null;
+}
+
+/** A row of the organisations list: a membership, or, for the operator, an
+ *  organisation not activated yet. */
+export type OrganisationSummary =
+  MemberOrganisation | (NotActivatedOrganisation & { standards: Standard[] });
+
+/** Whether a row of the organisations list is one of the person's own memberships. */
+export function isMemberOrganisation(
+  organisation: OrganisationSummary,
+): organisation is MemberOrganisation {
+  return organisation.membership !== null;
 }
 
 export interface OrganisationInvitation {
@@ -221,6 +260,8 @@ export interface InvitationPreview {
   /** The address invited, in lower case. */
   email: string;
   expires_at: string;
+  /** Whether accepting makes the person the organisation's first administrator. */
+  as_administrator: boolean;
 }
 
 /** An open invitation to the signed-in person's confirmed email address. */
@@ -231,7 +272,7 @@ export interface WaitingInvitation {
   expires_at: string;
 }
 
-export interface OrganisationDetail extends OrganisationSummary {
+export interface OrganisationDetail extends MemberOrganisation {
   members: OrganisationMember[];
   invitations?: OrganisationInvitation[];
   /** The adopted files, the most recently updated first */

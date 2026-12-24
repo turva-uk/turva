@@ -27,6 +27,7 @@ const person: User = {
   is_verified: true,
   is_staff: false,
   can_create_safety_file: true,
+  can_add_organisations: false,
 };
 
 /** One organisation the person may create files in, and one they may not. */
@@ -35,6 +36,7 @@ function membership(organisation: string, eligible: boolean): OrganisationSummar
     id: `${organisation}-id`,
     name: organisation,
     standards: ["DCB0160", "DCB0129"],
+    activated: true,
     membership: {
       id: `${organisation}-membership`,
       user_id: person.id,

@@ -29,7 +29,7 @@ from app.api.tests.test_mitigation_writes import VALUES as MITIGATION
 from app.api.tests.test_pdf_download import body, download
 from app.api.tests.test_pdf_download import builds as builds
 from app.api.tests.test_safety_files import a_safety_file, an_older_file, make_user
-from app.organisations.models import Invitation, Membership
+from app.organisations.models import Invitation, Membership, Organisation
 from app.organisations.services import (
     accept_invitation,
     invite_member,
@@ -396,7 +396,8 @@ def test_operator_bootstrap_does_not_appoint_a_cso_or_adopt_by_organisation_text
     assert context["file"].repository().team() is None
     client.force_login(context["admin"])
     assert client.get(reverse("v1:safety-file-list")).json() == []
-    assert client.post(reverse("v1:organisation-list"), {"name": "Self-claimed"}).status_code == 405
+    # Only the operator adds an organisation, so an administrator is refused.
+    assert client.post(reverse("v1:organisation-list"), {"name": "Self-claimed"}).status_code == 403
     assert client.get(context["file"].get_absolute_url()).status_code == 404
     out = StringIO()
     call_command(
@@ -657,9 +658,15 @@ def test_organisation_role_or_federation_name_never_grants_evidence_access(
     user = team_context.get(who)
     if who == "other-practice":
         user = declared_user("practice-cso@example.org")
-        other = provision_organisation(team_context["organisation"].name, user)
-        Membership.objects.filter(organisation=other, user=user).update(
-            cso_appointment=uuid4(), cso_declaration=user.cso_declared_at
+        # Adding a second organisation with the same name is refused now, but
+        # one may predate that check, and its name must still grant nothing.
+        other = Organisation.objects.create(name=team_context["organisation"].name)
+        Membership.objects.create(
+            organisation=other,
+            user=user,
+            is_administrator=True,
+            cso_appointment=uuid4(),
+            cso_declaration=user.cso_declared_at,
         )
     client.force_login(user)
     file = team_context["file"]

@@ -9,7 +9,9 @@ import type {
   InvitationPreview,
   FileTeam,
   FileTeamDetail,
+  NotActivatedOrganisation,
   OrganisationDetail,
+  OrganisationSummary,
   OrganisationMember,
   User,
 } from "../api/types";
@@ -34,6 +36,7 @@ const person: User = {
   is_verified: true,
   is_staff: false,
   can_create_safety_file: true,
+  can_add_organisations: false,
 };
 const self: OrganisationMember = {
   id: "self-member",
@@ -62,6 +65,7 @@ const organisation: OrganisationDetail = {
   id: "riverbank",
   name: "Fictional Riverbank Federation",
   standards: ["DCB0160", "DCB0129"],
+  activated: true,
   membership: self,
   members: [self, colleague],
   invitations: [],
@@ -98,6 +102,7 @@ const invitationPreview: InvitationPreview = {
   inviter_name: "Grace Okafor",
   email: person.email,
   expires_at: "2026-12-03T10:00:00Z",
+  as_administrator: false,
 };
 
 function json(value: unknown, status = 200) {
@@ -119,13 +124,14 @@ function start(
     signedOut = false,
     user = person,
   }: {
-    detail?: OrganisationDetail;
+    detail?: OrganisationDetail | NotActivatedOrganisation;
     teamDetail?: Partial<FileTeamDetail>;
-    orgList?: OrganisationDetail[];
+    orgList?: OrganisationSummary[];
     write?: (path: string, payload: Record<string, unknown>) => Response;
     failRefresh?: boolean;
     preview?: () => Response;
     signedOut?: boolean;
+    /** Who is signed in, when not the usual fictional CSO. */
     user?: User;
   } = {},
 ) {
@@ -249,17 +255,55 @@ it("shows an honest empty organisation state without an invitation or file grant
   expect(writes).toHaveLength(0);
 });
 
-it("lists each organisation with its reference, your role and your CSO appointment", async () => {
+/** The organisations table's row for the organisation with this name. */
+async function rowOf(name: string): Promise<HTMLElement> {
+  return (await screen.findByText(name)).closest("tr")!;
+}
+
+it("lists each organisation with your role and your CSO appointment, without its reference", async () => {
   const { writes } = start("/organisations");
 
-  const link = await screen.findByRole("link", { name: organisation.name });
+  const row = await rowOf(organisation.name);
 
-  expect(link).toHaveAttribute("href", `/organisations/${organisation.id}`);
-  const row = link.closest("tr");
-  expect(row).toHaveTextContent(organisation.id);
+  expect(row).not.toHaveTextContent(organisation.id);
+  expect(
+    screen.queryByRole("columnheader", { name: /Organisation reference/ }),
+  ).not.toBeInTheDocument();
   expect(row).toHaveTextContent("Organisation administrator");
   expect(row).toHaveTextContent("Appointed CSO");
   expect(writes).toHaveLength(0);
+});
+
+it("opens an organisation from anywhere on its row, which holds no link", async () => {
+  const { actor } = start("/organisations");
+
+  const row = await rowOf(organisation.name);
+  expect(within(row).queryByRole("link")).not.toBeInTheDocument();
+  await actor.click(within(row).getByText("Appointed CSO"));
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: organisation.name }),
+  ).toBeInTheDocument();
+});
+
+/** An organisation the operator added, whose first administrator has not joined. */
+const notActivated: NotActivatedOrganisation = {
+  id: "meadow-lane",
+  name: "Meadow Lane Fictional Surgery",
+  activated: false,
+  membership: null,
+  administrator_invitation: null,
+};
+
+it("shows anyone but the operator only their memberships, with no Status column", async () => {
+  start("/organisations", {
+    orgList: [organisation, { ...notActivated, standards: ["DCB0160"] }],
+  });
+
+  await rowOf(organisation.name);
+
+  expect(screen.queryByText(notActivated.name)).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: /Status/ })).not.toBeInTheDocument();
 });
 
 it("filters the organisations list by your role in each", async () => {
@@ -270,14 +314,14 @@ it("filters the organisations list by your role in each", async () => {
     membership: { ...self, is_administrator: false },
   };
   const { actor } = start("/organisations", { orgList: [organisation, other] });
-  await screen.findByRole("link", { name: other.name });
+  await rowOf(other.name);
 
   await actor.click(screen.getByRole("button", { name: "Filter organisations" }));
   await actor.click(screen.getByLabelText("Filter organisations", { selector: "input" }));
   await actor.click(await screen.findByRole("option", { name: "Member" }));
 
-  expect(screen.getByRole("link", { name: other.name })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: organisation.name })).not.toBeInTheDocument();
+  expect(screen.getByText(other.name)).toBeInTheDocument();
+  expect(screen.queryByText(organisation.name)).not.toBeInTheDocument();
 });
 
 it("filters an organisation's members by administration and sorts them by name", async () => {
@@ -1314,6 +1358,7 @@ describe("the standards an organisation works to", () => {
       detail: {
         ...organisation,
         standards: ["DCB0160"],
+        activated: true,
         membership: { ...self, is_administrator: false },
       },
     });
@@ -1647,4 +1692,512 @@ it("says a refused revoke under the title, with its reason beside the table too,
   // The reason is said twice: in the card, and in red beside the table.
   expect(screen.getAllByText("This invitation has already been accepted.")).toHaveLength(2);
   expect(screen.queryByText("Invitation revoked")).not.toBeInTheDocument();
+});
+
+describe("adding an organisation", () => {
+  const operator: User = { ...person, can_add_organisations: true };
+  const added = {
+    id: "meadow-lane",
+    name: "Meadow Lane Fictional Surgery",
+    administrator_email: "s.okafor@meadowlane.example.nhs.uk",
+  };
+
+  /** Opens the pop-up from the Organisations page, as the operator. */
+  async function open(actor: ReturnType<typeof userEvent.setup>) {
+    await actor.click(await screen.findByRole("button", { name: "Add organisation" }));
+
+    return screen.findByRole("dialog", { name: "Add organisation" });
+  }
+
+  async function fill(actor: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+    await actor.type(
+      within(dialog).getByRole("textbox", { name: /Organisation name/ }),
+      added.name,
+    );
+    await actor.type(
+      within(dialog).getByRole("textbox", { name: /Administrator's email/ }),
+      added.administrator_email,
+    );
+  }
+
+  it("opens a pop-up from the operator's Add organisation icon above the table", async () => {
+    const { actor } = start("/organisations", { user: operator });
+
+    // Above the table, beside its filter, and after the page's introduction.
+    const button = await screen.findByRole("button", { name: "Add organisation" });
+    // The icon shows at once; the filter only once the list has loaded.
+    const filter = await screen.findByRole("button", { name: "Filter organisations" });
+    const introduction = screen.getByText(/^These are your organisation memberships/);
+    expect(
+      button.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      introduction.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const dialog = await open(actor);
+
+    expect(
+      within(dialog).getByText(
+        "Add an organisation and invite its first administrator. It is activated when they accept. They can then invite members and appoint CSOs.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox", { name: /Organisation name/ })).toHaveFocus();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Your organisations" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no button to anyone else, and says to ask the operator", async () => {
+    start("/organisations", { orgList: [] });
+
+    await screen.findByText(
+      "You have no active organisation memberships. Accept an invitation from an organisation administrator, or ask the operator to add your organisation.",
+    );
+
+    expect(screen.queryByRole("button", { name: "Add organisation" })).not.toBeInTheDocument();
+  });
+
+  it("sends nothing from an empty form and shows each problem beside its field", async () => {
+    const { actor, writes } = start("/organisations", { user: operator });
+    const dialog = await open(actor);
+
+    await actor.click(within(dialog).getByRole("button", { name: "Add organisation" }));
+
+    expect(await within(dialog).findByTestId("form-status-narrow")).toHaveTextContent(
+      "Please check the highlighted fields. 2 fields need attention.",
+    );
+    expect(within(dialog).getByText("Enter the organisation's name")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Enter the email address of its first administrator"),
+    ).toBeInTheDocument();
+    expect(writes).toHaveLength(0);
+  });
+
+  it("shows a refused name beside its field and keeps the entries", async () => {
+    const { actor, writes } = start("/organisations", {
+      user: operator,
+      write: () =>
+        json({ name: [`Another organisation is already called ${added.name}.`] }, 400),
+    });
+    const dialog = await open(actor);
+    await fill(actor, dialog);
+
+    await actor.click(within(dialog).getByRole("button", { name: "Add organisation" }));
+
+    const field = within(dialog).getByRole("textbox", { name: /Organisation name/ });
+    await waitFor(() =>
+      expect(field).toHaveAccessibleDescription(
+        expect.stringContaining(`Another organisation is already called ${added.name}.`),
+      ),
+    );
+    expect(field).toHaveValue(added.name);
+    expect(within(dialog).getByRole("textbox", { name: /Administrator's email/ })).toHaveValue(
+      added.administrator_email,
+    );
+    expect(writes[0]).toMatchObject({
+      path: expect.stringMatching(/\/organisations\/$/),
+      payload: { name: added.name, administrator_email: added.administrator_email },
+    });
+  });
+
+  it("closes, and says below the title that the invitation was sent", async () => {
+    const { actor } = start("/organisations", {
+      user: operator,
+      write: () => json({ ...added, invitation_sent: true }, 201),
+    });
+    const dialog = await open(actor);
+    await fill(actor, dialog);
+
+    await actor.click(within(dialog).getByRole("button", { name: "Add organisation" }));
+
+    const done = await screen.findByText("Organisation added");
+    expectDirectlyBelowTitle(done);
+    expect(
+      screen.getByText(
+        `${added.name} was added and an invitation was sent to ${added.administrator_email}. It is activated when they accept.`,
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("says in the pop-up when the invitation was not sent", async () => {
+    const { actor } = start("/organisations", {
+      user: operator,
+      write: () => json({ ...added, invitation_sent: false }, 201),
+    });
+    const dialog = await open(actor);
+    await fill(actor, dialog);
+
+    await actor.click(within(dialog).getByRole("button", { name: "Add organisation" }));
+
+    expect(
+      await within(dialog).findByText("Organisation added, invitation not sent"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        `${added.name} was added, but the invitation email could not be sent. Send it again from the organisation's page.`,
+      ),
+    ).toBeInTheDocument();
+
+    await actor.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("an administrator invitation", () => {
+  const preview = () =>
+    json({
+      ...invitationPreview,
+      organisation_name: "Meadow Lane Fictional Surgery",
+      inviter_name: "Olu Adeyemi",
+      as_administrator: true,
+    });
+
+  it("says it makes the person administrator, and what that grants", async () => {
+    start("/organisations/invitations/fictional-invitation#fictional-secret-token", {
+      preview,
+    });
+
+    expect(
+      await screen.findByText(
+        /^Olu Adeyemi has invited you to be the administrator of Meadow Lane Fictional Surgery\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Being its administrator lets you invite members and appoint CSOs. It is not a CSO appointment and gives no access to safety evidence.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/has invited you to join/)).not.toBeInTheDocument();
+  });
+
+  it("tells someone signed out to come back to this link, since confirming an email does not show it", async () => {
+    start("/organisations/invitations/fictional-invitation#fictional-secret-token", {
+      preview,
+      signedOut: true,
+    });
+
+    expect(
+      await screen.findByText(
+        "Then reopen this invitation link from your email to review and accept being the administrator of Meadow Lane Fictional Surgery. Signing in or creating an account does not accept the invitation.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/If you are new to Turva/)).not.toBeInTheDocument();
+  });
+
+  it("says the person is now its administrator once accepted", async () => {
+    const { actor } = start(
+      "/organisations/invitations/fictional-invitation#fictional-secret-token",
+      { preview },
+    );
+
+    await actor.click(await screen.findByRole("button", { name: "Accept invitation" }));
+
+    expect(
+      await screen.findByText(
+        "You are now the administrator of Meadow Lane Fictional Surgery.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves a member invitation worded as before", async () => {
+    start("/organisations/invitations/fictional-invitation#fictional-secret-token");
+
+    expect(
+      await screen.findByText(/^Grace Okafor has invited you to join Fictional Riverbank/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Joining this organisation grants membership only, not a CSO appointment or access to safety evidence.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the operator's organisations not activated yet", () => {
+  const operator: User = { ...person, can_add_organisations: true };
+  const sent = {
+    id: "admin-invitation",
+    email: "s.okafor@meadowlane.example.nhs.uk",
+    created_at: "2026-12-23T10:00:00Z",
+    expires_at: "2026-12-30T10:00:00Z",
+    state: "outstanding" as const,
+  };
+  const waiting: NotActivatedOrganisation = {
+    ...notActivated,
+    id: "riverbank",
+    administrator_invitation: sent,
+  };
+
+  it("lists each with a Not activated badge, Operator as the role, and a Status filter", async () => {
+    const { actor } = start("/organisations", {
+      user: operator,
+      orgList: [organisation, { ...notActivated, standards: ["DCB0160"] }],
+    });
+
+    const row = await rowOf(notActivated.name);
+
+    expect(within(row).getByText("Not activated")).toBeInTheDocument();
+    expect(row).toHaveTextContent("Operator");
+    expect(row).toHaveTextContent("No CSO appointment");
+    expect(within(await rowOf(organisation.name)).getByText("Active")).toHaveClass(
+      "mantine-Badge-label",
+    );
+    expect(screen.getByRole("columnheader", { name: /Status/ })).toBeInTheDocument();
+    await actor.click(screen.getByRole("button", { name: "Filter organisations" }));
+    await actor.click(screen.getByLabelText("Filter organisations", { selector: "input" }));
+    await actor.click(await screen.findByRole("option", { name: "Not activated" }));
+
+    expect(screen.getByText(notActivated.name)).toBeInTheDocument();
+    expect(screen.queryByText(organisation.name)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["outstanding", "It expires on 30 December 2026."],
+    ["expired", "It expired on 30 December 2026."],
+    ["withdrawn", "It was withdrawn."],
+  ] as const)("says where a %s invitation stands", async (state, words) => {
+    start("/organisations/riverbank", {
+      user: operator,
+      detail: { ...waiting, administrator_invitation: { ...sent, state } },
+    });
+
+    expect(
+      await screen.findByText(
+        `An invitation was sent to ${sent.email} on 23 December 2026. ${words}`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: notActivated.name }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Not activated")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Withdraw invitation" }) !== null).toBe(
+      state === "outstanding",
+    );
+  });
+
+  it("puts each action on a card of its own, two by two, with withdrawing in red", async () => {
+    start("/organisations/riverbank", { user: operator, detail: waiting });
+
+    const titles = ["Send again", "Send to a different email", "Withdraw invitation", "Rename"];
+    for (const title of titles) {
+      expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+    }
+    expect(
+      screen.getByText(
+        `Send the invitation to ${sent.email} again. The earlier link stops working.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `The invitation to ${sent.email} stops working. The organisation stays, not activated.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Withdraw invitation" }).getAttribute("style"),
+    ).toContain("var(--alert-color)");
+  });
+
+  it("offers only a different email and Rename when no invitation has been sent", async () => {
+    start("/organisations/riverbank", {
+      user: operator,
+      detail: { ...waiting, administrator_invitation: null },
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Send to a different email" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rename" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Withdraw invitation" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sends the invitation again to the same email and says so below the title", async () => {
+    const { actor, writes } = start("/organisations/riverbank", {
+      user: operator,
+      detail: waiting,
+      write: () => json({ administrator_invitation: sent, email_sent: true }, 201),
+    });
+
+    await actor.click(await screen.findByRole("button", { name: "Send again" }));
+
+    const done = await screen.findByText("Invitation sent again");
+    expectDirectlyBelowTitle(done);
+    expect(writes[0]).toMatchObject({
+      path: expect.stringMatching(/\/organisations\/riverbank\/administrator-invitation\/$/),
+      payload: { email: sent.email },
+    });
+  });
+
+  it("says beside Send again why it was refused", async () => {
+    const { actor } = start("/organisations/riverbank", {
+      user: operator,
+      detail: waiting,
+      write: () =>
+        json({ detail: "This address was invited within the last ten minutes." }, 409),
+    });
+
+    await actor.click(await screen.findByRole("button", { name: "Send again" }));
+
+    expect(
+      await screen.findByText("This address was invited within the last ten minutes."),
+    ).toBeInTheDocument();
+  });
+
+  it("sends to a different email from its pop-up", async () => {
+    const other = "other@meadowlane.example.nhs.uk";
+    const { actor, writes } = start("/organisations/riverbank", {
+      user: operator,
+      detail: waiting,
+      write: () =>
+        json({ administrator_invitation: { ...sent, email: other }, email_sent: true }, 201),
+    });
+
+    await actor.click(await screen.findByRole("button", { name: "Send to a different email" }));
+    const dialog = await screen.findByRole("dialog", { name: "Send to a different email" });
+    await actor.type(
+      within(dialog).getByRole("textbox", { name: /Administrator's email/ }),
+      other,
+    );
+    await actor.click(within(dialog).getByRole("button", { name: "Send invitation" }));
+
+    expect(await within(dialog).findByText("Invitation sent")).toBeInTheDocument();
+    expect(writes[0]!.payload).toEqual({ email: other });
+  });
+
+  it("withdraws the invitation after its pop-up confirms", async () => {
+    const { actor, writes } = start("/organisations/riverbank", {
+      user: operator,
+      detail: waiting,
+      write: () => json({ administrator_invitation: { ...sent, state: "withdrawn" } }),
+    });
+
+    await actor.click(await screen.findByRole("button", { name: "Withdraw invitation" }));
+    const dialog = await screen.findByRole("dialog", { name: "Withdraw this invitation?" });
+    expect(writes).toHaveLength(0);
+    await actor.click(within(dialog).getByRole("button", { name: "Withdraw invitation" }));
+
+    expect(await within(dialog).findByText("Invitation withdrawn")).toBeInTheDocument();
+    expect(writes[0]!.path).toMatch(/\/administrator-invitation\/withdraw\/$/);
+  });
+
+  it("reloads when the organisation was activated meanwhile, and is then not found", async () => {
+    let activated = false;
+    const { actor, fetcher } = start("/organisations/riverbank", {
+      user: operator,
+      detail: waiting,
+      write: () => {
+        activated = true;
+        return json(
+          {
+            detail: "This organisation is activated, so its administrators invite people now.",
+          },
+          409,
+        );
+      },
+    });
+    const reads = () =>
+      fetcher.mock.calls.filter(([url]) => String(url).endsWith("/organisations/riverbank/"))
+        .length;
+
+    await actor.click(await screen.findByRole("button", { name: "Send again" }));
+
+    await waitFor(() => expect(activated).toBe(true));
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+});
+
+describe("renaming an organisation", () => {
+  const operator: User = { ...person, can_add_organisations: true };
+  const renamed = "Fictional Riverside Federation";
+  const waiting: NotActivatedOrganisation = { ...notActivated, id: "riverbank" };
+
+  /** The operator, on the page of an organisation not activated yet. */
+  function startWaiting(write?: (path: string, payload: Record<string, unknown>) => Response) {
+    return start("/organisations/riverbank", { user: operator, detail: waiting, write });
+  }
+
+  it("offers no Rename to an administrator of an activated organisation", async () => {
+    start("/organisations/riverbank");
+
+    await screen.findByRole("heading", { level: 1, name: organisation.name });
+    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+  });
+
+  it("offers no Rename to a member who is not an administrator", async () => {
+    start("/organisations/riverbank", {
+      detail: { ...organisation, membership: { ...self, is_administrator: false } },
+    });
+
+    await screen.findByRole("heading", { level: 1, name: organisation.name });
+    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+  });
+
+  it("offers Rename to the operator before it is activated, on a card of its own", async () => {
+    startWaiting();
+
+    const button = await screen.findByRole("button", { name: "Rename" });
+    expect(
+      screen.getByText(
+        "Change the organisation's name. It cannot be renamed once it is activated.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Rename" })).toBeInTheDocument();
+    expect(button).toBeInTheDocument();
+  });
+
+  it("sends the name it opened with, then shows the new name below the title", async () => {
+    const { actor, writes } = startWaiting((_path, payload) =>
+      json({ id: waiting.id, name: String(payload.name) }),
+    );
+    await actor.click(await screen.findByRole("button", { name: "Rename" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename organisation" });
+    expect(
+      within(dialog).getByText("An organisation cannot be renamed once it is activated."),
+    ).toBeInTheDocument();
+    const field = within(dialog).getByRole("textbox", { name: /Organisation name/ });
+    expect(field).toHaveValue(waiting.name);
+    await actor.clear(field);
+    await actor.type(field, renamed);
+    await actor.click(within(dialog).getByRole("button", { name: "Rename" }));
+
+    const done = await screen.findByText("Organisation renamed");
+    expectDirectlyBelowTitle(done);
+    expect(writes[0]).toMatchObject({
+      path: expect.stringMatching(/\/organisations\/riverbank\/name\/$/),
+      method: "PUT",
+      payload: { expected: waiting.name, name: renamed },
+    });
+    expect(screen.getByText(`It is now called ${renamed}.`)).toBeInTheDocument();
+  });
+
+  it("keeps the draft and says to reload when it was renamed since", async () => {
+    const { actor } = startWaiting(() =>
+      json(
+        {
+          detail:
+            "This organisation was renamed after you opened it. Reload before renaming it.",
+        },
+        409,
+      ),
+    );
+
+    await actor.click(await screen.findByRole("button", { name: "Rename" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename organisation" });
+    const field = within(dialog).getByRole("textbox", { name: /Organisation name/ });
+    await actor.clear(field);
+    await actor.type(field, renamed);
+    await actor.click(within(dialog).getByRole("button", { name: "Rename" }));
+
+    expect(
+      await within(dialog).findByText(
+        /This organisation was renamed after you opened it\. Reload before renaming it\./,
+      ),
+    ).toBeInTheDocument();
+    expect(field).toHaveValue(renamed);
+  });
 });

@@ -1,10 +1,12 @@
-import { Box, Stack } from "@mantine/core";
+import { Box, SimpleGrid, Stack } from "@mantine/core";
 import { useState } from "react";
 import { Controller } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError, api } from "../api/client";
 import type {
+  AdministratorInvitation,
+  NotActivatedOrganisation,
   OrganisationDetail,
   OrganisationInvitation,
   OrganisationMember,
@@ -12,14 +14,22 @@ import type {
 } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import ActionCard from "../components/action-card";
+import { NotActivatedBadge } from "../components/badge";
 import { BaseCard, FieldsetCard } from "../components/base-card";
 import { ExtraButton, SecondaryButton } from "../components/button";
 import ConfirmModal from "../components/confirm-modal/ConfirmModal";
-import { CheckboxField, EMAIL_PATTERN, EmailField } from "../components/form";
+import { CheckboxField, EMAIL_PATTERN, EmailField, TextField } from "../components/form";
 import { FormModal } from "../components/form-modal";
 import { Form, FormStatus, SubmitButton, useFormContext } from "../components/form/Form";
 import type { FormSubmitResult } from "../components/form/Form";
-import { IconAlertCircle, IconAlertTriangle, IconMailPlus } from "../components/icons/appIcons";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconMail,
+  IconMailPlus,
+  IconPencil,
+  IconX,
+} from "../components/icons/appIcons";
 import { PageSpinner } from "../components/loading-spinner";
 import { GuidanceNote } from "../components/message-cards";
 import { PageStateMessage } from "../components/page-message";
@@ -43,12 +53,13 @@ import { apiFailure } from "../lib/forms";
 import { usePageMessage, useReplaceableMessage } from "../components/page-message";
 import { type RoleValues, whatChanged } from "./roleChanges";
 
+const NOT_FOUND = "That organisation does not exist, or you are not an active member.";
+
 export function OrganisationPage() {
   const { organisationId } = useParams();
-  const { data, error } = useApiResource<OrganisationDetail>(
-    `/organisations/${organisationId}/`,
-    "That organisation does not exist, or you are not an active member.",
-  );
+  const { data, error, refresh } = useApiResource<
+    OrganisationDetail | NotActivatedOrganisation
+  >(`/organisations/${organisationId}/`, NOT_FOUND);
   // The organisation's name sits under "Organisations" in the side bar, in
   // place of a link back to the list.
   usePageSublink(
@@ -72,8 +83,341 @@ export function OrganisationPage() {
     );
   }
   if (!data) return <PageSpinner label="Loading the organisation" />;
+  // Only the operator is sent an organisation not activated yet.
+  if (data.membership === null) return <WaitingOrganisation data={data} refresh={refresh} />;
 
   return <Organisation key={data.id} initial={data} />;
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+/** Where the administrator invitation stands, in a sentence. */
+function invitationState(invitation: AdministratorInvitation): string {
+  const sent = `An invitation was sent to ${invitation.email} on ${formatDate(invitation.created_at)}`;
+
+  if (invitation.state === "withdrawn") return `${sent}. It was withdrawn.`;
+  if (invitation.state === "expired")
+    return `${sent}. It expired on ${formatDate(invitation.expires_at)}.`;
+
+  return `${sent}. It expires on ${formatDate(invitation.expires_at)}.`;
+}
+
+/** What the server answers once an administrator invitation is sent again. */
+interface Resent {
+  administrator_invitation: AdministratorInvitation;
+  email_sent: boolean;
+}
+
+type EmailValues = { email: string };
+
+/**
+ * The operator's view of an organisation they added, until its first
+ * administrator joins: where the invitation stands, and sending it again or
+ * withdrawing it. Once it is activated the organisation is its
+ * administrators' alone, so a refusal saying so reloads the page, which is
+ * then not found.
+ */
+function WaitingOrganisation({
+  data,
+  refresh,
+}: {
+  data: NotActivatedOrganisation;
+  refresh: () => void;
+}) {
+  const invitation = data.administrator_invitation;
+  const [sending, setSending] = useState(false);
+  const [sendFailure, setSendFailure] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const showOutcome = useReplaceableMessage();
+  const path = `/organisations/${data.id}/administrator-invitation/`;
+
+  /** Read the organisation again; one activated meanwhile is then not found. */
+  function afterRefusal(error: unknown) {
+    if (error instanceof ApiError && error.status === 409) refresh();
+  }
+
+  async function send(email: string): Promise<Resent> {
+    const result = await api.post<Resent>(path, { email });
+    refresh();
+
+    return result;
+  }
+
+  async function sendAgain() {
+    if (!invitation) return;
+
+    setSending(true);
+    setSendFailure(null);
+    showOutcome(null);
+    try {
+      const result = await send(invitation.email);
+      showOutcome(
+        result.email_sent
+          ? {
+              variant: "success",
+              title: "Invitation sent again",
+              description: `A new invitation was sent to ${invitation.email}. The earlier link no longer works.`,
+            }
+          : {
+              variant: "partial_success",
+              title: "Invitation recorded, email not sent",
+              description:
+                "The new invitation was recorded, but its email could not be sent. Check mail delivery and try again after ten minutes.",
+            },
+      );
+    } catch (error) {
+      setSendFailure(
+        error instanceof ApiError ? error.message : "Something went wrong. Try again.",
+      );
+      afterRefusal(error);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function sendElsewhere(values: EmailValues): Promise<FormSubmitResult<EmailValues>> {
+    try {
+      const result = await send(values.email);
+
+      return result.email_sent
+        ? {
+            state: "success",
+            message: {
+              title: "Invitation sent",
+              description: `An invitation was sent to ${values.email}. Any earlier link no longer works.`,
+            },
+          }
+        : {
+            state: "partial_success",
+            message: {
+              title: "Invitation recorded, email not sent",
+              description:
+                "The invitation was recorded, but its email could not be sent. Check mail delivery and try again after ten minutes.",
+            },
+          };
+    } catch (error) {
+      afterRefusal(error);
+      return apiFailure<EmailValues>(error, "Could not send the invitation", ["email"]);
+    }
+  }
+
+  async function withdraw(): Promise<FormSubmitResult<Record<string, never>>> {
+    try {
+      await api.post(`${path}withdraw/`);
+      refresh();
+
+      return {
+        state: "success",
+        message: {
+          title: "Invitation withdrawn",
+          description:
+            "Its link no longer works. The organisation stays, not activated, so you can invite someone else.",
+        },
+      };
+    } catch (error) {
+      afterRefusal(error);
+      return apiFailure<Record<string, never>>(error, "Could not withdraw the invitation", []);
+    }
+  }
+
+  return (
+    <Box>
+      <Stack gap="lg">
+        <PageHeader
+          title={data.name}
+          subtitle={`Organisation reference: ${data.id}`}
+          action={<NotActivatedBadge />}
+          actionAlign="center"
+        />
+
+        <Stack gap="sm">
+          <Heading>Waiting for its first administrator</Heading>
+          <BodyText>
+            {invitation
+              ? invitationState(invitation)
+              : "No administrator invitation has been sent yet."}
+          </BodyText>
+          <BodyText>
+            The organisation is activated when they accept. Until then only you can see it.
+          </BodyText>
+          {sendFailure && <ErrorMessage>{sendFailure}</ErrorMessage>}
+        </Stack>
+
+        {/* Each action has a card of its own, so withdrawing never sits
+            beside sending, and all four read two by two. */}
+        <SimpleGrid cols={{ base: 1, md: 2 }}>
+          {invitation && (
+            <ActionCard
+              icon={<IconMail />}
+              title="Send again"
+              subtitle={`Send the invitation to ${invitation.email} again. The earlier link stops working.`}
+              buttonLabel={sending ? "Sending…" : "Send again"}
+              disabled={sending}
+              onClick={() => void sendAgain()}
+              fullWidth
+            />
+          )}
+          <ActionCard
+            icon={<IconMailPlus />}
+            title="Send to a different email"
+            subtitle="Invite someone else to be its first administrator. Any earlier link stops working."
+            buttonLabel="Send to a different email"
+            onClick={() => setChanging(true)}
+            fullWidth
+          />
+          {invitation?.state === "outstanding" && (
+            <ActionCard
+              icon={<IconX />}
+              title="Withdraw invitation"
+              subtitle={`The invitation to ${invitation.email} stops working. The organisation stays, not activated.`}
+              buttonLabel="Withdraw invitation"
+              buttonDestructive
+              onClick={() => setWithdrawing(true)}
+              fullWidth
+            />
+          )}
+          {/* Until it is activated, only the operator renames it, and
+              nobody can afterwards. */}
+          <RenameOrganisation organisationId={data.id} name={data.name} onRenamed={refresh} />
+        </SimpleGrid>
+      </Stack>
+
+      <FormModal<EmailValues>
+        opened={changing}
+        onClose={() => setChanging(false)}
+        title="Send to a different email"
+        intro="A new invitation goes to this address, and any earlier link stops working."
+        defaultValues={{ email: "" }}
+        onSubmit={sendElsewhere}
+        submitLabel="Send invitation"
+        submittingLabel="Sending…"
+      >
+        <AdministratorEmailField />
+      </FormModal>
+
+      <FormModal<Record<string, never>>
+        opened={withdrawing}
+        onClose={() => setWithdrawing(false)}
+        title="Withdraw this invitation?"
+        intro={`The invitation to ${invitation?.email ?? "its administrator"} will stop working. The organisation stays, not activated.`}
+        defaultValues={{}}
+        onSubmit={withdraw}
+        submitLabel="Withdraw invitation"
+        submittingLabel="Withdrawing…"
+      >
+        {null}
+      </FormModal>
+    </Box>
+  );
+}
+
+type NameValues = { name: string };
+
+/**
+ * Rename an organisation not activated yet, from an action card and its
+ * pop-up. It sends the name it opened with, so a rename made since is
+ * refused rather than overwritten, and the draft is kept. Once activated
+ * the organisation cannot be renamed, since its name is then in its safety
+ * files' documents.
+ */
+function RenameOrganisation({
+  organisationId,
+  name,
+  onRenamed,
+}: {
+  organisationId: string;
+  name: string;
+  onRenamed: () => void | Promise<void>;
+}) {
+  const [opened, setOpened] = useState(false);
+  const showRenamed = useReplaceableMessage();
+
+  async function rename(values: NameValues): Promise<FormSubmitResult<NameValues>> {
+    showRenamed(null);
+    try {
+      const result = await api.put<{ id: string; name: string }>(
+        `/organisations/${organisationId}/name/`,
+        { expected: name, name: values.name },
+      );
+      await onRenamed();
+      showRenamed({
+        variant: "success",
+        title: "Organisation renamed",
+        description: `It is now called ${result.name}.`,
+      });
+
+      return { state: "success", message: { title: "Organisation renamed" } };
+    } catch (error) {
+      return apiFailure<NameValues>(error, "Could not rename the organisation", ["name"]);
+    }
+  }
+
+  return (
+    <>
+      <ActionCard
+        icon={<IconPencil />}
+        title="Rename"
+        subtitle="Change the organisation's name. It cannot be renamed once it is activated."
+        buttonLabel="Rename"
+        onClick={() => setOpened(true)}
+        fullWidth
+      />
+      <FormModal<NameValues>
+        opened={opened}
+        onClose={() => setOpened(false)}
+        title="Rename organisation"
+        intro="An organisation cannot be renamed once it is activated."
+        defaultValues={{ name }}
+        onSubmit={rename}
+        submitLabel="Rename"
+        submittingLabel="Renaming…"
+        closeOnSuccess
+      >
+        <OrganisationNameField />
+      </FormModal>
+    </>
+  );
+}
+
+function OrganisationNameField() {
+  const { methods } = useFormContext<NameValues>();
+
+  return (
+    <TextField
+      label="Organisation name"
+      required
+      data-autofocus
+      {...methods.register("name", {
+        required: "Enter the organisation's name",
+        validate: (value) => value.trim() !== "" || "Enter the organisation's name",
+      })}
+      error={methods.formState.errors.name?.message}
+    />
+  );
+}
+
+function AdministratorEmailField() {
+  const { methods } = useFormContext<EmailValues>();
+
+  return (
+    <EmailField
+      label="Administrator's email"
+      required
+      data-autofocus
+      {...methods.register("email", {
+        required: "Enter the email address of its first administrator",
+        pattern: EMAIL_PATTERN,
+      })}
+      error={methods.formState.errors.email?.message}
+    />
+  );
 }
 
 function Organisation({ initial }: { initial: OrganisationDetail }) {

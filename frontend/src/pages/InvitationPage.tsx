@@ -30,6 +30,21 @@ type PreviewState =
   | { status: "ready"; preview: InvitationPreview }
   | { status: "failed"; message: string };
 
+const ADMINISTRATION_ONLY =
+  "Being its administrator lets you invite members and appoint CSOs. It is not a CSO appointment and gives no access to safety evidence.";
+
+/** What accepting grants, in the words for this kind of invitation. */
+function grantNote(preview: InvitationPreview): string {
+  return preview.as_administrator ? ADMINISTRATION_ONLY : MEMBERSHIP_ONLY;
+}
+
+/** What the person is invited to do, as "to join X" or "to be the administrator of X". */
+function invitedTo(preview: InvitationPreview): string {
+  return preview.as_administrator
+    ? `to be the administrator of ${preview.organisation_name}`
+    : `to join ${preview.organisation_name}`;
+}
+
 function AccountScope() {
   return (
     <BodyText>
@@ -79,7 +94,7 @@ function useInvitationPreview(invitationId: string | undefined, token: string): 
  * rather than the address, which the page gives just below it.
  */
 function InvitationDetails({ preview }: { preview: InvitationPreview }) {
-  const sentence = `${preview.inviter_name} has invited you to join ${preview.organisation_name}. The invitation expires on ${formatExpiry(preview.expires_at)}.`;
+  const sentence = `${preview.inviter_name} has invited you ${invitedTo(preview)}. The invitation expires on ${formatExpiry(preview.expires_at)}.`;
 
   return (
     <BaseCard>
@@ -188,9 +203,21 @@ export function InvitationPage() {
                 this installation, create one with that address and confirm your email.
               </BodyText>
               <BodyText>
-                If you are new to Turva, once you confirm your email, Turva shows you this
-                invitation. If you already have an account, sign in, then open this link again.
-                Signing in or creating an account does not accept the invitation.
+                {preview.preview.as_administrator ? (
+                  // An administrator invitation is accepted only through its
+                  // link, so confirming an email does not show it.
+                  <>
+                    Then reopen this invitation link from your email to review and accept being
+                    the administrator of {preview.preview.organisation_name}. Signing in or
+                    creating an account does not accept the invitation.
+                  </>
+                ) : (
+                  <>
+                    If you are new to Turva, once you confirm your email, Turva shows you this
+                    invitation. If you already have an account, sign in, then open this link
+                    again. Signing in or creating an account does not accept the invitation.
+                  </>
+                )}
               </BodyText>
               <TextLink to="/login" standalone>
                 Sign in to this Turva
@@ -234,8 +261,14 @@ export function InvitationPage() {
           <Stack>
             <FormStatus
               variant="success"
-              title="Membership accepted"
-              description={`You are now a member of ${preview.preview.organisation_name}. ${MEMBERSHIP_ONLY}`}
+              title={
+                preview.preview.as_administrator ? "Invitation accepted" : "Membership accepted"
+              }
+              description={
+                preview.preview.as_administrator
+                  ? `You are now the administrator of ${preview.preview.organisation_name}.`
+                  : `You are now a member of ${preview.preview.organisation_name}. ${MEMBERSHIP_ONLY}`
+              }
             />
             <ActionCard
               icon={<IconBuildingCommunity />}
@@ -266,9 +299,9 @@ export function InvitationPage() {
               {about}
               <BodyText>
                 You are signed in to this Turva installation as {user.email}. Choose Accept
-                invitation to join {preview.preview.organisation_name} with this account.
+                invitation {invitedTo(preview.preview)} with this account.
               </BodyText>
-              <BodyText>{MEMBERSHIP_ONLY}</BodyText>
+              <BodyText>{grantNote(preview.preview)}</BodyText>
               <SubmitButton />
             </Stack>
           </Form>

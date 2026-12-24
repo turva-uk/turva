@@ -20,8 +20,11 @@ class Command(BaseCommand):
         try:
             user = User.objects.get(email__iexact=options["administrator"])
             organisation = provision_organisation(options["name"], user)
-        except (User.DoesNotExist, PermissionDenied, ValidationError) as exc:
-            raise CommandError(str(exc)) from exc
+        except User.DoesNotExist as exc:
+            raise CommandError(f"No account uses {options['administrator']}.") from exc
+        except (PermissionDenied, ValidationError) as exc:
+            messages = getattr(exc, "messages", None) or [str(exc)]
+            raise CommandError(" ".join(messages)) from exc
         self.stdout.write(
             f"Provisioned {organisation.name}: {organisation.pk}. No safety-file access or CSO role was granted."
         )

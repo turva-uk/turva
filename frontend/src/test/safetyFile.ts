@@ -41,7 +41,7 @@ import type {
   SupplierSource,
   UnreadableItem,
 } from "@/lib/safety";
-import type { OrganisationSummary } from "@/api/types";
+import type { MemberOrganisation, OrganisationSummary } from "@/api/types";
 import type { ResponsibleChoices } from "@/components/safety/useResponsiblePeople";
 import type {
   FileTeam,
@@ -1218,10 +1218,11 @@ export const REFUSED_NARRATIVE_READING: DocumentReading = {
 };
 
 /** An organisation where the person holds a current CSO appointment. */
-export const SAMPLE_APPOINTED_ORGANISATION: OrganisationSummary = {
+export const SAMPLE_APPOINTED_ORGANISATION: MemberOrganisation = {
   id: "a1b2c3d4-0000-4000-8000-000000000001",
   name: "Riverbank Health Federation",
   standards: ["DCB0160", "DCB0129"],
+  activated: true,
   membership: {
     id: "a1b2c3d4-0000-4000-8000-000000000011",
     user_id: "a1b2c3d4-0000-4000-8000-000000000021",
@@ -1238,10 +1239,11 @@ export const SAMPLE_APPOINTED_ORGANISATION: OrganisationSummary = {
 };
 
 /** An organisation the person administers, without a CSO appointment. */
-export const SAMPLE_UNAPPOINTED_ORGANISATION: OrganisationSummary = {
+export const SAMPLE_UNAPPOINTED_ORGANISATION: MemberOrganisation = {
   id: "a1b2c3d4-0000-4000-8000-000000000002",
   name: "Hillside Fictional Practice",
   standards: ["DCB0160", "DCB0129"],
+  activated: true,
   membership: {
     id: "a1b2c3d4-0000-4000-8000-000000000012",
     user_id: "a1b2c3d4-0000-4000-8000-000000000021",

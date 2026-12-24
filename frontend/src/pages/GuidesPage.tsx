@@ -1,7 +1,7 @@
 import { SimpleGrid, Stack, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 
-import type { OrganisationSummary } from "../api/types";
+import { isMemberOrganisation, type OrganisationSummary } from "../api/types";
 import { useApiResource } from "../api/useApiResource";
 import ActionCard from "../components/action-card";
 import { IconAlertCircle, IconBook } from "../components/icons/appIcons";
@@ -41,7 +41,7 @@ export function GuidesPage() {
   }
   if (!data) return <PageSpinner label="Loading the guides" />;
 
-  const shown = standardsInUse(data)
+  const shown = standardsInUse(data.filter(isMemberOrganisation))
     .map((standard) => ({ standard, guides: guidesFor(standard) }))
     .filter(({ guides }) => guides.length > 0);
 

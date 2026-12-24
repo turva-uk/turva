@@ -20,7 +20,7 @@ Requirements below are taken from the reboot brief. Anything marked _proposed_ i
 
 A GP Federation deploying clinical software did not write that software and does not hold its hazard analysis. The supplier does, in a DCB0129 safety case. The Federation's own obligation is DCB0160: to assess the clinical risk of _deploying_ that system in _its_ setting, which means starting from the supplier's hazards and working out which of them survive contact with local reality, which are newly introduced by the deployment, and what the Federation will do about each.
 
-Today that means a CSO reading a supplier PDF and retyping it into a spreadsheet. Turva's phase-one job is to take the supplier's DCB0129 in at one end and produce the Federation's DCB0160 at the other, leading the operator through the steps in between.
+Today that means a CSO reading a supplier PDF and retyping it into a spreadsheet. Turva's phase-one job is to take the supplier's DCB0129 in at one end and produce the Federation's DCB0160 at the other, leading the CSO through the steps in between.
 
 That framing matters for prioritisation: a feature that saves the CSO an hour beats a feature that models the domain more elegantly.
 
@@ -48,13 +48,13 @@ Input formats are `.docx` and `.pdf`. OCR for scanned documents is a **stretch g
 
 This capability carries a hazard of its own. Extraction that silently drops or garbles a hazard produces a deployment safety case that is incomplete and _looks_ complete, which is worse than one that is obviously empty. Whatever is built must make the correspondence between source document and extracted hazard auditable by the CSO, and must never present an extraction as if it were a reading. Recorded as TH-010.
 
-### 4. Guide the operator through the process
+### 4. Guide the CSO through the process
 
-Step-by-step guidance, derived from published clinical safety guidance, that leads the operator through hazard log construction, safety workshops and mitigations given to members.
+Step-by-step guidance, derived from published clinical safety guidance, that leads the CSO through hazard log construction, safety workshops and mitigations given to members.
 
-The guidance is derived from **NHS England's published clinical safety guidance, which is Open Government Licence**. Turva always references the NHSE source rather than paraphrasing it as though it were Turva's own: the operator needs to be able to follow the citation upstream, and OGL requires attribution in any case.
+The guidance is derived from **NHS England's published clinical safety guidance, which is Open Government Licence**. Turva always references the NHSE source rather than paraphrasing it as though it were Turva's own: the CSO needs to be able to follow the citation upstream, and OGL requires attribution in any case.
 
-The brief's phrase is "leads the operator by the nose through the process of clinical safety". This is the heart of the product and the hardest thing in the scope to specify, because its quality bar is "a CSO who is not an expert can follow it and arrive somewhere defensible".
+The brief's phrase is "leads the operator by the nose through the process of clinical safety" (the CSO). This is the heart of the product and the hardest thing in the scope to specify, because its quality bar is "a CSO who is not an expert can follow it and arrive somewhere defensible".
 
 Three named activities:
 
@@ -161,6 +161,6 @@ Recorded because the answers shape the build, and because several were open long
 
 Capabilities 1 and 2 are built and tested. Capability 6 now has a real Zensical/WeasyPrint pipeline exercised against the fictional demo, including version-specific downloads, cache/permission failures and PDF text checks. It still needs review against a real customer's documents and production conditions; it does not make the draft content complete or approved.
 
-The schedule risk is concentrated in capability 4. "Leads the operator by the nose" has no test that declares it done, and unlike the previous brief's AI discovery, it cannot be scaled down to a prompt and a text box without becoming the thing the customer said they did not want. It needs a defined stopping point before work starts.
+The schedule risk is concentrated in capability 4. "Leads the operator by the nose" (the CSO) has no test that declares it done, and unlike the previous brief's AI discovery, it cannot be scaled down to a prompt and a text box without becoming the thing the customer said they did not want. It needs a defined stopping point before work starts.
 
 Capability 3 is the most tractable of the new work, because its output can be checked against its input.

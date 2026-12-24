@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from django.utils import timezone
+
 from app.accounts.models import Regulator, User
 from app.organisations.models import Membership, Organisation
 
@@ -40,7 +42,8 @@ def appointed_organisation(user: User, name: str = ORGANISATION) -> Organisation
 
     organisation = Organisation.objects.filter(name=name).first()
     if organisation is None:
-        organisation = Organisation.objects.create(name=name)
+        # Activated, as an organisation with members always is.
+        organisation = Organisation.objects.create(name=name, activated_at=timezone.now())
 
     Membership.objects.update_or_create(
         organisation=organisation,
