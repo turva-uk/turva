@@ -20,11 +20,21 @@ class InvalidAccountLink(Exception):
     """An unknown, invalid, spent or expired confirmation/recovery link."""
 
 
-def confirm_email_address(user_id, token: str) -> None:
+def confirm_email_address(user_id: object, token: str) -> User | None:
+    """Confirm an account's email address from its link.
+
+    Returns the account when this call confirmed it, and `None` when it was
+    already confirmed: `User.verify_email` accepts any token for an
+    address already confirmed, so only a first confirmation proves the
+    caller holds the link. Raises `InvalidAccountLink` otherwise.
+    """
     with transaction.atomic():
         user = User.objects.select_for_update().filter(pk=user_id).first()
+        already = user is not None and user.is_verified
         if user is None or not user.verify_email(token):
             raise InvalidAccountLink
+
+    return None if already else user
 
 
 def reset_password(*, uid: str, token: str, new_password1: str, new_password2: str) -> dict:

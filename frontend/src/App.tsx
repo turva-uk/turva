@@ -31,6 +31,7 @@ import { MitigationDetailPage } from "./pages/MitigationDetailPage";
 import { OrganisationsPage } from "./pages/OrganisationsPage";
 import { OrganisationPage } from "./pages/OrganisationPage";
 import { InvitationPage } from "./pages/InvitationPage";
+import { WaitingInvitationsPage } from "./pages/WaitingInvitationsPage";
 import { FileTeamPage } from "./pages/FileTeamPage";
 import { GuidePage } from "./pages/GuidePage";
 import { GuidesPage } from "./pages/GuidesPage";
@@ -136,6 +137,14 @@ export function App() {
             element={
               <RequireSession verified>
                 <OrganisationsPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/organisations/invitations"
+            element={
+              <RequireSession verified>
+                <WaitingInvitationsPage />
               </RequireSession>
             }
           />

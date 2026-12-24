@@ -38,7 +38,8 @@ function json(body: unknown, status = 200) {
 function start(
   path: string,
   initial: User | null = null,
-  write?: (url: string, init: RequestInit) => Response,
+  write?: (url: string, init: RequestInit) => Response | undefined,
+  waiting: () => unknown[] = () => [],
 ) {
   let current = initial;
   const writes: string[] = [];
@@ -49,10 +50,13 @@ function start(
         if (url.endsWith("/auth/session/"))
           return json({ authenticated: !!current, user: current });
         if (url.endsWith("/safety-files/")) return json([]);
+        if (url.endsWith("/inbox/")) return json({ total: 0, sources: [] });
+        if (url.endsWith("/invitations/waiting/")) return json({ invitations: waiting() });
         throw new Error(`Unexpected GET ${url}`);
       }
       writes.push(url);
-      if (write) return write(url, init);
+      const answer = write?.(url, init);
+      if (answer) return answer;
       if (url.endsWith("/auth/register/")) {
         current = person;
         return json(
@@ -62,7 +66,7 @@ function start(
       }
       if (url.endsWith("/auth/verify/")) {
         current = { ...person, is_verified: true };
-        return json({ detail: "Email confirmed." });
+        return json({ detail: "Email confirmed.", invitations_waiting: waiting().length > 0 });
       }
       if (url.endsWith("/auth/verify/resend/"))
         return json({ detail: "Wait ten minutes before requesting another email." }, 429);
@@ -374,5 +378,91 @@ describe("the email confirmation pages", () => {
 
     expect(column).not.toBeNull();
     expect(column?.style.marginInline).toBe("auto");
+  });
+});
+
+describe("joining an organisation after confirming an email", () => {
+  const invitation = {
+    id: "riverbank-invitation",
+    organisation_name: "Fictional Riverbank Federation",
+    inviter_name: "Grace Okafor",
+    expires_at: "2026-12-30T10:00:00Z",
+  };
+
+  it("registers, confirms and lands on the invitation, then accepts it", async () => {
+    let joined = false;
+    const { actor, writes, router } = start(
+      "/register",
+      null,
+      (url) => {
+        if (!url.endsWith("/accept-waiting/")) return undefined;
+        joined = true;
+        return json({ organisation_id: "riverbank", membership: {} });
+      },
+      () => (joined ? [] : [invitation]),
+    );
+    await actor.type(
+      await screen.findByRole("textbox", { name: "Email address" }),
+      person.email,
+    );
+    await actor.type(screen.getByRole("textbox", { name: "First name" }), person.first_name);
+    await actor.type(screen.getByRole("textbox", { name: "Last name" }), person.last_name);
+    await actor.type(screen.getByLabelText(/^Password/, { selector: "input" }), password);
+    await actor.type(
+      screen.getByLabelText(/^Confirm password/, { selector: "input" }),
+      password,
+    );
+    await actor.click(screen.getByRole("button", { name: "Create account" }));
+    await screen.findByRole("heading", { name: "Confirm your email address" });
+
+    // The link from the confirmation email, opened in the same tab.
+    await router.navigate("/accounts/verify/demo-user/token/");
+    await actor.click(await screen.findByRole("button", { name: "Confirm email address" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Your invitations" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/organisations/invitations");
+    await actor.click(await screen.findByRole("button", { name: "Accept invitation" }));
+
+    expect(await screen.findByText("Membership accepted")).toBeInTheDocument();
+    expect(writes).toEqual([
+      "/api/v1/auth/register/",
+      "/api/v1/auth/verify/",
+      "/api/v1/invitations/riverbank-invitation/accept-waiting/",
+    ]);
+  });
+
+  it("confirms while signed out, then signing in lands on the invitation", async () => {
+    const { actor, router } = start(
+      "/accounts/verify/demo-user/token/",
+      null,
+      (url) => {
+        // Confirming does not sign anybody in, so the session stays empty.
+        if (url.endsWith("/auth/verify/"))
+          return json({ detail: "Email confirmed.", invitations_waiting: true });
+        if (url.endsWith("/auth/login/"))
+          return json({ authenticated: true, user: { ...person, is_verified: true } });
+        return undefined;
+      },
+      () => [invitation],
+    );
+
+    await actor.click(await screen.findByRole("button", { name: "Confirm email address" }));
+    await actor.click(await screen.findByRole("link", { name: "Sign in" }));
+    await actor.type(
+      await screen.findByRole("textbox", { name: "Email address" }),
+      person.email,
+    );
+    await actor.type(screen.getByLabelText(/^Password/, { selector: "input" }), password);
+    await actor.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Your invitations" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/organisations/invitations");
+    expect(
+      await screen.findByRole("heading", { name: "Fictional Riverbank Federation" }),
+    ).toBeInTheDocument();
   });
 });

@@ -223,6 +223,14 @@ export interface InvitationPreview {
   expires_at: string;
 }
 
+/** An open invitation to the signed-in person's confirmed email address. */
+export interface WaitingInvitation {
+  id: string;
+  organisation_name: string;
+  inviter_name: string;
+  expires_at: string;
+}
+
 export interface OrganisationDetail extends OrganisationSummary {
   members: OrganisationMember[];
   invitations?: OrganisationInvitation[];

@@ -42,6 +42,16 @@ urlpatterns = [
         name="organisation-invitation-revoke",
     ),
     path(
+        "invitations/waiting/",
+        organisations.WaitingInvitationsView.as_view(),
+        name="invitations-waiting",
+    ),
+    path(
+        "invitations/<uuid:invitation_id>/accept-waiting/",
+        organisations.WaitingInvitationAcceptView.as_view(),
+        name="invitation-accept-waiting",
+    ),
+    path(
         "invitations/<uuid:invitation_id>/preview/",
         organisations.InvitationPreviewView.as_view(),
         name="invitation-preview",

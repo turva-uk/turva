@@ -1333,3 +1333,175 @@ def test_revocation_cannot_overtake_an_already_authorised_attributable_save(
             HAZARD,
             expected_head=context["file"].repository().head_sha,
         )
+
+
+# Invitations found by confirmed email, accepted without the link's secret.
+
+
+def waiting(client):
+    return client.get(reverse("v1:invitations-waiting"))
+
+
+def accept_waiting(client, invitation):
+    return client.post(
+        reverse("v1:invitation-accept-waiting", kwargs={"invitation_id": invitation.pk}),
+        content_type="application/json",
+    )
+
+
+def test_a_confirmed_account_lists_its_open_invitations(client, team_context):
+    invitation, _ = invite(client, team_context)
+    invitee = make_user(invitation.email, first="Nadia", last="Brook")
+
+    client.force_login(invitee)
+    response = waiting(client)
+
+    assert response.status_code == 200
+    assert response["Cache-Control"] == "private, no-store"
+    assert response.json()["invitations"] == [
+        {
+            "id": str(invitation.pk),
+            "organisation_name": "Fictional Riverbank Federation",
+            "inviter_name": team_context["admin"].get_full_name(),
+            "expires_at": invitation.expires_at.isoformat().replace("+00:00", "Z"),
+        }
+    ]
+
+
+def test_an_address_in_a_different_case_still_matches(client, team_context):
+    invitation, _ = invite(client, team_context)
+    invitee = make_user(invitation.email.upper())
+
+    client.force_login(invitee)
+
+    assert [item["id"] for item in waiting(client).json()["invitations"]] == [str(invitation.pk)]
+    assert accept_waiting(client, invitation).status_code == 200
+
+
+@pytest.mark.parametrize("state", ["accepted", "revoked", "expired", "issuer-revoked"])
+def test_an_invitation_no_longer_open_is_not_listed_or_accepted(client, team_context, state):
+    invitation, token = invite(client, team_context)
+    invitee = make_user(invitation.email)
+    if state == "accepted":
+        client.force_login(invitee)
+        assert accept(client, invitation, token).status_code == 200
+    elif state == "revoked":
+        assert (
+            client.post(
+                endpoint(
+                    "organisation-invitation-revoke", team_context, invitation_id=invitation.pk
+                )
+            ).status_code
+            == 200
+        )
+    elif state == "expired":
+        invitation.expires_at = timezone.now() - timedelta(seconds=1)
+        invitation.save()
+    elif state == "issuer-revoked":
+        Membership.objects.filter(pk=invitation.issuer_id).update(active=False)
+
+    client.force_login(invitee)
+
+    assert waiting(client).json()["invitations"] == []
+    response = accept_waiting(client, invitation)
+    assert response.status_code == 400
+    assert response.json() == {
+        "non_field_errors": [
+            "This invitation is invalid, expired or no longer available for this verified account."
+        ]
+    }
+
+
+def test_another_account_sees_and_accepts_none_of_them(client, team_context):
+    invitation, _ = invite(client, team_context)
+    make_user(invitation.email)
+
+    client.force_login(team_context["colleague"])
+
+    assert waiting(client).json()["invitations"] == []
+    response = accept_waiting(client, invitation)
+    assert response.status_code == 400
+    assert response.json() == {
+        "non_field_errors": [
+            "This invitation is invalid, expired or no longer available for this verified account."
+        ]
+    }
+    invitation.refresh_from_db()
+    assert invitation.accepted_at is None
+
+
+def test_an_unknown_invitation_answers_as_a_spent_one(client, team_context):
+    invitee = make_user("nobody.invited@riverbank.example.nhs.uk")
+    client.force_login(invitee)
+
+    response = client.post(
+        reverse("v1:invitation-accept-waiting", kwargs={"invitation_id": uuid4()}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "non_field_errors": ["This invitation is invalid, expired or no longer available."]
+    }
+
+
+def test_an_unconfirmed_account_and_a_visitor_are_refused(client, team_context):
+    invitation, _ = invite(client, team_context)
+    unconfirmed = make_user(invitation.email, verified=False)
+
+    client.logout()
+    assert waiting(client).status_code == 403
+    assert accept_waiting(client, invitation).status_code == 403
+
+    client.force_login(unconfirmed)
+    assert waiting(client).status_code == 403
+    assert accept_waiting(client, invitation).status_code == 403
+    invitation.refresh_from_db()
+    assert invitation.accepted_at is None
+
+
+def test_accepting_by_confirmed_email_grants_membership_only_and_records_the_route(
+    client, team_context
+):
+    invitation, token = invite(client, team_context)
+    invitee = declared_user(invitation.email)
+
+    client.force_login(invitee)
+    response = accept_waiting(client, invitation)
+
+    assert response.status_code == 200, response.content
+    assert response.json()["organisation_id"] == str(team_context["organisation"].pk)
+    member = Membership.objects.get(user=invitee, organisation=team_context["organisation"])
+    assert member.active and not member.is_administrator and not member.cso_appointment
+    assert list(visible_to(invitee)) == []
+    event = member.organisation.events.get(action="invitation.accepted", actor=invitee)
+    assert event.detail == {"route": "confirmed_email"}
+    assert waiting(client).json()["invitations"] == []
+    assert accept(client, invitation, token).status_code == 400
+
+
+def test_accepting_through_the_link_records_the_link_route(client, team_context):
+    invitation, token = invite(client, team_context)
+    invitee = make_user(invitation.email)
+
+    client.force_login(invitee)
+    assert accept(client, invitation, token).status_code == 200
+
+    event = team_context["organisation"].events.get(action="invitation.accepted", actor=invitee)
+    assert event.detail == {"route": "link"}
+
+
+def test_rejoining_by_confirmed_email_starts_a_new_tenure_with_nothing_back(client, team_context):
+    context = team_context
+    leaver = context["members"][2]
+    old_tenure = leaver.tenure
+    appoint(context["organisation"], context["admin"], leaver, active=False, is_cso=False)
+    invitation, _ = invite(client, context, email=context["unnamed"].email)
+
+    client.force_login(context["unnamed"])
+    assert accept_waiting(client, invitation).status_code == 200
+
+    leaver.refresh_from_db()
+    assert leaver.active and leaver.tenure != old_tenure
+    assert not leaver.is_administrator
+    assert leaver.cso_appointment is None and leaver.cso_declaration is None

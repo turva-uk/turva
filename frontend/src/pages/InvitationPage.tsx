@@ -19,6 +19,7 @@ import { PageStateMessage } from "../components/page-message";
 import type { FormSubmitResult } from "../components/form/Form";
 import { BodyText, BodyTextBold, PageHeader, TextLink } from "../components/typography";
 import { apiFailure } from "../lib/forms";
+import { MEMBERSHIP_ONLY, formatExpiry } from "../lib/invitations";
 import MiniStateMessage from "../components/mini-state-message";
 
 /** Accepting sends no fields, only the token from the link. */
@@ -28,9 +29,6 @@ type PreviewState =
   | { status: "loading" }
   | { status: "ready"; preview: InvitationPreview }
   | { status: "failed"; message: string };
-
-const MEMBERSHIP_ONLY =
-  "Joining this organisation grants membership only, not a CSO appointment or access to safety evidence.";
 
 function AccountScope() {
   return (
@@ -75,21 +73,13 @@ function useInvitationPreview(invitationId: string | undefined, token: string): 
   return result?.key === key ? result.state : { status: "loading" };
 }
 
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
 /**
  * Who sent the invitation, and for which organisation. A plain card, not a
  * coloured message: it is the page's subject, not an alert. It says "you"
  * rather than the address, which the page gives just below it.
  */
 function InvitationDetails({ preview }: { preview: InvitationPreview }) {
-  const sentence = `${preview.inviter_name} has invited you to join ${preview.organisation_name}. The invitation expires on ${formatDate(preview.expires_at)}.`;
+  const sentence = `${preview.inviter_name} has invited you to join ${preview.organisation_name}. The invitation expires on ${formatExpiry(preview.expires_at)}.`;
 
   return (
     <BaseCard>
@@ -198,9 +188,9 @@ export function InvitationPage() {
                 this installation, create one with that address and confirm your email.
               </BodyText>
               <BodyText>
-                Then reopen this invitation link from your email to review and accept membership
-                of {preview.preview.organisation_name}. Signing in or creating an account does
-                not accept the invitation.
+                If you are new to Turva, once you confirm your email, Turva shows you this
+                invitation. If you already have an account, sign in, then open this link again.
+                Signing in or creating an account does not accept the invitation.
               </BodyText>
               <TextLink to="/login" standalone>
                 Sign in to this Turva

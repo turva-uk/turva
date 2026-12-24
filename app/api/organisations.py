@@ -18,12 +18,14 @@ from app.organisations.models import Invitation, Membership, Organisation
 from app.organisations.services import (
     OrganisationConflict,
     accept_invitation,
+    accept_waiting_invitation,
     administrator,
     invite_member,
     preview_invitation,
     revoke_invitation,
     update_membership,
     update_standards,
+    waiting_invitations,
 )
 from app.safetyfiles.access import can_manage_team, can_read, can_take_back_mitigation
 from app.safetyfiles.models import STANDARD_CHOICES, SafetyFile
@@ -310,6 +312,49 @@ class InvitationAcceptView(OrganisationView):
         serializer = InvitationAcceptSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         member = accept_invitation(invitation_id, request.user, **serializer.validated_data)
+        return Response(
+            {"organisation_id": str(member.organisation_id), "membership": member_data(member)}
+        )
+
+
+class WaitingInvitationsView(OrganisationView):
+    """The open invitations to the signed-in person's confirmed email address.
+
+    Each person sees only invitations to their own address, so the request
+    names nothing to check beyond a verified account. The fields are the ones
+    the link's preview gives.
+    """
+
+    def get(self, request):
+        invitations = waiting_invitations(request.user)
+
+        return Response(
+            {
+                "invitations": [
+                    {
+                        "id": str(invitation.pk),
+                        "organisation_name": invitation.organisation.name,
+                        "inviter_name": invitation.issuer.user.get_full_name()
+                        or invitation.issuer.user.email,
+                        "expires_at": invitation.expires_at,
+                    }
+                    for invitation in invitations
+                ]
+            }
+        )
+
+
+class WaitingInvitationAcceptView(OrganisationView):
+    """Accept an open invitation to the person's confirmed email, without its link.
+
+    The confirmed address stands in for the link's secret. An invitation to
+    another address, or one no longer open, answers with the same words as a
+    wrong secret, so an invitation's id never says whether it exists.
+    """
+
+    def post(self, request, invitation_id):
+        member = accept_waiting_invitation(invitation_id, request.user)
+
         return Response(
             {"organisation_id": str(member.organisation_id), "membership": member_data(member)}
         )
