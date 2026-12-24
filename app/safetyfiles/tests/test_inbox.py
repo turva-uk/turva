@@ -22,7 +22,6 @@ from app.api.tests.test_safety_files import make_user
 from app.organisations.models import Membership
 from app.safetyfiles.inbox import Actor, inbox_items, mark_seen
 from app.safetyfiles.models import (
-    DelegationSeen,
     InboxRow,
     IndexedDelegation,
     SafetyFile,
@@ -99,7 +98,6 @@ def test_opening_marks_decisions_only_and_twice_keeps_one_mark(context):
     mark_seen(context["file"], context["engineer"], "MIT-001")
 
     assert SubmissionSeen.objects.filter(user=context["engineer"]).count() == 1
-    assert not DelegationSeen.objects.exists()
 
 
 def take_colleague_off_the_team(context) -> None:

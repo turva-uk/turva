@@ -21,7 +21,6 @@ from app.safetyfiles.access import can_give_mitigation, locked_file, member_miti
 from app.safetyfiles.inbox import record_rows
 from app.safetyfiles.models import InboxRowKind, SafetyFile
 from app.safetyfiles.services import author_for
-from app.safetyfiles.submission_index import index_submissions
 from app.safetyfiles.teams import actor_identity, now
 from safety_file.delegation import Delegation, Delegations
 from safety_file.errors import ValidationError
@@ -160,10 +159,7 @@ def submit_evidence(
             author_for(actor),
             message=f"feat(evidence): submit evidence for {mitigation_id}",
         )
-        # Git first. If indexing fails, the file still holds the evidence;
-        # the inbox misses it until the index is rebuilt.
         recorded = repository.evidence()
-        index_submissions(safety_file, recorded)
         # A row for each CSO who may decide it now, kept even if they
         # leave the team before reading it.
         record_rows(
@@ -237,7 +233,6 @@ def _decide(
             mitigation=mitigation,
         )
         recorded = repository.evidence()
-        index_submissions(safety_file, recorded)
 
         return decided, recorded, repository.head_sha
 

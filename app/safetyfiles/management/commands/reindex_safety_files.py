@@ -26,7 +26,6 @@ from app.accounts.models import User
 from app.organisations.models import Organisation
 from app.safetyfiles.delegation_index import index_delegations
 from app.safetyfiles.models import SafetyFile
-from app.safetyfiles.submission_index import index_submissions
 from safety_file import SafetyFileRepository
 from safety_file.errors import SafetyFileError
 
@@ -71,7 +70,6 @@ class Command(BaseCommand):
                     manifest = repository.manifest
                     team = repository.team()
                     delegations = repository.delegations()
-                    evidence = repository.evidence()
             except SafetyFileError as exc:
                 skipped.append((path.name, str(exc)))
                 continue
@@ -157,9 +155,6 @@ class Command(BaseCommand):
                     # ADR 0016: the inbox's index of delegations, rebuilt
                     # from the file. It grants nothing on its own.
                     index_delegations(row, delegations)
-                    # ADR 0018: the inbox's index of evidence waiting for a
-                    # CSO or returned to a member. It grants nothing either.
-                    index_submissions(row, evidence)
 
         for row in SafetyFile.objects.all():
             if not row.exists_on_disk:
