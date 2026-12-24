@@ -12,6 +12,7 @@ import re
 import resource
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -185,8 +186,14 @@ NARRATIVE_AS_WRITTEN = (
     "shown as written. Review its markup before relying on it."
 )
 
+#: Printed above minutes Turva cannot show formatted, over their source.
+MINUTES_AS_WRITTEN = (
+    "Turva cannot show these minutes' formatting faithfully, so their recorded text is "
+    "shown as written. Review their markup before relying on them."
+)
 
-def narrative_html(record: dict, job: dict) -> str:
+
+def narrative_html(record: dict, job: dict, *, as_written: str = NARRATIVE_AS_WRITTEN) -> str:
     """A hazard's or mitigation's narrative, formatted as its page shows it, or as written.
 
     The page's own reader reads it, with every part an editor would lock
@@ -200,6 +207,7 @@ def narrative_html(record: dict, job: dict) -> str:
     Args:
         record: The hazard or mitigation, with its `body` and `narrative`.
         job: The export, with the page reader's `narrative_reader`.
+        as_written: The warning printed above a narrative shown as written.
 
     Returns:
         The narrative's HTML.
@@ -229,7 +237,7 @@ def narrative_html(record: dict, job: dict) -> str:
                 heading.name = f"h{min(int(heading.name[1]) + 2, 6)}"
             return f'<div class="narrative">{root.decode_contents()}</div>'
 
-    return f'<p class="warning">{NARRATIVE_AS_WRITTEN}</p>' + recorded(record["body"])
+    return f'<p class="warning">{as_written}</p>' + recorded(record["body"])
 
 
 def recorded(value: str) -> str:
@@ -264,7 +272,75 @@ def appendices(job: dict) -> str:
         )
         sections.append("<h3>Recorded narrative</h3>" + narrative_html(mitigation, job))
     sections.append("</section>")
+    sections.append(workshops_html(job))
     sections.append(provenance(job.get("sources", [])))
+    return "".join(sections)
+
+
+def recorded_time(value: str) -> str:
+    """When a workshop was recorded, as a reader reads it: "24 December 2026, 08:26 UTC".
+
+    The stored value is an ISO 8601 date and time with its zone; it is
+    shown in UTC, to the minute. A value that does not read as one, or has
+    no zone, is printed as stored, so an odd entry never stops the export.
+
+    Args:
+        value: The stored time.
+
+    Returns:
+        The time to print.
+    """
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if moment.tzinfo is None:
+        return value
+
+    moment = moment.astimezone(UTC)
+
+    return f"{moment.day} {moment:%B %Y, %H:%M} UTC"
+
+
+def workshops_html(job: dict) -> str:
+    """The clinical safety workshops at this version, newest held first, with their minutes.
+
+    Each shows the day held, the next due by, its title and attendees, who
+    recorded it and when, then its minutes, drawn as a narrative is (ADR
+    0017). A detail not given reads "-", as on the Workshops page, and
+    when it was recorded reads as a day and a time in UTC. A day is
+    a CSO's claim that a workshop happened, never evidence that the hazard
+    log was reviewed (TH-011).
+    """
+    sections = ['<section class="page"><h1>Clinical safety workshops</h1>']
+    sections.append(
+        "<p>Each workshop recorded at this source version, newest held first, as the "
+        "accountable CSO recorded it. A recorded workshop is a claim that it was held, "
+        "not evidence that the hazard log was reviewed.</p>"
+    )
+    workshops = job.get("workshops", [])
+    if not workshops:
+        sections.append("<p>No workshop has been recorded.</p>")
+
+    for workshop in workshops:
+        title = workshop.get("title")
+        heading = f"Held on {workshop['held_on']}" + (f": {title}" if title else "")
+        details = (
+            ("Next due by", workshop.get("next_due_by") or "-"),
+            ("Attendees", ", ".join(workshop.get("attendees", [])) or "-"),
+            ("Recorded by", workshop["recorded_by"]),
+            ("Recorded at", recorded_time(workshop["recorded_at"])),
+        )
+        sections.append(f"<h2>{html.escape(heading)}</h2>")
+        sections.extend(
+            f"<p><strong>{label}:</strong> {html.escape(value)}</p>" for label, value in details
+        )
+        sections.append(
+            "<h3>Minutes</h3>" + narrative_html(workshop, job, as_written=MINUTES_AS_WRITTEN)
+        )
+
+    sections.append("</section>")
+
     return "".join(sections)
 
 
@@ -347,7 +423,7 @@ def document_html(job: dict, site: Path) -> str:
         f"<p>Committed {html.escape(job['committed_at'])}</p>"
         f"<p>By {html.escape(job['author_name'])} &lt;{html.escape(job['author_email'])}&gt;</p>"
         "<p>This copy is fixed to that version, not a live view. Turva does not certify safety or regulatory compliance.</p>"
-        f"<h3>Controlled contents</h3><ol>{scope}<li>Additional narratives for all recorded hazards</li><li>Evidence and narratives for all recorded mitigations</li>{team_scope}</ol>"
+        f"<h3>Controlled contents</h3><ol>{scope}<li>Additional narratives for all recorded hazards</li><li>Evidence and narratives for all recorded mitigations</li><li>Clinical safety workshops and their minutes</li>{team_scope}</ol>"
         "<p>Attachments are references, not embedded. Embedded media/active HTML is unsupported and blocks export. Additional repository pages are outside this controlled text scope.</p></section>"
     )
     pages = "".join(

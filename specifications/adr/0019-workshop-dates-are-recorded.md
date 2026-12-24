@@ -26,7 +26,7 @@ A safety file records the day each workshop was held, and optionally the day the
 - **What it decides.** With none recorded, Turva reminds 30 days after the file's first commit. With the latest giving a day the next is due by, Turva reminds from the day after it. With the latest giving no such day, Turva sends no more workshop reminders until another is recorded. Each run of reminders repeats weekly.
 - **How far ahead.** The day the next is due by is after the day held and no more than 2 years after it, counted by the calendar, so a workshop held on 29 February is due by 28 February at the latest. A mistyped year, such as 2062 for 2026, would otherwise stop the reminders for decades. The API and the form check it, as they check that a workshop has been held; the storage layer does not, so an entry already committed with a longer gap stays readable.
 - **Sends are not evidence.** Who was emailed and when is kept in the database, in `app/reminders`, like `DelegationSeen`. Losing it means a reminder might be sent again, never that evidence is lost. The sending command only reads safety files, so ADR 0008's single writer is unchanged.
-- **Not in the PDF yet.** The workshops show on the safety file's Workshops page and each workshop's own page. The PDF export is unchanged.
+- **In the PDF.** Since 24 December 2026 the PDF export carries a "Clinical safety workshops" appendix, revising [ADR 0005](0005-controlled-pdf-exports.md): every workshop at the exported version, newest held first, with the day held, the next due by, its title and attendees, who recorded it and when, and its minutes, drawn as [ADR 0017](0017-narratives-formatted-in-the-pdf.md) draws a narrative. The minutes stay out of the file's site and its Documents list.
 
 ## Consequences
 

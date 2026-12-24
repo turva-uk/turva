@@ -2,7 +2,7 @@
 
 <!-- cspell:ignore CourtBouillon Kozea Pango DejaVu pypdf -->
 
-Turva uses the rendered-article and standalone print-CSS approach from [RCPCH Digital Growth Charts documentation](https://github.com/rcpch/digital-growth-charts-documentation/tree/30831ffbb92293201ce384b973d186707b19d3b3/pdf-export), reviewed locally on 11 November 2026 at commit `30831ffbb92293201ce384b973d186707b19d3b3`. The implementation here adds a fixed text scope, explicit hazard/mitigation appendices, committed-source capture, resource restrictions, bounded subprocesses and a commit/renderer-specific cache. It does not copy repository plugins or allow network resources.
+Turva uses the rendered-article and standalone print-CSS approach from [RCPCH Digital Growth Charts documentation](https://github.com/rcpch/digital-growth-charts-documentation/tree/30831ffbb92293201ce384b973d186707b19d3b3/pdf-export), reviewed locally on 11 November 2026 at commit `30831ffbb92293201ce384b973d186707b19d3b3`. The implementation here adds a fixed text scope, explicit hazard, mitigation and workshop appendices, committed-source capture, resource restrictions, bounded subprocesses and a commit/renderer-specific cache. It does not copy repository plugins or allow network resources.
 
 The upstream minimal project-specific code is MIT-licensed. Its notice is retained here for the adapted approach and print rules:
 

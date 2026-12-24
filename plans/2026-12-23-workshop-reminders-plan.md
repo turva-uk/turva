@@ -51,6 +51,7 @@ The outcome: 30 days after a safety file is created, a scheduled command emails 
 - [x] **Who may write and edit the minutes?** Recording a workshop is limited to the accountable CSO, or the owner of a file without a team. - Anyone who can edit the file's documents, through `can_edit` in `app/safetyfiles/access.py`, so whoever took the notes can write them up. Each save is a commit in their name. Answered in `/g`, 23 December 2026.
 - [x] **Do the workshops and their minutes appear in the PDF?** - Yes, reversing the earlier answers: the export gains a workshops appendix with the minutes, from the captured version, in Phase 14. They stay out of the site and the Documents list. Answered by the CSO in `/g`, 24 December 2026.
 - [x] **Is a next due by date limited?** - Yes: at most 2 years after the day held, checked by the API and the form, in Phase 13. Answered by the CSO in `/g`, 24 December 2026.
+- [x] **How does the PDF print when a workshop was recorded?** - Short, such as "24 December 2026, 08:26 UTC", in the workshops appendix only, in Phase 15; the cover's commit time stays as it is. Answered by the CSO in `/g`, 24 December 2026.
 
 ## Before running /f
 
@@ -238,12 +239,20 @@ From the Debrief, 24 December 2026: "No limit on how far apart the dates may be"
 
 From the Debrief, 24 December 2026: "Minutes sit outside the file's site". The PDF is the evidence a reader is given, and the workshops are part of it. This reverses the earlier `/g` choice to leave the PDF as it is. A new unit: the export's code is `main`'s, not one of this branch's units, so `/f` lands it with `/crpd`.
 
-- [ ] **A workshops appendix in the controlled scope.** In `app/safetyfiles/pdf_export.py`, after the existing appendices, add one listing every recorded workshop, newest held first as the Workshops page does: the day held, the next due by, the title and attendees, who recorded it and when, and its minutes, drawn as ADR 0017 draws an appendix narrative, held to the same allowlist, with one it cannot show faithfully printed as escaped text under a warning. A workshop with none of these says "-", as the list does. Read the entries and the minutes from the captured committed sources, as ADR 0005 requires, never from the working tree. No workshops: the appendix says none has been recorded. The minutes stay out of the site and the Documents list.
-- [ ] **The export's contract and notice say so.** Update `app/safetyfiles/pdf_contract.py`'s scope, and `pdf-export-notice.md` where it lists what the PDF contains.
-- [ ] **ADR**: amend ADR 0005's controlled scope to include the workshops appendix, with a "Revised by" line if it is a new ADR, and ADR 0019's line that the PDF is unchanged.
-- [ ] **Tests**: the export's tests check the appendix with two workshops, one with every detail and minutes and one with the day alone, in the order held; that minutes with HTML outside the allowlist print as escaped text under the warning; that minutes written after the captured version are not included; and a file with no workshops.
-- [ ] **`SAFETY.md`**: the "Workshop dates and reminders" section and the PDF export's controls say the PDF now carries the workshops and minutes from the captured version, under TH-011, since a reader may take the appendix as evidence. A CSO confirms the wording.
-- [ ] **Walk through**: add a step that exports BP@Home's PDF and finds the workshops appendix, with "Go-live hazard workshop" and its minutes.
+- [x] **A workshops appendix in the controlled scope.** In `app/safetyfiles/pdf_export.py`, after the existing appendices, add one listing every recorded workshop, newest held first as the Workshops page does: the day held, the next due by, the title and attendees, who recorded it and when, and its minutes, drawn as ADR 0017 draws an appendix narrative, held to the same allowlist, with one it cannot show faithfully printed as escaped text under a warning. A workshop with none of these says "-", as the list does. Read the entries and the minutes from the captured committed sources, as ADR 0005 requires, never from the working tree. No workshops: the appendix says none has been recorded. The minutes stay out of the site and the Documents list. Built: `_workshops()` in `pdf_export.py` sends each workshop in the job, sorted as the Workshops page sorts them, with its minutes read inside the export's snapshot; `workshops_html()` in `pdf_worker.py` draws a "Clinical safety workshops" section after the mitigation appendix, with a line that a recorded workshop is a claim it was held, not evidence the hazard log was reviewed, and the cover's controlled contents list it. Minutes go through `narrative_html()` with their own warning, `MINUTES_AS_WRITTEN`. Empty minutes read "Not recorded.".
+- [x] **The export's contract and notice say so.** Update `app/safetyfiles/pdf_contract.py`'s scope, and `pdf-export-notice.md` where it lists what the PDF contains. Built: the scope comment in `pdf_contract.py`, and the notice's line on the appendices.
+- [x] **ADR**: amend ADR 0005's controlled scope to include the workshops appendix, with a "Revised by" line if it is a new ADR, and ADR 0019's line that the PDF is unchanged. Built: ADR 0005's "Revised by" and scope name the workshops appendix; ADR 0019's "Not in the PDF yet" bullet is now "In the PDF".
+- [x] **Tests**: the export's tests check the appendix with two workshops, one with every detail and minutes and one with the day alone, in the order held; that minutes with HTML outside the allowlist print as escaped text under the warning; that minutes written after the captured version are not included; and a file with no workshops. Built in `app/safetyfiles/tests/test_pdf_export.py`: `test_the_pdf_lists_each_workshop_with_its_details_and_minutes`, `test_minutes_outside_the_allowlist_are_printed_as_written_under_a_warning`, `test_a_file_with_no_workshops_says_none_has_been_recorded`, `test_the_export_sends_the_workshops_newest_held_first_with_their_minutes` and `test_minutes_saved_after_the_opened_version_are_never_exported_with_it`; the real demo build now finds the appendix too. All but the last failed against the old export; the last is a guard, since a download was already refused at a stale version.
+- [x] **`SAFETY.md`**: the "Workshop dates and reminders" section and the PDF export's controls say the PDF now carries the workshops and minutes from the captured version, under TH-011, since a reader may take the appendix as evidence. A CSO confirms the wording. Built: the workshops section and the controlled PDF export section both say so, under TH-011 and TH-007.
+- [x] **Walk through**: add a step that exports BP@Home's PDF and finds the workshops appendix, with "Go-live hazard workshop" and its minutes. Built: step 15.
+
+## Phase 15: the PDF prints when a workshop was recorded in short
+
+From the Debrief, 24 December 2026: "The PDF prints \"Recorded at\" as stored, to the microsecond". Changes unit 5.
+
+- [x] **"Recorded at" reads as a day and a time.** In `workshops_html()` in `app/safetyfiles/pdf_worker.py`, print a workshop's `recorded_at` as the day, the month in words and the year, then the time to the minute in UTC, such as "24 December 2026, 08:26 UTC", converting from whatever zone it was stored in. A value that is not an ISO 8601 date and time prints as stored, rather than failing the export. The cover's commit time stays as it is. Built: `recorded_time()` in `pdf_worker.py`, used by `workshops_html()`. A value with no zone prints as stored too, since it cannot be put in UTC honestly.
+- [x] **Tests**: in `app/safetyfiles/tests/test_pdf_export.py`, a workshop recorded at `2026-12-24T08:26:03.709831+00:00` reads "24 December 2026, 08:26 UTC"; one recorded at `2026-06-10T10:00:00+01:00` reads "10 June 2026, 09:00 UTC"; and an unreadable value prints as stored. Built: `test_when_a_workshop_was_recorded_reads_as_a_day_and_a_time_in_utc`, with a case that crosses into the next year, and `test_the_pdf_prints_when_a_workshop_was_recorded_in_short`.
+- [x] **`SAFETY.md`**: no change. The time is the stored one, shown shorter; nothing about what the PDF claims changes. Done: no change.
 
 ## Human walk through
 
@@ -262,7 +271,9 @@ On `feature/workshop-reminders`, with the stack up by `./s/up -d`, the demo seed
 11. [x] Click **Edit minutes**, change the sentence and save. The page says "Minutes saved" under its title and shows the change.
 12. [x] Go back to the Workshops list and open the workshop recorded in step 6, which has no minutes. Click **Write minutes**: the editor opens under "Do not enter patient data". Type a sentence and click **Save**. The page shows the minutes, and the button now reads **Edit minutes**. The other workshops are unchanged.
 13. [x] Set `REMINDERS_ENABLED=false`, recreate `web` and run the command. It says reminders are off and sends nothing.
-14. [ ] Click **Record a workshop**. Enter yesterday as the date held and the same day 2 years and a day later as the next due by, then click **Record workshop**. The due-by field says it must be due within 2 years of the day held, and nothing is recorded. Change it to exactly 2 years after: the workshop records, and the list shows that due date. This records a workshop in BP@Home.
+14. [x] Click **Record a workshop**. Enter yesterday as the date held and the same day 2 years and a day later as the next due by, then click **Record workshop**. The due-by field says it must be due within 2 years of the day held, and nothing is recorded. Change it to exactly 2 years after: the workshop records, and the list shows that due date. This records a workshop in BP@Home.
+15. [x] Go back to BP@Home's overview and download its PDF. Near the end, before the supplier provenance, a "Clinical safety workshops" section lists every workshop, newest held first, with "Go-live hazard workshop", its three attendees and its minutes, and "-" for any detail not given. The cover's controlled contents name the workshops.
+16. [x] Download BP@Home's PDF again and look at the workshops section. Each "Recorded at" reads as a day and a time in UTC, such as "24 December 2026, 08:26 UTC", while the cover's commit time is unchanged.
 
 ## Decisions
 
@@ -274,7 +285,7 @@ On `feature/workshop-reminders`, with the stack up by `./s/up -d`, the demo seed
 
 ## Debrief
 
-Built on `feature/workshop-reminders`, units 1 to 4.
+Built on `feature/workshop-reminders`, units 1 to 5.
 
 ### Your call
 
@@ -288,7 +299,9 @@ Built on `feature/workshop-reminders`, units 1 to 4.
 - [x] **Departed from the plan: the first ask comes before the site stops.** - The plan said after `frontend` and `web` stop. Asking first keeps the site serving when a run will not stop. My reading. (Unit 3.) My call, technical: it keeps the site serving while a run finishes. 24 December 2026.
 - [x] **The job's own 10-minute limit still kills a run.** - You chose that a deployment never kills a run. Kubernetes still ends a reminder run that lasts over 10 minutes, and a scanner check over 5, as before this work. A run killed mid-send leaves a stuck claim. The other choice is to raise or remove the limit. (Unit 3.) Kept as built: a run sends a handful of emails in seconds, and the limit stops only a hung run. Answered in `/g`, 24 December 2026.
 
-- [ ] **Departed from the plan: the form's refusal says "day", the API's "date".** - Phase 13 asked for the same words. The form already says "due after the day this one was held" and the API "the date this one was held", so each side keeps its own word: "within 2 years of the day this one was held" in `WorkshopRecordForm.tsx`, "of the date" in `app/api/workshops.py`. The other choice is one word on both sides, changing the older message too. My reading. (Unit 4.)
+- [x] **Departed from the plan: the form's refusal says "day", the API's "date".** - Phase 13 asked for the same words. The form already says "due after the day this one was held" and the API "the date this one was held", so each side keeps its own word: "within 2 years of the day this one was held" in `WorkshopRecordForm.tsx`, "of the date" in `app/api/workshops.py`. The other choice is one word on both sides, changing the older message too. My reading. (Unit 4.) Kept as built: the form's word is the one people see. Answered in `/g`, 24 December 2026.
+- [x] **`SAFETY.md` says the PDF carries the workshops and their minutes.** - Unit 5 adds it to the "Workshop dates and reminders" section, under TH-011: the appendix says a recorded workshop is a claim it was held, not evidence the hazard log was reviewed. The controlled PDF export section says the appendices now hold every recorded workshop, under TH-007. No new hazard. A CSO confirms the wording. (Unit 5.) Confirmed as written, by you as CSO, with no new hazard. Answered in `/g`, 24 December 2026.
+- [x] **The PDF prints "Recorded at" as stored, to the microsecond.** - Such as "2026-12-24T08:26:03.709831+00:00", as the cover already prints the last commit's time. The day held and next due by print as 2026-12-14, as the hazard log's dates do. The other choice is a shorter time, such as "24 December 2026, 08:26 UTC", which the cover would then want too. My reading. (Unit 5.) Change: print it short, such as "24 December 2026, 08:26 UTC", in the workshops appendix only, in Phase 15. The cover stays as it is. Answered in `/g`, 24 December 2026.
 
 ### Worth a second look
 
@@ -314,7 +327,7 @@ Built on `feature/workshop-reminders`, units 1 to 4.
 - [x] **A reader's view of a workshop is not in the walk through.** - The demo has one account. `offers a reader no editor` and the API's reader 403 test cover it. (Unit 4.) My call, technical: kept as a known limit. 24 December 2026.
 - [x] **One page test failed once under load.** - `records one on its own page, at the version read, then goes back to the list and says so` failed in a run of 115 test files at once, then passed alone and with its own file, twice. It waits on the save and the navigation, so a slow machine may need it to wait longer. (Unit 4.) My call, technical: kept as a known limit. 24 December 2026.
 - [x] **The card's time-zone test runs in London's zone only.** - The card passed its tests under `TZ=America/Los_Angeles` when run by hand, but the suite does not run it there. (Unit 1.) My call, technical: kept as a known limit. 24 December 2026.
-- [ ] **The flaky page test failed again under load.** - `records one on its own page, at the version read, then goes back to the list and says so`, in `SafetyFileDetailPage.test.tsx`, failed once in a run of 77 test files after the sync onto `main`, then passed twice alone. Its `waitFor` calls use the one-second default while the save and the move back to the list run. A longer wait on those two lines would likely settle it. (Unit 4.)
+- [x] **The flaky page test failed again under load.** - `records one on its own page, at the version read, then goes back to the list and says so`, in `SafetyFileDetailPage.test.tsx`, failed once in a run of 77 test files after the sync onto `main`, then passed twice alone. Its `waitFor` calls use the one-second default while the save and the move back to the list run. A longer wait on those two lines would likely settle it. (Unit 4.) My call, technical: kept as a known limit for CI to show. 24 December 2026.
 
 ### Settled
 
@@ -361,11 +374,17 @@ Built on `feature/workshop-reminders`, units 1 to 4.
 - [x] **The workshop pages draw their errors with `PageStateMessage`.** - `main` stopped any page drawing `StateMessage` itself, so "Could not read the workshops", "Could not load that workshop" and "You cannot record a workshop in this file" now show under the page's title, as every page's do. `npx tsc -b` failed on the three pages before it. (Units 1 and 4.) Settled in discussion before the build. 24 December 2026.
 - [x] **The Workshops list is in the order held, newest first.** - You asked for it in the walk through. Two held the same day show the one recorded later first. Reminders still go by the latest recorded. `lists newest held first, even when an older one was recorded last` failed with the old order. (Unit 4.) Settled in discussion before the build. 24 December 2026.
 - [x] **A failed read of the runs stops the deployment.** - An unread list is never taken as empty. `a failed read of the scheduled runs stops the deployment before anything stops` failed without it. (Unit 3.) Settled in discussion before the build. 24 December 2026.
-- [ ] **Choosing Other closes the attendee list.** - You asked for it in the walk through, as the norm for any form. `MultiSelectField` takes `closesOn`, the options whose choosing closes the list; taking one off leaves the list open. Its guide, `MultiSelectField.mdx`, sets the norm. Three of its five new tests failed with the closing taken out, and `WorkshopRecordForm`'s Other test failed before the form passed the prop. (Unit 4.)
-- [ ] **A multiselect pill is only as wide as its name.** - You asked why the attendee pills were so wide. Mantine sized the cross at 70% of its button, which the browser could not work out while sizing a pill, so it took 300 pixels. The cross now has a fixed size, the one it drew at, for every multiselect. The `ManySelected` story's width check failed at 363 pixels for "Dr Li" before, and the pill is 94 after. (Unit 4.)
-- [ ] **A next due by date is at most 2 years after the day held.** - You chose this in the grill me skill. The API and the form refuse a later one; the storage layer does not, so an entry already committed with a longer gap stays readable. `test_a_due_date_more_than_2_years_on_is_refused_and_nothing_committed` and the form's `refuses a due date more than 2 years after the day held, beside its field` failed before it. (Unit 4.)
-- [ ] **Review fix: the form counts leap years as the API does.** - From 29 February the form took 28 February every time, which is right only while the limit is 2 years. It now checks the later year, as Python's calendar does. No test fails without it while the limit is 2 years, because 2 years on is never a leap year. (Unit 4.)
-- [ ] **Phases 10 to 13 were folded into unit 4.** - You chose this in `/srpd`: blame split the list order and the 2-year limit across units 1 and 4, which would have left unit 1 failing its own tests. Unit 1 keeps the newest recorded order and no limit; unit 4 changes both. (Unit 4.)
+- [x] **Choosing Other closes the attendee list.** - You asked for it in the walk through, as the norm for any form. `MultiSelectField` takes `closesOn`, the options whose choosing closes the list; taking one off leaves the list open. Its guide, `MultiSelectField.mdx`, sets the norm. Three of its five new tests failed with the closing taken out, and `WorkshopRecordForm`'s Other test failed before the form passed the prop. (Unit 4.) Settled in discussion before the build. 24 December 2026.
+- [x] **A multiselect pill is only as wide as its name.** - You asked why the attendee pills were so wide. Mantine sized the cross at 70% of its button, which the browser could not work out while sizing a pill, so it took 300 pixels. The cross now has a fixed size, the one it drew at, for every multiselect. The `ManySelected` story's width check failed at 363 pixels for "Dr Li" before, and the pill is 94 after. (Unit 4.) Settled in discussion before the build. 24 December 2026.
+- [x] **A next due by date is at most 2 years after the day held.** - You chose this in the grill me skill. The API and the form refuse a later one; the storage layer does not, so an entry already committed with a longer gap stays readable. `test_a_due_date_more_than_2_years_on_is_refused_and_nothing_committed` and the form's `refuses a due date more than 2 years after the day held, beside its field` failed before it. (Unit 4.) Settled in discussion before the build. 24 December 2026.
+- [x] **Review fix: the form counts leap years as the API does.** - From 29 February the form took 28 February every time, which is right only while the limit is 2 years. It now checks the later year, as Python's calendar does. No test fails without it while the limit is 2 years, because 2 years on is never a leap year. (Unit 4.) Settled in discussion before the build. 24 December 2026.
+- [x] **Phases 10 to 13 were folded into unit 4.** - You chose this in `/srpd`: blame split the list order and the 2-year limit across units 1 and 4, which would have left unit 1 failing its own tests. Unit 1 keeps the newest recorded order and no limit; unit 4 changes both. (Unit 4.) Settled in discussion before the build. 24 December 2026.
+- [x] **The PDF has a "Clinical safety workshops" appendix.** - You chose this in the grill me skill. It follows the mitigation appendix: every workshop at the exported version, newest held first, with the day held, next due by, title, attendees, who recorded it and when, and its minutes drawn as a narrative is, "-" for a detail not given and "Not recorded." for no minutes. The cover's controlled contents name it, and the minutes stay out of the site and the Documents list. `test_the_pdf_lists_each_workshop_with_its_details_and_minutes`, `test_minutes_outside_the_allowlist_are_printed_as_written_under_a_warning`, `test_a_file_with_no_workshops_says_none_has_been_recorded` and `test_the_export_sends_the_workshops_newest_held_first_with_their_minutes` failed against the old export, as did the real demo build's new check. (Unit 5.) Settled in discussion before the build. 24 December 2026.
+- [x] **Who sees the minutes is unchanged.** - Anyone who may download the PDF may already read the file, and so each workshop's minutes on its page. (Unit 5.) Settled in discussion before the build. 24 December 2026.
+- [x] **Review fix: a change to where minutes are read builds a new PDF.** - `exporter_fingerprint()` now hashes `app/safetyfiles/workshops.py`, which says where the minutes are read as if they sat, so a cached PDF is not served after it changes. No test of its own, as for the other files it hashes. (Unit 5.) Settled in discussion before the build. 24 December 2026.
+- [x] **The real pipeline drew BP@Home's PDF.** - Its workshops appendix runs to two pages, with each workshop's details and minutes and the draft footer on each page. (Unit 5.) Settled in discussion before the build. 24 December 2026.
+- [x] **The PDF prints when a workshop was recorded as "24 December 2026, 08:26 UTC".** - You chose this in `/g`. `recorded_time()` in `pdf_worker.py` converts the stored time to UTC, to the minute, and the cover's commit time stays as stored. `test_when_a_workshop_was_recorded_reads_as_a_day_and_a_time_in_utc` and `test_the_pdf_prints_when_a_workshop_was_recorded_in_short` check it, including a time that crosses into the next year. (Unit 5.) Ticked without `/g`, as you asked, 24 December 2026.
+- [x] **A stored time with no zone, or one that does not read as a time, prints as stored.** - It cannot be put in UTC honestly, and an odd entry should never stop the export. The storage layer always writes a zone, so this is a guard. My reading. (Unit 5.) Ticked without `/g`, as you asked, 24 December 2026.
 
 ### Screenshots
 
@@ -385,92 +404,96 @@ Built on `feature/workshop-reminders`, units 1 to 4.
 
 ![The Record a workshop page](screenshots/2026-12-23-workshop-reminders-plan-record-page.png)
 
+5\. The PDF's "Clinical safety workshops" appendix for BP@Home, newest held first, with "-" for a detail not given, when each was recorded in UTC, and each workshop's minutes.
+
+![The PDF's workshops appendix](screenshots/2026-12-23-workshop-reminders-plan-pdf-workshops.png)
+
 ### New Storybook components
 
 #### WorkshopCard
 
-5\. No workshop recorded yet, in light mode.
+6\. No workshop recorded yet, in light mode.
 
 ![None recorded, light](screenshots/2026-12-23-workshop-reminders-plan-card-none-recorded-light.png)
 
-6\. The same, in dark mode.
+7\. The same, in dark mode.
 
 ![None recorded, dark](screenshots/2026-12-23-workshop-reminders-plan-card-none-recorded-dark.png)
 
-7\. A workshop recorded, with the next due by date, in light mode.
+8\. A workshop recorded, with the next due by date, in light mode.
 
 ![Recorded, light](screenshots/2026-12-23-workshop-reminders-plan-card-recorded-light.png)
 
-8\. The same, in dark mode.
+9\. The same, in dark mode.
 
 ![Recorded, dark](screenshots/2026-12-23-workshop-reminders-plan-card-recorded-dark.png)
 
-9\. The workshops could not be read, in light mode.
+10\. The workshops could not be read, in light mode.
 
 ![Could not be read, light](screenshots/2026-12-23-workshop-reminders-plan-card-could-not-be-read-light.png)
 
-10\. The same, in dark mode.
+11\. The same, in dark mode.
 
 ![Could not be read, dark](screenshots/2026-12-23-workshop-reminders-plan-card-could-not-be-read-dark.png)
 
 #### WorkshopTable
 
-11\. Three workshops, newest held first, so the one held on 30 November, though recorded last, is second. Each shows the day held, title, attendees and next due by, with "-" for any not given, in light mode.
+12\. Three workshops, newest held first, so the one held on 30 November, though recorded last, is second. Each shows the day held, title, attendees and next due by, with "-" for any not given, in light mode.
 
 ![The workshop table, light](screenshots/2026-12-23-workshop-reminders-plan-table-light.png)
 
-12\. The same, in dark mode.
+13\. The same, in dark mode.
 
 ![The workshop table, dark](screenshots/2026-12-23-workshop-reminders-plan-table-dark.png)
 
-13\. Two workshops, one with every detail and one with the day alone, in light mode.
+14\. Two workshops, one with every detail and one with the day alone, in light mode.
 
 ![The workshop table with details, light](screenshots/2026-12-23-workshop-reminders-plan-table-details-light.png)
 
-14\. The same, in dark mode.
+15\. The same, in dark mode.
 
 ![The workshop table with details, dark](screenshots/2026-12-23-workshop-reminders-plan-table-details-dark.png)
 
 #### WorkshopRecordForm
 
-15\. The form as the page opens it, with nothing typed, in light mode.
+16\. The form as the page opens it, with nothing typed, in light mode.
 
 ![The form as it opens, light](screenshots/2026-12-23-workshop-reminders-plan-record-form-empty-light.png)
 
-16\. The same, in dark mode.
+17\. The same, in dark mode.
 
 ![The form as it opens, dark](screenshots/2026-12-23-workshop-reminders-plan-record-form-empty-dark.png)
 
-17\. The date held moved after the due date: the due date is refused beside its field, in light mode.
+18\. The date held moved after the due date: the due date is refused beside its field, in light mode.
 
 ![The form refusing a date, light](screenshots/2026-12-23-workshop-reminders-plan-record-form-refused-light.png)
 
-18\. The same, in dark mode.
+19\. The same, in dark mode.
 
 ![The form refusing a date, dark](screenshots/2026-12-23-workshop-reminders-plan-record-form-refused-dark.png)
 
-19\. Every detail filled in: a title, a member and Other, with the names typed for it, in light mode.
+20\. Every detail filled in: a title, a member and Other, with the names typed for it, in light mode.
 
 ![The form with every detail, light](screenshots/2026-12-23-workshop-reminders-plan-record-form-every-detail-light.png)
 
-20\. The same, in dark mode.
+21\. The same, in dark mode.
 
 ![The form with every detail, dark](screenshots/2026-12-23-workshop-reminders-plan-record-form-every-detail-dark.png)
 
 #### WorkshopDetail
 
-21\. A workshop with every detail and its minutes, offering **Edit minutes**, in light mode.
+22\. A workshop with every detail and its minutes, offering **Edit minutes**, in light mode.
 
 ![A workshop with minutes, light](screenshots/2026-12-23-workshop-reminders-plan-detail-with-minutes-light.png)
 
-22\. The same, in dark mode.
+23\. The same, in dark mode.
 
 ![A workshop with minutes, dark](screenshots/2026-12-23-workshop-reminders-plan-detail-with-minutes-dark.png)
 
-23\. The same workshop with no minutes yet, offering **Write minutes**, in light mode.
+24\. The same workshop with no minutes yet, offering **Write minutes**, in light mode.
 
 ![A workshop without minutes, light](screenshots/2026-12-23-workshop-reminders-plan-detail-no-minutes-light.png)
 
-24\. The same, in dark mode.
+25\. The same, in dark mode.
 
 ![A workshop without minutes, dark](screenshots/2026-12-23-workshop-reminders-plan-detail-no-minutes-dark.png)
