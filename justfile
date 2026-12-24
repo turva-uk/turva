@@ -203,6 +203,12 @@ upgrade-team-files *args:
     @./s/safety-files/upgrade-team-files {{args}}
 
 
+alias pgu := postgres-upgrade
+# Bring this stack's database across to the PostgreSQL version docker-compose.yml names
+postgres-upgrade *args:
+    @./s/postgres/upgrade {{args}}
+
+
 alias ep := email-preview
 # Render the styled emails with sample values, for Storybook's email previews
 email-preview:

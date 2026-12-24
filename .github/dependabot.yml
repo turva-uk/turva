@@ -118,8 +118,13 @@ updates:
           - "minor"
           - "patch"
 
-  # PostgreSQL major upgrades need a dump/restore, not a tag bump, so major
-  # updates are intentionally left to arrive as their own reviewable PR.
+  # A PostgreSQL major version cannot read the last one's data, so a major
+  # bump is never a tag change alone. Those used to arrive as their own pull
+  # request, and the move to 19 was merged as a one-line tag change that left
+  # every existing local stack unable to start (#297). A person makes a major
+  # change instead, with s/postgres/upgrade beside it, as DEVELOPMENT.md says.
+  # `ignore` stops version updates only, so security updates still arrive, and
+  # minor and patch releases still come in the group below.
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
@@ -127,6 +132,9 @@ updates:
       day: "monday"
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
     groups:
       compose-images-minor-and-patch:
         applies-to: version-updates

@@ -1,0 +1,474 @@
+#!/usr/bin/env bash
+# Bring this stack's database across to the PostgreSQL major version that
+# docker-compose.yml names.
+#
+# Usage: s/postgres/upgrade [--yes]
+#        s/postgres/upgrade --remove-old
+#
+# A PostgreSQL major version cannot read the last one's data, so when the
+# image moves from 18 to 19 the database will not start. This reads the old
+# data with a temporary container of the old version, dumps it, sets the old
+# folder aside inside the volume, starts the new version on a fresh folder
+# beside it and restores the dump. It counts every table's rows before and
+# after, and the upgrade counts only when every count matches. If anything
+# fails after the old folder is set aside, it puts the old folder back, so the
+# stack is as it was before the run.
+#
+# Only after a good run does it offer to delete the old copy and the dump,
+# each on its own question, each defaulting to no. --remove-old asks the same
+# two questions later. --yes answers "Carry on?" only, never those two.
+#
+# It works on the Compose project of this checkout, so each worktree upgrades
+# only its own stack. Safe to run twice: with nothing older than the target
+# version in the volume, it says so and changes nothing.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+# shellcheck source=s/utils/logging.sh
+source "${ROOT}/s/utils/logging.sh" "postgres-upgrade"
+
+DATA_ROOT=/var/lib/postgresql
+
+# The data folders the image's own entrypoint looks in for an existing
+# database (docker_setup_env in docker-entrypoint.sh). Listing the same places
+# means this script and the image agree on what counts as old data. These
+# run inside the container, so their variables expand there, not here.
+# shellcheck disable=SC2016
+LIST_DATA='for d in /var/lib/postgresql /var/lib/postgresql/data /var/lib/postgresql/*/docker; do if [ -s "$d/PG_VERSION" ]; then echo "$d"; fi; done'
+
+# shellcheck disable=SC2016
+LIST_KEPT='for d in /var/lib/postgresql/*/kept-before-*; do if [ -d "$d" ]; then du -sh "$d"; fi; done'
+
+# Every ordinary table in one database, with its exact row count, one
+# "schema.table|count" line each, in a stable order.
+COUNT_ROWS_SQL="select format('%I.%I', table_schema, table_name), (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text from information_schema.tables where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema') order by 1"
+
+LIST_DATABASES_SQL="select datname from pg_database where not datistemplate order by 1"
+
+# The one error every pg_dumpall restore gives, because the new image has
+# already created the role the dump creates.
+EXPECTED_RESTORE_ERROR='ERROR:  role "postgres" already exists'
+
+# State the exit trap reads, so an interrupted or failed run cleans up.
+TEMP_CONTAINER=""
+ROLLBACK_VOLUME=""
+ROLLBACK_IMAGE=""
+ROLLBACK_OLD=""
+ROLLBACK_TARGET=""
+
+usage() {
+	echo "Usage: s/postgres/upgrade [--yes] | --remove-old" >&2
+}
+
+# Answer yes only to a line that says y or yes. An empty or closed input is no.
+confirm() {
+	local question="$1"
+	local answer=""
+
+	printf '%s [y/N] ' "${question}"
+	read -r answer || answer=""
+	echo
+
+	case "${answer}" in
+		y | Y | yes | Yes | YES) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+compose_config() {
+	docker compose config --format json
+}
+
+project_name() {
+	local config="$1"
+
+	python3 -c 'import json, sys; print(json.loads(sys.argv[1])["name"])' "${config}"
+}
+
+postgres_image() {
+	local config="$1"
+
+	python3 -c 'import json, sys; print(json.loads(sys.argv[1])["services"]["postgres"]["image"])' "${config}"
+}
+
+# The major version in an image such as postgres:19.0, or nothing.
+image_major() {
+	local image="$1"
+
+	if [[ "${image}" =~ ^postgres:([0-9]+)([.-]|$) ]]; then
+		echo "${BASH_REMATCH[1]}"
+	fi
+}
+
+data_volume() {
+	local project="$1"
+
+	docker volume ls -q \
+		--filter "label=com.docker.compose.project=${project}" \
+		--filter "label=com.docker.compose.volume=postgres_data"
+}
+
+# Run a shell command inside the volume, through a throwaway container of the
+# target image, which is the one image this checkout is sure to have.
+in_volume() {
+	local volume="$1"
+	local image="$2"
+	local command="$3"
+
+	docker run --rm --entrypoint sh -v "${volume}:${DATA_ROOT}" "${image}" -c "${command}"
+}
+
+in_volume_read_only() {
+	local volume="$1"
+	local image="$2"
+	local command="$3"
+
+	docker run --rm --entrypoint sh -v "${volume}:${DATA_ROOT}:ro" "${image}" -c "${command}"
+}
+
+# Count every table's rows in every database, through whatever command runs
+# psql: the temporary old container, or the stack's own postgres service.
+count_rows() {
+	local databases
+	local database
+
+	databases="$("$@" psql -U postgres -d postgres -X -At -c "${LIST_DATABASES_SQL}")"
+
+	for database in ${databases}; do
+		"$@" psql -U postgres -d "${database}" -X -At -c "${COUNT_ROWS_SQL}" |
+			sed "s|^|${database} |"
+	done
+}
+
+# Wait for PostgreSQL to accept connections over TCP, through whatever
+# command runs pg_isready. A first start runs a set-up server on the socket
+# only, then restarts, so a socket check could pass before the real server is
+# up. The real server is the first to listen on TCP.
+wait_until_ready() {
+	local tries=0
+
+	until "$@" pg_isready -h 127.0.0.1 -U postgres -q; do
+		tries=$((tries + 1))
+		if [ "${tries}" -ge 60 ]; then
+			error "PostgreSQL did not accept connections within a minute."
+			return 1
+		fi
+		sleep 1
+	done
+}
+
+stop_temp_container() {
+	if [ -n "${TEMP_CONTAINER}" ]; then
+		docker stop "${TEMP_CONTAINER}" >/dev/null || true
+		TEMP_CONTAINER=""
+	fi
+}
+
+# Put the old data back where it was and remove the new version's folder,
+# which this run created and filled only from the dump that is kept.
+roll_back() {
+	local old_folder="${DATA_ROOT}/${ROLLBACK_OLD}"
+	local kept="${old_folder}/kept-before-${ROLLBACK_TARGET}"
+	local new_folder="${DATA_ROOT}/${ROLLBACK_TARGET}/docker"
+
+	error "Putting the PostgreSQL ${ROLLBACK_OLD} data back where it was."
+	docker compose stop postgres >/dev/null || true
+	in_volume "${ROLLBACK_VOLUME}" "${ROLLBACK_IMAGE}" \
+		"if [ -d '${kept}' ]; then rm -rf '${new_folder}' && mv '${kept}' '${old_folder}/docker'; fi"
+	ROLLBACK_VOLUME=""
+}
+
+on_exit() {
+	local status=$?
+
+	stop_temp_container
+
+	if [ -n "${ROLLBACK_VOLUME}" ]; then
+		roll_back || error "Could not put the old data back. It is in the volume, under ${DATA_ROOT}/${ROLLBACK_OLD}/kept-before-${ROLLBACK_TARGET}."
+	fi
+
+	exit "${status}"
+}
+
+# Read the old data with the old version, and write the dump and row counts.
+dump_old_data() {
+	local volume="$1"
+	local old="$2"
+	local run_folder="$3"
+
+	TEMP_CONTAINER="$(docker run -d --rm --quiet -v "${volume}:${DATA_ROOT}" "postgres:${old}")"
+	wait_until_ready docker exec "${TEMP_CONTAINER}"
+
+	log "Dumping the PostgreSQL ${old} data to ${run_folder}/dump.sql"
+	docker exec "${TEMP_CONTAINER}" pg_dumpall -U postgres >"${run_folder}/dump.sql"
+
+	log "Counting the rows in every table"
+	count_rows docker exec "${TEMP_CONTAINER}" >"${run_folder}/rows-before.txt"
+
+	stop_temp_container
+}
+
+# Feed the dump to the new version, failing on any error but the expected one.
+restore_dump() {
+	local run_folder="$1"
+	local unexpected
+
+	docker compose up -d --wait postgres
+	wait_until_ready docker compose exec -T postgres
+
+	log "Restoring the dump"
+	docker compose exec -T postgres psql -U postgres -d postgres -X -q -f - \
+		<"${run_folder}/dump.sql" >/dev/null 2>"${run_folder}/restore-errors.log"
+
+	unexpected="$(grep 'ERROR:' "${run_folder}/restore-errors.log" | grep -vF "${EXPECTED_RESTORE_ERROR}" || true)"
+	if [ -n "${unexpected}" ]; then
+		error "The restore reported errors:"
+		echo "${unexpected}" >&2
+		return 1
+	fi
+}
+
+check_rows() {
+	local run_folder="$1"
+
+	count_rows docker compose exec -T postgres >"${run_folder}/rows-after.txt"
+
+	if ! diff -u "${run_folder}/rows-before.txt" "${run_folder}/rows-after.txt" >&2; then
+		error "The row counts after the restore differ from before it, shown above."
+		return 1
+	fi
+}
+
+ask_to_delete_kept() {
+	local volume="$1"
+	local image="$2"
+	local listing="$3"
+
+	echo "${listing}"
+	if confirm "Delete the old PostgreSQL data listed above, kept in the volume?"; then
+		in_volume "${volume}" "${image}" "rm -rf ${DATA_ROOT}/*/kept-before-*"
+		log "Deleted the old data kept in the volume."
+		return 0
+	fi
+
+	log "Kept the old data. s/postgres/upgrade --remove-old deletes it later."
+}
+
+# Offer to delete the dump folders named after the listing.
+ask_to_delete_dumps() {
+	local listing="$1"
+	shift
+
+	echo "${listing}"
+	if confirm "Delete the dump listed above, which holds the dev accounts' password hashes?"; then
+		rm -rf -- "$@"
+		log "Deleted the dump."
+		return 0
+	fi
+
+	log "Kept the dump. s/postgres/upgrade --remove-old deletes it later."
+}
+
+dump_folders() {
+	local dumps_folder="$1"
+
+	if [ -d "${dumps_folder}" ]; then
+		find "${dumps_folder}" -mindepth 1 -maxdepth 1 -type d | sort
+	fi
+}
+
+remove_old() {
+	local volume="$1"
+	local image="$2"
+	local dumps_folder="$3"
+	local kept=""
+	local folders=()
+	local folder
+
+	if [ -n "${volume}" ]; then
+		kept="$(in_volume_read_only "${volume}" "${image}" "${LIST_KEPT}")"
+	fi
+	while IFS= read -r folder; do
+		folders+=("${folder}")
+	done < <(dump_folders "${dumps_folder}")
+
+	if [ -z "${kept}" ] && [ "${#folders[@]}" -eq 0 ]; then
+		log "Nothing to remove: no old data is kept and there is no dump."
+		return 0
+	fi
+
+	if [ -n "${kept}" ]; then
+		ask_to_delete_kept "${volume}" "${image}" "${kept}"
+	fi
+	if [ "${#folders[@]}" -gt 0 ]; then
+		ask_to_delete_dumps "$(du -sh "${folders[@]}")" "${folders[@]}"
+	fi
+}
+
+# The one older major to bring across, or nothing when there is nothing to
+# do. Exits on anything this script does not know how to upgrade.
+old_major() {
+	local target="$1"
+	local data_folders="$2"
+	local folder
+	local major
+	local olds=()
+	local has_target=false
+
+	for folder in ${data_folders}; do
+		if [[ "${folder}" =~ ^/var/lib/postgresql/([0-9]+)/docker$ ]]; then
+			major="${BASH_REMATCH[1]}"
+			if [ "${major}" -eq "${target}" ]; then
+				has_target=true
+				continue
+			fi
+			if [ "${major}" -lt "${target}" ]; then
+				olds+=("${major}")
+				continue
+			fi
+		fi
+
+		error "Found data this script does not know how to upgrade, in ${folder}."
+		exit 1
+	done
+
+	if [ "${#olds[@]}" -gt 1 ]; then
+		error "Found data for more than one older version (${olds[*]}). Upgrade by hand, one version at a time."
+		exit 1
+	fi
+	if [ "${#olds[@]}" -eq 1 ] && [ "${has_target}" = true ]; then
+		error "Found data for both PostgreSQL ${olds[0]} and ${target}. Look at the volume before upgrading."
+		exit 1
+	fi
+
+	echo "${olds[@]+"${olds[@]}"}"
+}
+
+upgrade() {
+	local volume="$1"
+	local image="$2"
+	local target="$3"
+	local yes="$4"
+	local dumps_folder="$5"
+	local data_folders
+	local old
+	local run_folder
+	local kept
+
+	data_folders="$(in_volume_read_only "${volume}" "${image}" "${LIST_DATA}")"
+	old="$(old_major "${target}" "${data_folders}")"
+
+	if [ -z "${old}" ]; then
+		log "Nothing to do: the database is already on PostgreSQL ${target}, or has no data yet."
+		return 0
+	fi
+
+	run_folder="${dumps_folder}/$(date -u +%Y%m%dT%H%M%SZ)-postgres-${old}"
+
+	cat <<EOF
+This stack's database holds PostgreSQL ${old} data, and docker-compose.yml now
+names PostgreSQL ${target}. This will:
+
+  1. stop this stack;
+  2. dump the ${old} data and count every table's rows, into ${run_folder};
+  3. set the ${old} folder aside in the volume, as ${old}/kept-before-${target};
+  4. start PostgreSQL ${target} on a fresh folder and restore the dump;
+  5. count the rows again, and put everything back if any count differs.
+
+EOF
+
+	if [ "${yes}" != true ] && ! confirm "Carry on?"; then
+		log "Nothing changed."
+		return 0
+	fi
+
+	# Only this account can read the dump: it holds the dev accounts'
+	# password hashes.
+	umask 077
+	mkdir -p "${run_folder}"
+
+	log "Stopping this stack"
+	docker compose stop
+
+	dump_old_data "${volume}" "${old}" "${run_folder}"
+
+	# Recorded before the rename, so an interrupt straight after it is still
+	# put back. Putting back only moves the old folder if it was moved.
+	ROLLBACK_VOLUME="${volume}"
+	ROLLBACK_IMAGE="${image}"
+	ROLLBACK_OLD="${old}"
+	ROLLBACK_TARGET="${target}"
+
+	log "Setting the PostgreSQL ${old} folder aside"
+	in_volume "${volume}" "${image}" \
+		"mv '${DATA_ROOT}/${old}/docker' '${DATA_ROOT}/${old}/kept-before-${target}'"
+
+	restore_dump "${run_folder}"
+	check_rows "${run_folder}"
+	ROLLBACK_VOLUME=""
+
+	log "Upgraded from PostgreSQL ${old} to ${target}. Every table's row count matches."
+
+	kept="$(in_volume_read_only "${volume}" "${image}" "${LIST_KEPT}")"
+	ask_to_delete_kept "${volume}" "${image}" "${kept}"
+	ask_to_delete_dumps "$(du -sh "${run_folder}")" "${run_folder}"
+
+	log "./s/up starts the rest of the stack."
+}
+
+main() {
+	local mode=upgrade
+	local yes=false
+	local arg
+	local config
+	local project
+	local image
+	local target
+	local volume
+	local dumps_folder
+
+	for arg in "$@"; do
+		case "${arg}" in
+			--yes) yes=true ;;
+			--remove-old) mode=remove-old ;;
+			*)
+				usage
+				exit 2
+				;;
+		esac
+	done
+
+	cd "${ROOT}"
+	dumps_folder="${TURVA_DATA_DIR:-${ROOT}/.turva-data}/postgres-upgrade"
+
+	config="$(compose_config)"
+	project="$(project_name "${config}")"
+	image="$(postgres_image "${config}")"
+	target="$(image_major "${image}")"
+
+	if [ -z "${target}" ]; then
+		error "Cannot read a PostgreSQL major version from the image ${image}."
+		exit 1
+	fi
+
+	volume="$(data_volume "${project}")"
+
+	trap on_exit EXIT
+
+	if [ "${mode}" = remove-old ]; then
+		remove_old "${volume}" "${image}" "${dumps_folder}"
+		return 0
+	fi
+
+	if [ -z "${volume}" ]; then
+		log "Nothing to do: this stack has no database yet."
+		return 0
+	fi
+
+	upgrade "${volume}" "${image}" "${target}" "${yes}" "${dumps_folder}"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	main "$@"
+fi

@@ -148,7 +148,20 @@ Both overrides use the existing npm registry and remain development dependencies
 
 Migrations are **not** applied automatically on startup. Run `./s/manage migrate` after first starting the stack and after pulling a change that adds one.
 
-PostgreSQL is pinned to an exact minor version in `docker-compose.yml`. A major upgrade needs a dump and restore, not a tag change - `PGDATA` includes the major version while the volume mounts one level above it.
+### Upgrading PostgreSQL
+
+PostgreSQL is pinned to an exact minor version in `docker-compose.yml`. A new major version cannot read the last one's data, so when the pin moves to one, such as from 18 to 19, an existing stack's database will not start. `./s/up` says so when that is why. Bring the data across, then start the stack:
+
+```bash
+./s/postgres/upgrade
+./s/up
+```
+
+It stops the stack, dumps the old data and counts every table's rows. It then starts the new version on a fresh folder in the same volume, restores the dump and counts the rows again. If any count differs, or the restore reports an error, it puts the old data back as it was and stops. The dump goes in `.turva-data/postgres-upgrade/`, readable only by you, because it holds the dev accounts' password hashes. The old data stays in the volume, set aside.
+
+Once every row has come across, it asks whether to delete the old data, then the dump. Both answers default to no. To delete them later, once the stack works, run `./s/postgres/upgrade --remove-old`, which asks the same two questions.
+
+A brand-new stack, or one already on the new version, needs nothing: the command says there is nothing to do.
 
 ## Documentation
 
