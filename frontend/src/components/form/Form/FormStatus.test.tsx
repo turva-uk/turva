@@ -6,6 +6,8 @@
  * focus and announcements are tested through `Form` and `useProblemsStatus`.
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 
@@ -62,5 +64,20 @@ describe("FormStatus", () => {
     expect(iconAndWords()).toHaveStyle({ flexDirection: "column" });
     // The dismiss button stays beside the words, at the top right.
     expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
+  });
+
+  // jsdom lays nothing out, so this reads the rules. The action is a link,
+  // which does not centre its words as a <button> does, so without them
+  // one line sits at the top of the grown button.
+  it("keeps one line of the action's words in the middle of its button", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "FormStatus.module.css"),
+      "utf8",
+    );
+    const action = /\.action \{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(action).toContain("display: inline-flex");
+    expect(action).toContain("align-items: center");
+    expect(action).toContain("justify-content: center");
   });
 });
