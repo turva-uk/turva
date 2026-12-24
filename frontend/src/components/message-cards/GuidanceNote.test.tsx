@@ -218,4 +218,17 @@ describe("GuidanceNote", () => {
     );
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
+
+  // jsdom lays nothing out, so this reads the rule. `break-word` cannot
+  // split a word inside a flex box, which the button is: one long word
+  // pushed the button past the side of a phone's screen.
+  it("splits a word too long for the action's button, rather than letting it run out", () => {
+    const noteCss = fs.readFileSync(
+      path.join(import.meta.dirname, "GuidanceNote.module.css"),
+      "utf-8",
+    );
+    const label = /\.actionLabel \{([^}]*)\}/.exec(noteCss)?.[1] ?? "";
+
+    expect(label).toContain("overflow-wrap: anywhere");
+  });
 });

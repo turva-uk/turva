@@ -9,7 +9,9 @@
 }
 
 /* The words wrap rather than being cut off. Only a word too long for the
-   button is ever split. They take the page's text colour, as every other
+   button is ever split: `anywhere`, not `break-word`, because the label
+   sits in a flex box, where `break-word` cannot make it narrower than its
+   longest word. They take the page's text colour, as every other
    word does: Mantine's outline style draws them in the brand purple, which
    the theme keeps for fills and outlines. The outline stays purple. */
 .label {
@@ -18,7 +20,7 @@
   line-height: 1.3;
   text-align: center;
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Unavailable for now: faded, with the ordinary pointer. */

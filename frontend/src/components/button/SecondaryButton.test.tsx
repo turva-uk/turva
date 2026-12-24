@@ -125,4 +125,17 @@ describe("SecondaryButton", () => {
     expect(label).toContain("color: var(--mantine-color-text)");
     expect(css).not.toMatch(/border-color|--button-bd/);
   });
+
+  // jsdom lays nothing out, so this reads the rule. `break-word` cannot
+  // split a word inside a flex box, which Mantine's button is: one long
+  // word ran out of the side of the button.
+  it("splits a word too long for the button, rather than letting it run out", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "SecondaryButton.module.css"),
+      "utf8",
+    );
+    const label = /\.label \{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(label).toContain("overflow-wrap: anywhere");
+  });
 });

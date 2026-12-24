@@ -7,7 +7,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Box, Stack } from "@mantine/core";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { StoryNote } from "@/stories/variants";
 import FormStatus from "./FormStatus";
 
@@ -124,7 +124,9 @@ export const WithAnAction: Story = {
     // focus ring is white so it shows on the red.
     await userEvent.tab();
     await expect(link).toHaveFocus();
-    await expect(getComputedStyle(link).outlineColor).toBe("rgb(255, 255, 255)");
+    // With reduced motion, every property takes a 0.01ms transition, so
+    // the ring's colour settles a moment after the focus moves.
+    await waitFor(() => expect(getComputedStyle(link).outlineColor).toBe("rgb(255, 255, 255)"));
   },
 };
 

@@ -109,6 +109,33 @@ describe("ActionCardButton", () => {
     expect(label).toContain("overflow: visible");
   });
 
+  // jsdom lays nothing out, so this reads the rules. A link does not
+  // centre its words as a <button> does, so without them one line sits at
+  // the top of a button grown to its minimum height.
+  it("keeps one line of words in the middle of the button", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "ActionCardButton.module.css"),
+      "utf8",
+    );
+    const root = /\.root \{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(root).toContain("display: flex");
+    expect(root).toContain("align-items: center");
+    expect(root).toContain("justify-content: center");
+  });
+
+  // `break-word` cannot split a word inside a flex box, which Mantine's
+  // button is: one long word ran out of the side of a narrow card.
+  it("splits a word too long for the button, rather than letting it run out", () => {
+    const css = fs.readFileSync(
+      path.join(import.meta.dirname, "ActionCardButton.module.css"),
+      "utf8",
+    );
+    const label = /\.label \{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+    expect(label).toContain("overflow-wrap: anywhere");
+  });
+
   it.each([
     ["a click handler", { onClick: vi.fn() }],
     ["a link", { url: "/somewhere" }],

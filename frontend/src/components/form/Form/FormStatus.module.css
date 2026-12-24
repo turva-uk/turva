@@ -12,8 +12,13 @@
 }
 
 /* A label too long for a narrow phone wraps onto a second line, and the
-   button grows to hold it, rather than running off the side of the card. */
+   button grows to hold it, rather than running off the side of the card.
+   It is a link, and a link does not centre its words the way a <button>
+   does, so the flex box keeps one line in the middle. */
 .action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   max-width: 100%;
   height: auto;
   min-height: var(--button-height);

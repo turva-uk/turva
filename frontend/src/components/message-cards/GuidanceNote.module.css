@@ -18,11 +18,13 @@
 }
 
 /* The words wrap rather than being cut off. Only a word too long for the
-   button is ever split. */
+   button is ever split: `anywhere`, not `break-word`, because the label
+   sits in a flex box, where `break-word` cannot make it narrower than its
+   longest word. */
 .actionLabel {
   overflow: visible;
   line-height: 1.3;
   text-align: center;
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
