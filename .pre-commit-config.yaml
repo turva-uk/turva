@@ -114,7 +114,7 @@ repos:
   # scripts in s/ and .githooks/ and the bats tests. CI's styling job runs
   # it too, so a commit made with --no-verify is still caught.
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
 
